@@ -54,10 +54,12 @@ my %COLORS = (
     heading   => '1',       # bold
     sorted    => '30;43',   # black on yellow: the sorted column's heading
     installed => '1;32',    # bold green: the check mark and names of installed mods
+    disabled  => '2',       # dim: the circle and names of disabled mods
     name      => '1',
     author    => '36',      # cyan
     version   => '33',      # yellow
     help      => '2',       # dim
+    message   => '1;33',    # bold yellow: the dialog's title, and messages that replace the help line
     selected  => '7',       # swaps the text and background colors
 );
 
@@ -68,6 +70,11 @@ my %KEYS = (
     "\e[H"  => 'top',       "\eOH"  => 'top',    "\e[1~" => 'top',
     "\e[F"  => 'bottom',    "\eOF"  => 'bottom', "\e[4~" => 'bottom',
     "\t"    => 'next_sort',
+    "\e[D"  => 'left',      "\eOD"  => 'left',
+    "\e[C"  => 'right',     "\eOC"  => 'right',
+    "\n"    => 'enter',     "\r"    => 'enter',
+    "\e"    => 'escape',
+    ' '     => 'toggle',
     'q'     => 'quit',
 );
 
@@ -108,11 +115,9 @@ sub make_rows {
         my $downloads = 0;
         $downloads += $_->{downloads} || 0 for @{ $package->{versions} };
         push @rows, {
-            installed   => $is_installed ? 1 : 0,
             updated     => clean($package->{date_updated}),
             downloads   => $downloads,    # all versions together
             rating      => $package->{rating_score} || 0,
-            mark        => $is_installed ? "\x{2713}" : '',
             name        => $name,
             name_key    => $collator->getSortKey($name),    # the _key values are only for sorting
             author      => $author,
@@ -121,8 +126,17 @@ sub make_rows {
             description => clean($latest->{description}),
             package     => $package,
         };
+        set_status($rows[-1], $is_installed);
     }
     return \@rows;
+}
+
+# Updates a row to match its status from find_installed: 'on', 'off', or undef if it isn't installed.
+sub set_status {
+    my ($row, $status) = @_;
+    $row->{installed} = $status ? 1 : 0;
+    $row->{off}       = $status && $status eq 'off' ? 1 : 0;
+    $row->{mark}      = $row->{off} ? "\x{25CB}" : $status ? "\x{2713}" : '';
 }
 
 # Mod authors write this text, so remove anything that could control the terminal.
@@ -137,14 +151,178 @@ sub clean {
 
 # ---- Installed mods ----
 
-# Returns the installed mods as Namespace-Name => 1. Each one is a folder in plugins/ with that name.
+# A mod is a folder named Namespace-Name in plugins/, sometimes with another in plugins_data/. The loader uses
+# files from both. Disabling a mod moves them to the same places under disabled/, where it doesn't look.
+
+# Returns the installed mods as Namespace-Name => 'on' or 'off'. A mod in both places is on.
 sub find_installed {
     my ($root) = @_;
-    opendir my $dir, "$root/plugins" or do {
-        return {} if $!{ENOENT};    # nothing installed yet
-        die "Can't read $root/plugins: $!\n";
+    return {
+        (map { $_ => 'off' } mod_folders("$root/disabled/plugins")),
+        (map { $_ => 'on' } mod_folders("$root/plugins")),
     };
-    return { map { $_ => 1 } grep { !/^\./ && -d "$root/plugins/$_" } readdir $dir };
+}
+
+sub mod_folders {
+    my ($path) = @_;
+    opendir my $dir, $path or do {
+        return if $!{ENOENT};    # nothing there yet
+        die "Can't read $path: $!\n";
+    };
+    return grep { !/^\./ && -d "$path/$_" } readdir $dir;
+}
+
+# Disables a mod and every active mod that needs it. Returns (message), or (undef, names) without moving
+# anything if that includes other mods that aren't in @approved. If it can't, it dies with the reason.
+sub disable_mod {
+    my ($root, $mod, @approved) = @_;
+    die "Quit Hades II before enabling or disabling mods.\n" if game_running();
+    my $installed = find_installed($root);
+    die "$mod isn't active any more.\n" unless ($installed->{$mod} || '') eq 'on';
+
+    my @others = active_dependents($root, $mod, $installed);
+    my %approved = map { $_ => 1 } @approved;
+    return (undef, [sort { lc $a cmp lc $b } @others]) if grep { !$approved{$_} } @others;
+
+    # Mods go before the ones they need, so if a move fails, every mod that's still active has what it needs.
+    my @done;
+    for my $name (@others, $mod) {
+        next if eval { move_mod($name, $root, "$root/disabled", 'plugins', 'plugins_data'); push @done, $name };
+        chomp(my $error = $@);
+        $error .= ". Already disabled: " . list_some(@done) if @done;
+        die "$error\n";
+    }
+    return "Disabled $mod" . (@others ? " and " . count_mods(scalar @others) . " that needed it" : '');
+}
+
+# Enables a mod, along with any disabled mods it needs, and returns a message. If it can't, it dies with the reason.
+sub enable_mod {
+    my ($root, $mod) = @_;
+    die "Quit Hades II before enabling or disabling mods.\n" if game_running();
+    my $installed = find_installed($root);
+    die "$mod isn't disabled any more.\n" unless ($installed->{$mod} || '') eq 'off';
+
+    my ($to_enable, $missing) = needed_to_enable($root, $mod, $installed);
+    # plugins moves last, so a mod isn't active until all of its files are back.
+    move_mod($_, "$root/disabled", $root, 'plugins_data', 'plugins') for @$to_enable;
+
+    my @others = grep { $_ ne $mod } @$to_enable;
+    my $message = "Enabled $mod";
+    $message .= ", and " . list_some(@others) . ", which it needs" if @others;
+    $message .= ". Not installed but needed: " . list_some(@$missing) if @$missing;
+    return $message;
+}
+
+# Returns the active mods that need this one, directly or through another mod. Each comes before the mods it
+# needs. The loader skips mods that are missing something they need, so these can't work without it.
+sub active_dependents {
+    my ($root, $mod, $installed) = @_;
+    my %needed_by;
+    for my $name (sort grep { $installed->{$_} eq 'on' } keys %$installed) {
+        push @{ $needed_by{$_} }, $name for dependencies("$root/plugins/$name");
+    }
+
+    my (@found, %seen);
+    my $visit;
+    $visit = sub {
+        my ($name) = @_;
+        return if $seen{$name}++;
+        $visit->($_) for @{ $needed_by{$name} || [] };
+        push @found, $name if $name ne $mod;
+    };
+    $visit->($mod);
+    undef $visit;    # it refers to itself, so Perl wouldn't free it
+    return @found;
+}
+
+# Returns the mods to enable, with what each one needs before it, and any needed mods that aren't installed.
+sub needed_to_enable {
+    my ($root, $mod, $installed) = @_;
+    my (@to_enable, @missing, %seen);
+    my $visit;
+    $visit = sub {
+        my ($name) = @_;
+        return if $seen{$name}++ || $name eq 'Hell2Modding-Hell2Modding';    # h2macos takes its place
+        my $status = $installed->{$name};
+        if (!$status) {
+            push @missing, $name;
+            return;
+        }
+        # Active mods are checked too, because something they need could be disabled.
+        my $base = $status eq 'on' ? $root : "$root/disabled";
+        $visit->($_) for dependencies("$base/plugins/$name");
+        push @to_enable, $name if $status eq 'off';
+    };
+    $visit->($mod);
+    undef $visit;    # it refers to itself, so Perl wouldn't free it
+    return (\@to_enable, \@missing);
+}
+
+# Returns what a mod needs, as Namespace-Name. This comes from its own manifest, as in the loader, because
+# the latest version on Thunderstore may need different mods.
+sub dependencies {
+    my ($folder) = @_;
+    open my $file, '<:raw', "$folder/manifest.json" or do {
+        return if $!{ENOENT};
+        die "Can't read $folder/manifest.json: $!\n";
+    };
+    my $json = do { local $/; <$file> };
+    $json =~ s/^\xEF\xBB\xBF//;
+    my $manifest = eval { JSON::PP->new->utf8->relaxed->decode($json) };
+    die "Can't read the dependencies in $folder/manifest.json\n" unless ref $manifest eq 'HASH';
+    my $needs = $manifest->{dependencies};
+    return map { /^([^-]+-[^-]+)-[^-]+$/ ? $1 : () } ref $needs eq 'ARRAY' ? @$needs : ();
+}
+
+# Moves a mod's folders, in the order given. It never replaces anything, and if a move fails it undoes the rest.
+sub move_mod {
+    my ($mod, $from, $to, @parts) = @_;
+    my @moves;
+    for my $part (@parts) {
+        my ($old, $new) = ("$from/$part/$mod", "$to/$part/$mod");
+        next unless -e $old || -l $old;
+        die "Can't move $mod: $new already exists\n" if -e $new || -l $new;
+        my $link = readlink $old;
+        die "Can't move $mod: $old is a relative link, which would break\n" if defined $link && $link !~ m{^/};
+        push @moves, [$old, $new, "$to/$part"];
+    }
+
+    my @done;
+    for my $move (@moves) {
+        my ($old, $new, $parent) = @$move;
+        my $ok = make_folder($to) && make_folder($parent) && rename $old, $new;
+        if (!$ok) {
+            my $error = "Can't move $mod: $!";
+            for my $undo (reverse @done) {
+                rename $undo->[1], $undo->[0] or $error .= ". Also couldn't move $undo->[1] back: $!";
+            }
+            die "$error\n";
+        }
+        push @done, $move;
+    }
+}
+
+sub make_folder {
+    my ($path) = @_;
+    return -d $path || mkdir $path;
+}
+
+sub game_running {
+    open my $pgrep, '-|', '/usr/bin/pgrep', '-x', 'Hades II' or die "Can't check if Hades II is running: $!\n";
+    my @found = <$pgrep>;
+    close $pgrep;
+    my $code = $? >> 8;
+    die "Can't check if Hades II is running\n" if $? & 127 || $code > 1;    # 1 means it isn't
+    return $code == 0;
+}
+
+sub count_mods { return $_[0] == 1 ? '1 mod' : "$_[0] mods" }
+
+# "A, B and 3 more"
+sub list_some {
+    my (@names) = @_;
+    return join ' and ', @names if @names <= 2;
+    return "$names[0], $names[1] and " . (@names - 2) . " more";
 }
 
 # ---- State ----
@@ -164,6 +342,15 @@ sub sort_rows {
 
 sub handle_action {
     my ($state, $action, $page) = @_;
+    $state->{message} = '';
+    if ($state->{dialog}) {
+        handle_dialog($state, $action, $page);
+        return;
+    }
+    if ($action eq 'toggle') {
+        toggle_selected($state);
+        return;
+    }
     if ($action eq 'next_sort') {
         $state->{sort} = ($state->{sort} + 1) % @SORTS;
         sort_rows($state);
@@ -184,6 +371,103 @@ sub handle_action {
     $at = $last if $at > $last;
     $at = 0     if $at < 0;
     $state->{selected} = $at;
+}
+
+# Enables or disables the selected mod. It stays where it is in the list. If other mods would be disabled too,
+# this opens a dialog to ask first.
+sub toggle_selected {
+    my ($state) = @_;
+    my $row = $state->{rows}[ $state->{selected} ] or return;
+    my $mod = $row->{package}{full_name};
+    if (!$row->{installed}) {
+        $state->{message} = "$row->{name} isn't installed";
+    }
+    elsif ($row->{off}) {
+        change_mods($state, sub { enable_mod($state->{root}, $mod) });
+    }
+    else {
+        disable_or_ask($state, $mod);
+    }
+}
+
+sub disable_or_ask {
+    my ($state, $mod, @approved) = @_;
+    my $others = change_mods($state, sub { disable_mod($state->{root}, $mod, @approved) });
+    $state->{dialog} = { mod => $mod, others => $others, choice => 'cancel', top => 0 } if $others;
+}
+
+# Runs $change, which returns (message, value) or dies, then shows the message and updates the rows. Returns
+# the value.
+sub change_mods {
+    my ($state, $change) = @_;
+    my ($message, $value);
+    eval { ($message, $value) = $change->(); 1 } or $message = $@;
+
+    # Check the folders again even if it failed, because some mods may have moved.
+    my $installed = eval { find_installed($state->{root}) };
+    if ($installed) {
+        set_status($_, $installed->{ $_->{package}{full_name} }) for @{ $state->{rows} };
+    }
+    else {
+        $message = ($message || '') . " $@";
+    }
+    $state->{message} = clean($message);
+    return $value;
+}
+
+# Space does nothing here, so pressing it twice by accident can't disable anything.
+sub handle_dialog {
+    my ($state, $action, $page) = @_;
+    my $dialog = $state->{dialog};
+    my $size   = dialog_list_size($dialog, $page);
+
+    if    ($action eq 'left')      { $dialog->{choice} = 'cancel' }
+    elsif ($action eq 'right')     { $dialog->{choice} = 'disable' }
+    elsif ($action eq 'next_sort') { $dialog->{choice} = $dialog->{choice} eq 'cancel' ? 'disable' : 'cancel' }
+    elsif ($action eq 'up')        { $dialog->{top}-- }
+    elsif ($action eq 'down')      { $dialog->{top}++ }
+    elsif ($action eq 'page_up')   { $dialog->{top} -= $size }
+    elsif ($action eq 'page_down') { $dialog->{top} += $size }
+    elsif ($action eq 'top')       { $dialog->{top} = 0 }
+    elsif ($action eq 'bottom')    { $dialog->{top} = @{ $dialog->{others} } }
+    elsif ($action eq 'escape' || $action eq 'quit' || ($action eq 'enter' && $dialog->{choice} eq 'cancel')) {
+        $state->{dialog}  = undef;
+        $state->{message} = 'Canceled. Nothing was disabled.';
+    }
+    elsif ($action eq 'enter') {
+        $state->{dialog} = undef;
+        # If more mods need it by now, this asks again.
+        disable_or_ask($state, $dialog->{mod}, @{ $dialog->{others} });
+    }
+    scroll_dialog($dialog, $page);
+}
+
+# Keeps the dialog's list from scrolling past either end.
+sub scroll_dialog {
+    my ($dialog, $page) = @_;
+    my $max_top = @{ $dialog->{others} } - dialog_list_size($dialog, $page);
+    $dialog->{top} = $max_top if $dialog->{top} > $max_top;
+    $dialog->{top} = 0        if $dialog->{top} < 0;
+}
+
+# How many mods fit in the dialog. The rest of it takes 7 lines, and it doesn't cover the help line.
+sub dialog_list_size {
+    my ($dialog, $page) = @_;
+    my $room  = $page - 5;
+    my $count = @{ $dialog->{others} };
+    return $room < 1 ? 1 : $room < $count ? $room : $count;
+}
+
+# If the window is too small to show the dialog and both buttons, cancel it.
+sub fit_dialog {
+    my ($state, $width, $height) = @_;
+    return unless $state->{dialog};
+    if ($width < 40 || $height < 9) {
+        $state->{dialog}  = undef;
+        $state->{message} = 'Nothing disabled: make the window bigger';
+        return;
+    }
+    scroll_dialog($state->{dialog}, page_size($height));
 }
 
 # Scrolls just enough to keep the selected row on screen.
@@ -211,11 +495,13 @@ sub render_list {
     my $page = page_size($height);
     my $hidden = $state->{total} - @$rows;
     my $installed = grep { $_->{installed} } @$rows;
+    my $off = grep { $_->{off} } @$rows;
+    $installed .= " installed" . ($off ? ", $off disabled" : '');
 
     my $sort = $SORTS[ $state->{sort} ];
     my $layout = [lay_out($width, $sort->{column})];
     my @lines = (
-        paint('title', fit("Hades II mods | Sort: $sort->{title} | " . @$rows . " shown ($installed installed), $hidden hidden", $width)),
+        paint('title', fit("Sort: $sort->{title} | " . @$rows . " shown ($installed), $hidden hidden", $width)),
         format_headings($layout, $width, $sort->{column}),
     );
     for my $i ($state->{top} .. $state->{top} + $page - 1) {
@@ -225,8 +511,53 @@ sub render_list {
             :                                  format_row($layout, $width, $row, 1);
     }
     my $position = @$rows ? $state->{selected} + 1 : 0;
-    push @lines, paint('help', fit("$position/" . @$rows . "  Up/Down: move  PgUp/PgDn: page  Home/End: ends  Tab: sort  q: quit", $width));
+    push @lines, $state->{dialog}
+        ? paint('help', fit('Left/Right: choose  Enter: confirm  Up/Down: scroll  Esc: cancel', $width))
+        : $state->{message}
+        ? paint('message', fit($state->{message}, $width))
+        : paint('help', fit("$position/" . @$rows . "  Up/Down PgUp/PgDn Home/End: move  Space: on/off  Tab: sort  q: quit", $width));
     return @lines;
+}
+
+# Returns the dialog as (top, left, lines), to draw over the list. top and left count from 1.
+sub render_dialog {
+    my ($state, $width, $height) = @_;
+    my $dialog = $state->{dialog};
+    my @others = map { clean($_) } @{ $dialog->{others} };
+    my $size   = dialog_list_size($dialog, page_size($height));
+    my $first  = $dialog->{top};
+    my $last   = $first + $size - 1;
+
+    my $title = "Disable " . clean($dialog->{mod}) . "?";
+    my $intro = "This will also disable " . count_mods(scalar @others) . ":";
+    my $inner = 30;    # enough for the buttons
+    for my $text ($title, $intro, map { "  $_" } @others) {
+        $inner = text_width($text) if text_width($text) > $inner;
+    }
+    $inner = $width - 4 if $inner > $width - 4;
+
+    my $range = $size < @others ? ($first + 1) . "-" . ($last + 1) . " of " . @others . " (Up/Down)" : '';
+    my $buttons = join '  ', map {
+        my $text = $_ eq 'cancel' ? '[ Cancel ]' : '[ Disable ]';
+        $dialog->{choice} eq $_ ? paint('selected', $text) : $text;
+    } qw(cancel disable);
+
+    my $edge  = "\x{2500}" x ($inner + 2);
+    my $side  = "\x{2502}";
+    my @lines = (
+        "\x{250C}$edge\x{2510}",
+        (map { "$side $_ $side" }
+            paint('message', fit($title, $inner)),
+            fit($intro, $inner),
+            fit('', $inner),
+            (map { fit("  $_", $inner) } @others[$first .. $last]),
+            paint('help', fit($range, $inner)),
+            $buttons . ' ' x ($inner - length '[ Cancel ]  [ Disable ]')),
+        "\x{2514}$edge\x{2518}",
+    );
+    my $top  = 1 + int(($height - 1 - @lines) / 2);
+    my $left = 1 + int(($width - $inner - 4) / 2);
+    return ($top, $left, @lines);
 }
 
 # Returns the columns that fit, each as [column, width]. $sorted is the key of the column that has to stay.
@@ -277,9 +608,10 @@ sub format_row {
         my ($column, $size) = @$_;
         my $text = $row->{ $column->{key} };
         $text = $column->{format}->($text) if $column->{format};
+        my $color = $column->{key} eq 'mark' && $row->{off} ? 'disabled' : $column->{color};
         $column->{key} eq 'name'
             ? format_name($row, $size, $colored)
-            : paint($colored && $column->{color}, align($column, $size, $text));
+            : paint($colored && $color, align($column, $size, $text));
     } @$layout);
 }
 
@@ -287,7 +619,7 @@ sub format_row {
 # than 8 columns for the name. In that case only the name is shown.
 sub format_name {
     my ($row, $size, $colored) = @_;
-    my $color   = $colored && ($row->{installed} ? 'installed' : 'name');
+    my $color   = $colored && ($row->{off} ? 'disabled' : $row->{installed} ? 'installed' : 'name');
     my $version = " $row->{version}";
     my $wanted  = text_width($row->{name});
     my $room    = $size - text_width($version);
@@ -368,7 +700,14 @@ sub read_actions {
     my ($buffer) = @_;
     my $ready = '';
     vec($ready, fileno(STDIN), 1) = 1;
-    return unless select($ready, undef, undef, 0.25) > 0;
+    my $found = select($ready, undef, undef, 0.25);
+    if ($found == 0) {
+        # Nothing followed, so this was the Esc key, not the start of another key.
+        my $escape = $$buffer eq "\e";
+        $$buffer = '';
+        return $escape ? 'escape' : ();
+    }
+    return if $found < 0;
 
     my $got = sysread STDIN, $$buffer, 1024, length $$buffer;
     return if !defined $got && $!{EINTR};
@@ -395,13 +734,21 @@ sub run {
             $redraw = 0;
             ($width, $height) = terminal_size();
             scroll_to_selected($state, page_size($height));
+            fit_dialog($state, $width, $height);
             my @lines = render_list($state, $width, $height);
             $#lines = $height - 1 if @lines > $height;
             print "\e[H", join("\n", map { "$_\e[K" } @lines), "\e[J";
+            if ($state->{dialog}) {
+                my ($top, $left, @box) = render_dialog($state, $width, $height);
+                print map { "\e[" . ($top + $_) . ";${left}H$box[$_]" } 0 .. $#box;
+            }
         }
         for my $action (read_actions(\$buffer)) {
+            my $before = $state->{dialog};
             handle_action($state, $action, page_size($height));
             $redraw = 1;
+            # Ignore keys already pressed when a dialog opens, so they can't answer it before it's shown.
+            last if $state->{dialog} && (!$before || $before != $state->{dialog});
         }
     }
 }
@@ -416,7 +763,10 @@ sub main {
     my $packages = fetch_packages();
     my $state = {
         rows     => make_rows($packages, $installed),
+        root     => $MOD_ROOT,
         total    => scalar @$packages,
+        message  => '',
+        dialog   => undef,
         sort     => 0,
         selected => 0,
         top      => 0,
