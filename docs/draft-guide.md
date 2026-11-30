@@ -28,6 +28,11 @@ The setup text is not ready.
 4. Push Space.
 5. If the app shows other mods that need this mod, read the full list.
 6. Select **Disable** to disable all these mods, or select **Cancel**.
+7. Wait a short time, and then push Enter one time.
+
+If the plan changes, the app shows the new plan and selects **Cancel**. Read the new plan before you continue.
+
+To see the keyboard help, push `?`.
 
 The change has an effect the next time that you start the game.
 
@@ -44,6 +49,10 @@ The change has an effect the next time that you start the game.
 If Hades II is open, close it. Then try again.
 
 If the app cannot move a folder, read the message. Do not delete or replace mod files. The app does not replace a folder that is already there.
+
+### The app tells you to make the window larger
+
+Make the Terminal window larger. The app shows the question again and selects **Cancel**. To cancel without a larger window, push Esc. If the app tells you to push q, this closes the app.
 
 ## 6. Privacy and backups
 

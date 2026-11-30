@@ -80,6 +80,33 @@ my %COLORS = (
     selected  => '7',       # swaps the text and background colors
 );
 
+# The keyboard help for each screen.
+my %HELP = (
+    list => [
+        ['Up / Down',           'Select the previous or next mod'],
+        ['Page Up / Page Down', 'Move one page'],
+        ['Home / End',          'Select the first or last mod'],
+        ['Space',               'Enable or disable the selected mod'],
+        ['Tab',                 'Change the sort order'],
+        ['?',                   'Open or close this help'],
+        ['q or Ctrl-C',         'Close the app'],
+    ],
+    dialog => [
+        ['Left / Right or Tab', 'Select a button'],
+        ['Enter',               'Use the selected button'],
+        ['Up / Down',           'Move through the text'],
+        ['Page Up / Page Down', 'Move one page'],
+        ['Home / End',          'Go to the start or end'],
+        ['Esc or q',            'Cancel'],
+        ['?',                   'Open or close this help. Cancel is then selected.'],
+        ['Ctrl-C',              'Close the app'],
+    ],
+);
+
+# To confirm a change, Enter must be pushed at least this many seconds after the last key. Keys repeat faster
+# than this when they're held down, and so does pasted text.
+my $CONFIRM_WAIT = 0.2;
+
 my %KEYS = (
     "\e[A"  => 'up',        "\eOA"  => 'up',
     "\e[B"  => 'down',      "\eOB"  => 'down',
@@ -93,6 +120,7 @@ my %KEYS = (
     "\e"    => 'escape',
     ' '     => 'toggle',
     'q'     => 'quit',
+    '?'     => 'help',
 );
 
 # ---- Thunderstore: no terminal code here ----
@@ -556,6 +584,15 @@ sub disable_mod {
     return "Disabled $mod" . (@others ? " and " . count_mods(scalar @others) . " that need it" : '');
 }
 
+# Returns the other mods that would also be disabled, in the order to show them. Nothing changes.
+sub plan_disable {
+    my ($root, $mod) = @_;
+    die "Close Hades II before you enable or disable a mod.\n" if game_running();
+    my $installed = find_installed($root);
+    die "$mod is not enabled now.\n" unless ($installed->{$mod} || '') eq 'on';
+    return [sort { lc $a cmp lc $b } active_dependents($root, $mod, $installed)];
+}
+
 # Enables a mod, along with any disabled mods it needs, and returns a message. If it can't, it dies with the reason.
 sub enable_mod {
     my ($root, $mod) = @_;
@@ -724,7 +761,15 @@ sub sort_rows {
 
 sub handle_action {
     my ($state, $action, $page) = @_;
+    if ($state->{too_small}) {
+        $state->{quit} = 1 if $action eq 'quit';
+        return;
+    }
     $state->{message} = '';
+    if ($state->{help} || $action eq 'help') {
+        handle_help($state, $action, $page);
+        return;
+    }
     if ($state->{dialog}) {
         handle_dialog($state, $action, $page);
         return;
@@ -756,7 +801,7 @@ sub handle_action {
 }
 
 # Enables or disables the selected mod. It stays where it is in the list. If other mods would be disabled too,
-# this opens a dialog to ask first.
+# this asks first.
 sub toggle_selected {
     my ($state) = @_;
     my $row = $state->{rows}[ $state->{selected} ] or return;
@@ -773,9 +818,35 @@ sub toggle_selected {
 }
 
 sub disable_or_ask {
-    my ($state, $mod, @approved) = @_;
-    my $others = change_mods($state, sub { disable_mod($state->{root}, $mod, @approved) });
-    $state->{dialog} = { mod => $mod, others => $others, choice => 'cancel', top => 0 } if $others;
+    my ($state, $mod) = @_;
+    my $others = change_mods($state, sub { disable_mod($state->{root}, $mod) });
+    ask_to_disable($state, $mod) if $others;
+}
+
+sub ask_to_disable {
+    my ($state, $mod) = @_;
+    ask($state,
+        plan     => sub { plan_disable($state->{root}, $mod) },
+        question => sub {
+            my ($others) = @_;
+            my @also = @$others
+                ? ('This will also disable ' . count_mods(scalar @$others) . ':', map { "  $_" } @$others)
+                : ('No other enabled mods need this mod.');
+            return {
+                title  => "Disable $mod?",
+                text   => [@also, '', 'Warning: if a save uses these mods, the change can cause problems with the save. '
+                    . 'Make a backup of your saves first.'],
+                action => 'Disable',
+            };
+        },
+        run => sub {
+            my ($others) = @_;
+            # If more mods need it by now, nothing has changed yet, so ask again.
+            my $more = change_mods($state, sub { disable_mod($state->{root}, $mod, @$others) });
+            ask_to_disable($state, $mod) if $more;
+        },
+        canceled => 'Canceled. No mods were disabled.',
+    );
 }
 
 # Runs $change, which returns (message, value) or dies, then shows the message and updates the rows. Returns
@@ -797,59 +868,126 @@ sub change_mods {
     return $value;
 }
 
-# Space does nothing here, so pressing it twice by accident can't disable anything.
+# ---- Confirmations ----
+
+# Asks before a change. $options has:
+#   plan     => works out the change without making it, and returns it. It dies if the change isn't possible.
+#   question => gets the plan, and returns its title, text (a list of paragraphs) and action (the button's name)
+#   run      => gets the plan the user agreed to, and makes the change. It must stop if the plan is out of date.
+#   canceled => the message if the user cancels
+sub ask {
+    my ($state, %options) = @_;
+    $state->{dialog} = { %options };
+    check_dialog($state);
+}
+
+# Works out the plan again. Returns true only if it hasn't changed. If it has, this shows the new one, and the
+# user has to choose again. Cancel is selected either way.
+sub check_dialog {
+    my ($state) = @_;
+    my $dialog = $state->{dialog};
+    my $plan;
+    if (!eval { $plan = $dialog->{plan}->(); 1 }) {
+        $state->{dialog}  = undef;
+        $state->{message} = clean($@);
+        return 0;
+    }
+    my $key   = JSON::PP->new->canonical->allow_nonref->encode($plan);
+    my $first = !defined $dialog->{key};
+    my $same  = !$first && $dialog->{key} eq $key;
+    $dialog->{choice} = 'cancel';
+    return 1 if $same;
+
+    my $shown = $dialog->{question}->($plan);
+    @$dialog{qw(title text action)} = @$shown{qw(title text action)};
+    unshift @{ $dialog->{text} }, 'The plan changed. Read it again before you continue.', '' if !$first;
+    @$dialog{qw(current_plan key top)} = ($plan, $key, 0);
+    return 0;
+}
+
+# Space does nothing here, so pressing it twice by accident can't confirm anything.
 sub handle_dialog {
     my ($state, $action, $page) = @_;
     my $dialog = $state->{dialog};
-    my $size   = dialog_list_size($dialog, $page);
-
-    if    ($action eq 'left')      { $dialog->{choice} = 'cancel' }
-    elsif ($action eq 'right')     { $dialog->{choice} = 'disable' }
-    elsif ($action eq 'next_sort') { $dialog->{choice} = $dialog->{choice} eq 'cancel' ? 'disable' : 'cancel' }
-    elsif ($action eq 'up')        { $dialog->{top}-- }
-    elsif ($action eq 'down')      { $dialog->{top}++ }
-    elsif ($action eq 'page_up')   { $dialog->{top} -= $size }
-    elsif ($action eq 'page_down') { $dialog->{top} += $size }
-    elsif ($action eq 'top')       { $dialog->{top} = 0 }
-    elsif ($action eq 'bottom')    { $dialog->{top} = @{ $dialog->{others} } }
-    elsif ($action eq 'escape' || $action eq 'quit' || ($action eq 'enter' && $dialog->{choice} eq 'cancel')) {
-        $state->{dialog}  = undef;
-        $state->{message} = 'Canceled. No mods were disabled.';
-    }
-    elsif ($action eq 'enter') {
-        $state->{dialog} = undef;
-        # If more mods need it by now, this asks again.
-        disable_or_ask($state, $dialog->{mod}, @{ $dialog->{others} });
-    }
-    scroll_dialog($dialog, $page);
-}
-
-# Keeps the dialog's list from scrolling past either end.
-sub scroll_dialog {
-    my ($dialog, $page) = @_;
-    my $max_top = @{ $dialog->{others} } - dialog_list_size($dialog, $page);
-    $dialog->{top} = $max_top if $dialog->{top} > $max_top;
-    $dialog->{top} = 0        if $dialog->{top} < 0;
-}
-
-# How many mods fit in the dialog. The rest of it takes 7 lines, and it doesn't cover the help line.
-sub dialog_list_size {
-    my ($dialog, $page) = @_;
-    my $room  = $page - 5;
-    my $count = @{ $dialog->{others} };
-    return $room < 1 ? 1 : $room < $count ? $room : $count;
-}
-
-# If the window is too small to show the dialog and both buttons, cancel it.
-sub fit_dialog {
-    my ($state, $width, $height) = @_;
-    return unless $state->{dialog};
-    if ($width < 40 || $height < 9) {
-        $state->{dialog}  = undef;
-        $state->{message} = 'No mods were disabled. Make the window larger.';
+    if ($action eq 'escape' || $action eq 'quit') {
+        cancel_dialog($state);
         return;
     }
-    scroll_dialog($state->{dialog}, page_size($height));
+    # It can't be read until the window is larger.
+    return if $dialog->{hidden};
+
+    if    ($action eq 'left')      { $dialog->{choice} = 'cancel' }
+    elsif ($action eq 'right')     { $dialog->{choice} = 'confirm' }
+    elsif ($action eq 'next_sort') { $dialog->{choice} = $dialog->{choice} eq 'cancel' ? 'confirm' : 'cancel' }
+    elsif ($action eq 'enter') {
+        if ($dialog->{choice} eq 'cancel') {
+            cancel_dialog($state);
+        }
+        elsif ($state->{deliberate} && check_dialog($state)) {
+            $state->{dialog} = undef;
+            $dialog->{run}->($dialog->{current_plan});
+        }
+        return;
+    }
+    else {
+        scroll($dialog, $action, dialog_rows($page));
+    }
+}
+
+sub cancel_dialog {
+    my ($state) = @_;
+    $state->{message} = $state->{dialog}{canceled};
+    $state->{dialog}  = undef;
+}
+
+# How many lines of text fit in a box. The rest of it takes 4 lines, and it doesn't cover the help line.
+sub dialog_rows {
+    my ($page) = @_;
+    return $page > 3 ? $page - 2 : 1;
+}
+
+# Scrolling past the end is corrected when the text is drawn, because its length depends on the width.
+sub scroll {
+    my ($box, $action, $rows) = @_;
+    my $top = $box->{top};
+    if    ($action eq 'up')        { $top-- }
+    elsif ($action eq 'down')      { $top++ }
+    elsif ($action eq 'page_up')   { $top -= $rows }
+    elsif ($action eq 'page_down') { $top += $rows }
+    elsif ($action eq 'top')       { $top = 0 }
+    elsif ($action eq 'bottom')    { $top = 1_000_000 }
+    $box->{top} = $top < 0 ? 0 : $top;
+}
+
+# Help covers the current screen without changing it.
+sub handle_help {
+    my ($state, $action, $page) = @_;
+    if (!$state->{help}) {
+        my $screen = $state->{dialog} ? 'dialog' : 'list';
+        $state->{help} = { title => 'Keyboard help', top => 0, text => [map { "$_->[0]: $_->[1]" } @{ $HELP{$screen} }] };
+    }
+    elsif ($action =~ /^(?:help|escape|quit|enter)$/) {
+        $state->{help} = undef;
+        check_dialog($state) if $state->{dialog};
+    }
+    else {
+        scroll($state->{help}, $action, dialog_rows($page));
+    }
+}
+
+# Call this before drawing. A confirmation that doesn't fit is hidden, and can't be confirmed. When it fits
+# again, it's checked again. Any change of size selects Cancel.
+sub fit_screen {
+    my ($state, $width, $height) = @_;
+    my $resized = !$state->{size} || $state->{size} ne "$width,$height";
+    $state->{size}      = "$width,$height";
+    $state->{too_small} = $width < 20 || $height < 5;
+
+    my $dialog = $state->{dialog} or return;
+    $dialog->{choice} = 'cancel' if $resized;
+    my $was_hidden = $dialog->{hidden};
+    $dialog->{hidden} = $width < 40 || $width < 22 + text_width($dialog->{action}) || $height < 9;
+    check_dialog($state) if $was_hidden && !$dialog->{hidden};
 }
 
 # Scrolls just enough to keep the selected row on screen.
@@ -895,13 +1033,15 @@ sub render_list {
     }
     my $position = @$rows ? $state->{selected} + 1 : 0;
     my ($task) = @{ $state->{tasks} };
-    push @lines, $state->{dialog}
-        ? paint('help', fit('Left/Right: select  Enter: confirm  Up/Down: scroll  Esc: cancel', $width))
+    push @lines, $state->{help}
+        ? paint('help', fit('Up/Down: scroll  Esc: close', $width))
+        : $state->{dialog}
+        ? paint('help', fit('Left/Right: select  Enter: confirm  Up/Down: scroll  Esc: cancel  ?: help', $width))
         : $state->{message}
         ? paint('message', fit($state->{message}, $width))
         : $task
         ? paint('message', fit(format_task($task, $state->{spin}), $width))
-        : paint('help', fit("$position/" . @$rows . "  Up/Down PgUp/PgDn Home/End: move  Space: enable/disable  Tab: sort  q: quit", $width));
+        : paint('help', fit("$position/" . @$rows . "  Up/Down PgUp/PgDn Home/End: move  Space: enable/disable  Tab: sort  ?: help  q: quit", $width));
     return @lines;
 }
 
@@ -915,45 +1055,89 @@ sub format_task {
     return '[' . '#' x $full . '-' x (10 - $full) . "] $percent% $text";
 }
 
-# Returns the dialog as (top, left, lines), to draw over the list. top and left count from 1.
-sub render_dialog {
+# Returns the open help or confirmation as (top, left, lines), to draw over the list. top and left count from 1.
+sub render_box {
     my ($state, $width, $height) = @_;
-    my $dialog = $state->{dialog};
-    my @others = map { clean($_) } @{ $dialog->{others} };
-    my $size   = dialog_list_size($dialog, page_size($height));
-    my $first  = $dialog->{top};
-    my $last   = $first + $size - 1;
+    my $box    = $state->{help} || $state->{dialog};
+    my $dialog = $state->{help} ? undef : $box;
+    my $inner  = $width - 4 < 76 ? $width - 4 : 76;
+    my $title  = join "\n", wrap(clean($box->{title}), $inner);
+    my @text   = (
+        (map { paint('message', fit($_, $inner)) } split /\n/, $title),
+        (map { fit($_, $inner) } '', map { wrap_indented($_, $inner) } @{ $box->{text} }),
+    );
 
-    my $title = "Disable " . clean($dialog->{mod}) . "?";
-    my $intro = "This will also disable " . count_mods(scalar @others) . ":";
-    my $inner = 30;    # enough for the buttons
-    for my $text ($title, $intro, map { "  $_" } @others) {
-        $inner = text_width($text) if text_width($text) > $inner;
+    my $rows    = dialog_rows(page_size($height));
+    $rows       = @text if $rows > @text;
+    my $max_top = @text - $rows;
+    $box->{top} = $max_top if $box->{top} > $max_top;
+    my ($first, $last) = ($box->{top}, $box->{top} + $rows - 1);
+    my $range = $max_top ? 'Lines ' . ($first + 1) . '-' . ($last + 1) . ' of ' . @text . ' (Up/Down)' : '';
+
+    my $buttons = '[ Close: Esc ]';
+    my $length  = length $buttons;
+    if ($dialog) {
+        # The marks show which one is selected, even without colors.
+        my @buttons = map { [$_->[0], $dialog->{choice} eq $_->[0] ? ">[ $_->[1] ]<" : " [ $_->[1] ] "] }
+            ['cancel', 'Cancel'], ['confirm', $dialog->{action}];
+        $length  = text_width(join ' ', map { $_->[1] } @buttons);
+        $buttons = join ' ', map { $dialog->{choice} eq $_->[0] ? paint('selected', $_->[1]) : $_->[1] } @buttons;
     }
-    $inner = $width - 4 if $inner > $width - 4;
-
-    my $range = $size < @others ? ($first + 1) . "-" . ($last + 1) . " of " . @others . " (Up/Down)" : '';
-    my $buttons = join '  ', map {
-        my $text = $_ eq 'cancel' ? '[ Cancel ]' : '[ Disable ]';
-        $dialog->{choice} eq $_ ? paint('selected', $text) : $text;
-    } qw(cancel disable);
+    $buttons = fit($buttons, $inner) if $length > $inner;
 
     my $edge  = "\x{2500}" x ($inner + 2);
     my $side  = "\x{2502}";
     my @lines = (
         "\x{250C}$edge\x{2510}",
         (map { "$side $_ $side" }
-            paint('message', fit($title, $inner)),
-            fit($intro, $inner),
-            fit('', $inner),
-            (map { fit("  $_", $inner) } @others[$first .. $last]),
+            @text[$first .. $last],
             paint('help', fit($range, $inner)),
-            $buttons . ' ' x ($inner - length '[ Cancel ]  [ Disable ]')),
+            $buttons . ' ' x ($length < $inner ? $inner - $length : 0)),
         "\x{2514}$edge\x{2518}",
     );
     my $top  = 1 + int(($height - 1 - @lines) / 2);
     my $left = 1 + int(($width - $inner - 4) / 2);
-    return ($top, $left, @lines);
+    return ($top < 1 ? 1 : $top, $left, @lines);
+}
+
+# Returns the whole screen if the window is too small for the list or confirmation, or nothing if it isn't.
+sub render_too_small {
+    my ($state, $width, $height) = @_;
+    my $hidden = $state->{dialog} && $state->{dialog}{hidden} && !$state->{help};
+    return unless $state->{too_small} || $hidden;
+    my @text = $state->{too_small}
+        ? ('q: quit', 'Make the window larger to continue.')
+        : ('Esc: cancel', 'Make the window larger to read this question. Nothing changed.');
+    my @lines = map { wrap($_, $width) } @text;
+    $#lines = $height - 1 if @lines > $height;
+    return map { fit($_, $width) } @lines;
+}
+
+# Splits text into lines. Words that are too long are split too, so none of the text is lost.
+sub wrap {
+    my ($text, $width) = @_;
+    my @lines = ('');
+    for my $word (split / /, $text) {
+        my $gap = length $lines[-1] ? ' ' : '';
+        if (text_width("$lines[-1]$gap$word") <= $width) {
+            $lines[-1] .= "$gap$word";
+            next;
+        }
+        push @lines, '' if length $lines[-1];
+        # Keep accents with the letter they belong to.
+        for my $letter ($word =~ /\X/g) {
+            push @lines, '' if length $lines[-1] && text_width("$lines[-1]$letter") > $width;
+            $lines[-1] .= $letter;
+        }
+    }
+    return @lines;
+}
+
+# Like wrap, but keeps any spaces at the start on every line. Cleans the text too.
+sub wrap_indented {
+    my ($text, $width) = @_;
+    my ($indent) = $text =~ /^( *)/;
+    return map { "$indent$_" } wrap(clean($text), $width - length $indent);
 }
 
 # Returns the columns that fit, each as [column, width]. $sorted is the key of the column that has to stay.
@@ -1087,15 +1271,18 @@ sub text_width {
 # ---- Terminal ----
 
 my $last_key = 0;    # when the last key arrived
+my $pasting  = 0;    # whether Terminal is sending pasted text
 
 sub terminal_size {
     my ($height, $width) = split ' ', (`$COMMANDS{stty} size` || '');
     return ($width || 80, $height || 24);
 }
 
-# Waits a short time for keys or task messages, and returns the actions for any keys pressed.
+# Waits a short time for keys or task messages, and returns the actions for any keys pressed. Sets
+# $$deliberate if it's a single key, pressed on its own after a short wait. Ignores pasted text.
 sub read_actions {
-    my ($buffer, @pipes) = @_;
+    my ($buffer, $deliberate, @pipes) = @_;
+    $$deliberate = 0;
     my $ready = '';
     vec($ready, fileno($_), 1) = 1 for \*STDIN, @pipes;
     my $found = select($ready, undef, undef, 0.25);
@@ -1103,29 +1290,47 @@ sub read_actions {
     if (!$found || !vec($ready, fileno(STDIN), 1)) {
         # If nothing follows it in time, this is the Esc key, not the start of another key. Tasks can end the
         # wait early, so check the time.
-        return if !length $$buffer || Time::HiRes::time() - $last_key < 0.25;
+        return if $pasting || !length $$buffer || Time::HiRes::time() - $last_key < 0.25;
         my $escape = $$buffer eq "\e";
         $$buffer = '';
         return $escape ? 'escape' : ();
     }
-    $last_key = Time::HiRes::time();
+    my $now    = Time::HiRes::time();
+    my $waited = $now - $last_key >= $CONFIRM_WAIT && !length $$buffer;
+    $last_key = $now;
 
     my $got = sysread STDIN, $$buffer, 1024, length $$buffer;
     return if !defined $got && $!{EINTR};
     return 'quit' unless $got;
 
-    my @actions;
+    my ($keys, @actions) = (0);
     while (length $$buffer) {
+        if ($pasting) {
+            if ($$buffer =~ s/^.*?\e\[201~//s) {
+                $pasting = 0;
+                next;
+            }
+            # Keep only what could be the start of the end mark.
+            $$buffer = substr $$buffer, -5 if length $$buffer > 5;
+            last;
+        }
         last if $$buffer =~ /^\e(?:[\[O][0-9;]*)?\z/;    # the rest of this key hasn't arrived yet
         $$buffer =~ s/^(\e[\[O][0-9;]*[A-Za-z~]|.)//s;
-        push @actions, $KEYS{$1} if $KEYS{$1};
+        my $key = $1;
+        $keys++;
+        if ($key eq "\e[200~") {
+            $pasting = 1;
+            next;
+        }
+        push @actions, $KEYS{$key} if $KEYS{$key};
     }
+    $$deliberate = $waited && $keys == 1 && !$pasting;
     return @actions;
 }
 
 sub run {
     my ($state) = @_;
-    my ($buffer, $redraw) = ('', 1);
+    my ($buffer, $redraw, $shown) = ('', 1, '');
     local $SIG{WINCH} = sub { $redraw = 1 };
     local @SIG{qw(INT TERM HUP)} = (sub { $state->{quit} = 1 }) x 3;
 
@@ -1134,17 +1339,26 @@ sub run {
         if ($redraw) {
             $redraw = 0;
             ($width, $height) = terminal_size();
-            scroll_to_selected($state, page_size($height));
-            fit_dialog($state, $width, $height);
-            my @lines = render_list($state, $width, $height);
+            fit_screen($state, $width, $height);
+            scroll_to_selected($state, page_size($height)) unless $state->{too_small};
+            my @small = render_too_small($state, $width, $height);
+            my @lines = @small ? @small : render_list($state, $width, $height);
             $#lines = $height - 1 if @lines > $height;
             print "\e[H", join("\n", map { "$_\e[K" } @lines), "\e[J";
-            if ($state->{dialog}) {
-                my ($top, $left, @box) = render_dialog($state, $width, $height);
+            if (!@small && ($state->{help} || $state->{dialog})) {
+                my ($top, $left, @box) = render_box($state, $width, $height);
                 print map { "\e[" . ($top + $_) . ";${left}H$box[$_]" } 0 .. $#box;
             }
+            my $showing = $state->{dialog} && !@small ? "$state->{dialog} $state->{dialog}{key}" : '';
+            if ($showing && $showing ne $shown) {
+                # Throw away keys pressed before the question was shown, and start the wait again.
+                POSIX::tcflush(fileno(STDIN), POSIX::TCIFLUSH());
+                $buffer   = '';
+                $last_key = Time::HiRes::time();
+            }
+            $shown = $showing;
         }
-        my @actions = read_actions(\$buffer, map { $_->{pipe} } @{ $state->{tasks} });
+        my @actions = read_actions(\$buffer, \$state->{deliberate}, map { $_->{pipe} } @{ $state->{tasks} });
         $redraw = 1 if check_tasks($state->{tasks});
         my $now = int(Time::HiRes::time() * 4);
         if (@{ $state->{tasks} } && $now != $state->{spin}) {
@@ -1152,11 +1366,11 @@ sub run {
             $redraw = 1;
         }
         for my $action (@actions) {
-            my $before = $state->{dialog};
+            my $before = $state->{dialog} ? "$state->{dialog} $state->{dialog}{key}" : '';
             handle_action($state, $action, page_size($height));
             $redraw = 1;
             # Ignore keys already pressed when a dialog opens, so they can't answer it before it's shown.
-            last if $state->{dialog} && (!$before || $before != $state->{dialog});
+            last if $state->{dialog} && $before ne "$state->{dialog} $state->{dialog}{key}";
         }
     }
 }
@@ -1185,11 +1399,11 @@ sub main {
     die "Cannot read the terminal settings.\n" unless $saved;
     # Ctrl-Z is off because it would leave the terminal in this state.
     system $COMMANDS{stty}, qw(-icanon -echo min 1 time 0 susp undef dsusp undef);
-    print "\e[?1049h\e[?25l\e[?7l";    # separate screen, no cursor, no line wrapping
+    print "\e[?1049h\e[?25l\e[?7l\e[?2004h";    # separate screen, no cursor, no line wrapping, mark pasted text
     my $ok    = eval { load_list($state); run($state); 1 };
     my $error = $@;
     stop_tasks($state->{tasks});
-    print "\e[?7h\e[?25h\e[?1049l";
+    print "\e[?2004l\e[?7h\e[?25h\e[?1049l";
     system $COMMANDS{stty}, $saved;
     die $error unless $ok;
 }

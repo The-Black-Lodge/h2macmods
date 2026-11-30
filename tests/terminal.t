@@ -64,6 +64,13 @@ sub wait_for {
     return $out =~ $pattern ? $out : undef;
 }
 
+sub resize {
+    my ($app, $rows, $columns) = @_;
+    $app->{out} = '';
+    $app->{slave}->set_winsize($rows, $columns);
+    kill 'WINCH', $app->{pid};
+}
+
 sub press { my ($app, $keys) = @_; syswrite $app->{pty}, $keys }
 
 # Waits for the app to close, stopping it if it doesn't. Returns its exit status.
@@ -110,8 +117,47 @@ is(settings($app->{pty}), $app->{before}, '...and puts back the terminal setting
 $app = start(6, 30);
 ok(wait_for($app, qr/1\/3/), 'a small window still opens');
 press($app, ' ');
-ok(wait_for($app, qr/No mods were disabled/), 'a window too small for the question cancels the change');
-is(main::find_installed("$root/mods")->{'A-First'}, 'on', '...so the mod is still on');
+ok(wait_for($app, qr/Make the window larger/), 'a window too small for the question hides it');
+press($app, "\e[C");
+select undef, undef, undef, 0.4;
+press($app, "\r");
+select undef, undef, undef, 0.4;
+is(main::find_installed("$root/mods")->{'A-First'}, 'on', '...and nothing can be confirmed');
+resize($app, 24, 100);
+ok(wait_for($app, qr/>\[ Cancel \]</), 'a larger window shows it again, with Cancel selected');
+press($app, "\e[C");
+ok(wait_for($app, qr/>\[ Disable \]</), 'Right selects the other button');
+resize($app, 4, 15);
+ok(wait_for($app, qr/q: quit/), 'a very small window still says how to quit');
+resize($app, 24, 100);
+ok(wait_for($app, qr/>\[ Cancel \]</), '...and Cancel is selected when it is larger');
+
+# Pasted text and keys that come too quickly.
+press($app, "\e[200~\e[C\r\e[201~");
+select undef, undef, undef, 0.4;
+press($app, "\e[200~\e[C");
+select undef, undef, undef, 0.4;
+press($app, "\r\e[20");
+select undef, undef, undef, 0.4;
+press($app, "1~");
+select undef, undef, undef, 0.4;
+is(main::find_installed("$root/mods")->{'A-First'}, 'on', 'pasted text does nothing, even in parts');
+$app->{out} = '';
+press($app, "\e[C\r\r\r");
+ok(wait_for($app, qr/>\[ Disable \]</), 'keys sent together can select a button');
+select undef, undef, undef, 0.1;
+press($app, "\r") , select(undef, undef, undef, 0.05) for 1 .. 5;
+is(main::find_installed("$root/mods")->{'A-First'}, 'on', '...but Enter does nothing if it is sent or repeated quickly');
+press($app, '?');
+ok(wait_for($app, qr/Keyboard help.*Use the selected button/s), '? opens help for the question');
+press($app, '?');
+ok(wait_for($app, qr/Disable A-First.*>\[ Cancel \]</s), '...then goes back to it with Cancel selected');
+press($app, "\e[C");
+ok(wait_for($app, qr/>\[ Disable \]</), 'select Disable again');
+select undef, undef, undef, 0.5;
+press($app, "\r");
+ok(wait_for($app, qr/Disabled A-First/), 'Enter on its own, after a wait, confirms');
+is(main::find_installed("$root/mods")->{'B-Second'}, 'off', '...and makes the whole change');
 press($app, 'q');
 is(finish($app), 0, 'a small window closes normally');
 is(settings($app->{pty}), $app->{before}, '...and puts back the terminal settings');

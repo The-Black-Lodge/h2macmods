@@ -23,6 +23,7 @@ The app opens immediately. Then it downloads the mod list in the background. A s
 | Home / End (Fn+Left / Fn+Right) | Select the first or last mod |
 | Space | Enable or disable the selected mod, if it is installed |
 | Tab | Change the sort order and go to the top of the list |
+| ? | Open or close the keyboard help |
 | q or Ctrl-C | Close the app |
 
 Terminal can use the Page Up, Page Down, Home, and End keys to move its own window. If this occurs, hold Shift when you push the key.
@@ -95,18 +96,24 @@ When you enable a mod, the app moves its folders back. It also enables the disab
 
 If other enabled mods need the mod, the app must disable them also. Before it makes a change, it shows all of these mods. The list includes mods that need the mod through another mod. It also includes mods that are not in the main list.
 
-The app selects Cancel first. Use these keys:
+The app selects Cancel first. The marks `>` and `<` also show the selected button. Use these keys:
 
 | Key | Function |
 |---|---|
 | Left / Right or Tab | Select Cancel or Disable |
 | Enter | Use the selected option |
-| Up / Down, Page Up / Page Down, Home / End | Move through a long list |
+| Up / Down, Page Up / Page Down, Home / End | Move through the text |
 | Esc or q | Cancel |
+| ? | Open or close the keyboard help |
 
-Space has no function in this box. This prevents an accidental change if you push Space two times.
+These rules prevent an accidental change:
 
-The window must have a minimum of 40 columns and 9 lines. If the window is too small, the app cancels the change.
+- The app ignores pasted text. It also ignores keys that you pushed before the question opened.
+- To confirm a change, wait a short time after the last key. Then push Enter one time.
+- Before the change, the app examines the plan again. If the plan changed, read the new plan and make your selection again.
+- If the window size changes, the app selects Cancel.
+
+The window must have a minimum of 40 columns and 9 lines to show the question. If the window is too small, the app hides the question, and you cannot confirm the change. Make the window larger to see the question again. The app then examines the plan again. To cancel, push Esc. If the window has fewer than 20 columns or 5 lines, the app hides the full screen. To close the app, push q.
 
 When you enable the mod again, the app does not enable the other mods that it disabled. You must enable them separately.
 
@@ -139,6 +146,7 @@ The script has separate sections for these functions:
 - Save private app data
 - Find and move installed mods
 - Keep the current selection
+- Ask before a change
 - Show the list
 - Control Terminal
 
@@ -156,6 +164,8 @@ To change the app, edit these items near the top of the script:
 | `@SORTS` | Sets the sort orders |
 | `%COLORS` | Sets the colors |
 | `%KEYS` | Sets the keys |
+| `%HELP` | Sets the keyboard help |
+| `$CONFIRM_WAIT` | Sets the time before Enter can confirm a change |
 
 Each row keeps all the Thunderstore data for its mod. Future filters and the details view can use this data.
 

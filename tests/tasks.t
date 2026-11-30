@@ -151,7 +151,7 @@ is($state->{total}, 3, '...with the full count');
 {
     no warnings qw(redefine once);
     local *main::render_list   = sub { die 'drew the screen' };
-    local *main::render_dialog = sub { die 'drew the screen' };
+    local *main::render_box = sub { die 'drew the screen' };
     $state->{rows} = [];
     load();
     is(scalar @{ $state->{rows} }, 2, 'loading the list needs no screen code');
