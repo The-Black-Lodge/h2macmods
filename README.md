@@ -30,7 +30,7 @@ Installed mods always come first, with a green name and a ✓. Tab changes how t
 4. Most downloaded, counting every version
 5. Top rated, by Thunderstore rating score
 
-Ties are sorted by name, then author. The top line shows the current sorting, and the sorted column's heading is highlighted. The script starts with Name each time.
+Names and authors are sorted alphabetically, ignoring capitals, accents, spaces and punctuation, so `MoreDuosMod` comes before `More Elemental Boons Mod`. Ties are sorted by name, then author. The top line shows the current sorting, and the sorted column's heading is highlighted. The script starts with Name each time.
 
 Wide windows show every column. Narrower ones hide Rating, Downloads and Updated, then Description and Author if needed. Name and the sorted column always stay visible. The latest version on Thunderstore comes after each name. If they don't both fit, the name is shortened, and in very narrow windows the version is left out. Updated shows the date in UTC, and Downloads counts every version.
 

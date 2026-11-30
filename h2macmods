@@ -12,6 +12,7 @@ BEGIN {
 }
 
 use JSON::PP ();
+use Unicode::Collate ();
 
 my $LIST_URL   = 'https://thunderstore.io/c/hades-ii/api/v1/package/';
 my $USER_AGENT = 'mod-browser';
@@ -41,7 +42,7 @@ my @HIDE_ORDER = (
 # sorted by name, then author. column is the key of the column to highlight, and compare compares two rows.
 my @SORTS = (
     { title => 'Name',             column => 'name',      compare => sub { 0 } },
-    { title => 'Author',           column => 'author',    compare => sub { lc $_[0]{author} cmp lc $_[1]{author} } },
+    { title => 'Author',           column => 'author',    compare => sub { $_[0]{author_key} cmp $_[1]{author_key} } },
     { title => 'Recently updated', column => 'updated',   compare => sub { $_[1]{updated} cmp $_[0]{updated} } },
     { title => 'Most downloaded',  column => 'downloads', compare => sub { $_[1]{downloads} <=> $_[0]{downloads} } },
     { title => 'Top rated',        column => 'rating',    compare => sub { $_[1]{rating} <=> $_[0]{rating} } },
@@ -94,12 +95,16 @@ sub fetch_packages {
 # package.
 sub make_rows {
     my ($packages, $installed) = @_;
+    # Level 1 sorts alphabetically, ignoring capitals, accents, spaces and punctuation.
+    my $collator = Unicode::Collate->new(level => 1);
     my @rows;
     for my $package (@$packages) {
         my $is_installed = $installed->{ $package->{full_name} };
         next if !$is_installed && ($package->{is_deprecated} || $package->{has_nsfw_content});
         my $latest = $package->{versions}[0] or next;
         (my $name = $package->{name}) =~ tr/_/ /;
+        $name = clean($name);
+        my $author = clean($package->{owner});    # Thunderstore calls this the owner
         my $downloads = 0;
         $downloads += $_->{downloads} || 0 for @{ $package->{versions} };
         push @rows, {
@@ -108,8 +113,10 @@ sub make_rows {
             downloads   => $downloads,    # all versions together
             rating      => $package->{rating_score} || 0,
             mark        => $is_installed ? "\x{2713}" : '',
-            name        => clean($name),
-            author      => clean($package->{owner}),    # Thunderstore calls this the owner
+            name        => $name,
+            name_key    => $collator->getSortKey($name),    # the _key values are only for sorting
+            author      => $author,
+            author_key  => $collator->getSortKey($author),
             version     => clean($latest->{version_number}),
             description => clean($latest->{description}),
             package     => $package,
@@ -149,8 +156,8 @@ sub sort_rows {
     @{ $state->{rows} } = sort {
         $b->{installed} <=> $a->{installed}
             || $compare->($a, $b)
-            || lc $a->{name} cmp lc $b->{name}
-            || lc $a->{author} cmp lc $b->{author}
+            || $a->{name_key} cmp $b->{name_key}
+            || $a->{author_key} cmp $b->{author_key}
     } @{ $state->{rows} };
     $state->{selected} = $state->{top} = 0;
 }
