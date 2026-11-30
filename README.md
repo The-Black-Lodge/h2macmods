@@ -25,13 +25,14 @@ Terminal may use the page, Home and End keys to scroll its own window. If it doe
 Installed mods always come first, with a green name and a ✓. Tab changes how the installed mods and the rest are each sorted:
 
 1. Name (the default)
-2. Recently updated
-3. Most downloaded, counting every version
-4. Top rated, by Thunderstore rating score
+2. Author, which Thunderstore calls the owner
+3. Recently updated
+4. Most downloaded, counting every version
+5. Top rated, by Thunderstore rating score
 
-Ties are sorted by name, then owner. The top line shows the current sorting, and the sorted column's heading is highlighted. The script starts with Name each time.
+Ties are sorted by name, then author. The top line shows the current sorting, and the sorted column's heading is highlighted. The script starts with Name each time.
 
-Wide windows show every column. Narrower ones hide Rating, Downloads and Updated, then Description, Version and Owner if needed. Name and the sorted column always stay visible. Updated shows the date in UTC, and Downloads counts every version.
+Wide windows show every column. Narrower ones hide Rating, Downloads and Updated, then Description and Author if needed. Name and the sorted column always stay visible. The latest version on Thunderstore comes after each name. If they don't both fit, the name is shortened, and in very narrow windows the version is left out. Updated shows the date in UTC, and Downloads counts every version.
 
 Deprecated and NSFW mods are hidden unless they're installed, and the top line says how many are hidden.
 

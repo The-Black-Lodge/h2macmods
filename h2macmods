@@ -19,11 +19,11 @@ my $MOD_ROOT   = $ENV{H2_MOD_ROOT} || "$ENV{HOME}/Library/Application Support/h2
 
 # The table, left to right. Description (width 0) takes whatever space is left, or Name does if Description is
 # hidden. Colors are names from %COLORS. format changes how a value is shown, and right lines it up on the right.
+# Name also shows the version (see format_name).
 my @COLUMNS = (
     { title => '',            key => 'mark',        width => 1,  color => 'installed' },
-    { title => 'Name',        key => 'name',        width => 25, color => 'name' },
-    { title => 'Owner',       key => 'owner',       width => 16, color => 'owner' },
-    { title => 'Version',     key => 'version',     width => 7,  color => 'version' },
+    { title => 'Name',        key => 'name',        width => 33, color => 'name' },
+    { title => 'Author',      key => 'author',      width => 16, color => 'author' },
     { title => 'Updated',     key => 'updated',     width => 10, format => \&format_date },
     { title => 'Downloads',   key => 'downloads',   width => 10, format => \&format_number, right => 1 },
     { title => 'Rating',      key => 'rating',      width => 6,  format => \&format_number, right => 1 },
@@ -34,13 +34,14 @@ my @COLUMNS = (
 # its number: that space is for Description, until Description is hidden too. The sorted column always stays.
 my @HIDE_ORDER = (
     ['rating', 30], ['downloads', 30], ['updated', 30],
-    ['description', 11], ['version', 0], ['owner', 0],
+    ['description', 11], ['author', 0],
 );
 
 # Tab goes through these in order, starting with the first. Installed mods always come first, and ties are
-# sorted by name. column is the key of the column to highlight, and compare compares two rows.
+# sorted by name, then author. column is the key of the column to highlight, and compare compares two rows.
 my @SORTS = (
     { title => 'Name',             column => 'name',      compare => sub { 0 } },
+    { title => 'Author',           column => 'author',    compare => sub { lc $_[0]{author} cmp lc $_[1]{author} } },
     { title => 'Recently updated', column => 'updated',   compare => sub { $_[1]{updated} cmp $_[0]{updated} } },
     { title => 'Most downloaded',  column => 'downloads', compare => sub { $_[1]{downloads} <=> $_[0]{downloads} } },
     { title => 'Top rated',        column => 'rating',    compare => sub { $_[1]{rating} <=> $_[0]{rating} } },
@@ -53,7 +54,7 @@ my %COLORS = (
     sorted    => '30;43',   # black on yellow: the sorted column's heading
     installed => '1;32',    # bold green: the check mark and names of installed mods
     name      => '1',
-    owner     => '36',      # cyan
+    author    => '36',      # cyan
     version   => '33',      # yellow
     help      => '2',       # dim
     selected  => '7',       # swaps the text and background colors
@@ -108,7 +109,7 @@ sub make_rows {
             rating      => $package->{rating_score} || 0,
             mark        => $is_installed ? "\x{2713}" : '',
             name        => clean($name),
-            owner       => clean($package->{owner}),
+            author      => clean($package->{owner}),    # Thunderstore calls this the owner
             version     => clean($latest->{version_number}),
             description => clean($latest->{description}),
             package     => $package,
@@ -149,7 +150,7 @@ sub sort_rows {
         $b->{installed} <=> $a->{installed}
             || $compare->($a, $b)
             || lc $a->{name} cmp lc $b->{name}
-            || lc $a->{owner} cmp lc $b->{owner}
+            || lc $a->{author} cmp lc $b->{author}
     } @{ $state->{rows} };
     $state->{selected} = $state->{top} = 0;
 }
@@ -234,10 +235,16 @@ sub lay_out {
 
     my $spare = spare_width($width, @shown);
     my $flexible = (grep { $_->{key} eq 'description' } @shown) ? 'description' : 'name';
-    return map {
-        my $size = $_->{width} + ($_->{key} eq $flexible ? $spare : 0);
-        [$_, $size > 1 ? $size : 1];
-    } @shown;
+    my ($left, @layout) = ($width);
+    for my $column (@shown) {
+        my $size = $column->{width} + ($column->{key} eq $flexible ? $spare : 0);
+        $size = 1     if $size < 1;
+        $size = $left if $size > $left;
+        last if $size < 1;    # only in tiny windows
+        push @layout, [$column, $size];
+        $left -= $size + 2;
+    }
+    return @layout;
 }
 
 # The space left after the columns' own widths and the two spaces between them.
@@ -250,41 +257,53 @@ sub spare_width {
 # The sorted column's heading gets its own color.
 sub format_headings {
     my ($layout, $width, $sorted) = @_;
-    return join_cells($width, map {
+    return join_cells($layout, $width, map {
         my ($column, $size) = @$_;
-        [$column, $size, $column->{title}, $column->{key} eq $sorted ? 'sorted' : 'heading'];
+        paint($column->{key} eq $sorted ? 'sorted' : 'heading', align($column, $size, $column->{title}));
     } @$layout);
 }
 
 # Colors each column if $colored is set. The selected row uses one style all the way across instead.
 sub format_row {
     my ($layout, $width, $row, $colored) = @_;
-    return join_cells($width, map {
+    return join_cells($layout, $width, map {
         my ($column, $size) = @$_;
         my $text = $row->{ $column->{key} };
         $text = $column->{format}->($text) if $column->{format};
-        my $color = $row->{installed} && $column->{key} eq 'name' ? 'installed' : $column->{color};
-        [$column, $size, $text, $colored ? $color : undef];
+        $column->{key} eq 'name'
+            ? format_name($row, $size, $colored)
+            : paint($colored && $column->{color}, align($column, $size, $text));
     } @$layout);
 }
 
-# Joins cells, each [column, width, text, color], into a line exactly $width columns wide.
+# "Name 1.2.3". If it's too long, the name is shortened and the version kept, unless that would leave fewer
+# than 8 columns for the name. In that case only the name is shown.
+sub format_name {
+    my ($row, $size, $colored) = @_;
+    my $color   = $colored && ($row->{installed} ? 'installed' : 'name');
+    my $version = " $row->{version}";
+    my $wanted  = text_width($row->{name});
+    my $room    = $size - text_width($version);
+    return paint($color, fit($row->{name}, $size)) if $room < $wanted && $room < 8;
+
+    my $name_size = $wanted < $room ? $wanted : $room;
+    return paint($color, fit($row->{name}, $name_size))
+        . paint($colored && 'version', fit($version, $size - $name_size));
+}
+
+# Cuts or pads a column's text to $size.
+sub align {
+    my ($column, $size, $text) = @_;
+    $text = ' ' x ($size - length $text) . $text if $column->{right} && length $text < $size;
+    return fit($text, $size);
+}
+
+# Joins cells, already sized to match the layout, into a line exactly $width columns wide.
 sub join_cells {
-    my ($width, @cells) = @_;
-    my ($line, $left) = ('', $width);
-    for my $cell (@cells) {
-        my ($column, $size, $text, $color) = @$cell;
-        if ($left < $width) {
-            my $gap = $left < 2 ? $left : 2;
-            $line .= ' ' x $gap;
-            $left -= $gap;
-        }
-        $size = $left if $size > $left;
-        $text = ' ' x ($size - length $text) . $text if $column->{right} && length $text < $size;
-        $line .= paint($color, fit($text, $size));
-        $left -= $size;
-    }
-    return $line . ' ' x $left;
+    my ($layout, $width, @cells) = @_;
+    my $used = 2 * $#cells;
+    $used += $_->[1] for @$layout;
+    return join('  ', @cells) . ' ' x ($width - $used);
 }
 
 # 2026-11-29T22:39:06Z -> 2026-11-29
@@ -311,7 +330,7 @@ sub fit {
     return '' if $width < 1;
     my ($out, $used, $out_short, $used_short) = ('', 0, '', 0);
     for my $char (split //, $text) {
-        my $size = $char =~ /[\p{Mn}\p{Me}]/ ? 0 : $char =~ /[\p{EA=W}\p{EA=F}]/ ? 2 : 1;
+        my $size = text_width($char);
         if ($used + $size > $width) {
             return $out_short . "\x{2026}" . ' ' x ($width - $used_short - 1);
         }
@@ -320,6 +339,14 @@ sub fit {
         ($out_short, $used_short) = ($out, $used) if $used < $width;
     }
     return $out . ' ' x ($width - $used);
+}
+
+# How many terminal columns the text takes up.
+sub text_width {
+    my ($text) = @_;
+    my $wide   = () = $text =~ /[\p{EA=W}\p{EA=F}]/g;
+    my $marks  = () = $text =~ /[\p{Mn}\p{Me}]/g;
+    return length($text) + $wide - $marks;
 }
 
 # ---- Terminal ----
