@@ -75,6 +75,10 @@ A `-` shows that a mod was removed outside the app. If the app cannot read the m
 
 The app did not install this version of the mod, or the mod changed outside the app. This does not mean that the mod has a problem. If the saved list has a newer version, the app shows that there may be an update.
 
+### The app found changed mod files
+
+Mods can change their own files. Thus, changed files do not always show that there is a problem. The app does not correct or delete these files. The result applies only to the time of the check.
+
 ### The app tells you to make the window larger
 
 Make the Terminal window larger. The app shows the question again and selects **Cancel**. To cancel without a larger window, push Esc. If the app tells you to push q, this closes the app.

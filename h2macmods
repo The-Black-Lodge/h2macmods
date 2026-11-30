@@ -1696,6 +1696,7 @@ sub read_at {
 #   found     => a version that was installed outside the app: { manifest, mod_id }. Everything above stays the same.
 #   returned  => whether it was removed and then came back. Its files need to be checked.
 #   removed   => "outside" or "app" if it was removed
+#   checked   => the last full check of its files: { time, changed (how many are changed, added or missing) }
 # File names are kept as bytes, with one character for each, so every name stays exactly the same.
 
 my $MODS_FORMAT = 1;
@@ -1902,6 +1903,47 @@ sub hash_file {
     my $same = @after && @now && !grep { $before[$_] != $after[$_] || $before[$_] != $now[$_] } 0, 1, 7, 9, 10;
     die "$path changed during the check.\n" unless $same;
     return $sha->hexdigest;
+}
+
+# Compares a mod's files now (from hash_files) with its record. Returns a hash of:
+#   files     => its files now
+#   unchanged, changed, added, missing => sorted names
+#   unknown   => names that are there now, but might not be from the package. Treat them as the user's files.
+#   packaged  => whether the record is a list of the package's files, for the version that's installed now
+#   same      => true only if every file was checked, and none is changed, added or missing
+# It doesn't show who changed a file, and a change doesn't mean anything is wrong.
+sub compare_files {
+    my ($record, $files) = @_;
+    my $old = $record && $record->{files} ? $record->{files} : {};
+    my %result = (files => $files, map { $_ => [] } qw(unchanged changed added missing unknown));
+    # Settings aren't part of the check, because they change in normal use.
+    my %names = map { $_ => 1 } keys %$files, grep { !m{\Aconfig/} } keys %$old;
+    for my $name (sort keys %names) {
+        my $type = !$files->{$name} ? 'missing' : !$old->{$name} ? 'added' : same_file($old->{$name}, $files->{$name}) ? 'unchanged' : 'changed';
+        push @{ $result{$type} }, $name;
+    }
+    $result{packaged} = $record && $record->{files} && $record->{source} eq 'thunderstore' && !$record->{found} ? 1 : 0;
+    $result{unknown}  = $result{packaged} ? $result{added} : [sort keys %$files];
+    $result{same}     = $record && $record->{files} && !@{ $result{changed} } && !@{ $result{added} } && !@{ $result{missing} } ? 1 : 0;
+    return \%result;
+}
+
+# Whether two results from hash_files are for the same contents. Special files can't be compared, so they never are.
+sub same_file {
+    my ($one, $two) = @_;
+    for my $key (qw(size sha256 link)) {
+        return 0 if defined $one->{$key} != defined $two->{$key} || (defined $one->{$key} && "$one->{$key}" ne "$two->{$key}");
+    }
+    return defined $one->{sha256} || defined $one->{link} ? 1 : 0;
+}
+
+# Checks a mod's files again just before a change. It dies if anything is different from the earlier check.
+sub check_same_files {
+    my ($paths, $files, $report) = @_;
+    my $now = hash_files($paths, $report);
+    my @different = grep { !$files->{$_} || !$now->{$_} || !same_file($files->{$_}, $now->{$_}) } sort keys %{ { %$files, %$now } };
+    die 'The mod files changed after the check: ' . display_name($different[0]) . ". Make a new plan.\n" if @different;
+    return 1;
 }
 
 # Moves a mod's folders, in the order given. It never replaces anything, and if a move fails it undoes the rest.
@@ -2377,6 +2419,52 @@ sub record_files {
     );
 }
 
+# Checks all of a mod's files in the background, saves a summary, and calls $done with compare_files' result. If it
+# can't, it calls $failed with the reason. Only call this for something the user chose to do.
+sub check_mod_files {
+    my ($state, $name, $done, $failed) = @_;
+    my $status  = $state->{mods}{$name};
+    my $problem = $state->{mods_error} || status_problem($status) || (!$status ? 'This mod is not installed.' : undef);
+    return $failed->("$problem\n") if $problem;
+    my %paths = mod_paths($state->{root}, $name, $status);
+    start_activity($state,
+        text => 'The app is checking the files of ' . display_name($name),
+        work => sub { my ($report) = @_; return hash_files(\%paths, $report) },
+        done => sub {
+            my ($files) = @_;
+            # It could have been moved, changed or removed during the check.
+            check_mods($state) or die "$state->{mods_error}\n";
+            my %now = mod_paths($state->{root}, $name, $state->{mods}{$name} || '');
+            die "The mod moved during the check. Try again.\n"
+                if ($state->{mods}{$name} || '') ne $status || join("\0", map { $_, $now{$_} } sort keys %now) ne join("\0", map { $_, $paths{$_} } sort keys %paths);
+            my $record = $state->{records}{$name};
+            my $result = compare_files($record, $files);
+            if ($record && $record->{files} && !$state->{records_error}) {
+                my $new = { %$record, checked => { time => time, changed => @{ $result->{changed} } + @{ $result->{added} } + @{ $result->{missing} } } };
+                # A mod that came back can be trusted again only if all of its files are the same.
+                delete $new->{returned} if $result->{same};
+                save_mod_records($state, { %{ $state->{records} }, $name => $new });
+                update_lists($state);
+            }
+            $done->($result);
+        },
+        failed   => $failed,
+        canceled => sub { $failed->("The check was canceled.\n") },
+    );
+}
+
+# Describes the last full check of a mod's files.
+sub describe_check {
+    my ($state, $row) = @_;
+    my $record = $state->{records}{ $row->{package}{full_name} };
+    return 'not checked' unless $record && $record->{checked};
+    my ($time, $changed) = @{ $record->{checked} }{qw(time changed)};
+    my $start = !$changed ? 'no files changed' : $changed == 1 ? '1 file changed' : "$changed files changed";
+    my $since = $record->{source} eq 'thunderstore' ? 'since the app installed this mod' : 'since the app found this mod';
+    return "$start $since. Last check: " . format_time($time) . '. The files can be different now.'
+        . ($changed ? ' Mods can change their own files, so this does not show that there is a problem.' : '');
+}
+
 # Describes what the app knows about an installed or removed mod.
 sub describe_mod {
     my ($state, $row) = @_;
@@ -2560,7 +2648,14 @@ sub detail_items {
             { id => 'description', text => "Description: $row->{description}" },
         )),
         { id => 'status', text => 'On this Mac: ' . ($state->{mods_error} || describe_mod($state, $row)) },
-        ($row->{installed} ? { id => 'installed_version', text => 'Installed version: ' . describe_version($state, $row) } : ()),
+        ($row->{installed} ? (
+            { id => 'installed_version', text => 'Installed version: ' . describe_version($state, $row) },
+            { id => 'checked', text => 'Mod files: ' . describe_check($state, $row) },
+            { id => 'check', text => 'Check the files of this mod', run => sub {
+                my $failed = sub { $state->{message} = clean($_[0]) };
+                check_mod_files($state, $mod, sub { $state->{message} = 'The file check is complete. Open the mod details to see the result.' }, $failed);
+            } },
+        ) : ()),
         { id => 'list', text => describe_list($state, 'thunderstore', time) },
         $row->{installed}
             ? { id => 'toggle', text => $row->{off} ? 'Enable this mod' : 'Disable this mod', run => sub { toggle_selected($state) } }

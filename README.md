@@ -91,7 +91,9 @@ The app saves data about each mod, but it does not change the mod files. The fir
 
 The app cannot confirm the version of a mod that it did not install. It uses only the saved mod list to look for updates to these mods. It does not send a request for each mod. If a newer version is available, the app shows that there may be an update.
 
-If you remove a mod outside the app, the app keeps its record. If the two copies of the records are damaged, the app keeps them with new names. Then it makes new records.
+To check all the files of a mod, open its details and select **Check the files of this mod**. The app compares the files with its record. It shows how many files changed and the date of the check. The app does not know what changed a file. Mods can change their own files, so a change does not show that there is a problem. Changed settings are normal, so the app does not report them.
+
+If you remove a mod outside the app, the app keeps its record. If the mod comes back, its version is not confirmed until you check its files and they are the same. If the two copies of the records are damaged, the app keeps them with new names. Then it makes new records.
 
 h2macos does not use `H2_MOD_ROOT`. If you set it to a different folder, the top line of the app shows this.
 
