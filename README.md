@@ -38,7 +38,8 @@ The first screen is Landing. From there, you can go to these screens:
 
 - **Installed mods** shows all your installed mods, with or without Thunderstore data. It also shows mods that were removed outside the app.
 - **Browse mods** shows all mods that the app does not hide.
-- **Updates**, **Setup**, and **Troubleshooting** show functions that are not available at this time.
+- **Setup** finds Hades II. Its other functions are not available at this time.
+- **Updates** and **Troubleshooting** show some functions that are not available at this time.
 - **Activity** shows the tasks from this session, with their results and errors. If you can cancel a task, select it and push Enter.
 
 You can also open the Discord, the wiki, and the h2macmods repository from Landing. The app shows each address. It opens a page only when you select it.
@@ -46,6 +47,16 @@ You can also open the Discord, the wiki, and the h2macmods repository from Landi
 In a mod list, push Enter to see the details of a mod. Each list keeps its position and sort order until you close the app. If the selected mod leaves the list, the app tells you and selects the nearest mod.
 
 When a task is complete, the app does not move you to a different screen. The first time that you start the app, **Set up h2macos** is the first line.
+
+### Find Hades II
+
+When the app starts, it looks for the Steam version of Hades II in all Steam libraries. It only reads the files. It makes sure that the Steam record, the Mac files, and the app agree. Other versions of the game are not supported.
+
+If there is one copy and the app can check all the libraries, it uses that copy. In other conditions, open **Setup** and select a copy. The app remembers your selection. If that copy is not available, the app asks again. It does not use a different copy automatically.
+
+If the app does not find the game, you can enter the location of `Hades II.app`, its folder, or its Steam library. You can paste the location, and then push Enter. If a drive is not connected, the app does not make a folder for it.
+
+The app uses the Steam depot and manifest IDs to identify the version. It shows the Steam build and game version only for information. If Steam is busy or the app cannot read the Steam data, the game is not ready for changes. At this time, the app does not change the game.
 
 ## Read the list
 
@@ -99,7 +110,13 @@ h2macos does not use `H2_MOD_ROOT`. If you set it to a different folder, the top
 
 ## App data
 
-The app has a private folder for its data: `~/Library/Application Support/h2macmods`. This folder is separate from the mods, h2macos, and the game. Only your Mac user can open it. The app saves the mod records, the data that it needs to reject older lists, and the fact that you started it before.
+The app has a private folder for its data: `~/Library/Application Support/h2macmods`. This folder is separate from the mods, h2macos, and the game. Only your Mac user can open it. The app saves this data:
+
+- The mod records
+- The steps of a mod change, so it can complete or undo the change
+- The Steam library that you select
+- The data that it needs to reject older lists
+- The fact that you started it before
 
 The app saves each record in one step. It keeps a backup of the last good copy. If the app cannot read a record, it does not guess or replace it. If a newer app version saved the record, an older version does not replace it.
 
@@ -162,7 +179,7 @@ The app selects Cancel first. The marks `>` and `<` also show the selected butto
 
 These rules prevent an accidental change:
 
-- The app ignores pasted text. It also ignores keys that you pushed before the question opened.
+- The app ignores pasted text when a question is open. It also ignores keys that you pushed before the question opened.
 - To confirm a change, wait a short time after the last key. Then push Enter one time.
 - Before the change, the app examines the plan again. If the plan changed, read the new plan and make your selection again.
 - If the window size changes, the app selects Cancel.
@@ -212,6 +229,7 @@ The script has separate sections for these functions:
 - Run slow work in the background
 - Check signed release data
 - Save private app data and public lists
+- Find Hades II and its version
 - Check and unpack mod packages
 - Find installed mods and plan changes
 - Keep records of the mods

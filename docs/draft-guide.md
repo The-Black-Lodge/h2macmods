@@ -16,7 +16,20 @@ The installation text is not ready.
 
 ## 3. h2macos setup
 
-The setup text is not ready.
+### Find Hades II
+
+The app looks for the Steam version of Hades II when it starts.
+
+1. Open **Setup**.
+2. If there is more than one copy, select the copy to use.
+3. If the app did not find the game, select **Enter the location of Hades II or its Steam library**.
+4. Type or paste the location, and then push Enter.
+
+If the game is on a different drive, connect the drive. Then select **Find Hades II**. The app supports only the Steam version. It only reads the files when it looks for the game.
+
+### Install h2macos
+
+The installation text is not ready.
 
 ## 4. Operation
 
