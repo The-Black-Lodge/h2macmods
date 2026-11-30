@@ -36,7 +36,7 @@ Terminal can use the Page Up, Page Down, Home, and End keys to move its own wind
 
 The first screen is Landing. From there, you can go to these screens:
 
-- **Installed mods** shows your installed mods that are on Thunderstore.
+- **Installed mods** shows all your installed mods, with or without Thunderstore data. It also shows mods that were removed outside the app.
 - **Browse mods** shows all mods that the app does not hide.
 - **Updates**, **Setup**, and **Troubleshooting** show functions that are not available at this time.
 - **Activity** shows the tasks from this session, with their results and errors. If you can cancel a task, select it and push Enter.
@@ -49,7 +49,7 @@ When a task is complete, the app does not move you to a different screen. The fi
 
 ## Read the list
 
-The list shows installed mods first. A green name and a ✓ show that a mod is enabled. A dim name and a ○ show that a mod is disabled.
+The list shows installed mods first. A green name and a ✓ show that a mod is enabled. A dim name and a ○ show that a mod is disabled. A `!` shows that the folders of a mod need attention. A `-` shows that a mod was removed outside the app.
 
 Push Tab to change the sort order. The app sorts installed mods and other mods separately. These are the sort orders:
 
@@ -79,15 +79,25 @@ The app hides deprecated mods and NSFW mods that are not installed. The top line
 
 The app uses this folder: `~/Library/Application Support/h2macos`. To use a different folder, set `H2_MOD_ROOT`.
 
-An installed mod has a folder in `plugins/` or `disabled/plugins/`. The name of the folder is the Thunderstore `Namespace-Name`. The list does not show a folder if its name is not the name of a Thunderstore mod.
+An installed mod has a folder in `plugins/` or `disabled/plugins/`. The name of the folder is the Thunderstore `Namespace-Name`. The list also shows mods that are not on Thunderstore. It does not show `Hell2Modding-GLOBAL`, because h2macos makes this folder.
 
-The app examines these folders when it starts. It also examines them when you enable or disable a mod.
+The app examines these folders when it starts, when you push r, and when you enable or disable a mod. This quick check does not show if files are unchanged. If the app cannot read the folders, it does not say that mods were removed.
+
+If a mod has an enabled copy and a disabled copy, the app does not select one. If only some of its folders moved, the app also does not change the mod. Open the details of the mod to see the problem.
+
+### Mod records
+
+The app saves data about each mod, but it does not change the mod files. The first time that it finds a mod, it records the size and checksum of each file. This can take some time. These files are only a starting point. They do not show which files came with the mod. The app does not include the files in `config/`.
+
+The app cannot confirm the version of a mod that it did not install. It uses only the saved mod list to look for updates to these mods. It does not send a request for each mod. If a newer version is available, the app shows that there may be an update.
+
+If you remove a mod outside the app, the app keeps its record. If the two copies of the records are damaged, the app keeps them with new names. Then it makes new records.
 
 h2macos does not use `H2_MOD_ROOT`. If you set it to a different folder, the top line of the app shows this.
 
 ## App data
 
-The app has a private folder for its data: `~/Library/Application Support/h2macmods`. This folder is separate from the mods, h2macos, and the game. Only your Mac user can open it. At this time, the app saves only that you started it before, and the data that it needs to reject older lists.
+The app has a private folder for its data: `~/Library/Application Support/h2macmods`. This folder is separate from the mods, h2macos, and the game. Only your Mac user can open it. The app saves the mod records, the data that it needs to reject older lists, and the fact that you started it before.
 
 The app saves each record in one step. It keeps a backup of the last good copy. If the app cannot read a record, it does not guess or replace it. If a newer app version saved the record, an older version does not replace it.
 
@@ -156,7 +166,7 @@ The app does not replace a folder. If it cannot move one of the folders of a mod
 
 If you disable more than one mod and there is an error, the app stops. The mods that it disabled before the error stay disabled.
 
-If a mod is disabled, enable it before you install it again. If you do not, there can be two copies of the mod. The app then shows the mod as enabled, but it cannot move the mod. To correct this problem, move one copy to a different location.
+If a mod is disabled, enable it before you install it again. If you do not, there can be two copies of the mod. The app then shows a `!` and does not move the mod. To correct this problem, move one copy to a different location.
 
 ## Signed release data
 
@@ -184,6 +194,7 @@ The script has separate sections for these functions:
 - Check signed release data
 - Save private app data and public lists
 - Find and move installed mods
+- Keep records of the mods
 - Keep the current screens, lists, and tasks
 - Ask before a change
 - Show the list

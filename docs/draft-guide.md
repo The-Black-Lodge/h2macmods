@@ -65,13 +65,23 @@ If Hades II is open, close it. Then try again.
 
 If the app cannot move a folder, read the message. Do not delete or replace mod files. The app does not replace a folder that is already there.
 
+### A mod has a `!` or `-`
+
+A `!` shows that the folders of a mod need attention. Open the details of the mod to see the problem. The app does not correct it automatically. Do not delete a copy until you know which copy to keep.
+
+A `-` shows that a mod was removed outside the app. If the app cannot read the mod folders, it does not show this symbol for all mods. It tells you that it cannot check them.
+
+### The version of a mod is not confirmed
+
+The app did not install this version of the mod, or the mod changed outside the app. This does not mean that the mod has a problem. If the saved list has a newer version, the app shows that there may be an update.
+
 ### The app tells you to make the window larger
 
 Make the Terminal window larger. The app shows the question again and selects **Cancel**. To cancel without a larger window, push Esc. If the app tells you to push q, this closes the app.
 
 ## 6. Privacy and backups
 
-The app downloads the full mod list from Thunderstore. It does not send your list of installed mods. The app saves the mod list on your Mac, so you can use it without the internet. To delete the saved lists, open **Troubleshooting** and select **Clear saved lists**.
+The app downloads the full mod list from Thunderstore. It does not send your list of installed mods. The app saves the mod list on your Mac, so you can use it without the internet. When the app finds an existing mod, it records data about the mod and its files on your Mac. It does not send a request for that mod. To delete the saved lists, open **Troubleshooting** and select **Clear saved lists**.
 
 If you open a link, your browser sends a request to that site. The app opens a link only when you select it.
 

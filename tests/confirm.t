@@ -15,7 +15,7 @@ sub open_question {
     my (@text) = @_;
     @ran   = ();
     $plan  = ['A'];
-    $state = main::new_state(root => "$root/mods", screens => [{ name => 'landing' }, { name => 'browse' }]);
+    $state = main::new_state(root => "$root/mods", data_root => "$root/home/data", cache_root => "$root/home/cache", screens => [{ name => 'landing' }, { name => 'browse' }]);
     main::ask($state,
         plan     => sub { ref $plan ? [@$plan] : die "Not possible now.\n" },
         question => sub { return { title => 'Change these?', text => [@text ? @text : "Mods: @{ $_[0] }"], action => 'Change' } },

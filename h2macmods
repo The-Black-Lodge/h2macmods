@@ -426,12 +426,40 @@ sub prepare_rows {
     return \@rows;
 }
 
-# Updates a row to match its status from find_installed: 'on', 'off', or undef if it isn't installed.
+# Updates a row to match its status from inspect_mods, 'removed', or undef if it isn't installed.
 sub set_status {
     my ($row, $status) = @_;
-    $row->{installed} = $status ? 1 : 0;
-    $row->{off}       = $status && $status eq 'off' ? 1 : 0;
-    $row->{mark}      = $row->{off} ? "\x{25CB}" : $status ? "\x{2713}" : '';
+    $status = '' unless defined $status;
+    $row->{status}    = $status;
+    $row->{installed} = $status && $status ne 'removed' ? 1 : 0;
+    $row->{off}       = $status eq 'off' || $status eq 'removed' ? 1 : 0;
+    $row->{mark}      = $status eq 'on' ? "\x{2713}" : $status eq 'off' ? "\x{25CB}" : $status eq 'removed' ? '-' : $status ? '!' : '';
+}
+
+# Makes a row for a mod that isn't in the Thunderstore list, using only what's on this Mac.
+sub local_row {
+    my ($name, $record, $status) = @_;
+    my ($author, $title) = split /-/, display_name($name), 2;
+    ($author, $title) = ('', $author) unless defined $title;
+    $title =~ tr/_/ /;
+    $title = clean($title);
+    $author = clean($author);
+    my ($version) = record_version($record);
+    my $collator = Unicode::Collate->new(level => 1);
+    my $row = {
+        name => $title, name_key => $collator->getSortKey($title), author => $author, author_key => $collator->getSortKey($author),
+        version => clean($version), description => '', updated => '', downloads => 0, rating => 0, local => 1,
+        package => { full_name => $name },
+    };
+    set_status($row, $status);
+    return $row;
+}
+
+# Folder names are bytes. This is only for showing them.
+sub display_name {
+    my ($name) = @_;
+    utf8::decode($name);
+    return $name;
 }
 
 # Mod authors write this text, so remove anything that could control the terminal.
@@ -1123,12 +1151,41 @@ sub staging_folder {
 # A mod is a folder named Namespace-Name in plugins/, sometimes with another in plugins_data/. The loader uses
 # files from both. Disabling a mod moves them to the same places under disabled/, where it doesn't look.
 
-# Returns the installed mods as Namespace-Name => 'on' or 'off'. A mod in both places is on.
+my $LOADER_MOD = 'Hell2Modding-GLOBAL';    # the loader makes this folder, and it isn't a mod
+
+# Returns the status of every installed mod, as Namespace-Name => status. It only looks at folder names, and it
+# dies if any of the folders can't be read, so mods are never called removed by mistake.
+#   on, off => all of its folders are in the enabled or disabled place
+#   both    => it has an enabled copy and a disabled copy
+#   split   => some of its folders are enabled and some are disabled
+# With $known, it also looks for those mods' data folders:
+#   partial => only its data folder is left
+sub inspect_mods {
+    my ($root, $known) = @_;
+    my %in;
+    for my $place ('plugins', 'plugins_data', 'disabled/plugins', 'disabled/plugins_data') {
+        $in{$place} = { map { $_ => 1 } grep { $_ ne $LOADER_MOD } mod_folders("$root/$place") };
+    }
+    my ($on, $on_data, $off, $off_data) = @in{'plugins', 'plugins_data', 'disabled/plugins', 'disabled/plugins_data'};
+    my %status;
+    for my $name (keys %$on, keys %$off) {
+        $status{$name} = $on->{$name} && $off->{$name} ? 'both'
+            : $on->{$name} ? ($off_data->{$name} ? 'split' : 'on')
+            :                ($on_data->{$name} ? 'split' : 'off');
+    }
+    for my $name (keys %{ $known || {} }) {
+        $status{$name} ||= 'partial' if $on_data->{$name} || $off_data->{$name};
+    }
+    return \%status;
+}
+
+# Returns whether each installed mod's main folder is enabled, as Namespace-Name => 'on' or 'off'. A mod in both
+# places is on.
 sub find_installed {
     my ($root) = @_;
     return {
-        (map { $_ => 'off' } mod_folders("$root/disabled/plugins")),
-        (map { $_ => 'on' } mod_folders("$root/plugins")),
+        (map { $_ => 'off' } grep { $_ ne $LOADER_MOD } mod_folders("$root/disabled/plugins")),
+        (map { $_ => 'on' } grep { $_ ne $LOADER_MOD } mod_folders("$root/plugins")),
     };
 }
 
@@ -1139,6 +1196,17 @@ sub mod_folders {
         die "Cannot read $path: $!\n";
     };
     return grep { !/^\./ && -d "$path/$_" } readdir $dir;
+}
+
+# Why a mod with this status can't be changed, or undef if it can.
+sub status_problem {
+    my ($status) = @_;
+    my %problems = (
+        both    => 'This mod has an enabled copy and a disabled copy.',
+        split   => 'Some folders of this mod are enabled, and some are disabled.',
+        partial => 'Only the data folder of this mod is there.',
+    );
+    return $problems{ $status || '' };
 }
 
 # Disables a mod and every active mod that needs it. Returns (message), or (undef, names) without moving
@@ -1240,16 +1308,249 @@ sub needed_to_enable {
 # the latest version on Thunderstore may need different mods.
 sub dependencies {
     my ($folder) = @_;
+    my $manifest = read_manifest($folder) or return;
+    my $needs = $manifest->{dependencies};
+    return map { is_text($_) && /^([^-]+-[^-]+)-[^-]+$/ ? $1 : () } ref $needs eq 'ARRAY' ? @$needs : ();
+}
+
+# Returns an installed mod's manifest, or undef if it doesn't have one.
+sub read_manifest {
+    my ($folder) = @_;
     open my $file, '<:raw', "$folder/manifest.json" or do {
         return if $!{ENOENT};
         die "Cannot read $folder/manifest.json: $!\n";
     };
+    die "Cannot read $folder/manifest.json\n" unless -f $file && -s _ < 1024 * 1024;
     my $json = do { local $/; <$file> };
+    $json = '' unless defined $json;
     $json =~ s/^\xEF\xBB\xBF//;
     my $manifest = eval { JSON::PP->new->utf8->relaxed->decode($json) };
     die "Cannot read the dependencies in $folder/manifest.json\n" unless ref $manifest eq 'HASH';
-    my $needs = $manifest->{dependencies};
-    return map { /^([^-]+-[^-]+)-[^-]+$/ ? $1 : () } ref $needs eq 'ARRAY' ? @$needs : ();
+    return $manifest;
+}
+
+# ---- Mod records: no terminal code here ----
+
+# The "mods" record has what the app knows about each mod, as Namespace-Name => a hash of:
+#   source    => thunderstore if the app installed it, or existing
+#   chosen    => whether the user chose it. If not, it's only there because another mod needs it.
+#   version   => the package's version, or for an existing mod, its manifest's. It can be empty.
+#   confirmed => whether the app knows that's right
+#   needs     => what that version needs, such as Namespace-Name-1.0.0
+#   manifest  => the version in the installed manifest. This can be wrong, so it's only used to notice changes.
+#   package   => the package's own manifest data, for mods the app installed
+#   mod_id    => the ID that h2macos uses, or undef if it isn't clear. It isn't always the package's name.
+#   files     => its files when it was installed or first found, or undef if they haven't been recorded yet. For an
+#                existing mod, this doesn't show which files came with it. See hash_files.
+#   found     => a version that was installed outside the app: { manifest, mod_id }. Everything above stays the same.
+#   returned  => whether it was removed and then came back. Its files need to be checked.
+#   removed   => "outside" or "app" if it was removed
+# File names are kept as bytes, with one character for each, so every name stays exactly the same.
+
+my $MODS_FORMAT = 1;
+
+# Opens the records. Returns (records, error). If there's an error, they can't be changed, and no mod is tracked.
+# Two damaged copies are kept under a new name, then every mod starts again as an existing mod.
+sub open_records {
+    my ($data_root) = @_;
+    my $loaded = eval { load_record($data_root, 'mods', $MODS_FORMAT) } or return ({}, $@);
+    my $status = $loaded->{status};
+    my $data   = $loaded->{data};
+    return ($data, undef) if $status =~ /^(?:ok|backup)$/ && ref $data eq 'HASH' && !grep { ref ne 'HASH' } values %$data;
+    return ({}, undef) if $status eq 'missing';
+    return ({}, "A newer version of h2macmods saved the mod records. Update the app to use them.\n") if $status eq 'too_new';
+    return ({}, "The app cannot open the mod records. $loaded->{error}") if $status eq 'unreadable';
+
+    my $kept = eval {
+        for my $path (grep { -e $_ } map { "$data_root/mods.json$_" } '', '.backup') {
+            my $new = sprintf '%s.damaged-%d', $path, int(Time::HiRes::time() * 1_000_000);
+            rename $path, $new or die "Cannot keep the damaged record $path: $!\n";
+        }
+        1;
+    };
+    return ({}, $kept ? undef : $@);
+}
+
+# Returns a new copy of the records that matches the mods on this Mac. $mods is from inspect_mods, and $details
+# has read_mod's result for each one. It never reads or changes a mod's files, and never looks anything up online.
+sub update_records {
+    my ($records, $mods, $details) = @_;
+    my %new;
+    for my $name (keys %$records, keys %$mods) {
+        next if $new{$name};
+        my $old    = $records->{$name};
+        my $status = $mods->{$name};
+        my $now    = $details->{$name};
+        if (!$old) {
+            $new{$name} = {
+                source => 'existing', chosen => 1, confirmed => 0, version => $now->{version}, manifest => $now->{version},
+                needs => $now->{needs}, mod_id => $now->{mod_id}, files => undef,
+            };
+            next;
+        }
+        my $record = $new{$name} = {%$old};
+        if (!$status) {
+            $record->{removed} ||= 'outside';
+            next;
+        }
+        $record->{returned} = 1 if delete $record->{removed};
+        # A different copy could be found for a mod that needs attention, so wait until that's fixed.
+        next if status_problem($status) || !$now;
+        if ($now->{version} eq $old->{manifest}) {
+            delete $record->{found};
+        }
+        else {
+            $record->{found} = { manifest => $now->{version}, mod_id => $now->{mod_id} };
+        }
+    }
+    return \%new;
+}
+
+# Returns the record for a mod that the app just installed. %details has its version, needs, chosen, manifest,
+# package, mod_id and files.
+sub installed_record {
+    my (%details) = @_;
+    return { source => 'thunderstore', confirmed => 1, map { $_ => $details{$_} } qw(version needs chosen manifest package mod_id files) };
+}
+
+# Returns (version, whether it's confirmed) for a mod now. The version can be empty.
+sub record_version {
+    my ($record) = @_;
+    return ('', 0) unless $record;
+    return ($record->{found}{manifest}, 0) if $record->{found};
+    return ($record->{version}, $record->{confirmed} && !$record->{returned} ? 1 : 0);
+}
+
+# Compares a mod's version with the newest one in the saved Thunderstore list. $latest is undef if it isn't listed.
+# Returns update, maybe, not confirmed, current or not listed.
+sub update_status {
+    my ($record, $latest) = @_;
+    return 'not listed' unless defined $latest;
+    my ($version, $confirmed) = record_version($record);
+    my $newer = parse_version($version) && parse_version($latest) ? compare_versions($latest, $version) > 0 : undef;
+    return 'not confirmed' if !defined $newer || (!$newer && !$confirmed);
+    return $confirmed ? ($newer ? 'update' : 'current') : 'maybe';
+}
+
+# Reads a mod's manifest, and works out the ID that h2macos will use. It returns empty values for anything that
+# can't be read or isn't clear.
+sub read_mod {
+    my ($folder) = @_;
+    my ($version, @needs) = ('');
+    my $manifest = eval { read_manifest($folder) };
+    if ($manifest) {
+        $version = $manifest->{version_number} if is_text($manifest->{version_number});
+        @needs = grep { is_text($_) } @{ $manifest->{dependencies} } if ref $manifest->{dependencies} eq 'ARRAY';
+    }
+    my %ids = map { $_ => 1 } eval { mod_ids($folder) };
+    return { version => "$version", needs => [map { "$_" } @needs], mod_id => keys %ids == 1 ? (keys %ids)[0] : undef };
+}
+
+# Returns the ID for every main.lua, the same way as the loader: from the nearest folder with a manifest.json, up
+# to any second hyphen. It dies if it can't check all of them, or if there's a link, because the loader follows them.
+sub mod_ids {
+    my ($top) = @_;
+    my (@ids, $visit);
+    $visit = sub {
+        my ($folder, $id) = @_;
+        opendir my $dir, $folder or die "Cannot read $folder: $!\n";
+        my @names = grep { !/\A\.\.?\z/ } readdir $dir;
+        if (-e "$folder/manifest.json") {
+            ($id) = File::Basename::basename($folder) =~ /\A([^-]*(?:-[^-]*)?)/;
+        }
+        for my $name (@names) {
+            my $path = "$folder/$name";
+            lstat $path or die "Cannot read $path: $!\n";
+            die "The mod has a link: $path\n" if -l _;
+            if (-d _) { $visit->($path, $id) }
+            elsif ($name eq 'main.lua') { push @ids, defined $id ? $id : die "There is no manifest for $path\n" }
+        }
+    };
+    my $ok = !-l $top && eval { $visit->($top, undef); 1 };
+    my $error = $@;
+    undef $visit;    # it refers to itself, so Perl wouldn't free it
+    die $error || "The mod is a link: $top\n" unless $ok;
+    return @ids;
+}
+
+# Returns a mod's enabled or disabled folders, as plugins and plugins_data => path. Use it only if the status is on
+# or off. Settings aren't included, because they change in normal use.
+sub mod_paths {
+    my ($root, $name, $status) = @_;
+    my $base = $status eq 'off' ? "$root/disabled" : $root;
+    return map { $_ => "$base/$_/$name" } grep { -e "$base/$_/$name" || -l "$base/$_/$name" } qw(plugins plugins_data);
+}
+
+# Checks every file in some folders, given as a name for each folder => its path. Returns each file as
+# NAME/path/to/file => a hash of size and sha256, or link, or other. Links aren't followed. It dies if a file can't
+# be read, or changes while it's being read. This can be slow, so use it in a task.
+sub hash_files {
+    my ($paths, $report) = @_;
+    my %found;
+    my $total = 0;
+    my $visit;
+    $visit = sub {
+        my ($name, $path) = @_;
+        my @info = lstat $path or die "Cannot read $path: $!\n";
+        if (-l _) {
+            my $target = readlink $path;
+            die "Cannot read $path: $!\n" unless defined $target;
+            $found{$name} = { link => $target };
+        }
+        elsif (-d _) {
+            opendir my $dir, $path or die "Cannot read $path: $!\n";
+            $visit->("$name/$_", "$path/$_") for grep { !/\A\.\.?\z/ } readdir $dir;
+        }
+        elsif (-f _) {
+            $total += $info[7];
+            $found{$name} = { path => $path, size => $info[7] };
+        }
+        else {
+            $found{$name} = { other => 1 };
+        }
+    };
+    my $ok    = eval { $visit->($_, $paths->{$_}) for sort keys %$paths; 1 };
+    my $error = $@;
+    undef $visit;    # it refers to itself, so Perl wouldn't free it
+    die $error unless $ok;
+
+    my ($done, $shown) = (0, 0);
+    for my $name (sort keys %found) {
+        my $path = delete $found{$name}{path};
+        next unless defined $path;
+        $found{$name}{sha256} = hash_file($path, $found{$name}{size}, sub {
+            $done += $_[0];
+            return if !$report || $done - $shown < 4 * 1024 * 1024;
+            $report->($done, $total);
+            $shown = $done;
+        });
+    }
+    return \%found;
+}
+
+sub hash_file {
+    my ($path, $size, $read) = @_;
+    sysopen my $file, $path, Fcntl::O_RDONLY() | Fcntl::O_NOFOLLOW() | Fcntl::O_NONBLOCK() or die "Cannot open $path: $!\n";
+    binmode $file;
+    die "$path changed during the check.\n" unless -f $file;
+    # These times include fractions of a second, so quick changes are found too.
+    my @before = Time::HiRes::stat($file);
+    die "$path changed during the check.\n" unless @before && $before[7] == $size;
+    my $sha = Digest::SHA->new(256);
+    while (1) {
+        my $count = sysread $file, my $part, 1024 * 1024;
+        next if !defined $count && $!{EINTR};
+        die "Cannot read $path: $!\n" unless defined $count;
+        last if !$count;
+        $sha->add($part);
+        $read->($count) if $read;
+    }
+    my @after = Time::HiRes::stat($file);
+    my @now   = Time::HiRes::lstat($path);
+    # device, inode, size, modified and changed
+    my $same = @after && @now && !grep { $before[$_] != $after[$_] || $before[$_] != $now[$_] } 0, 1, 7, 9, 10;
+    die "$path changed during the check.\n" unless $same;
+    return $sha->hexdigest;
 }
 
 # Moves a mod's folders, in the order given. It never replaces anything, and if a move fails it undoes the rest.
@@ -1311,6 +1612,9 @@ sub new_state {
         screens  => [{ name => 'landing' }],
         lists    => { map { $_ => { rows => [], sort => 0, selected => 0, top => 0 } } qw(installed browse) },
         all      => [],      # a row for every package
+        local    => [],      # a row for each installed mod that isn't in the Thunderstore list
+        mods     => {},      # each installed mod's status (see inspect_mods)
+        records  => {},      # see Mod records
         total    => 0,
         info     => { map { $_ => {} } keys %LISTS },    # about each saved list
         tasks    => [],
@@ -1335,7 +1639,7 @@ sub current_row {
     my ($state) = @_;
     my $screen = screen($state);
     if ($screen->{name} eq 'details') {
-        my ($row) = grep { $_->{package}{full_name} eq $screen->{mod} } @{ $state->{all} };
+        my ($row) = grep { $_->{package}{full_name} eq $screen->{mod} } @{ $state->{all} }, @{ $state->{local} };
         return $row;
     }
     my $list = current_list($state) or return;
@@ -1521,10 +1825,9 @@ sub use_list {
     my ($state, $name, $list) = @_;
     my $info = $state->{info}{$name};
     if ($name eq 'thunderstore') {
-        my $installed = find_installed($state->{root});
         $state->{total} = @{ $list->{data} };
         $state->{all}   = $list->{data};
-        update_lists($state, $installed);
+        update_lists($state);
     }
     else {
         $info->{data} = $list->{data};
@@ -1612,12 +1915,162 @@ sub format_size {
     return $bytes < 1_000_000 ? int($bytes / 1000 + 0.999) . ' KB' : sprintf '%.1f MB', $bytes / 1_000_000;
 }
 
+# Looks for changes to the installed mods, without checking their files. Returns true if it worked. If it can't
+# read the mod folders, everything stays as it was, and the app says it can't check.
+sub check_mods {
+    my ($state) = @_;
+    if (!$state->{records_open}) {
+        @$state{qw(records records_error)} = open_records($state->{data_root});
+        $state->{records_open} = 1;
+    }
+    my ($mods, $records, $changed);
+    my $ok = eval {
+        # A missing folder is only normal if there haven't been any mods.
+        my $had_mods = grep { !$_->{removed} } values %{ $state->{records} };
+        die "The mod folder is not there.\n" if !-d $state->{root} && ($had_mods || -l $state->{root});
+        $mods = inspect_mods($state->{root}, $state->{records});
+        my %details;
+        for my $name (grep { !status_problem($mods->{$_}) } keys %$mods) {
+            my %paths = mod_paths($state->{root}, $name, $mods->{$name});
+            $details{$name} = read_mod($paths{plugins});
+        }
+        $details{$_} ||= { version => '', needs => [], mod_id => undef } for keys %$mods;
+        $records = update_records($state->{records}, $mods, \%details);
+        1;
+    };
+    if (!$ok) {
+        $state->{mods_error} = 'The app cannot check the installed mods. ' . clean($@);
+        $state->{message}    = $state->{mods_error};
+        return 0;
+    }
+    $state->{mods_error} = undef;
+    $state->{mods}       = $mods;
+    save_mod_records($state, $records) if !$state->{records_error};
+    update_lists($state);
+    record_files($state);
+    return 1;
+}
+
+# Saves the records if they changed. If it can't, the app keeps the old ones and says why.
+sub save_mod_records {
+    my ($state, $records) = @_;
+    my $json = JSON::PP->new->canonical;
+    return 1 if $json->encode($records) eq $json->encode($state->{records});
+    my $saved = eval {
+        private_folder($state->{data_root});
+        save_record($state->{data_root}, 'mods', $MODS_FORMAT, $records);
+    };
+    if (!$saved) {
+        $state->{message} = clean($@);
+        return 0;
+    }
+    $state->{records} = $records;
+    return 1;
+}
+
+# Records the files of mods that don't have a list yet. It happens once for each mod, and only reads its files.
+sub record_files {
+    my ($state) = @_;
+    return if $state->{recording} || $state->{records_error};
+    my %todo;
+    for my $name (grep { !$state->{records}{$_}{files} && !$state->{not_recorded}{$_} } keys %{ $state->{records} }) {
+        my $status = $state->{mods}{$name} or next;
+        next if status_problem($status);
+        $todo{$name} = { mod_paths($state->{root}, $name, $status) };
+    }
+    return unless %todo;
+
+    my $end = sub { $state->{recording} = 0 };
+    $state->{recording} = 1;
+    start_activity($state,
+        text => 'The app is recording the files of your existing mods',
+        work => sub {
+            my ($report) = @_;
+            # Every mod's files together, so there's one total. If one mod has a problem, do them one at a time.
+            my %paths = map { my $name = $_; map { ("$name/$_" => $todo{$name}{$_}) } keys %{ $todo{$name} } } keys %todo;
+            my %files;
+            if (my $all = eval { hash_files(\%paths, $report) }) {
+                $files{$_} = {} for keys %todo;
+                for my $path (keys %$all) {
+                    my ($name, $file) = $path =~ m{\A([^/]+)/(.*)\z}s;
+                    $files{$name}{$file} = $all->{$path};
+                }
+                return { files => \%files, errors => {} };
+            }
+            my %errors;
+            for my $name (sort keys %todo) {
+                $report->('The app is recording the files of your existing mods');
+                $files{$name} = eval { hash_files($todo{$name}) } or $errors{$name} = $@;
+            }
+            return { files => \%files, errors => \%errors };
+        },
+        done => sub {
+            my ($result) = @_;
+            $end->();
+            my %new = %{ $state->{records} };
+            for my $name (grep { $result->{files}{$_} } keys %{ $result->{files} }) {
+                # Skip it if it was moved, removed or recorded another way by now.
+                my %now = mod_paths($state->{root}, $name, $state->{mods}{$name} || 'on');
+                next if !$new{$name} || $new{$name}{files} || join("\0", %now{sort keys %now}) ne join("\0", map { $_, $todo{$name}{$_} } sort keys %{ $todo{$name} });
+                $new{$name} = { %{ $new{$name} }, files => $result->{files}{$name} };
+            }
+            # Try these again the next time the app starts, not over and over.
+            $state->{not_recorded}{$_} = 1 for grep { !$new{$_} || !$new{$_}{files} } keys %todo;
+            save_mod_records($state, \%new);
+            my ($name) = sort keys %{ $result->{errors} };
+            $state->{message} = clean('The app cannot record the files of ' . display_name($name) . ". $result->{errors}{$name}") if defined $name;
+            update_lists($state);
+        },
+        failed   => sub { $end->(); $state->{not_recorded}{$_} = 1 for keys %todo; $state->{message} = clean($_[0]) },
+        canceled => sub { $end->(); $state->{not_recorded}{$_} = 1 for keys %todo },
+    );
+}
+
+# Describes what the app knows about an installed or removed mod.
+sub describe_mod {
+    my ($state, $row) = @_;
+    my $name   = $row->{package}{full_name};
+    my $record = $state->{records}{$name};
+    my $status = $row->{status};
+    return 'removed from the mod folders' if $status eq 'removed';
+    return 'not installed' if !$row->{installed};
+    my $problem = status_problem($status);
+    return "this mod needs attention. $problem" if $problem;
+    my $text = $status eq 'off' ? 'disabled' : 'enabled';
+    return "$text, not tracked yet" if !$record || !$record->{files};
+    return $text . ($record->{chosen} ? ', your choice' : ', because a different mod needs it');
+}
+
+sub describe_version {
+    my ($state, $row) = @_;
+    my $record = $state->{records}{ $row->{package}{full_name} };
+    my ($version, $confirmed) = record_version($record);
+    my $text = (length $version ? $version : 'not known') . ($confirmed ? '' : ' (version not confirmed)');
+    my $known  = $state->{info}{thunderstore}{checked};
+    my $status = update_status($record, $row->{local} ? undef : $row->{version});
+    my %notes  = (
+        update => '. An update is available', maybe => '. An update may be available',
+        'not listed' => $known ? '. This mod is not on Thunderstore, so the app does not check for updates' : '. The mod list is not available',
+    );
+    return $text . ($notes{$status} || '');
+}
+
 # Updates both lists, and keeps the selected mod in each one. If it's no longer there, this selects the nearest
 # mod and says so.
 sub update_lists {
-    my ($state, $installed) = @_;
-    my $browse = visible_rows($state->{all}, $installed);
-    my %rows   = (browse => $browse, installed => [grep { $_->{installed} } @$browse]);
+    my ($state) = @_;
+    my $browse  = visible_rows($state->{all}, $state->{mods});
+    my %listed  = map { $_->{package}{full_name} => $_ } @{ $state->{all} };
+    my $records = $state->{records};
+    $state->{local}  = [map { local_row($_, $records->{$_}, $state->{mods}{$_}) } grep { !$listed{$_} } sort keys %{ $state->{mods} }];
+    $state->{hidden} = @{ $state->{all} } - @$browse;
+    my @removed = map {
+        my $row = $listed{$_} ? { %{ $listed{$_} } } : local_row($_, $records->{$_});
+        set_status($row, 'removed');
+        $row;
+    } grep { !$state->{mods}{$_} && ($records->{$_}{removed} || '') eq 'outside' } sort keys %$records;
+    push @$browse, @{ $state->{local} };
+    my %rows = (browse => $browse, installed => [(grep { $_->{installed} } @$browse), @removed]);
     for my $name (qw(installed browse)) {
         my $list = $state->{lists}{$name};
         my ($old, $at) = ($list->{rows}[ $list->{selected} ], $list->{selected});
@@ -1675,9 +2128,9 @@ sub menu_items {
     my $later = sub { my ($id, $text) = @_; return { id => $id, text => $text, error => $NOT_READY } };
 
     if ($name eq 'landing') {
-        my $count   = @{ $state->{lists}{installed}{rows} };
-        my $info    = $state->{info}{thunderstore};
-        my $mods    = $info->{checked} ? " ($count)" : $info->{working} ? ' (the list is not ready)' : ' (no list)';
+        my $count   = grep { $_->{installed} } @{ $state->{lists}{installed}{rows} };
+        my @broken  = grep { status_problem($_) } values %{ $state->{mods} };
+        my $mods    = $state->{mods_error} ? ' (the app cannot check them)' : " ($count)";
         my $working = @{ $state->{tasks} };
         return (
             ($state->{first_start} ? { id => 'first', text => 'Set up h2macos', run => $go->('setup') } : ()),
@@ -1693,7 +2146,10 @@ sub menu_items {
             { id => 'game_status', text => 'Game: not examined' },
             { id => 'h2macos_status', text => 'h2macos: not examined' },
             { id => 'update_status', text => 'Updates: not examined' },
-            { id => 'problems', text => 'Problems: not examined' },
+            { id => 'problems', text => $state->{mods_error} ? "Problem: $state->{mods_error}"
+                : $state->{records_error} ? 'Problem: ' . $state->{records_error}
+                : @broken ? 'Problem: ' . count_mods(scalar @broken) . ' with folders that need attention. Open Installed mods.'
+                : 'Problems: none found with the mod folders. Other items are not examined.' },
             (map { { id => "list $_", text => describe_list($state, $_, time) } } qw(thunderstore compatibility tested)),
             { id => 'refresh', text => 'Check for new lists', run => sub { refresh_lists($state) } },
             $link->('discord', 'Open Discord'),
@@ -1748,9 +2204,12 @@ sub detail_items {
     return (
         { id => 'name', text => "Name: $row->{name}" },
         { id => 'author', text => "Author: $row->{author}" },
-        { id => 'version', text => "Latest version: $row->{version}" },
-        { id => 'description', text => "Description: $row->{description}" },
-        { id => 'status', text => 'On this Mac: ' . (!$row->{installed} ? 'not installed' : $row->{off} ? 'disabled' : 'enabled') },
+        ($row->{local} ? () : (
+            { id => 'version', text => "Latest version: $row->{version}" },
+            { id => 'description', text => "Description: $row->{description}" },
+        )),
+        { id => 'status', text => 'On this Mac: ' . ($state->{mods_error} || describe_mod($state, $row)) },
+        ($row->{installed} ? { id => 'installed_version', text => 'Installed version: ' . describe_version($state, $row) } : ()),
         { id => 'list', text => describe_list($state, 'thunderstore', time) },
         $row->{installed}
             ? { id => 'toggle', text => $row->{off} ? 'Enable this mod' : 'Disable this mod', run => sub { toggle_selected($state) } }
@@ -1877,6 +2336,7 @@ sub handle_action {
         return;
     }
     if ($action eq 'refresh') {
+        check_mods($state);
         refresh_lists($state);
         return;
     }
@@ -1906,7 +2366,11 @@ sub toggle_selected {
     my ($state) = @_;
     my $row = current_row($state) or return;
     my $mod = $row->{package}{full_name};
-    if (!$row->{installed}) {
+    my $problem = status_problem($row->{status});
+    if ($problem) {
+        $state->{message} = "The app did not change this mod. $problem Open its details to see more.";
+    }
+    elsif (!$row->{installed}) {
         $state->{message} = "$row->{name} is not installed";
     }
     elsif ($row->{off}) {
@@ -1957,10 +2421,10 @@ sub change_mods {
     eval { ($message, $value) = $change->(); 1 } or $message = $@;
 
     # Check the folders again even if it failed, because some mods may have moved.
-    my $installed = eval { find_installed($state->{root}) };
-    $message = ($message || '') . " $@" if !$installed;
     $state->{message} = clean($message);
-    update_lists($state, $installed) if $installed;
+    if (!check_mods($state)) {
+        $state->{message} = join ' ', grep { length } clean($message), $state->{mods_error};
+    }
     return $value;
 }
 
@@ -2161,7 +2625,7 @@ sub render_list {
     my $rows = $list->{rows};
     my $page = page_size($height);
     my $name = screen($state)->{name};
-    my $hidden = $name eq 'browse' ? ", " . ($state->{total} - @$rows) . " hidden" : '';
+    my $hidden = $name eq 'browse' ? ', ' . ($state->{hidden} || 0) . ' hidden' : '';
     my $installed = grep { $_->{installed} } @$rows;
     my $off = grep { $_->{off} } @$rows;
     $installed .= " installed" . ($off ? ", $off disabled" : '');
@@ -2538,12 +3002,12 @@ sub main {
     $| = 1;
     die "Run this app in a Terminal window.\n" unless -t STDIN && -t STDOUT;
 
-    find_installed($MOD_ROOT);    # stop now if the mod folder can't be read
     my $state = new_state(root => $MOD_ROOT, data_root => $DATA_ROOT, cache_root => $CACHE_ROOT,
         other_root => uses_other_mod_root($MOD_ROOT, $LOADER_ROOT));
     $state->{first_start} = eval { first_start($DATA_ROOT) };
     $state->{message} = clean($@) if $@;
     clean_downloads($DATA_ROOT);
+    check_mods($state);
 
     chomp(my $saved = `$COMMANDS{stty} -g`);
     die "Cannot read the terminal settings.\n" unless $saved;

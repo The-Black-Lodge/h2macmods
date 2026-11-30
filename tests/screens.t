@@ -38,7 +38,9 @@ sub set_packages {
     $state->{all}   = main::prepare_rows([map { package_data($_) } @names]);
     $state->{total} = @names;
     $state->{info}{thunderstore}{checked} = time;
-    main::update_lists($state, main::find_installed($mods));
+    my $found = main::inspect_mods($mods);
+    $state->{mods} = { map { $_ => $found->{$_} } grep { $found->{$_} } @names };
+    main::update_lists($state);
 }
 
 # ---- Every route ----
