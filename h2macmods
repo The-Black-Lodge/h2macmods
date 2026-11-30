@@ -1,0 +1,246 @@
+#!/usr/bin/perl
+# Browse the Hades II mods on Thunderstore. Uses only what ships with macOS.
+use strict;
+use warnings;
+
+# Modules built for another Perl (such as Homebrew's) crash the system one, so start again without them.
+BEGIN {
+    if (grep { defined $ENV{$_} } qw(PERL5LIB PERL5OPT)) {
+        delete @ENV{qw(PERL5LIB PERL5OPT)};
+        exec '/usr/bin/perl', $0, @ARGV or die "Can't restart: $!\n";
+    }
+}
+
+use JSON::PP ();
+
+my $LIST_URL   = 'https://thunderstore.io/c/hades-ii/api/v1/package/';
+my $USER_AGENT = 'mod-browser';
+
+# The table, left to right. Width 0 takes whatever space is left.
+my @COLUMNS = (
+    { title => 'Name',        key => 'name',        width => 26 },
+    { title => 'Owner',       key => 'owner',       width => 16 },
+    { title => 'Version',     key => 'version',     width => 9 },
+    { title => 'Description', key => 'description', width => 0 },
+);
+
+my %KEYS = (
+    "\e[A"  => 'up',        "\eOA"  => 'up',
+    "\e[B"  => 'down',      "\eOB"  => 'down',
+    "\e[5~" => 'page_up',   "\e[6~" => 'page_down',
+    "\e[H"  => 'top',       "\eOH"  => 'top',    "\e[1~" => 'top',
+    "\e[F"  => 'bottom',    "\eOF"  => 'bottom', "\e[4~" => 'bottom',
+    'q'     => 'quit',
+);
+
+main() unless caller;
+
+# ---- Thunderstore: no terminal code here ----
+
+# Returns every package. The endpoint sends them all in one response.
+sub fetch_packages {
+    # -q ignores ~/.curlrc, which could add personal headers.
+    open my $curl, '-|', '/usr/bin/curl', '-q', '-fsSL', '--compressed',
+        '--proto', '=https', '--proto-redir', '=https', '--max-time', '30',
+        '-A', $USER_AGENT, $LIST_URL
+        or die "Can't run curl: $!\n";
+    binmode $curl;
+    my $json = do { local $/; <$curl> };
+    close $curl or die "Couldn't get the mod list from Thunderstore. Check your connection and try again.\n";
+
+    my $packages = eval { JSON::PP->new->utf8->decode($json) };
+    die "Thunderstore sent a mod list this script can't read.\n" unless ref $packages eq 'ARRAY';
+    return $packages;
+}
+
+# Turns packages into rows for the list, most recently updated first. Each row keeps its full package.
+sub make_rows {
+    my ($packages) = @_;
+    my @rows;
+    for my $package (sort { $b->{date_updated} cmp $a->{date_updated} } @$packages) {
+        next if $package->{is_deprecated} || $package->{has_nsfw_content};
+        my $latest = $package->{versions}[0] or next;
+        (my $name = $package->{name}) =~ tr/_/ /;
+        push @rows, {
+            name        => clean($name),
+            owner       => clean($package->{owner}),
+            version     => clean($latest->{version_number}),
+            description => clean($latest->{description}),
+            package     => $package,
+        };
+    }
+    return \@rows;
+}
+
+# Mod authors write this text, so remove anything that could control the terminal.
+sub clean {
+    my ($text) = @_;
+    $text = '' unless defined $text;
+    $text =~ s/[\x{FE00}-\x{FE0F}]//g;
+    $text =~ s/[\p{Cc}\p{Cf}\s]+/ /g;
+    $text =~ s/^ | $//g;
+    return $text;
+}
+
+# ---- State ----
+
+sub handle_action {
+    my ($state, $action, $page) = @_;
+    my $last = $#{ $state->{rows} };
+    my $at   = $state->{selected};
+
+    if    ($action eq 'up')        { $at-- }
+    elsif ($action eq 'down')      { $at++ }
+    elsif ($action eq 'page_up')   { $at -= $page }
+    elsif ($action eq 'page_down') { $at += $page }
+    elsif ($action eq 'top')       { $at = 0 }
+    elsif ($action eq 'bottom')    { $at = $last }
+    elsif ($action eq 'quit')      { $state->{quit} = 1 }
+
+    $at = $last if $at > $last;
+    $at = 0     if $at < 0;
+    $state->{selected} = $at;
+}
+
+# Scrolls just enough to keep the selected row on screen.
+sub scroll_to_selected {
+    my ($state, $page) = @_;
+    my $max_top = @{ $state->{rows} } - $page;
+    $max_top = 0 if $max_top < 0;
+    $state->{top} = $state->{selected}             if $state->{selected} < $state->{top};
+    $state->{top} = $state->{selected} - $page + 1 if $state->{selected} >= $state->{top} + $page;
+    $state->{top} = $max_top                       if $state->{top} > $max_top;
+}
+
+# ---- Drawing ----
+
+# Rows that fit between the two lines above the list and the one below it.
+sub page_size {
+    my ($height) = @_;
+    return $height > 4 ? $height - 3 : 1;
+}
+
+# Returns the screen as a list of lines.
+sub render_list {
+    my ($state, $width, $height) = @_;
+    my $rows = $state->{rows};
+    my $page = page_size($height);
+    my $hidden = $state->{total} - @$rows;
+
+    my @lines = (
+        fit("Hades II mods: " . @$rows . " shown, $hidden hidden (deprecated or NSFW)", $width),
+        "\e[1m" . format_row({ map { $_->{key} => $_->{title} } @COLUMNS }, $width) . "\e[0m",
+    );
+    for my $i ($state->{top} .. $state->{top} + $page - 1) {
+        my $line = $i < @$rows ? format_row($rows->[$i], $width) : '';
+        $line = "\e[7m$line\e[0m" if $i == $state->{selected} && $i < @$rows;
+        push @lines, $line;
+    }
+    my $position = @$rows ? $state->{selected} + 1 : 0;
+    push @lines, fit("$position/" . @$rows . "  Up/Down: move  PgUp/PgDn: page  Home/End: first/last  q: quit", $width);
+    return @lines;
+}
+
+sub format_row {
+    my ($row, $width) = @_;
+    my $fixed = 0;
+    $fixed += $_->{width} for @COLUMNS;
+    my $spare = $width - $fixed - 2 * $#COLUMNS;
+    $spare = 0 if $spare < 0;
+    return fit(join('  ', map { fit($row->{ $_->{key} }, $_->{width} || $spare) } @COLUMNS), $width);
+}
+
+# Cuts or pads text to exactly $width terminal columns. Emoji and CJK characters take two.
+sub fit {
+    my ($text, $width) = @_;
+    return '' if $width < 1;
+    my ($out, $used, $out_short, $used_short) = ('', 0, '', 0);
+    for my $char (split //, $text) {
+        my $size = $char =~ /[\p{Mn}\p{Me}]/ ? 0 : $char =~ /[\p{EA=W}\p{EA=F}]/ ? 2 : 1;
+        if ($used + $size > $width) {
+            return $out_short . "\x{2026}" . ' ' x ($width - $used_short - 1);
+        }
+        $out  .= $char;
+        $used += $size;
+        ($out_short, $used_short) = ($out, $used) if $used < $width;
+    }
+    return $out . ' ' x ($width - $used);
+}
+
+# ---- Terminal ----
+
+sub terminal_size {
+    my ($height, $width) = split ' ', (`/bin/stty size` || '');
+    return ($width || 80, $height || 24);
+}
+
+# Waits for input and returns the actions for the keys pressed, or none after a short wait.
+sub read_actions {
+    my ($buffer) = @_;
+    my $ready = '';
+    vec($ready, fileno(STDIN), 1) = 1;
+    return unless select($ready, undef, undef, 0.25) > 0;
+
+    my $got = sysread STDIN, $$buffer, 1024, length $$buffer;
+    return if !defined $got && $!{EINTR};
+    return 'quit' unless $got;
+
+    my @actions;
+    while (length $$buffer) {
+        last if $$buffer =~ /^\e(?:[\[O][0-9;]*)?\z/;    # the rest of this key hasn't arrived yet
+        $$buffer =~ s/^(\e[\[O][0-9;]*[A-Za-z~]|.)//s;
+        push @actions, $KEYS{$1} if $KEYS{$1};
+    }
+    return @actions;
+}
+
+sub run {
+    my ($state) = @_;
+    my ($buffer, $redraw) = ('', 1);
+    local $SIG{WINCH} = sub { $redraw = 1 };
+    local @SIG{qw(INT TERM HUP)} = (sub { $state->{quit} = 1 }) x 3;
+
+    my ($width, $height);
+    until ($state->{quit}) {
+        if ($redraw) {
+            $redraw = 0;
+            ($width, $height) = terminal_size();
+            scroll_to_selected($state, page_size($height));
+            my @lines = render_list($state, $width, $height);
+            $#lines = $height - 1 if @lines > $height;
+            print "\e[H", join("\n", map { "$_\e[K" } @lines), "\e[J";
+        }
+        for my $action (read_actions(\$buffer)) {
+            handle_action($state, $action, page_size($height));
+            $redraw = 1;
+        }
+    }
+}
+
+sub main {
+    binmode STDOUT, ':encoding(UTF-8)';
+    $| = 1;
+    die "Run this in a terminal window.\n" unless -t STDIN && -t STDOUT;
+
+    print "Getting the mod list from Thunderstore...\n";
+    my $packages = fetch_packages();
+    my $state = {
+        rows     => make_rows($packages),
+        total    => scalar @$packages,
+        selected => 0,
+        top      => 0,
+    };
+
+    chomp(my $saved = `/bin/stty -g`);
+    die "Can't read the terminal settings.\n" unless $saved;
+    # Ctrl-Z is off because it would leave the terminal in this state.
+    system '/bin/stty', qw(-icanon -echo min 1 time 0 susp undef dsusp undef);
+    print "\e[?1049h\e[?25l\e[?7l";    # separate screen, no cursor, no line wrapping
+    my $ok    = eval { run($state); 1 };
+    my $error = $@;
+    print "\e[?7h\e[?25h\e[?1049l";
+    system '/bin/stty', $saved;
+    die $error unless $ok;
+}
+
+1;
