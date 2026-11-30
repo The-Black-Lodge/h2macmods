@@ -6,4 +6,6 @@ Use [docs/writing-style.md](docs/writing-style.md) for all documentation, app te
 
 ## Work
 
-Read [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md) before you work on a ticket. Use the terms in [CONTEXT.md](CONTEXT.md). Update the README in the same commit as a change that affects it.
+Read [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md) before you work on a ticket. Use the terms in [CONTEXT.md](CONTEXT.md). Run `./run-tests` before each commit that changes the app. All tests must pass. Add tests with each function.
+
+Update the README in the same commit as a change that affects it.

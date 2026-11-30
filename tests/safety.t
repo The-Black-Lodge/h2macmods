@@ -1,0 +1,60 @@
+# The safety rules for the tests themselves.
+use strict;
+use warnings;
+use Test::More;
+use SafeTest qw(setup load_app guard_path write_file read_file tree);
+
+ok(!eval { guard_path('/tmp/file'); 1 }, 'no path is safe before setup');
+my $root = setup();
+my $real_home = (getpwuid $<)[7];
+
+is(guard_path("$root/home/new/file"), "$root/home/new/file", 'a path in the test folder is safe');
+for my $path (
+    "$real_home/Library/Application Support/h2macos/plugins",
+    "$real_home/Library/Application Support/Steam/steamapps",
+    "$real_home/Library/Application Support/Supergiant Games/Hades II",
+    "$root/../outside", "$root-other/file", 'relative/file', '', undef,
+) {
+    ok(!eval { guard_path($path); 1 }, 'unsafe: ' . (defined $path ? $path =~ s/^\Q$real_home\E/~/r : 'undef'));
+}
+
+# Links out of the test folder, pointing at a second test folder instead of anything real.
+my $outside = File::Temp::tempdir('outside-XXXXXXXX', DIR => $ENV{H2_TEST_RUN});
+symlink $outside, "$root/escape" or die $!;
+ok(!eval { write_file("$root/escape/file", 'bad'); 1 }, "can't write through a link out of the test folder");
+is_deeply(tree($outside), {}, 'nothing was written there');
+
+# A bad starting path stops everything before the app loads.
+for my $name (qw(HOME TMPDIR H2_MOD_ROOT)) {
+    local $ENV{$name} = $name eq 'HOME' ? $real_home : $name eq 'TMPDIR' ? $outside : "$root/escape";
+    ok(!eval { load_app(); 1 }, "a bad $name stops the test");
+    like($@, qr/Unsafe test path/, '...with the right error');
+    ok(!main->can('fetch_packages'), '...before the app loads');
+}
+is_deeply(tree($outside), {}, '...and before any file changes');
+
+load_app();
+ok(main->can('fetch_packages'), 'the app loads with safe paths');
+
+# Once it's loaded, the app's own file changes are checked too.
+write_file("$root/mods/plugins/A-Mod/main.lua", 'mod');
+ok(!eval { main::make_folder("$outside/made"); 1 }, "the app can't make a folder outside");
+ok(!eval { main::move_mod('A-Mod', "$root/mods", $outside, 'plugins'); 1 }, "the app can't move a mod outside");
+is(read_file("$root/mods/plugins/A-Mod/main.lua"), 'mod', '...and the mod is still there');
+is_deeply(tree($outside), {}, '...with nothing made outside');
+
+# Programs can only run through %COMMANDS, and the tests replace all of them except stty.
+my $source = read_file($INC{'SafeTest.pm'} =~ s{tests/lib/SafeTest\.pm\z}{h2macmods}r);
+my ($table) = $source =~ /^our %COMMANDS = \((.*?)^\);/ms;
+ok($table, 'found the list of programs');
+(my $rest = $source) =~ s/^our %COMMANDS = \(.*?^\);//ms;
+$rest =~ s/\A#!.*\n//;
+$rest =~ s{exec '/usr/bin/perl', \$0, \@ARGV}{};
+unlike($rest, qr{['"`/ ](?:/usr)?/s?bin/}, 'no other program paths in the app');
+unlike($rest, qr/(?:\bsystem|\bexec)\s*\(?\s*['"]|\bqx\b|`(?!\$COMMANDS)[^`\n]*`(?=[;,)])/, 'nothing runs a program by name');
+for my $name (grep { $_ ne 'stty' } keys %main::COMMANDS) {
+    like($main::COMMANDS{$name}, qr{^\Q$root\E/bin/}, "$name is a test version");
+}
+ok(!eval { main::fetch_packages(); 1 }, 'a download fails unless the test has its own curl');
+
+done_testing();

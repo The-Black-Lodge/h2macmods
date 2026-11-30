@@ -1,0 +1,32 @@
+#!/usr/bin/perl
+# Runs all the automatic tests. Uses only what ships with macOS. Give test files as arguments to run only those.
+use strict;
+use warnings;
+
+BEGIN {
+    if (grep { defined $ENV{$_} } qw(PERL5LIB PERL5OPT)) {
+        delete @ENV{qw(PERL5LIB PERL5OPT)};
+        exec '/usr/bin/perl', $0, @ARGV or die "Can't restart: $!\n";
+    }
+}
+
+use Cwd ();
+use File::Basename ();
+use File::Temp ();
+use TAP::Harness ();
+
+my $repo = Cwd::realpath(File::Basename::dirname($0));
+my @tests = @ARGV ? map { Cwd::realpath($_) } @ARGV : sort glob qq{"$repo/tests/*.t"};
+die "No tests found.\n" unless @tests;
+
+# Everything the tests make goes in this new folder. It's the only thing this script deletes.
+my $run = File::Temp->newdir('h2macmods-tests-XXXXXXXX', TMPDIR => 1);
+$ENV{H2_TEST_RUN} = Cwd::realpath("$run");
+
+my $harness = TAP::Harness->new({
+    lib       => ["$repo/tests/lib"],
+    exec      => ['/usr/bin/perl', "-I$repo/tests/lib"],
+    verbosity => $ENV{H2_TEST_VERBOSE} ? 1 : 0,
+});
+my $result = $harness->runtests(map { [$_, File::Basename::basename($_)] } @tests);
+exit($result->all_passed ? 0 : 1);

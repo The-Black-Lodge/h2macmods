@@ -18,6 +18,13 @@ my $LIST_URL   = 'https://thunderstore.io/c/hades-ii/api/v1/package/';
 my $USER_AGENT = 'mod-browser';
 my $MOD_ROOT   = $ENV{H2_MOD_ROOT} || "$ENV{HOME}/Library/Application Support/h2macos";
 
+# Every program that the app runs. The automatic tests replace these with test versions.
+our %COMMANDS = (
+    curl  => '/usr/bin/curl',
+    pgrep => '/usr/bin/pgrep',
+    stty  => '/bin/stty',
+);
+
 # The table, left to right. Description (width 0) takes whatever space is left, or Name does if Description is
 # hidden. Colors are names from %COLORS. format changes how a value is shown, and right lines it up on the right.
 # Name also shows the version (see format_name).
@@ -85,7 +92,7 @@ main() unless caller;
 # Returns every package. The endpoint sends them all in one response.
 sub fetch_packages {
     # -q ignores ~/.curlrc, which could add personal headers.
-    open my $curl, '-|', '/usr/bin/curl', '-q', '-fsSL', '--compressed',
+    open my $curl, '-|', $COMMANDS{curl}, '-q', '-fsSL', '--compressed',
         '--proto', '=https', '--proto-redir', '=https', '--max-time', '30',
         '-A', $USER_AGENT, $LIST_URL
         or die "Can't run curl: $!\n";
@@ -308,7 +315,7 @@ sub make_folder {
 }
 
 sub game_running {
-    open my $pgrep, '-|', '/usr/bin/pgrep', '-x', 'Hades II' or die "Can't check if Hades II is running: $!\n";
+    open my $pgrep, '-|', $COMMANDS{pgrep}, '-x', 'Hades II' or die "Can't check if Hades II is running: $!\n";
     my @found = <$pgrep>;
     close $pgrep;
     my $code = $? >> 8;
@@ -691,7 +698,7 @@ sub text_width {
 # ---- Terminal ----
 
 sub terminal_size {
-    my ($height, $width) = split ' ', (`/bin/stty size` || '');
+    my ($height, $width) = split ' ', (`$COMMANDS{stty} size` || '');
     return ($width || 80, $height || 24);
 }
 
@@ -773,15 +780,15 @@ sub main {
     };
     sort_rows($state);
 
-    chomp(my $saved = `/bin/stty -g`);
+    chomp(my $saved = `$COMMANDS{stty} -g`);
     die "Can't read the terminal settings.\n" unless $saved;
     # Ctrl-Z is off because it would leave the terminal in this state.
-    system '/bin/stty', qw(-icanon -echo min 1 time 0 susp undef dsusp undef);
+    system $COMMANDS{stty}, qw(-icanon -echo min 1 time 0 susp undef dsusp undef);
     print "\e[?1049h\e[?25l\e[?7l";    # separate screen, no cursor, no line wrapping
     my $ok    = eval { run($state); 1 };
     my $error = $@;
     print "\e[?7h\e[?25h\e[?1049l";
-    system '/bin/stty', $saved;
+    system $COMMANDS{stty}, $saved;
     die $error unless $ok;
 }
 

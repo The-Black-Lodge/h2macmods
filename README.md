@@ -136,6 +136,7 @@ To change the app, edit these items near the top of the script:
 
 | Item | Function |
 |---|---|
+| `%COMMANDS` | Sets the programs that the app uses |
 | `@COLUMNS` | Sets the columns |
 | `@HIDE_ORDER` | Sets the order in which the app hides columns |
 | `@SORTS` | Sets the sort orders |
@@ -143,6 +144,20 @@ To change the app, edit these items near the top of the script:
 | `%KEYS` | Sets the keys |
 
 Each row keeps all the Thunderstore data for its mod. Future filters and the details view can use this data.
+
+## Run the tests
+
+Before you commit a change to the app, run this command:
+
+```sh
+./run-tests
+```
+
+The command fails if a test fails. To run only one test file, add its name. For example: `./run-tests tests/mods.t`.
+
+The tests use only tools that macOS includes. Each test file uses a new temporary folder and invented mods. The tests do not use the internet, Steam, the game, or your mods and saves.
+
+If the app must run a new program, add the program to `%COMMANDS`. The tests replace these programs with test versions, except for the program that controls Terminal.
 
 ## Plan
 
