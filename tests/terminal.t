@@ -99,7 +99,7 @@ sub open_browse {
     return wait_for($app, qr/1\/3/);
 }
 
-File::Path::make_path("$root/home/Library/Application Support");
+File::Path::make_path("$root/home/Library/Application Support", "$root/home/Library/Caches");
 my $app = start(24, 100);
 $app->{first} = 1;
 ok(open_browse($app), 'the first screen opens, then the list');
@@ -197,8 +197,8 @@ is(settings($app->{pty}), $app->{before}, '...and puts back the terminal setting
 {
     local $main::COMMANDS{curl} = make_command('slow-curl', 'sleep 30;');
     $app = start(24, 100);
-    ok(wait_for($app, qr/getting the mod list/), 'the app opens while the list loads');
-    ok(wait_for($app, qr{[-/\\|] The app is getting}), '...and shows that it is working');
+    ok(wait_for($app, qr/checking for a new mod list/), 'the app opens while the list loads');
+    ok(wait_for($app, qr{[-/\\|] The app is (?:checking|opening)}), '...and shows that it is working');
     my $began = time;
     press($app, "\e");
     press($app, 'q');

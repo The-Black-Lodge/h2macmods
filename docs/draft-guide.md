@@ -51,8 +51,11 @@ The change has an effect the next time that you start the game.
 ### The mod list does not open
 
 1. Check your internet connection.
-2. Close the app.
-3. Start the app again.
+2. In the app, push r.
+
+If there is a saved list, the app uses it. Landing shows the date and time of the last good check. After 24 hours, the mod list is out of date. A failed check does not mean that there are no updates.
+
+If the app cannot find the age of a list, check the clock on your Mac. Then push r.
 
 ### The app does not change a mod
 
@@ -66,7 +69,7 @@ Make the Terminal window larger. The app shows the question again and selects **
 
 ## 6. Privacy and backups
 
-The app downloads the full mod list from Thunderstore. It does not send your list of installed mods.
+The app downloads the full mod list from Thunderstore. It does not send your list of installed mods. The app saves the mod list on your Mac, so you can use it without the internet. To delete the saved lists, open **Troubleshooting** and select **Clear saved lists**.
 
 If you open a link, your browser sends a request to that site. The app opens a link only when you select it.
 

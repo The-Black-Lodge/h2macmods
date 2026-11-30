@@ -37,12 +37,12 @@ sub set_packages {
     my (@names) = @_;
     $state->{all}   = main::prepare_rows([map { package_data($_) } @names]);
     $state->{total} = @names;
-    $state->{list_status} = 'ready';
+    $state->{info}{thunderstore}{checked} = time;
     main::update_lists($state, main::find_installed($mods));
 }
 
 # ---- Every route ----
-$state = main::new_state(root => $mods);
+$state = main::new_state(root => $mods, data_root => "$root/home/data", cache_root => "$root/home/cache");
 is(name(), 'landing', 'the app opens on Landing, before there is a mod list');
 for my $to (qw(installed browse updates setup troubleshooting activity)) {
     ok(choose($to), "Landing has $to");
@@ -66,7 +66,7 @@ press('quit');
 ok($state->{quit}, '...but q does');
 
 # ---- Unavailable functions and the first start ----
-$state = main::new_state(root => $mods);
+$state = main::new_state(root => $mods, data_root => "$root/home/data", cache_root => "$root/home/cache");
 for my $screen (qw(landing updates setup troubleshooting)) {
     $state->{screens} = [{ name => $screen }];
     for my $item (grep { $_->{error} } main::menu_items($state)) {
@@ -76,7 +76,7 @@ for my $screen (qw(landing updates setup troubleshooting)) {
         is(name(), $screen, '...and stays here');
     }
 }
-$state = main::new_state(root => $mods, first_start => 1);
+$state = main::new_state(root => $mods, data_root => "$root/home/data", cache_root => "$root/home/cache", first_start => 1);
 is((ids())[0], 'first', 'the first time, Set up h2macos comes first');
 press('enter');
 is(name(), 'setup', '...and opens Setup');
@@ -93,7 +93,7 @@ ok(!main::first_start($data), 'a damaged record is not a first start');
 is_deeply(tree($data), $before, '...and is not changed');
 
 # ---- Author and links ----
-$state = main::new_state(root => $mods);
+$state = main::new_state(root => $mods, data_root => "$root/home/data", cache_root => "$root/home/cache");
 my $landing = shown();
 like($landing, qr/Created by Jowday/, 'shows the author');
 like($landing, qr{https://github\.com/The-Black-Lodge/h2macmods}, '...and the address of the repository');
@@ -110,7 +110,7 @@ for my $bad ('file:///etc/hosts', 'steam://run/1145350', 'javascript:x', "https:
 
 # ---- Each list keeps its place ----
 make_mod($mods, $_) for qw(A-One B-Two C-Three);
-$state = main::new_state(root => $mods);
+$state = main::new_state(root => $mods, data_root => "$root/home/data", cache_root => "$root/home/cache");
 set_packages(qw(A-One B-Two C-Three D-Four E-Five));
 my ($installed, $browse) = @{ $state->{lists} }{qw(installed browse)};
 is(@{ $installed->{rows} } . ' ' . @{ $browse->{rows} }, '3 5', 'Installed shows only installed mods');
@@ -194,7 +194,7 @@ sub wait_until {
     }
     return 1;
 }
-$state = main::new_state(root => $mods);
+$state = main::new_state(root => $mods, data_root => "$root/home/data", cache_root => "$root/home/cache");
 press('activity');
 like(shown(), qr/no tasks/, 'Activity is empty at first');
 my $finish = "$root/home/finish";
@@ -243,7 +243,7 @@ is($lines[main::menu_position(main::screen($state), @lines)]{item}{id}, "task $n
 main::stop_tasks($state->{tasks});
 
 # ---- Ctrl-C ----
-$state = main::new_state(root => $mods);
+$state = main::new_state(root => $mods, data_root => "$root/home/data", cache_root => "$root/home/cache");
 main::ask_to_quit($state);
 is($state->{dialog}{choice}, 'cancel', 'Ctrl-C asks with Cancel selected');
 press('enter');
@@ -266,7 +266,7 @@ press('enter');
 ok($state->{quit}, 'the app closes when this is confirmed');
 
 # ---- Text fields ----
-$state = main::new_state(root => $mods);
+$state = main::new_state(root => $mods, data_root => "$root/home/data", cache_root => "$root/home/cache");
 my $typed = '';
 main::open_field($state, '', sub { $typed = $_[0] });
 main::handle_field($state, $_) for 'q', 'a', '?', ' ', "\x{65e5}", "e\x{301}", "\x07", "\e[A";
@@ -283,7 +283,7 @@ is(name(), 'landing', '...without going back');
 # ---- Small windows ----
 for my $size ([20, 5], [40, 9], [200, 60]) {
     for my $screen (qw(landing updates setup troubleshooting activity)) {
-        $state = main::new_state(root => $mods, screens => [{ name => $screen }]);
+        $state = main::new_state(root => $mods, data_root => "$root/home/data", cache_root => "$root/home/cache", screens => [{ name => $screen }]);
         main::fit_screen($state, @$size);
         my $page = main::page_size($size->[1]);
         my $seen = '';

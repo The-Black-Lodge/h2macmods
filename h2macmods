@@ -25,6 +25,7 @@ use Unicode::Collate ();
 my $LIST_URL   = 'https://thunderstore.io/c/hades-ii/api/v1/package/';
 my $USER_AGENT = 'mod-browser';
 my $DATA_ROOT  = "$ENV{HOME}/Library/Application Support/h2macmods";
+my $CACHE_ROOT = "$ENV{HOME}/Library/Caches/h2macmods";
 my $LOADER_ROOT = "$ENV{HOME}/Library/Application Support/h2macos";    # h2macos always uses this mod folder
 my $MOD_ROOT   = $ENV{H2_MOD_ROOT} || $LOADER_ROOT;
 
@@ -34,6 +35,37 @@ my %LINKS  = (
     discord => 'https://discord.gg/KuMbyrN',
     wiki    => 'https://sgg-modding.github.io/Hades2ModWiki/',
     repo    => 'https://github.com/The-Black-Lodge/h2macmods',
+);
+
+# The public lists that the app saves for offline use:
+#   name    => what to call it
+#   url     => where it comes from. Without one, the list isn't connected yet.
+#   max     => the most bytes to accept and save
+#   old     => how many seconds until it's out of date
+#   format  => the format this version can read. Each format has its own saved copies, so different versions of the
+#              app don't replace each other's.
+#   read    => checks the bytes, and returns (data, number, date). It dies if any of it is bad.
+#   prepare => changes the data into what the app uses, if that's different
+#   numbered => whether list numbers are used to reject older lists
+#   keep    => whether it's needed for safety, so it's kept out of the cache and can't be cleared
+our %LISTS = (
+    thunderstore => {
+        name => 'mod list', url => $LIST_URL, max => 48 * 1024 * 1024, old => 24 * 3600, format => 1,
+        read => \&read_packages, prepare => \&prepare_rows,
+    },
+    compatibility => { name => 'compatibility list', max => 8 * 1024 * 1024, old => 7 * 24 * 3600, format => 1, numbered => 1 },
+    tested => {
+        name => 'list of tested game versions', max => 8 * 1024 * 1024, old => 7 * 24 * 3600, format => 1,
+        numbered => 1, keep => 1,
+    },
+);
+
+# The lists to check before each action. The action stops if a "must" list can't be checked. It only needs a
+# warning for a "warn" list. Other actions, such as enabling or removing mods, work without any checks.
+my %ACTION_LISTS = (
+    install_mods => { must => ['thunderstore'], warn => ['compatibility'] },
+    update_mods  => { must => ['thunderstore'], warn => ['compatibility'] },
+    change_h2macos => { must => [], warn => ['tested'] },
 );
 
 # The reason shown for functions that aren't finished.
@@ -106,6 +138,7 @@ my %SCREENS = (
 # The keyboard help for each kind of screen.
 my @HELP_ALL = (
     ['a',          'Open Activity'],
+    ['r',          'Check for new lists'],
     ['?',          'Open or close this help'],
     ['Esc or q',   'Go back. On the first screen, only q closes the app.'],
     ['Ctrl-C',     'Ask to close the app'],
@@ -158,6 +191,7 @@ my %KEYS = (
     'q'     => 'quit',
     '?'     => 'help',
     'a'     => 'activity',
+    'r'     => 'refresh',
 );
 
 # ---- Downloads: no terminal code here ----
@@ -317,9 +351,20 @@ sub clean_downloads {
 # Returns every package. The endpoint sends them all in one response.
 sub fetch_packages {
     my ($report) = @_;
-    my $json = fetch_text($LIST_URL, what => 'the mod list', max => 64 * 1024 * 1024, seconds => 60, report => $report);
-    my $packages = eval { JSON::PP->new->utf8->decode($json) };
-    die "The app cannot read the mod list from Thunderstore.\n" unless ref $packages eq 'ARRAY';
+    return (read_packages(fetch_list('thunderstore', $report)))[0];
+}
+
+# Checks the whole list. If any of it is damaged, the app keeps using the list it already has.
+sub read_packages {
+    my ($bytes) = @_;
+    my $packages = eval { JSON::PP->new->utf8->decode($bytes) };
+    my $good = ref $packages eq 'ARRAY' && @$packages && !grep {
+        my $package = $_;
+        ref $package ne 'HASH' || ref $package->{versions} ne 'ARRAY'
+            || grep({ !defined $package->{$_} || ref $package->{$_} || $package->{$_} !~ m{\A[^/\0-\x1f.][^/\0-\x1f]*\z} } qw(full_name name owner))
+            || grep({ ref ne 'HASH' || !defined $_->{version_number} } @{ $package->{versions} });
+    } @$packages;
+    die "The app cannot read the mod list from Thunderstore.\n" unless $good;
     return $packages;
 }
 
@@ -722,6 +767,148 @@ sub first_start {
     return 1;
 }
 
+# ---- Saved lists: no terminal code here ----
+
+# A saved list is one line of JSON about it, then its bytes exactly as they were downloaded. NAME.previous is the
+# last good list that was different.
+
+sub fetch_list {
+    my ($name, $report) = @_;
+    my $list = $LISTS{$name};
+    return fetch_text($list->{url}, what => "the $list->{name}", max => $list->{max}, seconds => 60, report => $report);
+}
+
+sub list_folder {
+    my ($state, $name) = @_;
+    return $LISTS{$name}{keep} ? "$state->{data_root}/lists" : $state->{cache_root};
+}
+
+sub list_path {
+    my ($state, $name) = @_;
+    return list_folder($state, $name) . "/$name.format-$LISTS{$name}{format}.list";
+}
+
+# Reads one saved copy and checks it for damage. Returns it or undef. There's no difference here between missing
+# and damaged, because neither can be used and both can be downloaded again.
+sub read_list_file {
+    my ($path, $name) = @_;
+    my $list  = $LISTS{$name};
+    my $saved = eval { read_private_file($path) };
+    return unless defined $saved && $saved =~ s/\A([^\n]{1,1000})\n//;
+    my $line = $1;
+    my $info = eval { JSON::PP->new->utf8->decode($line) };
+    return unless ref $info eq 'HASH' && ($info->{kind} || '') eq $name && ($info->{format} || '') eq $list->{format}
+        && defined $info->{sha256} && $info->{sha256} eq list_checksum($info, $saved)
+        && defined $info->{checked} && $info->{checked} =~ /\A[0-9]{1,12}\z/;
+    return { checked => $info->{checked} + 0, bytes => $saved };
+}
+
+# Does the same, then checks and reads the list itself. This can be slow, so use it in a task.
+sub read_saved_list {
+    my ($path, $name) = @_;
+    my $read  = $LISTS{$name}{read} or return;
+    my $saved = read_list_file($path, $name) or return;
+    my @found = eval { $read->($saved->{bytes}) };
+    return if $@ || !@found;
+    return { %$saved, data => $found[0], number => $found[1], date => $found[2] };
+}
+
+sub list_checksum {
+    my ($info, $bytes) = @_;
+    return Digest::SHA::sha256_hex(join "\n", (map { "$info->{$_}" } qw(kind format checked)), $bytes);
+}
+
+# Returns the best saved copy, or undef if there isn't one. source says if it's the current or previous copy.
+sub load_saved_list {
+    my ($state, $name) = @_;
+    my $path = list_path($state, $name);
+    my $list = read_saved_list($path, $name);
+    return { %$list, source => 'current' } if $list;
+    $list = read_saved_list("$path.previous", $name);
+    return $list ? { %$list, source => 'previous' } : undef;
+}
+
+# Saves a list that has been checked. $number is undef if this list doesn't use numbers. It dies without changing
+# the saved list if it's older, or if it's different but has the same number.
+sub save_list {
+    my ($state, $name, $bytes, $number, $checked) = @_;
+    my $list = $LISTS{$name};
+    die "The $list->{name} is too large to save.\n" if length $bytes > $list->{max};
+    # This is first, so clearing or damaging the list can't make the app accept an older one.
+    save_list_number($state, $name, $bytes, $number) if $list->{numbered};
+
+    my $folder = list_folder($state, $name);
+    private_folder($list->{keep} ? $state->{data_root} : $folder);
+    private_folder($folder);
+    my $path = list_path($state, $name);
+    my $info = { kind => $name, format => $list->{format}, checked => int $checked };
+    $info->{sha256} = list_checksum($info, $bytes);
+    my $old = read_list_file($path, $name);
+    if ($old && $old->{bytes} ne $bytes) {
+        replace_private_file("$path.previous", read_private_file($path));
+    }
+    replace_private_file($path, JSON::PP->new->utf8->canonical->encode($info) . "\n$bytes");
+}
+
+# Remembers the highest number of each list, and the list that had it. This isn't in the cache, because macOS can
+# clear that.
+sub save_list_number {
+    my ($state, $name, $bytes, $number) = @_;
+    my $what = $LISTS{$name}{name};
+    die "The $what does not have a correct number.\n" unless defined $number && $number =~ /\A[1-9][0-9]{0,14}\z/;
+    private_folder($state->{data_root});
+    my $record = load_record($state->{data_root}, 'list-numbers', 1);
+    die "The app cannot check if the $what is older. It kept the saved list.\n"
+        unless $record->{status} =~ /^(?:ok|backup|missing)$/;
+    # The backup can have a lower number than the damaged record did, so check the saved lists too.
+    my $numbers = $record->{data} || {};
+    my $known   = $numbers->{$name};
+    if ($record->{status} eq 'backup') {
+        my $saved = load_saved_list($state, $name);
+        $known = { number => $saved->{number}, sha256 => Digest::SHA::sha256_hex($saved->{bytes}) }
+            if $saved && (!$known || $saved->{number} > $known->{number});
+    }
+    my $sha256 = Digest::SHA::sha256_hex($bytes);
+    if ($known) {
+        die "The $what is older than the saved list. The app kept the saved list.\n" if $number < $known->{number};
+        die "The $what changed, but its number did not. The app kept the saved list.\n"
+            if $number == $known->{number} && $sha256 ne $known->{sha256};
+        return if $number == $known->{number} && $record->{status} eq 'ok';
+    }
+    save_record($state->{data_root}, 'list-numbers', 1, { %$numbers, $name => { number => $number + 0, sha256 => $sha256 } });
+}
+
+# The saved copies that can be cleared: only ones this version can read, and none that are needed for safety.
+sub clearable_lists {
+    my ($state) = @_;
+    return grep { lstat $_ } map { my $path = list_path($state, $_); ($path, "$path.previous") }
+        grep { !$LISTS{$_}{keep} } sort keys %LISTS;
+}
+
+sub clear_lists {
+    my ($state) = @_;
+    for my $path (clearable_lists($state)) {
+        unlink $path or die "Cannot delete $path: $!\n";
+    }
+}
+
+# How many bytes all the saved lists use, including the ones that can't be cleared.
+sub saved_lists_size {
+    my ($state) = @_;
+    my $size = 0;
+    for my $path (map { my $path = list_path($state, $_); ($path, "$path.previous") } keys %LISTS) {
+        $size += (lstat $path)[7] || 0;
+    }
+    return $size;
+}
+
+# Returns how many seconds it's been since the last successful check, or undef if the clock can't be trusted.
+sub list_age {
+    my ($info, $now) = @_;
+    return if $info->{unknown_age} || !defined $info->{checked} || $info->{checked} > $now;
+    return $now - $info->{checked};
+}
+
 # Whether the app is using a different mod folder from h2macos.
 sub uses_other_mod_root {
     my ($mod_root, $loader_root) = @_;
@@ -943,6 +1130,7 @@ sub new_state {
         lists    => { map { $_ => { rows => [], sort => 0, selected => 0, top => 0 } } qw(installed browse) },
         all      => [],      # a row for every package
         total    => 0,
+        info     => { map { $_ => {} } keys %LISTS },    # about each saved list
         tasks    => [],
         activity => [],      # newest first
         spin     => 0,
@@ -1062,27 +1250,184 @@ sub start_download {
     die $error;
 }
 
-# Gets the mod list in the background. The lists are empty until it arrives.
-sub load_list {
+# Opens the saved lists, then checks for new ones. The user can keep using the app.
+sub load_lists {
     my ($state) = @_;
-    $state->{list_status} = 'working';
-    start_activity($state,
-        text => 'The app is getting the mod list from Thunderstore',
-        work => sub { prepare_rows(fetch_packages(@_)) },
-        done => sub {
-            my ($all) = @_;
-            my $installed = find_installed($state->{root});
-            $state->{total} = @$all;
-            $state->{all}   = $all;
-            $state->{list_status} = 'ready';
-            update_lists($state, $installed);
-        },
-        failed => sub {
-            $state->{list_status} = 'failed';
-            $state->{message} = clean("$_[0] To try again, close the app and start it again.");
-        },
-        canceled => sub { $state->{list_status} = 'canceled' },
+    for my $name (grep { $LISTS{$_}{read} } sort keys %LISTS) {
+        my $info = $state->{info}{$name};
+        start_activity($state,
+            text => "The app is opening the saved $LISTS{$name}{name}",
+            work => sub {
+                my $saved = load_saved_list($state, $name) or return;
+                delete $saved->{bytes};
+                $saved->{data} = $LISTS{$name}{prepare}->($saved->{data}) if $LISTS{$name}{prepare};
+                return $saved;
+            },
+            # A new list can arrive first. Never replace it with the saved one.
+            done => sub { my ($saved) = @_; use_list($state, $name, $saved) if $saved && !$info->{new} },
+            failed => sub { $state->{message} = clean($_[0]) },
+        );
+    }
+    refresh_lists($state);
+}
+
+sub refresh_lists {
+    my ($state) = @_;
+    refresh_list($state, $_) for grep { $LISTS{$_}{url} } sort keys %LISTS;
+}
+
+# Checks for a new list. It calls $finished with the reason if the check fails, or with nothing if it works. If
+# a check is already in progress, this waits for that one.
+sub refresh_list {
+    my ($state, $name, $finished) = @_;
+    my $list = $LISTS{$name};
+    my $info = $state->{info}{$name};
+    if (!$list->{url}) {
+        $finished->("The $list->{name} is not available.") if $finished;
+        return;
+    }
+    push @{ $info->{waiting} }, $finished if $finished;
+    return if $info->{working};
+
+    my $end = sub {
+        my ($error) = @_;
+        @$info{qw(working failed)} = (0, $error);
+        my @waiting = @{ delete $info->{waiting} || [] };
+        $_->($error) for @waiting;
+    };
+    $info->{working} = 1;
+    my $started = eval {
+        start_activity($state,
+            text => "The app is checking for a new $list->{name}",
+            work => sub {
+                my ($report) = @_;
+                my $bytes = fetch_list($name, $report);
+                my ($data, $number, $date) = $list->{read}->($bytes);
+                $data = $list->{prepare}->($data) if $list->{prepare};
+                return { data => $data, number => $number, date => $date, bytes => $bytes };
+            },
+            done => sub {
+                my ($new) = @_;
+                my $checked = time;
+                my $saved   = eval { save_list($state, $name, $new->{bytes}, $new->{number}, $checked); 1 };
+                my $error   = $@;
+                # Without saving its number, the app couldn't reject an older list later.
+                die $error if !$saved && $list->{numbered};
+                delete $new->{bytes};
+                use_list($state, $name, { %$new, checked => $checked, source => 'new' });
+                $info->{new} = 1;
+                $state->{message} = clean("The app cannot save the $list->{name}. $error") if !$saved;
+                $end->(undef);
+            },
+            failed => sub {
+                my ($error) = @_;
+                my $next = $info->{checked} ? 'The app uses the last good list.' : 'To try again, push r.';
+                $state->{message} = clean("$error $next");
+                $end->($error);
+            },
+            canceled => sub { $end->("The check was canceled.\n") },
+        );
+        1;
+    };
+    if (!$started) {
+        $state->{message} = clean($@);
+        $end->($@);
+    }
+}
+
+sub use_list {
+    my ($state, $name, $list) = @_;
+    my $info = $state->{info}{$name};
+    if ($name eq 'thunderstore') {
+        my $installed = find_installed($state->{root});
+        $state->{total} = @{ $list->{data} };
+        $state->{all}   = $list->{data};
+        update_lists($state, $installed);
+    }
+    else {
+        $info->{data} = $list->{data};
+    }
+    @$info{qw(checked number date source unknown_age)} = (@$list{qw(checked number date source)}, 0);
+}
+
+# If the clock moves backward, the app can't tell how old any list is until it's checked again.
+sub check_clock {
+    my ($state, $now) = @_;
+    if (defined $state->{clock} && $now < $state->{clock} - 1) {
+        $_->{unknown_age} = 1 for values %{ $state->{info} };
+    }
+    $state->{clock} = $now;
+}
+
+# Describes a list: when it was last checked, whether it's out of date, and whether the last check failed.
+sub describe_list {
+    my ($state, $name, $now) = @_;
+    my ($list, $info) = ($LISTS{$name}, $state->{info}{$name});
+    my $what = ucfirst $list->{name};
+    if (!$info->{checked}) {
+        return "$what: not available at this time" if !$list->{url};
+        return "$what: " . ($info->{working} ? 'the app is checking' : 'not available. To try again, push r') . '.';
+    }
+    my $age  = list_age($info, $now);
+    my @text = ("$what: last good check " . format_time($info->{checked}) . '.');
+    push @text, "List date: $info->{date}." if defined $info->{date};
+    push @text, "List number: $info->{number}." if defined $info->{number};
+    push @text, 'This is the earlier saved copy, because the app cannot use the current one.' if ($info->{source} || '') eq 'previous';
+    push @text, 'The app cannot tell how old this list is. Check the clock, and then push r.' if !defined $age;
+    push @text, 'This list is out of date. It may not include newer changes or problems.' if defined $age && $age >= $list->{old};
+    push @text, 'The last check failed. There may be newer data.' if $info->{failed};
+    return join ' ', @text;
+}
+
+sub format_time {
+    my ($time) = @_;
+    return POSIX::strftime('%Y-%m-%d %H:%M UTC', gmtime $time);
+}
+
+# Makes the checks an action needs, then calls $ready with a list of warnings, or $stop with the reason it can't
+# continue. Show any warnings in the action's own question, with Cancel selected.
+sub check_lists_for {
+    my ($state, $action, $ready, $stop) = @_;
+    my $rules = $ACTION_LISTS{$action} || { must => [], warn => [] };
+    my @names = (@{ $rules->{must} }, @{ $rules->{warn} });
+    my $left  = @names;
+    my (%errors, $finish);
+    $finish = sub {
+        my ($blocked) = grep { defined $errors{$_} } @{ $rules->{must} };
+        return $stop->("This needs a new $LISTS{$blocked}{name}. " . clean($errors{$blocked})) if defined $blocked;
+        $ready->(map {
+            my $info = $state->{info}{$_};
+            "The app cannot check for a new $LISTS{$_}{name}. " . (
+                $info->{checked}        ? 'It uses the list from ' . format_time($info->{checked}) . '.'
+                : $_ eq 'compatibility' ? 'There is no saved list. Mods are Not tested, unless an automatic check finds a problem.'
+                :                         'There is no saved list, so the game version is Not tested.')
+        } grep { defined $errors{$_} } @{ $rules->{warn} });
+    };
+    return $finish->() if !$left;
+    for my $name (@names) {
+        refresh_list($state, $name, sub {
+            $errors{$name} = $_[0];
+            $finish->() if --$left == 0;
+        });
+    }
+}
+
+sub ask_to_clear_lists {
+    my ($state) = @_;
+    ask($state,
+        plan     => sub { [clearable_lists($state)] },
+        question => sub { return { title => 'Clear saved lists?', action => 'Clear', text => [
+            'The app needs the internet to get these lists again. Until then, they are not available after you close the app.',
+            'This does not change your mods, settings, saves, or backups. It does not delete lists that the app needs for safety.',
+        ] } },
+        run => sub { $state->{message} = eval { clear_lists($state); 1 } ? 'The app cleared the saved lists.' : clean($@) },
+        canceled => 'Canceled. The app did not clear the lists.',
     );
+}
+
+sub format_size {
+    my ($bytes) = @_;
+    return $bytes < 1_000_000 ? int($bytes / 1000 + 0.999) . ' KB' : sprintf '%.1f MB', $bytes / 1_000_000;
 }
 
 # Updates both lists, and keeps the selected mod in each one. If it's no longer there, this selects the nearest
@@ -1149,8 +1494,8 @@ sub menu_items {
 
     if ($name eq 'landing') {
         my $count   = @{ $state->{lists}{installed}{rows} };
-        my $list    = $state->{list_status} || '';
-        my $mods    = $list eq 'ready' ? " ($count)" : $list eq 'working' ? ' (the list is not ready)' : ' (no list)';
+        my $info    = $state->{info}{thunderstore};
+        my $mods    = $info->{checked} ? " ($count)" : $info->{working} ? ' (the list is not ready)' : ' (no list)';
         my $working = @{ $state->{tasks} };
         return (
             ($state->{first_start} ? { id => 'first', text => 'Set up h2macos', run => $go->('setup') } : ()),
@@ -1167,6 +1512,8 @@ sub menu_items {
             { id => 'h2macos_status', text => 'h2macos: not examined' },
             { id => 'update_status', text => 'Updates: not examined' },
             { id => 'problems', text => 'Problems: not examined' },
+            (map { { id => "list $_", text => describe_list($state, $_, time) } } qw(thunderstore compatibility tested)),
+            { id => 'refresh', text => 'Check for new lists', run => sub { refresh_lists($state) } },
             $link->('discord', 'Open Discord'),
             $link->('wiki', 'Open the wiki'),
             $link->('repo', 'Open the h2macmods repository'),
@@ -1186,7 +1533,10 @@ sub menu_items {
         return ((map { $later->(@$_) } ['problems', 'See problems and changes that are not complete'],
             ['logs', 'Share logs'], ['copy', 'Copy a troubleshooting line'],
             ['compare', 'Compare a troubleshooting line'], ['backup', 'Back up saves'],
-            ['steps', 'Read the steps for the Steam file check']), $link->('discord', 'Get help on Discord'));
+            ['steps', 'Read the steps for the Steam file check']),
+            { id => 'clear', text => 'Clear saved lists (' . format_size(saved_lists_size($state)) . ' in use)',
+                run => sub { ask_to_clear_lists($state) } },
+            $link->('discord', 'Get help on Discord'));
     }
     if ($name eq 'activity') {
         return { id => 'none', text => 'There are no tasks from this session.' } unless @{ $state->{activity} };
@@ -1218,6 +1568,7 @@ sub detail_items {
         { id => 'version', text => "Latest version: $row->{version}" },
         { id => 'description', text => "Description: $row->{description}" },
         { id => 'status', text => 'On this Mac: ' . (!$row->{installed} ? 'not installed' : $row->{off} ? 'disabled' : 'enabled') },
+        { id => 'list', text => describe_list($state, 'thunderstore', time) },
         $row->{installed}
             ? { id => 'toggle', text => $row->{off} ? 'Enable this mod' : 'Disable this mod', run => sub { toggle_selected($state) } }
             : { id => 'install', text => 'Install this mod', error => $NOT_READY },
@@ -1340,6 +1691,10 @@ sub handle_action {
     }
     if ($action eq 'activity') {
         go_to($state, 'activity');
+        return;
+    }
+    if ($action eq 'refresh') {
+        refresh_lists($state);
         return;
     }
     my $list = current_list($state);
@@ -1591,7 +1946,7 @@ sub render_footer {
             : $state->{dialog} ? 'Left/Right: select  Enter: confirm  Up/Down: scroll  Esc: cancel  ?: help'
             : $state->{field}  ? 'Type the text  Enter or Esc: close'
             : $list ? "${place}a: Activity  ?: help  q: back  Enter: details  Space: enable/disable  Tab: sort"
-            : 'a: Activity  ?: help  ' . ($first ? 'q: quit' : 'q: back') . '  Up/Down: move  Enter: select',
+            : 'a: Activity  r: check lists  ?: help  ' . ($first ? 'q: quit' : 'q: back') . '  Up/Down: move  Enter: select',
             $width)),
     );
 }
@@ -1630,9 +1985,13 @@ sub render_list {
 
     my $sort = $SORTS[ $list->{sort} ];
     my $other = $state->{other_root} ? 'h2macos does not use this mod folder | ' : '';
+    my $info  = $state->{info}{thunderstore};
+    my $age   = list_age($info, time);
+    my $checked = !$info->{checked} ? '' : ' | Last good check ' . format_time($info->{checked})
+        . (!defined $age ? ' (age not known)' : $age >= $LISTS{thunderstore}{old} ? ' (out of date)' : '');
     my $layout = [lay_out($width, $sort->{column})];
     my @lines = (
-        paint('title', fit("$other$SCREENS{$name} | Sort: $sort->{title} | " . @$rows . " shown ($installed)$hidden", $width)),
+        paint('title', fit("$other$SCREENS{$name} | Sort: $sort->{title} | " . @$rows . " shown ($installed)$hidden$checked", $width)),
         format_headings($layout, $width, $sort->{column}),
     );
     for my $i ($list->{top} .. $list->{top} + $page - 1) {
@@ -1964,6 +2323,7 @@ sub run {
         }
         my @keys = read_keys(\$buffer, \$state->{deliberate}, map { $_->{pipe} } @{ $state->{tasks} });
         $redraw = 1 if check_tasks($state->{tasks});
+        check_clock($state, time);
         my $now = int(Time::HiRes::time() * 4);
         if (@{ $state->{tasks} } && $now != $state->{spin}) {
             $state->{spin} = $now;
@@ -1996,7 +2356,8 @@ sub main {
     die "Run this app in a Terminal window.\n" unless -t STDIN && -t STDOUT;
 
     find_installed($MOD_ROOT);    # stop now if the mod folder can't be read
-    my $state = new_state(root => $MOD_ROOT, data_root => $DATA_ROOT, other_root => uses_other_mod_root($MOD_ROOT, $LOADER_ROOT));
+    my $state = new_state(root => $MOD_ROOT, data_root => $DATA_ROOT, cache_root => $CACHE_ROOT,
+        other_root => uses_other_mod_root($MOD_ROOT, $LOADER_ROOT));
     $state->{first_start} = eval { first_start($DATA_ROOT) };
     $state->{message} = clean($@) if $@;
     clean_downloads($DATA_ROOT);
@@ -2006,7 +2367,7 @@ sub main {
     # Ctrl-Z is off because it would leave the terminal in this state.
     system $COMMANDS{stty}, qw(-icanon -echo min 1 time 0 susp undef dsusp undef);
     print "\e[?1049h\e[?25l\e[?7l\e[?2004h";    # separate screen, no cursor, no line wrapping, mark pasted text
-    my $ok    = eval { load_list($state); run($state); 1 };
+    my $ok    = eval { load_lists($state); run($state); 1 };
     my $error = $@;
     stop_tasks($state->{tasks});
     clean_downloads($DATA_ROOT, $$);

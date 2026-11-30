@@ -14,7 +14,7 @@ To get the mod list, connect to the internet. Then open Terminal, go to the h2ma
 ./h2macmods
 ```
 
-The app opens immediately. Then it downloads the mod list in the background. A spinner shows that the app is working. You can close the app at any time. If the download fails, the app stays open and shows the cause.
+The app opens immediately. Then it opens the saved mod list and checks for a new list in the background. A spinner shows that the app is working. You can close the app at any time. If the check fails, the app shows the cause and uses the last good list.
 
 | Key | Function |
 |---|---|
@@ -26,6 +26,7 @@ The app opens immediately. Then it downloads the mod list in the background. A s
 | Tab | Change the sort order and go to the top of the list |
 | ? | Open or close the keyboard help |
 | a | Open Activity |
+| r | Check for new lists |
 | Esc or q | Go back. On the first screen, only q closes the app. |
 | Ctrl-C | Ask to close the app |
 
@@ -86,9 +87,21 @@ h2macos does not use `H2_MOD_ROOT`. If you set it to a different folder, the top
 
 ## App data
 
-The app has a private folder for its data: `~/Library/Application Support/h2macmods`. This folder is separate from the mods, h2macos, and the game. Only your Mac user can open it. At this time, the app saves only that you started it before.
+The app has a private folder for its data: `~/Library/Application Support/h2macmods`. This folder is separate from the mods, h2macos, and the game. Only your Mac user can open it. At this time, the app saves only that you started it before, and the data that it needs to reject older lists.
 
 The app saves each record in one step. It keeps a backup of the last good copy. If the app cannot read a record, it does not guess or replace it. If a newer app version saved the record, an older version does not replace it.
+
+## Saved lists
+
+The app saves the current mod list and one earlier good list. You can use them without the internet. The saved lists are in `~/Library/Caches/h2macmods`. macOS can remove files from this folder. When the signed lists are available, the app will keep them in its private data folder.
+
+Landing shows the date and time of the last good check. The mod list is out of date after 24 hours. An old list can be missing newer changes or problems. If a check fails, there can be newer data. If the clock on the Mac is wrong, the app tells you that it cannot find the age of the list.
+
+The app examines the full list before it saves it. If part of a list is damaged, the app does not use that list. You can enable and disable mods without a new list.
+
+The compatibility list and the list of tested game versions are not available at this time.
+
+To delete the saved lists, open **Troubleshooting** and select **Clear saved lists**. This does not delete the data that the app needs for safety. It also does not delete lists that a different app version saved in a different format.
 
 ## Enable or disable a mod
 
@@ -162,7 +175,7 @@ The script has separate sections for these functions:
 - Download data safely
 - Get the mod data
 - Run slow work in the background
-- Save private app data
+- Save private app data and public lists
 - Find and move installed mods
 - Keep the current screens, lists, and tasks
 - Ask before a change
@@ -180,6 +193,8 @@ To change the app, edit these items near the top of the script:
 | Item | Function |
 |---|---|
 | `$AUTHOR` and `%LINKS` | Set the author name and the links |
+| `%LISTS` | Sets the public lists and their limits |
+| `%ACTION_LISTS` | Sets the lists that an action must check |
 | `%COMMANDS` | Sets the programs that the app uses |
 | `@COLUMNS` | Sets the columns |
 | `@HIDE_ORDER` | Sets the order in which the app hides columns |
