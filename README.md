@@ -193,6 +193,7 @@ The script has separate sections for these functions:
 - Run slow work in the background
 - Check signed release data
 - Save private app data and public lists
+- Check and unpack mod packages
 - Find and move installed mods
 - Keep records of the mods
 - Keep the current screens, lists, and tasks
@@ -204,6 +205,8 @@ The sections for functions must not control Terminal or draw on the screen. Thus
 
 Use `fetch_text` or `fetch_file` in a background task for each download. Both use `fetch`, which permits only HTTPS. It needs a size limit and a time limit. Use `start_download` to save a file in a private temporary folder. If the download fails or the user cancels it, the app deletes that folder.
 
+Use `prepare_package` in a background task to check and unpack a mod package. It reads and checks all data before it makes a file. Then it checks the data again while it unpacks the files. It uses the r2modman rules for file locations. It stops unsafe paths, links, special files, damaged data, and file conflicts. Do not add an option to ignore these checks.
+
 Use `start_activity` for slow work that does not change files. It uses `start_task`, and it shows the task in Activity. A task is a separate process. The app can stop it at any time. Do not use these functions to change mods.
 
 To change the app, edit these items near the top of the script:
@@ -213,6 +216,7 @@ To change the app, edit these items near the top of the script:
 | `$AUTHOR` and `%LINKS` | Set the author name and the links |
 | `$APP_VERSION` | Sets the app version |
 | `@RELEASE_KEYS` | Sets the public release keys. Do not add test keys or private keys. |
+| `%ZIP_LIMITS` | Sets the limits for mod packages |
 | `%LISTS` | Sets the public lists and their limits |
 | `%ACTION_LISTS` | Sets the lists that an action must check |
 | `%COMMANDS` | Sets the programs that the app uses |
