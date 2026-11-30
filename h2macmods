@@ -150,6 +150,8 @@ my %SCREENS = (
     updates         => 'Updates',
     setup           => 'Setup',
     troubleshooting => 'Troubleshooting',
+    copies          => 'Saved mod copies',
+    copy_details    => 'Saved copy',
     activity        => 'Activity',
 );
 
@@ -697,6 +699,14 @@ sub open_link {
     my ($address) = @_;
     die "The app can open only http and https links.\n" unless $address =~ m{\Ahttps?://[!-~]+\z}i;
     system($COMMANDS{open}, $address) == 0 or die "Cannot open $address\n";
+    return 1;
+}
+
+# Opens a folder in Finder. The path must already be checked by the caller.
+sub open_path {
+    my ($path) = @_;
+    die "The folder is not there.\n" unless defined $path && length $path && -d $path && !-l $path;
+    system($COMMANDS{open}, $path) == 0 or die "Cannot open $path\n";
     return 1;
 }
 
@@ -2285,6 +2295,319 @@ sub same_file {
     return defined $one->{sha256} || defined $one->{link} ? 1 : 0;
 }
 
+# ---- Saved copies of changed and added mod files: no terminal code here ----
+
+# Keep-file rules. A rule can keep a file in place on update only after a real test. Each rule is:
+#   mod          => Namespace-Name
+#   from_version => the installed version
+#   to_version   => the new version, or empty for any
+#   files        => relative paths such as plugins_data/cache.dat
+# Production has no rules. Tests can set this list. Do not add a rule for a real mod here.
+our @KEEP_FILE_RULES = ();
+
+# The private folder for saved copies. h2macos does not load files from here.
+sub copies_root {
+    my ($data_root) = @_;
+    return private_folder("$data_root/mod-copies");
+}
+
+# Paths that a keep-file rule leaves in place for this update. $new_files is the new package's hash_files result,
+# or undef when there is no new package yet. A path that conflicts with the new package is never kept.
+sub keep_files_for_update {
+    my ($mod, $from_version, $to_version, $new_files) = @_;
+    my %keep;
+    for my $rule (@KEEP_FILE_RULES) {
+        next unless ref $rule eq 'HASH' && ($rule->{mod} || '') eq $mod
+            && ($rule->{from_version} || '') eq ($from_version || '')
+            && (!length($rule->{to_version} || '') || ($rule->{to_version} || '') eq ($to_version || ''));
+        for my $name (@{ $rule->{files} || [] }) {
+            next unless is_text($name) && $name !~ m{(?:\A|/)\.\.?(?:/|\z)} && $name !~ m{\Aconfig/};
+            next if $new_files && $new_files->{$name};
+            $keep{$name} = 1;
+        }
+    }
+    return [sort keys %keep];
+}
+
+# Plans what to save, keep, replace, and remove for an update or a removal. %args:
+#   action       => update or remove
+#   comparison   => from compare_files
+#   mod          => Namespace-Name
+#   version      => the installed version label for the copy
+#   to_version   => the new version for an update, or empty
+#   new_files    => the new package's files for an update, or undef
+# Returns a hash of save, keep, replace, remove (name lists), bytes, warnings, and needs_data_warning.
+sub plan_mod_copies {
+    my (%args) = @_;
+    my $action = $args{action} || '';
+    die "The copy plan is not for an update or a removal.\n" unless $action =~ /^(?:update|remove)$/;
+    my $comparison = $args{comparison} || die "The copy plan needs a file comparison.\n";
+    my $files      = $comparison->{files} || {};
+    my $packaged   = $comparison->{packaged};
+    my @keep       = $action eq 'update'
+        ? @{ keep_files_for_update($args{mod}, $args{version}, $args{to_version}, $args{new_files}) }
+        : ();
+    my %keep = map { $_ => 1 } @keep;
+
+    my (@save, @replace, @remove);
+    if ($action eq 'update' && !$packaged) {
+        # Existing mods: every current non-setting file is unidentified. Save a full copy.
+        @save = grep { !m{\Aconfig/} && !$keep{$_} } sort keys %$files;
+    }
+    else {
+        for my $name (@{ $comparison->{changed} || [] }) {
+            push @save, $name unless $keep{$name} || $name =~ m{\Aconfig/};
+        }
+        for my $name (@{ $comparison->{unknown} || [] }) {
+            next if $keep{$name} || $name =~ m{\Aconfig/};
+            push @save, $name unless grep { $_ eq $name } @save;
+        }
+        if ($action eq 'update') {
+            my $new = $args{new_files} || {};
+            for my $name (@{ $comparison->{unchanged} || [] }) {
+                next if $name =~ m{\Aconfig/};
+                if ($new->{$name}) { push @replace, $name }
+                else               { push @remove, $name }
+            }
+            for my $name (@{ $comparison->{missing} || [] }) {
+                # Already gone from the install; nothing to remove.
+            }
+        }
+        else {
+            push @remove, grep { !m{\Aconfig/} } @{ $comparison->{unchanged} || [] };
+        }
+    }
+
+    my %seen;
+    @save = grep { !$seen{$_}++ } @save;
+    my $bytes = 0;
+    for my $name (@save) {
+        my $info = $files->{$name} || next;
+        $bytes += $info->{size} || 0;
+    }
+
+    my @warnings;
+    my $needs_data_warning = 0;
+    if (@save || @keep) {
+        push @warnings, 'The new version may not use these changes.';
+        push @warnings, 'A mod may need to create its data again.';
+        $needs_data_warning = 1;
+    }
+    if ($action eq 'update' && @{ $comparison->{unknown} || [] } && !@keep) {
+        push @warnings, 'This update can affect mod data. There is no tested rule that keeps these files in place.';
+        $needs_data_warning = 1;
+    }
+
+    return {
+        action             => $action,
+        mod                => $args{mod},
+        version            => $args{version} || '',
+        to_version         => $args{to_version} || '',
+        save               => \@save,
+        keep               => \@keep,
+        replace            => \@replace,
+        remove             => \@remove,
+        bytes              => $bytes,
+        warnings           => \@warnings,
+        needs_data_warning => $needs_data_warning,
+        packaged           => $packaged ? 1 : 0,
+    };
+}
+
+# Text lines for a confirmation that lists the files and space for a copy plan.
+sub describe_copy_plan {
+    my ($plan, $folder) = @_;
+    my @lines = (
+        'Changed and added files are saved before the change. Settings in config/ stay in place.',
+        'Saved copies go in the h2macmods folder, where h2macos cannot load them.',
+    );
+    push @lines, "Location: $folder" if defined $folder && length $folder;
+    push @lines, 'Space for the saved copy: ' . format_size($plan->{bytes}) . '.';
+    if (@{ $plan->{save} }) {
+        push @lines, '', 'Files to save (' . scalar(@{ $plan->{save} }) . '):';
+        push @lines, map { '  ' . display_name($_) } @{ $plan->{save} };
+    }
+    else {
+        push @lines, '', 'There are no changed or added files to save.';
+    }
+    if (@{ $plan->{keep} }) {
+        push @lines, '', 'Files kept in place by a tested rule:';
+        push @lines, map { '  ' . display_name($_) } @{ $plan->{keep} };
+    }
+    push @lines, '', map { "Warning: $_" } @{ $plan->{warnings} };
+    return @lines;
+}
+
+# Makes a checked saved copy of the listed files. $paths maps plugins/plugins_data => folder, as mod_paths does.
+# $files is from hash_files for those folders. Returns the copy's info hash. An empty save list makes no folder.
+sub save_mod_copy {
+    my ($data_root, $plan, $paths, $files) = @_;
+    my $mod = $plan->{mod} || die "The saved copy needs a mod name.\n";
+    die "The mod name is not safe.\n" unless $mod =~ /\A[A-Za-z0-9_]+-[A-Za-z0-9_]+\z/;
+    my @names = @{ $plan->{save} || [] };
+    return { path => undef, mod => $mod, version => $plan->{version} || '', bytes => 0, files => {} } if !@names;
+
+    my $version = $plan->{version};
+    $version = 'unknown' unless defined $version && length $version && $version =~ /\A[A-Za-z0-9._+-]+\z/;
+    copies_root($data_root);
+    private_folder("$data_root/mod-copies/$mod");
+    private_folder("$data_root/mod-copies/$mod/$version");
+    my ($sec, $min, $hour, $day, $month, $year) = gmtime(Time::HiRes::time());
+    my $stamp = sprintf '%04d-%02d-%02d-%02d%02d%02d', $year + 1900, $month + 1, $day, $hour, $min, $sec;
+    my $base  = "$data_root/mod-copies/$mod/$version";
+    my $path  = "$base/$stamp";
+    my $n     = 0;
+    while (-e $path || -l $path) {
+        $n++;
+        $path = sprintf '%s/%s-%d', $base, $stamp, $n;
+        die "The app cannot make a unique folder for the saved copy.\n" if $n > 999;
+    }
+    mkdir $path, 0700 or die "Cannot make $path: $!\n";
+    my $ok = eval {
+        my %saved;
+        for my $name (@names) {
+            my $info = $files->{$name} || die "The plan includes a file that is not there: $name\n";
+            die "The app cannot save a special file: $name\n" unless defined $info->{sha256} || defined $info->{link};
+            my ($part, $rest) = split m{/}, $name, 2;
+            die "The file is not in a mod folder: $name\n" unless $part && defined $rest && $paths->{$part};
+            my $source = "$paths->{$part}/$rest";
+            my $dest   = make_parents($path, $name);
+            if (defined $info->{link}) {
+                my $target = readlink $source;
+                die "Cannot read $source: $!\n" unless defined $target && $target eq $info->{link};
+                symlink $target, $dest or die "Cannot save $dest: $!\n";
+                $saved{$name} = { link => $target };
+            }
+            else {
+                sysopen my $in, $source, Fcntl::O_RDONLY() | Fcntl::O_NOFOLLOW() | Fcntl::O_NONBLOCK()
+                    or die "Cannot open $source: $!\n";
+                binmode $in;
+                sysopen my $out, $dest, Fcntl::O_WRONLY() | Fcntl::O_CREAT() | Fcntl::O_EXCL() | Fcntl::O_NOFOLLOW(), 0600
+                    or die "Cannot save $dest: $!\n";
+                binmode $out;
+                my $sha = Digest::SHA->new(256);
+                while (1) {
+                    my $count = sysread $in, my ($chunk), 1024 * 1024;
+                    next if !defined $count && $!{EINTR};
+                    die "Cannot read $source: $!\n" unless defined $count;
+                    last if !$count;
+                    $sha->add($chunk);
+                    write_all($out, $chunk);
+                }
+                close $out or die "Cannot save $dest: $!\n";
+                close $in;
+                my $digest = $sha->hexdigest;
+                die "The saved copy of $name is not correct.\n"
+                    unless $digest eq $info->{sha256} && -s $dest == ($info->{size} || 0);
+                $saved{$name} = { size => $info->{size} + 0, sha256 => $digest };
+            }
+        }
+        my $record = {
+            kind => 'mod-copy', format => 1, mod => $mod, version => $version,
+            to_version => $plan->{to_version} || '', action => $plan->{action},
+            created => time, files => \%saved,
+        };
+        replace_private_file("$path/copy.json", JSON::PP->new->utf8->canonical->pretty->encode($record));
+        my $checked = read_mod_copy($path);
+        die "The saved copy is not correct.\n" unless $checked && $checked->{path} eq $path;
+        1;
+    };
+    if (!$ok) {
+        my $error = $@;
+        eval { remove_folder("$data_root/mod-copies/$mod/$version", $path) };
+        die $error;
+    }
+    return read_mod_copy($path);
+}
+
+# Reads one saved copy. Returns undef if the folder is missing. Dies if the copy is damaged.
+sub read_mod_copy {
+    my ($path) = @_;
+    return unless defined $path && length $path;
+    my @info = lstat $path or do {
+        return if $!{ENOENT};
+        die "Cannot read $path: $!\n";
+    };
+    die "The saved copy is not a folder: $path\n" unless -d _;
+    my $bytes = read_private_file("$path/copy.json");
+    die "The saved copy has no record: $path\n" unless defined $bytes;
+    my $record = eval { JSON::PP->new->utf8->decode($bytes) };
+    die "The saved copy is damaged: $path\n"
+        unless ref $record eq 'HASH' && ($record->{kind} || '') eq 'mod-copy' && ($record->{format} || 0) == 1
+        && is_text($record->{mod}) && ref $record->{files} eq 'HASH';
+    my $size = 0;
+    for my $name (sort keys %{ $record->{files} }) {
+        my $want = $record->{files}{$name};
+        my $file = "$path/$name";
+        if (defined $want->{link}) {
+            my @st = lstat $file or die "The saved copy is missing $name.\n";
+            die "The saved copy of $name changed.\n" unless -l _ && readlink($file) eq $want->{link};
+        }
+        else {
+            my $now = hash_file($file, $want->{size} || 0);
+            die "The saved copy of $name changed.\n" unless $now eq ($want->{sha256} || '');
+            $size += $want->{size} || 0;
+        }
+    }
+    return {
+        path => $path, mod => $record->{mod}, version => $record->{version} || '',
+        to_version => $record->{to_version} || '', action => $record->{action} || '',
+        created => $record->{created} || 0, files => $record->{files}, bytes => $size,
+    };
+}
+
+# Every saved copy under the private folder, newest first. Damaged folders are skipped and listed in {damaged}.
+sub list_mod_copies {
+    my ($data_root) = @_;
+    my $root = "$data_root/mod-copies";
+    return { copies => [], damaged => [] } unless -d $root && !-l $root;
+    my (@copies, @damaged);
+    opendir my $mods, $root or die "Cannot read $root: $!\n";
+    for my $mod (sort grep { !/\A\.\.?\z/ } readdir $mods) {
+        my $mod_path = "$root/$mod";
+        lstat $mod_path or next;
+        next unless -d _ && !-l $mod_path;
+        opendir my $versions, $mod_path or next;
+        for my $version (sort grep { !/\A\.\.?\z/ } readdir $versions) {
+            my $version_path = "$mod_path/$version";
+            lstat $version_path or next;
+            next unless -d _ && !-l $version_path;
+            opendir my $stamps, $version_path or next;
+            for my $stamp (sort grep { !/\A\.\.?\z/ } readdir $stamps) {
+                my $path = "$version_path/$stamp";
+                lstat $path or next;
+                next unless -d _ && !-l $path;
+                my $copy = eval { read_mod_copy($path) };
+                if ($copy) { push @copies, $copy }
+                else       { push @damaged, { path => $path, error => clean($@) } }
+            }
+        }
+    }
+    @copies = sort { ($b->{created} || 0) <=> ($a->{created} || 0) || $b->{path} cmp $a->{path} } @copies;
+    return { copies => \@copies, damaged => \@damaged };
+}
+
+# Deletes one saved copy that the app made and that still matches its record. Never deletes automatically.
+sub delete_mod_copy {
+    my ($data_root, $path) = @_;
+    my $copy = read_mod_copy($path);
+    die "The app did not make this saved copy: $path\n" unless $copy;
+    my $root = copies_root($data_root);
+    die "The app did not make this saved copy: $path\n" unless index($path, "$root/") == 0;
+    # Check again immediately before deletion.
+    my $again = read_mod_copy($path);
+    die "The saved copy changed. The app did not delete it.\n"
+        unless $again && $again->{path} eq $path
+        && JSON::PP->new->canonical->encode($again->{files}) eq JSON::PP->new->canonical->encode($copy->{files});
+    remove_folder(File::Basename::dirname($path), $path);
+    # Remove empty version and mod folders that the app made.
+    for my $folder (File::Basename::dirname($path), File::Basename::dirname(File::Basename::dirname($path))) {
+        next unless index($folder, "$root/") == 0;
+        rmdir $folder;
+    }
+    return 1;
+}
+
 # Checks a mod's files again just before a change. It dies if anything is different from the earlier check.
 sub check_same_files {
     my ($paths, $files, $report) = @_;
@@ -2771,7 +3094,9 @@ sub current_row {
 sub go_to {
     my ($state, $name, %options) = @_;
     my $screen = screen($state);
-    return if $screen->{name} eq $name && ($screen->{mod} || '') eq ($options{mod} || '');
+    return if $screen->{name} eq $name
+        && ($screen->{mod} || '') eq ($options{mod} || '')
+        && ($screen->{copy} || '') eq ($options{copy} || '');
     push @{ $state->{screens} }, { name => $name, %options };
 }
 
@@ -3125,6 +3450,70 @@ sub ask_to_clear_lists {
         ] } },
         run => sub { $state->{message} = eval { clear_lists($state); 1 } ? 'The app cleared the saved lists.' : clean($@) },
         canceled => 'Canceled. The app did not clear the lists.',
+    );
+}
+
+# Two confirmations, as for save backups. Cancel is selected each time.
+sub ask_to_delete_copy {
+    my ($state, $path) = @_;
+    ask($state,
+        plan => sub {
+            my $copy = read_mod_copy($path);
+            die "This saved copy is not available.\n" unless $copy;
+            return $copy;
+        },
+        question => sub {
+            my ($copy) = @_;
+            return {
+                title  => 'Delete this saved copy?',
+                action => 'Delete',
+                text   => [
+                    "Mod: $copy->{mod}",
+                    "Version: $copy->{version}",
+                    'Size: ' . format_size($copy->{bytes}),
+                    "Location: $copy->{path}",
+                    '',
+                    'The app never deletes saved copies automatically. Settings, mods, and other copies stay.',
+                ],
+            };
+        },
+        run => sub {
+            my ($copy) = @_;
+            ask($state,
+                plan => sub {
+                    my $again = read_mod_copy($copy->{path});
+                    die "This saved copy is not available.\n" unless $again;
+                    die "The saved copy changed. The app did not delete it.\n"
+                        unless $again->{bytes} == $copy->{bytes}
+                        && JSON::PP->new->canonical->encode($again->{files}) eq JSON::PP->new->canonical->encode($copy->{files});
+                    return $again;
+                },
+                question => sub {
+                    my ($again) = @_;
+                    return {
+                        title  => 'Delete it permanently?',
+                        action => 'Delete',
+                        text   => [
+                            'This cannot be undone.',
+                            "Location: $again->{path}",
+                        ],
+                    };
+                },
+                run => sub {
+                    my ($again) = @_;
+                    my $ok = eval { delete_mod_copy($state->{data_root}, $again->{path}); 1 };
+                    if ($ok) {
+                        $state->{message} = 'The app deleted the saved copy.';
+                        go_back($state) if screen($state)->{name} eq 'copy_details';
+                    }
+                    else {
+                        $state->{message} = clean($@);
+                    }
+                },
+                canceled => 'Canceled. The app did not delete the saved copy.',
+            );
+        },
+        canceled => 'Canceled. The app did not delete the saved copy.',
     );
 }
 
@@ -3648,13 +4037,56 @@ sub menu_items {
             ['restore', 'Restore the previous h2macmods version'], ['uninstall', 'Remove h2macmods'];
     }
     if ($name eq 'troubleshooting') {
+        my $listed = eval { list_mod_copies($state->{data_root}) } || { copies => [], damaged => [] };
+        my $bytes  = 0;
+        $bytes += $_->{bytes} || 0 for @{ $listed->{copies} };
+        my $count  = @{ $listed->{copies} };
         return ((map { $later->(@$_) } ['problems', 'See problems and changes that are not complete'],
             ['logs', 'Share logs'], ['copy', 'Copy a troubleshooting line'],
             ['compare', 'Compare a troubleshooting line'], ['backup', 'Back up saves'],
             ['steps', 'Read the steps for the Steam file check']),
+            { id => 'copies', text => "Saved mod copies ($count, " . format_size($bytes) . ')',
+                run => sub { go_to($state, 'copies') } },
             { id => 'clear', text => 'Clear saved lists (' . format_size(saved_lists_size($state)) . ' in use)',
                 run => sub { ask_to_clear_lists($state) } },
             $link->('discord', 'Get help on Discord'));
+    }
+    if ($name eq 'copies') {
+        my $listed = eval { list_mod_copies($state->{data_root}) };
+        if (!$listed) {
+            return { id => 'error', text => 'The app cannot read the saved copies. ' . clean($@) };
+        }
+        my @items;
+        push @items, { id => "damaged $_->{path}", text => 'Damaged copy: ' . display_name($_->{path}) }
+            for @{ $listed->{damaged} };
+        for my $copy (@{ $listed->{copies} }) {
+            my $when = $copy->{created} ? POSIX::strftime('%Y-%m-%d %H:%M UTC', gmtime($copy->{created})) : 'unknown date';
+            push @items, {
+                id   => "copy $copy->{path}",
+                text => "$copy->{mod} $copy->{version} ($when, " . format_size($copy->{bytes}) . ')',
+                run  => sub { go_to($state, 'copy_details', copy => $copy->{path}) },
+            };
+        }
+        return { id => 'none', text => 'There are no saved mod copies.' } unless @items;
+        return @items;
+    }
+    if ($name eq 'copy_details') {
+        my $path = screen($state)->{copy};
+        my $copy = eval { read_mod_copy($path) };
+        if (!$copy) {
+            return { id => 'missing', text => 'This saved copy is not available. ' . clean($@) };
+        }
+        return (
+            { id => 'mod', text => "Mod: $copy->{mod}" },
+            { id => 'version', text => "Version: $copy->{version}" },
+            { id => 'size', text => 'Size: ' . format_size($copy->{bytes}) },
+            { id => 'location', text => "Location: $copy->{path}" },
+            { id => 'open', text => 'Open this folder', run => sub {
+                my $error = eval { open_path($copy->{path}); 1 } ? undef : clean($@);
+                $state->{message} = $error || 'The folder is open.';
+            } },
+            { id => 'delete', text => 'Delete this saved copy', run => sub { ask_to_delete_copy($state, $copy->{path}) } },
+        );
     }
     if ($name eq 'activity') {
         return { id => 'none', text => 'There are no tasks from this session.' } unless @{ $state->{activity} };

@@ -39,7 +39,8 @@ The first screen is Landing. From there, you can go to these screens:
 - **Installed mods** shows all your installed mods, with or without Thunderstore data. It also shows mods that were removed outside the app.
 - **Browse mods** shows all mods that the app does not hide.
 - **Setup** finds Hades II. Its other functions are not available at this time.
-- **Updates** and **Troubleshooting** show some functions that are not available at this time.
+- **Updates** shows functions that are not available at this time.
+- **Troubleshooting** lets you open saved mod copies and clear saved lists. Its other functions are not available at this time.
 - **Activity** shows the tasks from this session, with their results and errors. If you can cancel a task, select it and push Enter.
 
 You can also open the Discord, the wiki, and the h2macmods repository from Landing. The app shows each address. It opens a page only when you select it.
@@ -114,11 +115,20 @@ The app has a private folder for its data: `~/Library/Application Support/h2macm
 
 - The mod records
 - The steps of a mod change, so it can complete or undo the change
+- Saved copies of changed and added mod files
 - The Steam library that you select
 - The data that it needs to reject older lists
 - The fact that you started it before
 
 The app saves each record in one step. It keeps a backup of the last good copy. If the app cannot read a record, it does not guess or replace it. If a newer app version saved the record, an older version does not replace it.
+
+### Saved mod copies
+
+When the app updates or removes a mod, it can save a copy of changed and added files first. Settings in `config/` stay in place. The copies are in the h2macmods folder, so h2macos cannot load them. Each copy has a mod name, version, and date.
+
+Before a change, the app lists the files, their locations, and the space that the copy needs. It warns that the new version may not use the changes and that a mod may need to create its data again. If there is not enough space, the app does not change the mod. It never skips a copy to save space.
+
+Open **Troubleshooting** and select **Saved mod copies** to see each copy, its size, and its location. You can open a copy in Finder or delete it. Deletion asks two times, and Cancel is selected each time. The app never deletes saved copies automatically. Restoration of a copy from the app is not available at this time.
 
 ## Saved lists
 

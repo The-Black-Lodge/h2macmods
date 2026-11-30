@@ -105,6 +105,17 @@ The app did not install this version of the mod, or the mod changed outside the 
 
 Mods can change their own files. Thus, changed files do not always show that there is a problem. The app does not correct or delete these files. The result applies only to the time of the check.
 
+### Saved mod copies
+
+When you update or remove a mod, the app can save a copy of changed and added files. Settings stay in place. The copies are in the h2macmods folder. h2macos cannot load them.
+
+1. Read the list of files and the space that the copy needs.
+2. If the app warns that the update can affect mod data, read the warning. Cancel is selected first.
+3. To see a saved copy later, open **Troubleshooting** and select **Saved mod copies**.
+4. To delete a copy, select it, then select **Delete this saved copy**. Confirm two times. Cancel is selected each time.
+
+The app never deletes saved copies automatically. Do not delete a copy until you know that you do not need it. The app cannot restore a copy for you at this time.
+
 ### The app tells you to make the window larger
 
 Make the Terminal window larger. The app shows the question again and selects **Cancel**. To cancel without a larger window, push Esc. If the app tells you to push q, this closes the app.
