@@ -18,13 +18,23 @@ The setup text is not ready.
 
 ## 4. Operation
 
+### Move between screens
+
+1. Use Up and Down to select a line.
+2. Push Enter to open it.
+3. To go back, push Esc or q.
+4. To see tasks and their results, push a.
+5. To close the app, go to the first screen and push q.
+
+To close the app from a different screen, push Ctrl-C. The app asks you to confirm.
+
 ### Enable or disable a mod
 
 **Warning: make a backup of your saves before you disable a mod. If a save uses the mod, the change can cause problems with the save.**
 
 1. Make a backup of your saves.
 2. Close Hades II.
-3. Select an installed mod.
+3. Open **Installed mods**, and then select a mod.
 4. Push Space.
 5. If the app shows other mods that need this mod, read the full list.
 6. Select **Disable** to disable all these mods, or select **Cancel**.
@@ -57,6 +67,8 @@ Make the Terminal window larger. The app shows the question again and selects **
 ## 6. Privacy and backups
 
 The app downloads the full mod list from Thunderstore. It does not send your list of installed mods.
+
+If you open a link, your browser sends a request to that site. The app opens a link only when you select it.
 
 ## 7. Removal
 

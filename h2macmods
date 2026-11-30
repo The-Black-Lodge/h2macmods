@@ -1,5 +1,5 @@
 #!/usr/bin/perl
-# Browse the Hades II mods on Thunderstore. Uses only what ships with macOS.
+# Manage Hades II mods on a Mac. Uses only what ships with macOS.
 use strict;
 use warnings;
 
@@ -28,9 +28,21 @@ my $DATA_ROOT  = "$ENV{HOME}/Library/Application Support/h2macmods";
 my $LOADER_ROOT = "$ENV{HOME}/Library/Application Support/h2macos";    # h2macos always uses this mod folder
 my $MOD_ROOT   = $ENV{H2_MOD_ROOT} || $LOADER_ROOT;
 
+# The author and links. Keep them all here.
+my $AUTHOR = 'Jowday';
+my %LINKS  = (
+    discord => 'https://discord.gg/KuMbyrN',
+    wiki    => 'https://sgg-modding.github.io/Hades2ModWiki/',
+    repo    => 'https://github.com/The-Black-Lodge/h2macmods',
+);
+
+# The reason shown for functions that aren't finished.
+my $NOT_READY = 'This function is not available at this time.';
+
 # Every program that the app runs. The automatic tests replace these with test versions.
 our %COMMANDS = (
     curl  => '/usr/bin/curl',
+    open  => '/usr/bin/open',
     pgrep => '/usr/bin/pgrep',
     stty  => '/bin/stty',
 );
@@ -80,16 +92,40 @@ my %COLORS = (
     selected  => '7',       # swaps the text and background colors
 );
 
-# The keyboard help for each screen.
+my %SCREENS = (
+    landing         => 'h2macmods',
+    installed       => 'Installed mods',
+    browse          => 'Browse mods',
+    details         => 'Mod details',
+    updates         => 'Updates',
+    setup           => 'Setup',
+    troubleshooting => 'Troubleshooting',
+    activity        => 'Activity',
+);
+
+# The keyboard help for each kind of screen.
+my @HELP_ALL = (
+    ['a',          'Open Activity'],
+    ['?',          'Open or close this help'],
+    ['Esc or q',   'Go back. On the first screen, only q closes the app.'],
+    ['Ctrl-C',     'Ask to close the app'],
+);
 my %HELP = (
     list => [
         ['Up / Down',           'Select the previous or next mod'],
         ['Page Up / Page Down', 'Move one page'],
         ['Home / End',          'Select the first or last mod'],
+        ['Enter',               'Open the details of the selected mod'],
         ['Space',               'Enable or disable the selected mod'],
         ['Tab',                 'Change the sort order'],
-        ['?',                   'Open or close this help'],
-        ['q or Ctrl-C',         'Close the app'],
+        @HELP_ALL,
+    ],
+    menu => [
+        ['Up / Down',           'Select the previous or next line'],
+        ['Page Up / Page Down', 'Move one page'],
+        ['Home / End',          'Select the first or last line'],
+        ['Enter',               'Use the selected line'],
+        @HELP_ALL,
     ],
     dialog => [
         ['Left / Right or Tab', 'Select a button'],
@@ -99,7 +135,7 @@ my %HELP = (
         ['Home / End',          'Go to the start or end'],
         ['Esc or q',            'Cancel'],
         ['?',                   'Open or close this help. Cancel is then selected.'],
-        ['Ctrl-C',              'Close the app'],
+        ['Ctrl-C',              'Ask to close the app'],
     ],
 );
 
@@ -121,6 +157,7 @@ my %KEYS = (
     ' '     => 'toggle',
     'q'     => 'quit',
     '?'     => 'help',
+    'a'     => 'activity',
 );
 
 # ---- Thunderstore: no terminal code here ----
@@ -338,6 +375,15 @@ sub end_task {
     waitpid $pid, 0;
 }
 
+# Stops one task. Neither its done nor its failed code runs.
+sub stop_task {
+    my ($tasks, $task) = @_;
+    return 0 unless grep { $_ == $task } @$tasks;
+    @$tasks = grep { $_ != $task } @$tasks;
+    end_task($task);
+    return 1;
+}
+
 sub stop_tasks {
     my ($tasks) = @_;
     end_task($_) for splice @$tasks;
@@ -349,6 +395,16 @@ sub task_percent {
     my ($count, $total) = @$task{qw(count total)};
     return unless defined $count && $total && $total > 0;
     return $count <= 0 ? 0 : $count >= $total ? 100 : int(100 * $count / $total);
+}
+
+# ---- Links: no terminal code here ----
+
+# Opens a web page in the user's browser. Only call this when the user chooses the link.
+sub open_link {
+    my ($address) = @_;
+    die "The app can open only http and https links.\n" unless $address =~ m{\Ahttps?://[!-~]+\z}i;
+    system($COMMANDS{open}, $address) == 0 or die "Cannot open $address\n";
+    return 1;
 }
 
 # ---- App data: no terminal code here ----
@@ -509,6 +565,16 @@ sub write_all {
         die "$!\n" unless defined $count;
         $written += $count;
     }
+}
+
+# Opens the app's folder, and returns whether this is the first time the app has started. If the record can't
+# be read, it isn't changed, and this doesn't count as the first time.
+sub first_start {
+    my ($data_root) = @_;
+    private_folder($data_root);
+    return 0 if load_record($data_root, 'app', 1)->{status} ne 'missing';
+    save_record($data_root, 'app', 1, { started => JSON::PP::true });
+    return 1;
 }
 
 # Whether the app is using a different mod folder from h2macos.
@@ -725,38 +791,359 @@ sub list_some {
 
 # ---- State ----
 
-# Gets the mod list in the background. The list is empty until it arrives.
+sub new_state {
+    my (%options) = @_;
+    return {
+        screens  => [{ name => 'landing' }],
+        lists    => { map { $_ => { rows => [], sort => 0, selected => 0, top => 0 } } qw(installed browse) },
+        all      => [],      # a row for every package
+        total    => 0,
+        tasks    => [],
+        activity => [],      # newest first
+        spin     => 0,
+        message  => '',
+        dialog   => undef,
+        %options,
+    };
+}
+
+sub screen { return $_[0]{screens}[-1] }
+
+# The list on the current screen, or undef if it doesn't have one.
+sub current_list {
+    my ($state) = @_;
+    return $state->{lists}{ screen($state)->{name} };
+}
+
+# The mod on the current screen: the selected one in a list, or the one whose details are open.
+sub current_row {
+    my ($state) = @_;
+    my $screen = screen($state);
+    if ($screen->{name} eq 'details') {
+        my ($row) = grep { $_->{package}{full_name} eq $screen->{mod} } @{ $state->{all} };
+        return $row;
+    }
+    my $list = current_list($state) or return;
+    return $list->{rows}[ $list->{selected} ];
+}
+
+sub go_to {
+    my ($state, $name, %options) = @_;
+    my $screen = screen($state);
+    return if $screen->{name} eq $name && ($screen->{mod} || '') eq ($options{mod} || '');
+    push @{ $state->{screens} }, { name => $name, %options };
+}
+
+sub go_back {
+    my ($state) = @_;
+    return 0 if @{ $state->{screens} } < 2;
+    pop @{ $state->{screens} };
+    return 1;
+}
+
+# Starts a task and adds it to Activity. Its result never changes the screen. $options is the same as for
+# start_task, plus:
+#   keep => why the user can't cancel this task, if they can't
+#   canceled => called if the user cancels it
+sub start_activity {
+    my ($state, %options) = @_;
+    my $entry = { text => $options{text}, status => 'working' };
+    my ($done, $failed) = @options{qw(done failed)};
+    $entry->{task} = start_task($state->{tasks}, %options,
+        done => sub {
+            my ($value) = @_;
+            # If the app can't use the result, the task didn't work.
+            if (eval { $done->($value); 1 }) {
+                $entry->{status} = 'complete';
+            }
+            else {
+                my $error = $@;
+                @$entry{qw(status error)} = ('failed', $error);
+                $failed->($error);
+            }
+        },
+        failed => sub {
+            my ($error) = @_;
+            @$entry{qw(status error)} = ('failed', $error);
+            $failed->($error);
+        },
+    );
+    $entry->{id} = ++$state->{last_activity};
+    unshift @{ $state->{activity} }, $entry;
+    return $entry;
+}
+
+sub cancel_activity {
+    my ($state, $entry) = @_;
+    my $task = $entry->{task};
+    if ($entry->{status} ne 'working') {
+        $state->{message} = 'This task is not in progress.';
+    }
+    elsif ($task->{keep}) {
+        $state->{message} = $task->{keep};
+    }
+    elsif (stop_task($state->{tasks}, $task)) {
+        $entry->{status}  = 'canceled';
+        $state->{message} = 'Canceled.';
+        $task->{canceled}->() if $task->{canceled};
+    }
+}
+
+# Gets the mod list in the background. The lists are empty until it arrives.
 sub load_list {
     my ($state) = @_;
-    start_task($state->{tasks},
+    $state->{list_status} = 'working';
+    start_activity($state,
         text => 'The app is getting the mod list from Thunderstore',
         work => sub { prepare_rows(fetch_packages()) },
         done => sub {
             my ($all) = @_;
-            my $installed = eval { find_installed($state->{root}) };
-            if (!$installed) {
-                $state->{message} = clean($@);
-                return;
-            }
+            my $installed = find_installed($state->{root});
             $state->{total} = @$all;
-            $state->{rows}  = visible_rows($all, $installed);
-            sort_rows($state);
+            $state->{all}   = $all;
+            $state->{list_status} = 'ready';
+            update_lists($state, $installed);
         },
-        failed => sub { $state->{message} = clean("$_[0] To try again, close the app and start it again.") },
+        failed => sub {
+            $state->{list_status} = 'failed';
+            $state->{message} = clean("$_[0] To try again, close the app and start it again.");
+        },
+        canceled => sub { $state->{list_status} = 'canceled' },
     );
+}
+
+# Updates both lists, and keeps the selected mod in each one. If it's no longer there, this selects the nearest
+# mod and says so.
+sub update_lists {
+    my ($state, $installed) = @_;
+    my $browse = visible_rows($state->{all}, $installed);
+    my %rows   = (browse => $browse, installed => [grep { $_->{installed} } @$browse]);
+    for my $name (qw(installed browse)) {
+        my $list = $state->{lists}{$name};
+        my ($old, $at) = ($list->{rows}[ $list->{selected} ], $list->{selected});
+        $list->{rows} = $rows{$name};
+        order_rows($list);
+        next unless $old;
+
+        my $mod = $old->{package}{full_name};
+        my ($found) = grep { $list->{rows}[$_]{package}{full_name} eq $mod } 0 .. $#{ $list->{rows} };
+        $list->{selected} = defined $found ? $found : $at;
+        $list->{selected} = $#{ $list->{rows} } if $list->{selected} > $#{ $list->{rows} };
+        $list->{selected} = 0 if $list->{selected} < 0;
+        if (!defined $found && screen($state)->{name} eq $name) {
+            $state->{message} = join ' ', grep { length } $state->{message},
+                clean("$mod is not in this list now.");
+        }
+    }
 }
 
 # Sorts the rows by the current sort and goes back to the top of the list.
 sub sort_rows {
-    my ($state) = @_;
-    my $compare = $SORTS[ $state->{sort} ]{compare};
-    @{ $state->{rows} } = sort {
+    my ($list) = @_;
+    order_rows($list);
+    $list->{selected} = $list->{top} = 0;
+}
+
+sub order_rows {
+    my ($list) = @_;
+    my $compare = $SORTS[ $list->{sort} ]{compare};
+    @{ $list->{rows} } = sort {
         $b->{installed} <=> $a->{installed}
             || $compare->($a, $b)
             || $a->{name_key} cmp $b->{name_key}
             || $a->{author_key} cmp $b->{author_key}
-    } @{ $state->{rows} };
-    $state->{selected} = $state->{top} = 0;
+    } @{ $list->{rows} };
+}
+
+# Returns the lines for a screen that isn't a list. Each has:
+#   id    => a name that stays the same when the text changes
+#   text  => what to show
+#   run   => what Enter does, or
+#   error => why it can't be used
+# A line with neither is only information.
+sub menu_items {
+    my ($state) = @_;
+    my $screen = screen($state);
+    my $name   = $screen->{name};
+    my $go     = sub { my ($to) = @_; return sub { go_to($state, $to) } };
+    my $link   = sub {
+        my ($id, $text) = @_;
+        return { id => $id, text => "$text: $LINKS{$id}", run => sub {
+            $state->{message} = eval { open_link($LINKS{$id}); 1 } ? 'The app sent the link to your browser.' : clean($@);
+        } };
+    };
+    my $later = sub { my ($id, $text) = @_; return { id => $id, text => $text, error => $NOT_READY } };
+
+    if ($name eq 'landing') {
+        my $count   = @{ $state->{lists}{installed}{rows} };
+        my $list    = $state->{list_status} || '';
+        my $mods    = $list eq 'ready' ? " ($count)" : $list eq 'working' ? ' (the list is not ready)' : ' (no list)';
+        my $working = @{ $state->{tasks} };
+        return (
+            ($state->{first_start} ? { id => 'first', text => 'Set up h2macos', run => $go->('setup') } : ()),
+            $later->('modded', 'Start modded'),
+            $later->('unmodded', 'Start unmodded'),
+            { id => 'installed', text => "Installed mods$mods", run => $go->('installed') },
+            { id => 'browse', text => 'Browse mods', run => $go->('browse') },
+            { id => 'updates', text => 'Updates', run => $go->('updates') },
+            { id => 'setup', text => 'Setup', run => $go->('setup') },
+            { id => 'troubleshooting', text => 'Troubleshooting', run => $go->('troubleshooting') },
+            { id => 'activity', text => "Activity ($working in progress)", run => $go->('activity') },
+            $later->('backup', 'Back up saves'),
+            { id => 'game_status', text => 'Game: not examined' },
+            { id => 'h2macos_status', text => 'h2macos: not examined' },
+            { id => 'update_status', text => 'Updates: not examined' },
+            { id => 'problems', text => 'Problems: not examined' },
+            $link->('discord', 'Open Discord'),
+            $link->('wiki', 'Open the wiki'),
+            $link->('repo', 'Open the h2macmods repository'),
+            { id => 'author', text => "Created by $AUTHOR" },
+        );
+    }
+    if ($name eq 'updates') {
+        return map { $later->(@$_) } ['app', 'h2macmods updates'], ['loader', 'h2macos updates'], ['mods', 'Mod updates'];
+    }
+    if ($name eq 'setup') {
+        return map { $later->(@$_) } ['find', 'Find Hades II'], ['install', 'Install h2macos'],
+            ['update', 'Update h2macos'], ['repair', 'Repair h2macos'], ['remove', 'Remove h2macos'],
+            ['check', 'Check the game files'], ['steps', 'Read the steps for the Steam file check'],
+            ['restore', 'Restore the previous h2macmods version'], ['uninstall', 'Remove h2macmods'];
+    }
+    if ($name eq 'troubleshooting') {
+        return ((map { $later->(@$_) } ['problems', 'See problems and changes that are not complete'],
+            ['logs', 'Share logs'], ['copy', 'Copy a troubleshooting line'],
+            ['compare', 'Compare a troubleshooting line'], ['backup', 'Back up saves'],
+            ['steps', 'Read the steps for the Steam file check']), $link->('discord', 'Get help on Discord'));
+    }
+    if ($name eq 'activity') {
+        return { id => 'none', text => 'There are no tasks from this session.' } unless @{ $state->{activity} };
+        return map { my $entry = $_; { id => "task $entry->{id}", text => format_activity($entry),
+            ($entry->{status} eq 'working' ? (run => sub { cancel_activity($state, $entry) }) : ()) } } @{ $state->{activity} };
+    }
+    return detail_items($state);
+}
+
+sub format_activity {
+    my ($entry) = @_;
+    my $task = $entry->{task};
+    if ($entry->{status} eq 'working') {
+        my $percent = task_percent($task);
+        return "In progress: $task->{text}" . (defined $percent ? " ($percent%)" : '') . '. '
+            . ($task->{keep} || 'To cancel, push Enter.');
+    }
+    my %words = (complete => 'Complete', failed => 'Failed', canceled => 'Canceled');
+    return "$words{ $entry->{status} }: $entry->{text}" . ($entry->{status} eq 'failed' ? ". $entry->{error}" : '');
+}
+
+sub detail_items {
+    my ($state) = @_;
+    my $mod = screen($state)->{mod};
+    my $row = current_row($state) or return { id => 'missing', text => "There is no data for $mod now." };
+    return (
+        { id => 'name', text => "Name: $row->{name}" },
+        { id => 'author', text => "Author: $row->{author}" },
+        { id => 'version', text => "Latest version: $row->{version}" },
+        { id => 'description', text => "Description: $row->{description}" },
+        { id => 'status', text => 'On this Mac: ' . (!$row->{installed} ? 'not installed' : $row->{off} ? 'disabled' : 'enabled') },
+        $row->{installed}
+            ? { id => 'toggle', text => $row->{off} ? 'Enable this mod' : 'Disable this mod', run => sub { toggle_selected($state) } }
+            : { id => 'install', text => 'Install this mod', error => $NOT_READY },
+    );
+}
+
+# Splits the items into lines that fit, so that all the text can be reached in any window.
+sub menu_lines {
+    my ($state, $width) = @_;
+    my @lines;
+    for my $item (menu_items($state)) {
+        my $text = $item->{text} . ($item->{error} ? ' (not available)' : '');
+        my @text = wrap(clean($text), $width > 4 ? $width - 2 : 2);
+        push @lines, map { { item => $item, part => $_, text => $text[$_] } } 0 .. $#text;
+    }
+    return @lines;
+}
+
+# Returns the number of the selected line. If its item isn't there, this is the nearest line.
+sub menu_position {
+    my ($screen, @lines) = @_;
+    my ($id, $part) = @$screen{qw(item part)};
+    if (defined $id) {
+        my @found = grep { $lines[$_]{item}{id} eq $id } 0 .. $#lines;
+        return $found[$part < @found ? $part : $#found] if @found;
+    }
+    my $at = $screen->{at} || 0;
+    return $at > $#lines ? $#lines : $at;
+}
+
+sub handle_menu {
+    my ($state, $action, $page) = @_;
+    my $screen = screen($state);
+    my @lines  = menu_lines($state, $state->{width} || 80);
+    my $at     = menu_position($screen, @lines);
+    my $item   = $lines[$at]{item};
+    if ($action eq 'enter') {
+        # If the selected line isn't there now, the user hasn't chosen the one that took its place.
+        my $moved = defined $screen->{item} && $screen->{item} ne $item->{id};
+        @$screen{qw(item part at)} = ($item->{id}, $lines[$at]{part}, $at);
+        if    ($moved)         { $state->{message} = 'The list changed. Make your selection again.' }
+        elsif ($item->{run})   { $item->{run}->() }
+        elsif ($item->{error}) { $state->{message} = $item->{error} }
+        return;
+    }
+    $at = move($at, $action, $page, $#lines);
+    @$screen{qw(item part at)} = ($lines[$at]{item}{id}, $lines[$at]{part}, $at);
+}
+
+# Returns the new position after a movement key.
+sub move {
+    my ($at, $action, $page, $last) = @_;
+    if    ($action eq 'up')        { $at-- }
+    elsif ($action eq 'down')      { $at++ }
+    elsif ($action eq 'page_up')   { $at -= $page }
+    elsif ($action eq 'page_down') { $at += $page }
+    elsif ($action eq 'top')       { $at = 0 }
+    elsif ($action eq 'bottom')    { $at = $last }
+    $at = $last if $at > $last;
+    return $at < 0 ? 0 : $at;
+}
+
+# Opens a text field. While it's open, letters are typed instead of being used as keys. Enter and Esc close it
+# and keep the text. changed is called with the text each time it changes.
+sub open_field {
+    my ($state, $text, $changed) = @_;
+    $state->{field} = { text => $text, changed => $changed };
+}
+
+sub handle_field {
+    my ($state, $key) = @_;
+    my $field = $state->{field};
+    my $text  = $field->{text};
+    if ($key =~ /\A(?:\e|\r|\n)\z/) {
+        $state->{field} = undef;
+        return;
+    }
+    if    ($key eq "\x7f" || $key eq "\b") { $text =~ s/\X\z// }
+    elsif ($key !~ /[\p{Cc}\p{Cf}]/)       { $text .= $key }
+    return if $text eq $field->{text};
+    $field->{text} = $text;
+    $field->{changed}->($text);
+}
+
+# Ctrl-C asks to close the app. If another question was open, canceling goes back to it.
+sub ask_to_quit {
+    my ($state) = @_;
+    return if $state->{dialog} && $state->{dialog}{quits};
+    my $previous = $state->{dialog};
+    @$state{qw(help field)} = ();
+    ask($state,
+        quits    => 1,
+        previous => $previous,
+        plan     => sub { 1 },
+        question => sub { return { title => 'Close h2macmods?', action => 'Close',
+            text => ['This stops tasks that are in progress. It does not change your mods.'] } },
+        run      => sub { $state->{quit} = 1 },
+        canceled => '',
+    );
 }
 
 sub handle_action {
@@ -774,37 +1161,39 @@ sub handle_action {
         handle_dialog($state, $action, $page);
         return;
     }
-    if ($action eq 'toggle') {
+    if ($action eq 'quit' || $action eq 'escape') {
+        go_back($state) or $state->{quit} = $action eq 'quit';
+        return;
+    }
+    if ($action eq 'activity') {
+        go_to($state, 'activity');
+        return;
+    }
+    my $list = current_list($state);
+    if (!$list) {
+        handle_menu($state, $action, $page);
+    }
+    elsif ($action eq 'toggle') {
         toggle_selected($state);
-        return;
     }
-    if ($action eq 'next_sort') {
-        $state->{sort} = ($state->{sort} + 1) % @SORTS;
-        sort_rows($state);
-        return;
+    elsif ($action eq 'next_sort') {
+        $list->{sort} = ($list->{sort} + 1) % @SORTS;
+        sort_rows($list);
     }
-
-    my $last = $#{ $state->{rows} };
-    my $at   = $state->{selected};
-
-    if    ($action eq 'up')        { $at-- }
-    elsif ($action eq 'down')      { $at++ }
-    elsif ($action eq 'page_up')   { $at -= $page }
-    elsif ($action eq 'page_down') { $at += $page }
-    elsif ($action eq 'top')       { $at = 0 }
-    elsif ($action eq 'bottom')    { $at = $last }
-    elsif ($action eq 'quit')      { $state->{quit} = 1 }
-
-    $at = $last if $at > $last;
-    $at = 0     if $at < 0;
-    $state->{selected} = $at;
+    elsif ($action eq 'enter') {
+        my $row = current_row($state);
+        go_to($state, 'details', mod => $row->{package}{full_name}) if $row;
+    }
+    else {
+        $list->{selected} = move($list->{selected}, $action, $page, $#{ $list->{rows} });
+    }
 }
 
 # Enables or disables the selected mod. It stays where it is in the list. If other mods would be disabled too,
 # this asks first.
 sub toggle_selected {
     my ($state) = @_;
-    my $row = $state->{rows}[ $state->{selected} ] or return;
+    my $row = current_row($state) or return;
     my $mod = $row->{package}{full_name};
     if (!$row->{installed}) {
         $state->{message} = "$row->{name} is not installed";
@@ -858,13 +1247,9 @@ sub change_mods {
 
     # Check the folders again even if it failed, because some mods may have moved.
     my $installed = eval { find_installed($state->{root}) };
-    if ($installed) {
-        set_status($_, $installed->{ $_->{package}{full_name} }) for @{ $state->{rows} };
-    }
-    else {
-        $message = ($message || '') . " $@";
-    }
+    $message = ($message || '') . " $@" if !$installed;
     $state->{message} = clean($message);
+    update_lists($state, $installed) if $installed;
     return $value;
 }
 
@@ -936,14 +1321,16 @@ sub handle_dialog {
 
 sub cancel_dialog {
     my ($state) = @_;
-    $state->{message} = $state->{dialog}{canceled};
-    $state->{dialog}  = undef;
+    my $dialog = $state->{dialog};
+    $state->{message} = $dialog->{canceled};
+    $state->{dialog}  = $dialog->{previous};
+    check_dialog($state) if $state->{dialog};
 }
 
 # How many lines of text fit in a box. The rest of it takes 4 lines, and it doesn't cover the help line.
 sub dialog_rows {
     my ($page) = @_;
-    return $page > 3 ? $page - 2 : 1;
+    return $page > 2 ? $page - 1 : 1;
 }
 
 # Scrolling past the end is corrected when the text is drawn, because its length depends on the width.
@@ -963,7 +1350,7 @@ sub scroll {
 sub handle_help {
     my ($state, $action, $page) = @_;
     if (!$state->{help}) {
-        my $screen = $state->{dialog} ? 'dialog' : 'list';
+        my $screen = $state->{dialog} ? 'dialog' : current_list($state) ? 'list' : 'menu';
         $state->{help} = { title => 'Keyboard help', top => 0, text => [map { "$_->[0]: $_->[1]" } @{ $HELP{$screen} }] };
     }
     elsif ($action =~ /^(?:help|escape|quit|enter)$/) {
@@ -981,6 +1368,7 @@ sub fit_screen {
     my ($state, $width, $height) = @_;
     my $resized = !$state->{size} || $state->{size} ne "$width,$height";
     $state->{size}      = "$width,$height";
+    $state->{width}     = $width;
     $state->{too_small} = $width < 20 || $height < 5;
 
     my $dialog = $state->{dialog} or return;
@@ -990,58 +1378,96 @@ sub fit_screen {
     check_dialog($state) if $was_hidden && !$dialog->{hidden};
 }
 
-# Scrolls just enough to keep the selected row on screen.
-sub scroll_to_selected {
-    my ($state, $page) = @_;
-    my $max_top = @{ $state->{rows} } - $page;
+# Returns the first line to show, scrolling just enough to keep the selected one on screen.
+sub scroll_top {
+    my ($top, $selected, $page, $count) = @_;
+    my $max_top = $count - $page;
     $max_top = 0 if $max_top < 0;
-    $state->{top} = $state->{selected}             if $state->{selected} < $state->{top};
-    $state->{top} = $state->{selected} - $page + 1 if $state->{selected} >= $state->{top} + $page;
-    $state->{top} = $max_top                       if $state->{top} > $max_top;
+    $top = $selected             if $selected < $top;
+    $top = $selected - $page + 1 if $selected >= $top + $page;
+    return $top > $max_top ? $max_top : $top;
 }
 
 # ---- Drawing ----
 
-# Rows that fit between the two lines above the list and the one below it.
+# Rows that fit between the two lines above the list and the two below it.
 sub page_size {
     my ($height) = @_;
-    return $height > 4 ? $height - 3 : 1;
+    return $height > 5 ? $height - 4 : 1;
 }
 
 # Returns the screen as a list of lines.
+sub render_screen {
+    my ($state, $width, $height) = @_;
+    my @lines = current_list($state) ? render_list($state, $width, $height) : render_menu($state, $width, $height);
+    return (@lines, render_footer($state, $width));
+}
+
+# The last two lines of every screen: what's happening, then the keys.
+sub render_footer {
+    my ($state, $width) = @_;
+    my ($task) = @{ $state->{tasks} };
+    my $list   = current_list($state);
+    my $place  = $list ? (@{ $list->{rows} } ? $list->{selected} + 1 : 0) . '/' . @{ $list->{rows} } . '  ' : '';
+    my $first  = @{ $state->{screens} } < 2;
+    my $status = $state->{field} ? "Text: $state->{field}{text}" : $state->{message};
+    return (
+        paint('message', fit(length $status ? $status : $task ? format_task($task, $state->{spin}) : '', $width)),
+        paint('help', fit(
+              $state->{help}   ? 'Up/Down: scroll  Esc: close'
+            : $state->{dialog} ? 'Left/Right: select  Enter: confirm  Up/Down: scroll  Esc: cancel  ?: help'
+            : $state->{field}  ? 'Type the text  Enter or Esc: close'
+            : $list ? "${place}a: Activity  ?: help  q: back  Enter: details  Space: enable/disable  Tab: sort"
+            : 'a: Activity  ?: help  ' . ($first ? 'q: quit' : 'q: back') . '  Up/Down: move  Enter: select',
+            $width)),
+    );
+}
+
+sub render_menu {
+    my ($state, $width, $height) = @_;
+    my $screen = screen($state);
+    my $page   = page_size($height);
+    my @items  = menu_lines($state, $width);
+    my $at     = menu_position($screen, @items);
+    my $top    = scroll_top($screen->{top} || 0, $at, $page, scalar @items);
+    $screen->{top} = $top;
+    my $other = $state->{other_root} ? 'h2macos does not use this mod folder' : '';
+    my @lines = (paint('title', fit($SCREENS{ $screen->{name} }, $width)), paint('message', fit($other, $width)));
+    for my $number ($top .. $top + $page - 1) {
+        my $line = $number < @items ? $items[$number] : undef;
+        my $item = $line ? $line->{item} : {};
+        push @lines, !$line         ? ''
+            : $number == $at        ? paint('selected', fit("> $line->{text}", $width))
+            : $item->{run}          ? paint('name', fit("  $line->{text}", $width))
+            :                         fit("  $line->{text}", $width);
+    }
+    return @lines;
+}
+
 sub render_list {
     my ($state, $width, $height) = @_;
-    my $rows = $state->{rows};
+    my $list = current_list($state);
+    my $rows = $list->{rows};
     my $page = page_size($height);
-    my $hidden = $state->{total} - @$rows;
+    my $name = screen($state)->{name};
+    my $hidden = $name eq 'browse' ? ", " . ($state->{total} - @$rows) . " hidden" : '';
     my $installed = grep { $_->{installed} } @$rows;
     my $off = grep { $_->{off} } @$rows;
     $installed .= " installed" . ($off ? ", $off disabled" : '');
 
-    my $sort = $SORTS[ $state->{sort} ];
+    my $sort = $SORTS[ $list->{sort} ];
     my $other = $state->{other_root} ? 'h2macos does not use this mod folder | ' : '';
     my $layout = [lay_out($width, $sort->{column})];
     my @lines = (
-        paint('title', fit("${other}Sort: $sort->{title} | " . @$rows . " shown ($installed), $hidden hidden", $width)),
+        paint('title', fit("$other$SCREENS{$name} | Sort: $sort->{title} | " . @$rows . " shown ($installed)$hidden", $width)),
         format_headings($layout, $width, $sort->{column}),
     );
-    for my $i ($state->{top} .. $state->{top} + $page - 1) {
+    for my $i ($list->{top} .. $list->{top} + $page - 1) {
         my $row = $i < @$rows ? $rows->[$i] : undef;
         push @lines, !$row                   ? ''
-            : $i == $state->{selected}       ? paint('selected', format_row($layout, $width, $row))
+            : $i == $list->{selected}        ? paint('selected', format_row($layout, $width, $row))
             :                                  format_row($layout, $width, $row, 1);
     }
-    my $position = @$rows ? $state->{selected} + 1 : 0;
-    my ($task) = @{ $state->{tasks} };
-    push @lines, $state->{help}
-        ? paint('help', fit('Up/Down: scroll  Esc: close', $width))
-        : $state->{dialog}
-        ? paint('help', fit('Left/Right: select  Enter: confirm  Up/Down: scroll  Esc: cancel  ?: help', $width))
-        : $state->{message}
-        ? paint('message', fit($state->{message}, $width))
-        : $task
-        ? paint('message', fit(format_task($task, $state->{spin}), $width))
-        : paint('help', fit("$position/" . @$rows . "  Up/Down PgUp/PgDn Home/End: move  Space: enable/disable  Tab: sort  ?: help  q: quit", $width));
     return @lines;
 }
 
@@ -1278,9 +1704,9 @@ sub terminal_size {
     return ($width || 80, $height || 24);
 }
 
-# Waits a short time for keys or task messages, and returns the actions for any keys pressed. Sets
+# Waits a short time for keys or task messages, and returns any keys pressed. Sets
 # $$deliberate if it's a single key, pressed on its own after a short wait. Ignores pasted text.
-sub read_actions {
+sub read_keys {
     my ($buffer, $deliberate, @pipes) = @_;
     $$deliberate = 0;
     my $ready = '';
@@ -1293,7 +1719,7 @@ sub read_actions {
         return if $pasting || !length $$buffer || Time::HiRes::time() - $last_key < 0.25;
         my $escape = $$buffer eq "\e";
         $$buffer = '';
-        return $escape ? 'escape' : ();
+        return $escape ? "\e" : ();
     }
     my $now    = Time::HiRes::time();
     my $waited = $now - $last_key >= $CONFIRM_WAIT && !length $$buffer;
@@ -1301,9 +1727,10 @@ sub read_actions {
 
     my $got = sysread STDIN, $$buffer, 1024, length $$buffer;
     return if !defined $got && $!{EINTR};
-    return 'quit' unless $got;
+    kill 'HUP', $$ unless $got;    # the terminal closed
+    return unless $got;
 
-    my ($keys, @actions) = (0);
+    my @keys;
     while (length $$buffer) {
         if ($pasting) {
             if ($$buffer =~ s/^.*?\e\[201~//s) {
@@ -1314,25 +1741,27 @@ sub read_actions {
             $$buffer = substr $$buffer, -5 if length $$buffer > 5;
             last;
         }
-        last if $$buffer =~ /^\e(?:[\[O][0-9;]*)?\z/;    # the rest of this key hasn't arrived yet
-        $$buffer =~ s/^(\e[\[O][0-9;]*[A-Za-z~]|.)//s;
+        # Stop if the rest of this key hasn't arrived yet. Letters can be up to four bytes.
+        last if $$buffer =~ /^(?:\e(?:[\[O][0-9;]*)?|[\xC2-\xDF]|[\xE0-\xEF][\x80-\xBF]?|[\xF0-\xF4][\x80-\xBF]{0,2})\z/;
+        $$buffer =~ s/^(\e[\[O][0-9;]*[A-Za-z~]|[\xC2-\xDF][\x80-\xBF]|[\xE0-\xEF][\x80-\xBF]{2}|[\xF0-\xF4][\x80-\xBF]{3}|.)//s;
         my $key = $1;
-        $keys++;
+        utf8::decode($key);
         if ($key eq "\e[200~") {
             $pasting = 1;
             next;
         }
-        push @actions, $KEYS{$key} if $KEYS{$key};
+        push @keys, $key;
     }
-    $$deliberate = $waited && $keys == 1 && !$pasting;
-    return @actions;
+    $$deliberate = $waited && @keys == 1 && !$pasting;
+    return @keys;
 }
 
 sub run {
     my ($state) = @_;
     my ($buffer, $redraw, $shown) = ('', 1, '');
     local $SIG{WINCH} = sub { $redraw = 1 };
-    local @SIG{qw(INT TERM HUP)} = (sub { $state->{quit} = 1 }) x 3;
+    local @SIG{qw(TERM HUP)} = (sub { $state->{quit} = 1 }) x 2;
+    local $SIG{INT} = sub { $state->{interrupted} = 1 };
 
     my ($width, $height);
     until ($state->{quit}) {
@@ -1340,9 +1769,11 @@ sub run {
             $redraw = 0;
             ($width, $height) = terminal_size();
             fit_screen($state, $width, $height);
-            scroll_to_selected($state, page_size($height)) unless $state->{too_small};
+            my $list = current_list($state);
+            $list->{top} = scroll_top(@$list{qw(top selected)}, page_size($height), scalar @{ $list->{rows} })
+                if $list && !$state->{too_small};
             my @small = render_too_small($state, $width, $height);
-            my @lines = @small ? @small : render_list($state, $width, $height);
+            my @lines = @small ? @small : render_screen($state, $width, $height);
             $#lines = $height - 1 if @lines > $height;
             print "\e[H", join("\n", map { "$_\e[K" } @lines), "\e[J";
             if (!@small && ($state->{help} || $state->{dialog})) {
@@ -1358,14 +1789,25 @@ sub run {
             }
             $shown = $showing;
         }
-        my @actions = read_actions(\$buffer, \$state->{deliberate}, map { $_->{pipe} } @{ $state->{tasks} });
+        my @keys = read_keys(\$buffer, \$state->{deliberate}, map { $_->{pipe} } @{ $state->{tasks} });
         $redraw = 1 if check_tasks($state->{tasks});
         my $now = int(Time::HiRes::time() * 4);
         if (@{ $state->{tasks} } && $now != $state->{spin}) {
             $state->{spin} = $now;
             $redraw = 1;
         }
-        for my $action (@actions) {
+        if (delete $state->{interrupted}) {
+            ask_to_quit($state);
+            $redraw = 1;
+            next;    # any keys pressed first don't count as an answer
+        }
+        for my $key (@keys) {
+            if ($state->{field} && !$state->{too_small}) {
+                handle_field($state, $key);
+                $redraw = 1;
+                next;
+            }
+            my $action = $KEYS{$key} or next;
             my $before = $state->{dialog} ? "$state->{dialog} $state->{dialog}{key}" : '';
             handle_action($state, $action, page_size($height));
             $redraw = 1;
@@ -1381,19 +1823,9 @@ sub main {
     die "Run this app in a Terminal window.\n" unless -t STDIN && -t STDOUT;
 
     find_installed($MOD_ROOT);    # stop now if the mod folder can't be read
-    my $state = {
-        rows     => [],
-        tasks    => [],
-        spin     => 0,
-        root     => $MOD_ROOT,
-        other_root => uses_other_mod_root($MOD_ROOT, $LOADER_ROOT),
-        total    => 0,
-        message  => '',
-        dialog   => undef,
-        sort     => 0,
-        selected => 0,
-        top      => 0,
-    };
+    my $state = new_state(root => $MOD_ROOT, other_root => uses_other_mod_root($MOD_ROOT, $LOADER_ROOT));
+    $state->{first_start} = eval { first_start($DATA_ROOT) };
+    $state->{message} = clean($@) if $@;
 
     chomp(my $saved = `$COMMANDS{stty} -g`);
     die "Cannot read the terminal settings.\n" unless $saved;

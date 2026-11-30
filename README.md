@@ -8,7 +8,7 @@ The app is one Perl script. It uses only the tools that macOS includes. You do n
 
 ## Start the app
 
-Connect to the internet. Then open Terminal, go to the h2macmods folder, and run this command:
+To get the mod list, connect to the internet. Then open Terminal, go to the h2macmods folder, and run this command:
 
 ```sh
 ./h2macmods
@@ -18,15 +18,33 @@ The app opens immediately. Then it downloads the mod list in the background. A s
 
 | Key | Function |
 |---|---|
-| Up / Down | Select the previous or next mod |
+| Up / Down | Select the previous or next mod or line |
 | Page Up / Page Down (Fn+Up / Fn+Down) | Move one page |
-| Home / End (Fn+Left / Fn+Right) | Select the first or last mod |
+| Home / End (Fn+Left / Fn+Right) | Select the first or last mod or line |
+| Enter | Use the selected line, or open the details of the selected mod |
 | Space | Enable or disable the selected mod, if it is installed |
 | Tab | Change the sort order and go to the top of the list |
 | ? | Open or close the keyboard help |
-| q or Ctrl-C | Close the app |
+| a | Open Activity |
+| Esc or q | Go back. On the first screen, only q closes the app. |
+| Ctrl-C | Ask to close the app |
 
 Terminal can use the Page Up, Page Down, Home, and End keys to move its own window. If this occurs, hold Shift when you push the key.
+
+## Use the screens
+
+The first screen is Landing. From there, you can go to these screens:
+
+- **Installed mods** shows your installed mods that are on Thunderstore.
+- **Browse mods** shows all mods that the app does not hide.
+- **Updates**, **Setup**, and **Troubleshooting** show functions that are not available at this time.
+- **Activity** shows the tasks from this session, with their results and errors. If you can cancel a task, select it and push Enter.
+
+You can also open the Discord, the wiki, and the h2macmods repository from Landing. The app shows each address. It opens a page only when you select it.
+
+In a mod list, push Enter to see the details of a mod. Each list keeps its position and sort order until you close the app. If the selected mod leaves the list, the app tells you and selects the nearest mod.
+
+When a task is complete, the app does not move you to a different screen. The first time that you start the app, **Set up h2macos** is the first line.
 
 ## Read the list
 
@@ -54,7 +72,7 @@ The app always shows the Name column and the sorted column. The latest Thunderst
 
 The Updated column shows the date in UTC. The Downloads column shows the total for all versions.
 
-The app hides deprecated mods and NSFW mods that are not installed. The top line shows the number of hidden mods.
+The app hides deprecated mods and NSFW mods that are not installed. The top line of Browse mods shows the number of hidden mods.
 
 ## The mods folder
 
@@ -68,7 +86,7 @@ h2macos does not use `H2_MOD_ROOT`. If you set it to a different folder, the top
 
 ## App data
 
-The app has a private folder for its data: `~/Library/Application Support/h2macmods`. This folder is separate from the mods, h2macos, and the game. Only your Mac user can open it. At this time, the app does not save data in this folder.
+The app has a private folder for its data: `~/Library/Application Support/h2macmods`. This folder is separate from the mods, h2macos, and the game. Only your Mac user can open it. At this time, the app saves only that you started it before.
 
 The app saves each record in one step. It keeps a backup of the last good copy. If the app cannot read a record, it does not guess or replace it. If a newer app version saved the record, an older version does not replace it.
 
@@ -145,26 +163,28 @@ The script has separate sections for these functions:
 - Run slow work in the background
 - Save private app data
 - Find and move installed mods
-- Keep the current selection
+- Keep the current screens, lists, and tasks
 - Ask before a change
 - Show the list
 - Control Terminal
 
 The sections for functions must not control Terminal or draw on the screen. Thus, you can change the look without a change to the functions.
 
-Use `start_task` for slow work that does not change files. A task is a separate process. The app can stop it at any time. Do not use `start_task` to change mods.
+Use `start_activity` for slow work that does not change files. It uses `start_task`, and it shows the task in Activity. A task is a separate process. The app can stop it at any time. Do not use these functions to change mods.
 
 To change the app, edit these items near the top of the script:
 
 | Item | Function |
 |---|---|
+| `$AUTHOR` and `%LINKS` | Set the author name and the links |
 | `%COMMANDS` | Sets the programs that the app uses |
 | `@COLUMNS` | Sets the columns |
 | `@HIDE_ORDER` | Sets the order in which the app hides columns |
 | `@SORTS` | Sets the sort orders |
 | `%COLORS` | Sets the colors |
 | `%KEYS` | Sets the keys |
-| `%HELP` | Sets the keyboard help |
+| `%SCREENS` | Sets the names of the screens |
+| `%HELP` and `@HELP_ALL` | Set the keyboard help |
 | `$CONFIRM_WAIT` | Sets the time before Enter can confirm a change |
 
 Each row keeps all the Thunderstore data for its mod. Future filters and the details view can use this data.

@@ -15,7 +15,7 @@ sub open_question {
     my (@text) = @_;
     @ran   = ();
     $plan  = ['A'];
-    $state = { rows => [], tasks => [], total => 0, sort => 0, selected => 0, top => 0, message => '', root => "$root/mods" };
+    $state = main::new_state(root => "$root/mods", screens => [{ name => 'landing' }, { name => 'browse' }]);
     main::ask($state,
         plan     => sub { ref $plan ? [@$plan] : die "Not possible now.\n" },
         question => sub { return { title => 'Change these?', text => [@text ? @text : "Mods: @{ $_[0] }"], action => 'Change' } },
@@ -24,7 +24,7 @@ sub open_question {
     );
     main::fit_screen($state, 80, 24);
 }
-sub press { my ($action, $deliberate) = @_; $state->{deliberate} = $deliberate; main::handle_action($state, $action, 21) }
+sub press { my ($action, $deliberate) = @_; $state->{deliberate} = $deliberate; main::handle_action($state, $action, 20) }
 sub choice { return $state->{dialog} ? $state->{dialog}{choice} : 'closed' }
 sub shown {
     my ($width, $height) = @_;
@@ -122,11 +122,11 @@ is(choice(), 'cancel', 'any change of size selects Cancel');
 main::fit_screen($state, 39, 24);
 press('escape', 1);
 is(choice(), 'closed', 'a hidden question can be canceled');
-$state->{selected} = 2;
+$state->{lists}{browse}{selected} = 2;
 main::fit_screen($state, 10, 3);
 press('down', 1);
 main::fit_screen($state, 80, 24);
-is($state->{selected}, 2, "a very small window doesn't lose the place in the list");
+is($state->{lists}{browse}{selected}, 2, "a very small window doesn't lose the place in the list");
 
 # ---- Colors and help ----
 open_question();
@@ -144,12 +144,12 @@ press('enter', 1);
 ok(!$state->{help}, 'Enter closes the help');
 is_deeply([choice(), scalar @ran], ['cancel', 0], '...without confirming, and Cancel is selected');
 press('escape', 1);
-@$state{qw(selected top)} = (3, 1);
+@{ $state->{lists}{browse} }{qw(selected top)} = (3, 1);
 press('help', 1);
 like(shown(), qr/Select the previous or next mod/, 'the list has its own help');
 press($_, 1) for qw(down toggle next_sort bottom);
 press('quit', 1);
-is_deeply([@$state{qw(selected top sort)}, $state->{quit}], [3, 1, 0, undef], 'help keeps the place, and q only closes the help');
+is_deeply([@{ $state->{lists}{browse} }{qw(selected top sort)}, $state->{quit}], [3, 1, 0, undef], 'help keeps the place, and q only closes the help');
 ok(@{ [split /\n/, shown_help($_)] } > 3, "$_ has help") for qw(list dialog);
 sub shown_help { my ($screen) = @_; $state->{dialog} = $screen eq 'dialog' ? { title => '', text => [], action => 'x', plan => sub { 1 }, question => sub { +{ title => '', text => [], action => 'x' } } } : undef; $state->{help} = undef; main::handle_help($state, 'help', 21); my $text = shown(); $state->{help} = undef; $state->{dialog} = undef; return $text }
 

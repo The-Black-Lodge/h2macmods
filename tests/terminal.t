@@ -3,6 +3,7 @@ use strict;
 use warnings;
 use Test::More;
 use IO::Pty ();
+use File::Path ();
 use JSON::PP ();
 use POSIX ();
 use SafeTest qw(setup load_app write_file make_mod make_command package_data);
@@ -89,8 +90,19 @@ sub finish {
     return -1;
 }
 
+# Goes from the first screen to the full mod list.
+sub open_browse {
+    my ($app) = @_;
+    wait_for($app, qr/Installed mods \(2\)/) or return;    # the list has arrived
+    # It's after the two start options and Installed mods, and after Set up h2macos the first time.
+    press($app, "\e[B" x ($app->{first} ? 4 : 3) . "\r");
+    return wait_for($app, qr/1\/3/);
+}
+
+File::Path::make_path("$root/home/Library/Application Support");
 my $app = start(24, 100);
-ok(wait_for($app, qr/1\/3/), 'the list opens');
+$app->{first} = 1;
+ok(open_browse($app), 'the first screen opens, then the list');
 isnt(settings($app->{pty}), $app->{before}, 'the app changes the terminal settings');
 press($app, "\e[B");
 ok(wait_for($app, qr/2\/3/), 'Down selects the next mod');
@@ -99,23 +111,40 @@ ok(wait_for($app, qr/Sort: Author/), 'Tab changes the sort');
 press($app, "\e[F");
 ok(wait_for($app, qr/3\/3/), 'End selects the last mod');
 press($app, 'q');
-is(finish($app), 0, 'q closes the app');
+ok(wait_for($app, qr/Start modded/), 'q goes back to the first screen');
+press($app, "\e");
+select undef, undef, undef, 0.6;
+is(waitpid($app->{pid}, POSIX::WNOHANG()), 0, "Esc doesn't close the app there");
+press($app, 'q');
+is(finish($app), 0, '...but q does');
 like($app->{out}, qr/\e\[\?25h.*\e\[\?1049l/s, '...and puts back the cursor and the normal screen');
 is(settings($app->{pty}), $app->{before}, '...and the terminal settings');
 
 $app = start(24, 100);
-wait_for($app, qr/1\/3/);
+open_browse($app);
 press($app, "  ");
 ok(wait_for($app, qr/Disable A-First/), 'Space asks before disabling a mod that others need');
 press($app, " \r");
 ok(wait_for($app, qr/Canceled\. No mods were disabled/), 'Cancel is selected first, and Space does nothing');
 is(main::find_installed("$root/mods")->{'A-First'}, 'on', '...so the mod is still on');
+press($app, "\cC\e[C\r");
+ok(wait_for($app, qr/Close h2macmods\?.*>\[ Cancel \]</s), 'Ctrl-C asks first, and ignores keys sent with it');
 press($app, "\cC");
-is(finish($app), 0, 'Ctrl-C closes the app');
+select undef, undef, undef, 0.4;
+is(waitpid($app->{pid}, POSIX::WNOHANG()), 0, "another Ctrl-C doesn't confirm it");
+press($app, "\e[C");
+wait_for($app, qr/>\[ Close \]</);
+select undef, undef, undef, 0.5;
+press($app, "\r");
+is(finish($app), 0, 'the app closes when this is confirmed');
 is(settings($app->{pty}), $app->{before}, '...and puts back the terminal settings');
 
 $app = start(6, 30);
-ok(wait_for($app, qr/1\/3/), 'a small window still opens');
+ok(wait_for($app, qr/Start modded/), 'a small window still opens');
+select undef, undef, undef, 0.7;
+# One more than usual, because Start unmodded takes two lines here.
+press($app, "\e[B" x 4 . "\r");
+ok(wait_for($app, qr/1\/3/), '...and can go to the list');
 press($app, ' ');
 ok(wait_for($app, qr/Make the window larger/), 'a window too small for the question hides it');
 press($app, "\e[C");
@@ -158,6 +187,8 @@ select undef, undef, undef, 0.5;
 press($app, "\r");
 ok(wait_for($app, qr/Disabled A-First/), 'Enter on its own, after a wait, confirms');
 is(main::find_installed("$root/mods")->{'B-Second'}, 'off', '...and makes the whole change');
+press($app, 'q');
+wait_for($app, qr/Start modded/);
 press($app, 'q');
 is(finish($app), 0, 'a small window closes normally');
 is(settings($app->{pty}), $app->{before}, '...and puts back the terminal settings');

@@ -132,7 +132,8 @@ for my $bytes (pack('N', 4_000_000_000) . 'x', pack('N', 4) . 'junk', pack('N', 
 }
 
 # ---- The mod list ----
-my $state = { tasks => [], rows => [], total => 0, sort => 0, root => "$root/mods", message => '', selected => 0, top => 0 };
+my $state = main::new_state(root => "$root/mods");
+my $browse = $state->{lists}{browse};
 sub load {
     main::load_list($state);
     my $end = time + 10;
@@ -144,17 +145,17 @@ write_file("$root/list.json", JSON::PP->new->utf8->encode([
     package_data('B-Two'), package_data('A-One'), package_data('C-Three', is_deprecated => JSON::PP::true),
 ]));
 load();
-is_deeply([map { $_->{name} } @{ $state->{rows} }], ['One', 'Two'], 'the list arrives, sorted and filtered');
+is_deeply([map { $_->{name} } @{ $browse->{rows} }], ['One', 'Two'], 'the list arrives, sorted and filtered');
 is($state->{total}, 3, '...with the full count');
 
 # The functions stay the same even if all the screen code is replaced.
 {
     no warnings qw(redefine once);
-    local *main::render_list   = sub { die 'drew the screen' };
+    local *main::render_screen   = sub { die 'drew the screen' };
     local *main::render_box = sub { die 'drew the screen' };
-    $state->{rows} = [];
+    $browse->{rows} = [];
     load();
-    is(scalar @{ $state->{rows} }, 2, 'loading the list needs no screen code');
+    is(scalar @{ $browse->{rows} }, 2, 'loading the list needs no screen code');
 }
 my $source = read_file($INC{'SafeTest.pm'} =~ s{tests/lib/SafeTest\.pm\z}{h2macmods}r);
 my ($functions) = $source =~ /^# ---- Thunderstore(.*?)^# ---- Drawing/ms;

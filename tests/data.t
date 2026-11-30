@@ -182,9 +182,11 @@ symlink $loader, "$root/home/same" or die $!;
 ok(!main::uses_other_mod_root("$root/home/same", $loader), 'a link to the usual folder is the same folder');
 ok(main::uses_other_mod_root("$root/mods", $loader), 'two folders that exist');
 for my $other (0, 1) {
-    my $state = { rows => [], tasks => [], total => 0, sort => 0, selected => 0, top => 0, message => '', other_root => $other };
-    my $shown = join ' ', main::render_list($state, 100, 10);
-    is($shown =~ /h2macos does not use this mod folder/ ? 1 : 0, $other, $other ? 'the app shows it' : 'the usual folder has no warning');
+    for my $screen (qw(landing browse)) {
+    my $state = main::new_state(other_root => $other, screens => [{ name => $screen }]);
+    my $shown = join ' ', main::render_screen($state, 100, 10);
+    is($shown =~ /h2macos does not use this mod folder/ ? 1 : 0, $other, ($other ? 'the app shows it: ' : 'the usual folder has no warning: ') . $screen);
+    }
 }
 
 # ---- Preparing files ----
