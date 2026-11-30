@@ -101,6 +101,12 @@ A `-` shows that a mod was removed outside the app. If the app cannot read the m
 
 The app did not install this version of the mod, or the mod changed outside the app. This does not mean that the mod has a problem. If the saved list has a newer version, the app shows that there may be an update.
 
+### Mac compatibility status
+
+The app uses these statuses: **Works**, **Partly works**, **Does not work**, and **Not tested**. **Needs review** is separate. **Not a game mod** means the package is a separate app, not a mod for Hades II.
+
+A result applies only to the tested mod, h2macos, and game versions. After an update, read Not tested as "there is no applicable result," not as a pass. If a needed mod does not work, this mod does not work unless the list has an exception. A missing needed mod is a setup problem. Hell2Modding is not counted as a dependency on a Mac.
+
 ### The app found changed mod files
 
 Mods can change their own files. Thus, changed files do not always show that there is a problem. The app does not correct or delete these files. The result applies only to the time of the check.

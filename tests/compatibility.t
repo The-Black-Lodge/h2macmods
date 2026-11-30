@@ -1,0 +1,204 @@
+# Compatibility list: parse results and select a status. No internet, Steam, or game.
+use strict;
+use warnings;
+use Test::More;
+use JSON::PP ();
+use SafeTest qw(setup load_app);
+
+my $root = setup();
+load_app();
+sub error { my ($code) = @_; return eval { $code->(); 1 } ? 'no error' : $@ }
+sub encode { return JSON::PP->new->utf8->canonical->encode($_[0]) }
+sub entry {
+    my (%extra) = @_;
+    return {
+        mod => 'A-Mod', version => '1.0.0', status => 'works', reason => 'Main features worked.',
+        tested => '2026-01-10', h2macos => '0.1.0', game => { depot => '1145355', manifest => '100' },
+        %extra,
+    };
+}
+sub compat_bytes {
+    my (@results) = @_;
+    return encode({ format => 1, number => 5, date => '2026-01-15', results => \@results });
+}
+sub parse_compat { return (main::read_compatibility($_[0]))[0] }
+sub status {
+    my (%args) = @_;
+    return main::compatibility_status(%args);
+}
+
+# ---- Reading the list ----
+my ($data, $number, $date) = main::read_compatibility(compat_bytes());
+is($number, 5, 'reads the list number');
+is($date, '2026-01-15', '...and its date');
+is_deeply($data->{results}, [], '...and an empty results list');
+
+($data) = main::read_compatibility(compat_bytes(entry()));
+is($data->{results}[0]{status}, 'Works', 'maps works to Works');
+is($data->{by_mod}{'A-Mod'}[0]{version}, '1.0.0', '...and indexes by mod');
+
+($data) = main::read_compatibility(compat_bytes(entry(status => 'partly_works', problems => ['Dash fails.'])));
+is($data->{results}[0]{status}, 'Partly works', 'maps partly_works');
+is_deeply($data->{results}[0]{problems}, ['Dash fails.'], '...with known problems');
+
+($data) = main::read_compatibility(compat_bytes(entry(
+    status => 'does_not_work', reason => 'Windows library.', h2macos => undef, game => undef,
+)));
+is($data->{results}[0]{status}, 'Does not work', 'Does not work can omit h2macos and game');
+
+($data) = main::read_compatibility(compat_bytes({
+    mod => 'Tool-App', version => '1.0.0', not_a_game_mod => JSON::PP::true, reason => 'Separate app.',
+}));
+ok($data->{results}[0]{not_a_game_mod}, 'marks a separate app');
+
+like(error(sub { main::read_compatibility(compat_bytes(entry(status => 'works', h2macos => undef))) }),
+    qr/cannot read/, 'Works without h2macos is rejected');
+like(error(sub { main::read_compatibility(compat_bytes(entry(status => 'works', game => undef))) }),
+    qr/cannot read/, 'Works without game files is rejected');
+like(error(sub { main::read_compatibility(compat_bytes(entry(), entry())) }),
+    qr/duplicate/, 'duplicate entries are rejected');
+like(error(sub { main::read_compatibility(encode({ format => 2, number => 1, date => '2026-01-01', results => [] })) }),
+    qr/newer version/, 'a too-new format is rejected');
+like(error(sub { main::read_compatibility(compat_bytes(entry(links => ['ftp://example.com/x']))) }),
+    qr/cannot read/, 'only http and https links are allowed');
+like(error(sub { main::read_compatibility(compat_bytes(entry(mod => '../Evil'))) }),
+    qr/cannot read/, 'a bad mod name is rejected');
+like(error(sub { main::read_compatibility(encode({ format => 1, number => 1, date => '2026-01-01', results => ['bad'] })) }),
+    qr/cannot read/, 'a bad entry rejects the full list');
+like(error(sub { main::read_compatibility('{') }), qr/cannot read/, 'damaged JSON is rejected');
+
+# ---- Selecting a status ----
+my $game = { depot => '1145355', manifest => '100' };
+my $parsed = parse_compat(compat_bytes(
+    entry(),
+    entry(version => '1.0.0', status => 'partly_works', reason => 'Other test.', problems => ['One feature fails.']),
+    entry(version => '0.9.0', status => 'works', reason => 'Older version.'),
+    entry(mod => 'Tool-App', version => '1.0.0', status => undef, not_a_game_mod => 1, reason => 'Installer.',
+        h2macos => undef, game => undef, tested => undef),
+    entry(mod => 'B-Dep', version => '2.0.0', status => 'does_not_work', reason => 'Broken.',
+        h2macos => undef, game => undef),
+    entry(mod => 'C-Dep', version => '1.0.0', status => 'partly_works', reason => 'Partial.'),
+    entry(
+        mod => 'D-Ok', version => '1.0.0', status => 'does_not_work', reason => 'Has a replacement.',
+        h2macos => undef, game => undef,
+        exceptions => [{ check => 'windows_native', reason => 'h2macos replaces this library.' }],
+    ),
+    entry(
+        mod => 'E-Need', version => '1.0.0', status => 'works', reason => 'Works with a broken need.',
+        dependencies => { 'B-Dep' => '2.0.0' },
+        exceptions => [{ check => 'dependency', reason => 'Tested without that mod.' }],
+    ),
+));
+
+my $agree = status(mod => 'A-Mod', version => '1.0.0', list => $parsed, h2macos => '0.1.0', game => $game);
+is($agree->{status}, 'Partly works', 'disagreeing matches use the worse status');
+like(join(' ', @{ $agree->{warnings} }), qr/do not agree/, '...and warn');
+is(scalar @{ $agree->{matching} }, 2, '...and keep both matches');
+
+my $exact = status(mod => 'A-Mod', version => '1.0.0', list => $parsed, h2macos => '0.1.0', game => $game);
+ok(@{ $exact->{old_results} }, 'older results for other versions are kept for reference');
+
+my $wrong_game = status(
+    mod => 'A-Mod', version => '1.0.0', list => $parsed, h2macos => '0.1.0',
+    game => { depot => '1145355', manifest => '999' },
+);
+is($wrong_game->{status}, 'Not tested', 'after a game change, Works and Partly works do not apply');
+ok(@{ $wrong_game->{old_results} }, '...and the old results stay for reference');
+
+my $none = status(mod => 'Z-New', version => '1.0.0', list => $parsed, h2macos => '0.1.0', game => $game);
+is($none->{status}, 'Not tested', 'a mod with no result is Not tested');
+
+my $no_list = status(mod => 'A-Mod', version => '1.0.0', h2macos => '0.1.0', game => $game);
+is($no_list->{status}, 'Not tested', 'with no list, the status is Not tested');
+
+# Automatic checks
+my $auto_bad = status(
+    mod => 'Z-New', version => '1.0.0', list => $parsed,
+    automatic => { does_not_work => [{ check => 'windows_native', reason => 'Found a Windows library.' }] },
+);
+is($auto_bad->{status}, 'Does not work', 'an automatic check can add Does not work');
+
+my $review = status(
+    mod => 'Z-New', version => '1.0.0', list => $parsed,
+    automatic => { needs_review => [{ check => 'unclear_lua', reason => 'Could not classify this file.' }] },
+);
+is($review->{status}, 'Not tested', 'Needs review does not change the status');
+ok($review->{needs_review}, '...and is separate');
+
+# Separate apps
+my $app = status(mod => 'Tool-App', version => '1.0.0', list => $parsed);
+ok($app->{not_a_game_mod}, 'Not a game mod is separate from the four statuses');
+is($app->{status}, 'Not tested', '...and does not use Works or Does not work');
+
+# Needed mods
+my $need_broken = status(
+    mod => 'A-Mod', version => '1.0.0', list => $parsed, h2macos => '0.1.0', game => $game,
+    needed => [{
+        mod => 'B-Dep', version => '2.0.0',
+        result => status(mod => 'B-Dep', version => '2.0.0', list => $parsed),
+    }],
+);
+is($need_broken->{status}, 'Does not work', 'a needed mod that does not work makes this Does not work');
+is($need_broken->{caused_by}, 'B-Dep', '...and names that mod');
+
+my $need_part = status(
+    mod => 'A-Mod', version => '1.0.0', list => $parsed, h2macos => '0.1.0', game => $game,
+    needed => [{
+        mod => 'C-Dep', version => '1.0.0',
+        result => status(mod => 'C-Dep', version => '1.0.0', list => $parsed, h2macos => '0.1.0', game => $game),
+    }],
+);
+is($need_part->{status}, 'Partly works', 'a needed mod that partly works does not change the status');
+like(join(' ', @{ $need_part->{warnings} }), qr/C-Dep partly works/, '...but adds a warning');
+
+my $missing = status(
+    mod => 'A-Mod', version => '1.0.0', list => $parsed, h2macos => '0.1.0', game => $game,
+    needed => [{ mod => 'Missing-Mod', missing => 1 }],
+);
+is($missing->{status}, 'Partly works', 'a missing needed mod does not change the status');
+like(join(' ', @{ $missing->{setup_problems} }), qr/Missing-Mod/, '...and is a setup problem');
+
+my $hell = status(
+    mod => 'A-Mod', version => '1.0.0', list => $parsed, h2macos => '0.1.0', game => $game,
+    needed => [{
+        mod => 'Hell2Modding-GLOBAL', version => '1.0.0',
+        result => { status => 'Does not work' },
+    }],
+);
+is($hell->{status}, 'Partly works', 'Hell2Modding is ignored as a dependency');
+
+my $except_dep = status(
+    mod => 'E-Need', version => '1.0.0', list => $parsed, h2macos => '0.1.0', game => $game,
+    needed => [{
+        mod => 'B-Dep', version => '2.0.0',
+        result => status(mod => 'B-Dep', version => '2.0.0', list => $parsed),
+    }],
+);
+is($except_dep->{status}, 'Works', 'an exact dependency exception keeps Works');
+
+# Exception for an automatic check on a Works result
+my $with_exception = parse_compat(compat_bytes(entry(
+    mod => 'F-Replace', version => '1.0.0', status => 'works', reason => 'Replacement tested.',
+    exceptions => [{ check => 'windows_native', reason => 'h2macos replaces this.' }],
+)));
+my $except_auto = status(
+    mod => 'F-Replace', version => '1.0.0', list => $with_exception, h2macos => '0.1.0', game => $game,
+    automatic => { does_not_work => [{ check => 'windows_native', reason => 'Windows library.' }] },
+);
+is($except_auto->{status}, 'Works', 'an exception stops one automatic Does not work');
+ok(@{ $except_auto->{exceptions_used} }, '...and records that it was used');
+my $other_auto = status(
+    mod => 'F-Replace', version => '1.0.0', list => $with_exception, h2macos => '0.1.0', game => $game,
+    automatic => {
+        does_not_work => [
+            { check => 'windows_native', reason => 'Windows library.' },
+            { check => 'bytecode', reason => 'Unsupported bytecode.' },
+        ],
+    },
+);
+is($other_auto->{status}, 'Does not work', 'an exception does not hide a different automatic problem');
+
+ok(main::is_hell2modding('Hell2Modding-Hell2Modding'), 'detects Hell2Modding packages');
+ok(!main::is_hell2modding('Other-Mod'), '...and not other mods');
+
+done_testing();

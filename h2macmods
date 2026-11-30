@@ -68,7 +68,11 @@ our %LISTS = (
         name => 'mod list', url => $LIST_URL, max => 48 * 1024 * 1024, old => 24 * 3600, format => 1,
         read => \&read_packages, prepare => \&prepare_rows,
     },
-    compatibility => { name => 'compatibility list', max => 8 * 1024 * 1024, old => 7 * 24 * 3600, format => 1, numbered => 1 },
+    compatibility => {
+        name => 'compatibility list', max => 8 * 1024 * 1024, old => 7 * 24 * 3600, format => 1, numbered => 1,
+        read => \&read_compatibility,
+        # No url yet: the sample list is in the repository. Connect the public address when the repository is public.
+    },
     tested => {
         name => 'list of tested game versions', max => 8 * 1024 * 1024, old => 7 * 24 * 3600, format => 1,
         numbered => 1, keep => 1,
@@ -525,6 +529,317 @@ sub clean {
     $text =~ s/[\p{Cc}\p{Cf}\s]+/ /g;
     $text =~ s/^ | $//g;
     return $text;
+}
+
+# ---- Compatibility list: no terminal code here ----
+
+# Display names and how bad each status is. A higher rank is worse. Automatic checks never give Works or Partly works.
+my %COMPAT_LABEL = (
+    works         => 'Works',
+    partly_works  => 'Partly works',
+    does_not_work => 'Does not work',
+);
+my %COMPAT_RANK = (
+    'Not tested'    => 0,
+    'Works'         => 1,
+    'Partly works'  => 2,
+    'Does not work' => 3,
+);
+
+# Checks the whole compatibility list. Rejects it if any entry is bad. Returns (data, number, date).
+# data is { results => [...], by_mod => { Mod => [results...] } }. Never run anything from this list.
+sub read_compatibility {
+    my ($bytes) = @_;
+    my $list = eval { JSON::PP->new->utf8->decode($bytes) };
+    die "The app cannot read the compatibility list.\n"
+        unless ref $list eq 'HASH' && defined $list->{format} && defined $list->{number} && ref $list->{results} eq 'ARRAY';
+    die "This list needs a newer version of h2macmods.\n" if $list->{format} > $LISTS{compatibility}{format};
+    die "The app cannot read the compatibility list.\n" unless $list->{format} =~ /\A[1-9][0-9]{0,8}\z/
+        && $list->{number} =~ /\A[1-9][0-9]{0,14}\z/;
+    my $date = $list->{date};
+    die "The app cannot read the compatibility list.\n"
+        unless is_text($date) && $date =~ /\A[0-9]{4}-[0-9]{2}-[0-9]{2}\z/;
+
+    my (@results, %by_mod, %seen);
+    for my $entry (@{ $list->{results} }) {
+        my $result = read_compatibility_entry($entry);
+        my $key = join "\0", $result->{mod}, $result->{version}, $result->{h2macos} || '',
+            ($result->{game} ? "@{ $result->{game} }{qw(depot manifest)}" : ''),
+            $result->{not_a_game_mod} ? 'app' : ($result->{status_key} || '');
+        die "The compatibility list has a duplicate entry for $result->{mod}.\n" if $seen{$key}++;
+        push @results, $result;
+        push @{ $by_mod{ $result->{mod} } }, $result;
+    }
+    return ({ results => \@results, by_mod => \%by_mod }, $list->{number} + 0, $date);
+}
+
+# Checks one list entry. All text is untrusted. Links must be http or https.
+sub read_compatibility_entry {
+    my ($entry) = @_;
+    die "The app cannot read the compatibility list.\n" unless ref $entry eq 'HASH';
+    my $mod = $entry->{mod};
+    die "The app cannot read the compatibility list.\n"
+        unless is_text($mod) && $mod =~ /\A[A-Za-z0-9_]+-[A-Za-z0-9_]+\z/;
+    my $version = $entry->{version};
+    die "The app cannot read the compatibility list.\n"
+        unless is_text($version) && $version =~ /\A[A-Za-z0-9._+-]{1,64}\z/;
+
+    my $not_app = $entry->{not_a_game_mod};
+    if (!defined $not_app) { $not_app = 0 }
+    elsif (JSON::PP::is_bool($not_app)) { $not_app = $not_app ? 1 : 0 }
+    elsif ($not_app =~ /\A[01]\z/) { $not_app = 0 + $not_app }
+    else { die "The app cannot read the compatibility list.\n" }
+
+    my ($status_key, $status);
+    if (!$not_app) {
+        $status_key = $entry->{status};
+        die "The app cannot read the compatibility list.\n" unless is_text($status_key) && $COMPAT_LABEL{$status_key};
+        $status = $COMPAT_LABEL{$status_key};
+    }
+    else {
+        die "The app cannot read the compatibility list.\n" if defined $entry->{status} && length $entry->{status};
+    }
+
+    my $reason = defined $entry->{reason} ? clean($entry->{reason}) : '';
+    die "The app cannot read the compatibility list.\n" if length $reason > 500;
+
+    my @problems;
+    if (defined $entry->{problems}) {
+        die "The app cannot read the compatibility list.\n" unless ref $entry->{problems} eq 'ARRAY';
+        for my $item (@{ $entry->{problems} }) {
+            die "The app cannot read the compatibility list.\n" unless is_text($item);
+            my $text = clean($item);
+            die "The app cannot read the compatibility list.\n" if !length $text || length $text > 500;
+            push @problems, $text;
+        }
+        die "The app cannot read the compatibility list.\n" if @problems > 50;
+    }
+
+    my @links;
+    if (defined $entry->{links}) {
+        die "The app cannot read the compatibility list.\n" unless ref $entry->{links} eq 'ARRAY';
+        for my $link (@{ $entry->{links} }) {
+            die "The app cannot read the compatibility list.\n" unless is_text($link) && $link =~ m{\Ahttps?://[!-~]{1,500}\z}i;
+            push @links, $link;
+        }
+        die "The app cannot read the compatibility list.\n" if @links > 20;
+    }
+
+    my $tested = $entry->{tested};
+    die "The app cannot read the compatibility list.\n"
+        unless !defined $tested || (is_text($tested) && $tested =~ /\A[0-9]{4}-[0-9]{2}-[0-9]{2}\z/);
+
+    my $h2macos = $entry->{h2macos};
+    die "The app cannot read the compatibility list.\n"
+        unless !defined $h2macos || (is_text($h2macos) && $h2macos =~ /\A[A-Za-z0-9._+-]{1,64}\z/);
+    my $game;
+    if (defined $entry->{game}) {
+        die "The app cannot read the compatibility list.\n" unless ref $entry->{game} eq 'HASH';
+        my ($depot, $manifest) = @{ $entry->{game} }{qw(depot manifest)};
+        die "The app cannot read the compatibility list.\n"
+            unless is_text($depot) && $depot =~ /\A[0-9]{1,12}\z/
+            && is_text($manifest) && $manifest =~ /\A[0-9]{1,20}\z/;
+        $game = { depot => $depot, manifest => $manifest };
+    }
+    if (!$not_app && ($status_key eq 'works' || $status_key eq 'partly_works')) {
+        die "The app cannot read the compatibility list.\n" unless defined $h2macos && $game;
+    }
+
+    my %dependencies;
+    if (defined $entry->{dependencies}) {
+        die "The app cannot read the compatibility list.\n" unless ref $entry->{dependencies} eq 'HASH';
+        for my $name (sort keys %{ $entry->{dependencies} }) {
+            my $ver = $entry->{dependencies}{$name};
+            die "The app cannot read the compatibility list.\n"
+                unless is_text($name) && $name =~ /\A[A-Za-z0-9_]+-[A-Za-z0-9_]+\z/
+                && is_text($ver) && $ver =~ /\A[A-Za-z0-9._+-]{1,64}\z/;
+            $dependencies{$name} = $ver;
+        }
+        die "The app cannot read the compatibility list.\n" if keys %dependencies > 100;
+    }
+
+    my @exceptions;
+    if (defined $entry->{exceptions}) {
+        die "The app cannot read the compatibility list.\n" unless ref $entry->{exceptions} eq 'ARRAY';
+        for my $item (@{ $entry->{exceptions} }) {
+            die "The app cannot read the compatibility list.\n" unless ref $item eq 'HASH';
+            my ($check, $why) = @$item{qw(check reason)};
+            die "The app cannot read the compatibility list.\n"
+                unless is_text($check) && $check =~ /\A[A-Za-z0-9_]{1,64}\z/
+                && is_text($why) && length clean($why) && length($why) <= 500;
+            push @exceptions, { check => $check, reason => clean($why) };
+        }
+        die "The app cannot read the compatibility list.\n" if @exceptions > 50;
+    }
+
+    return {
+        mod => $mod, version => $version, status_key => $status_key, status => $status,
+        reason => $reason, problems => \@problems, links => \@links, tested => $tested,
+        h2macos => $h2macos, game => $game, dependencies => \%dependencies,
+        exceptions => \@exceptions, not_a_game_mod => $not_app,
+    };
+}
+
+# Hell2Modding is not a real dependency on Mac. h2macos replaces it.
+sub is_hell2modding {
+    my ($name) = @_;
+    return is_text($name) && $name =~ /\AHell2Modding-/;
+}
+
+# Whether a list result applies to this mod version with the given h2macos and game files.
+# Works and Partly works need an exact h2macos and game match. Does not work can omit them to apply to any setup.
+sub compatibility_result_matches {
+    my ($result, $mod, $version, $h2macos, $game) = @_;
+    return 0 unless $result->{mod} eq $mod && $result->{version} eq $version;
+    return 1 if $result->{not_a_game_mod};
+    if (defined $result->{h2macos}) {
+        return 0 unless defined $h2macos && $result->{h2macos} eq $h2macos;
+    }
+    if ($result->{game}) {
+        return 0 unless ref $game eq 'HASH'
+            && ($game->{depot} || '') eq $result->{game}{depot}
+            && ($game->{manifest} || '') eq $result->{game}{manifest};
+    }
+    if (($result->{status_key} || '') eq 'works' || ($result->{status_key} || '') eq 'partly_works') {
+        return 0 unless defined $result->{h2macos} && $result->{game};
+    }
+    return 1;
+}
+
+# The worst status wins. Returns the label.
+sub worse_compatibility_status {
+    my ($one, $two) = @_;
+    $one = 'Not tested' unless defined $one && length $one;
+    $two = 'Not tested' unless defined $two && length $two;
+    return ($COMPAT_RANK{$two} || 0) > ($COMPAT_RANK{$one} || 0) ? $two : $one;
+}
+
+# Selects the Mac compatibility status for one mod version. %args:
+#   mod, version     => Thunderstore Namespace-Name and version
+#   list             => data from read_compatibility, or undef
+#   h2macos          => installed or planned h2macos version, or undef
+#   game             => { depot, manifest }, or undef
+#   automatic        => { does_not_work => [{check, reason}], needs_review => [{check, reason}] }
+#   needed           => [ { mod, version, result => <compatibility_status hash> } or { mod, missing => 1 } ]
+# Returns one hash that installation and other functions can use. List text is never run.
+sub compatibility_status {
+    my (%args) = @_;
+    my ($mod, $version) = @args{qw(mod version)};
+    die "The compatibility check needs a mod name and version.\n"
+        unless is_text($mod) && $mod =~ /\A[A-Za-z0-9_]+-[A-Za-z0-9_]+\z/
+        && is_text($version) && length $version;
+
+    my $empty = {
+        mod => $mod, version => $version, status => 'Not tested', needs_review => 0, not_a_game_mod => 0,
+        reason => '', problems => [], warnings => [], links => [], matching => [], old_results => [],
+        caused_by => undef, setup_problems => [], automatic => [], exceptions_used => [],
+        list_number => undef, list_date => undef,
+    };
+
+    my $list = $args{list};
+    my @for_mod = $list && ref $list->{by_mod}{$mod} eq 'ARRAY' ? @{ $list->{by_mod}{$mod} } : ();
+    my @matching = grep { compatibility_result_matches($_, $mod, $version, $args{h2macos}, $args{game}) } @for_mod;
+    my @old = grep {
+        $_->{version} ne $version
+            || (defined $_->{h2macos} && defined $args{h2macos} && $_->{h2macos} ne $args{h2macos})
+            || ($_->{game} && ref $args{game} eq 'HASH' && (
+                $_->{game}{depot} ne ($args{game}{depot} || '') || $_->{game}{manifest} ne ($args{game}{manifest} || '')
+            ))
+    } @for_mod;
+
+    my $result = { %$empty };
+    if (@matching && $matching[0]{not_a_game_mod}) {
+        $result->{not_a_game_mod} = 1;
+        $result->{matching} = \@matching;
+        $result->{reason} = $matching[0]{reason} || 'This package is not a game mod.';
+        $result->{links} = [map { @{ $_->{links} } } @matching];
+        return $result;
+    }
+
+    my $status = 'Not tested';
+    my (@reasons, @problems, @links, @warnings);
+    for my $entry (@matching) {
+        next if $entry->{not_a_game_mod};
+        $status = worse_compatibility_status($status, $entry->{status});
+        push @reasons, $entry->{reason} if length $entry->{reason};
+        push @problems, @{ $entry->{problems} };
+        push @links, @{ $entry->{links} };
+    }
+    if (@matching > 1 && $matching[0]{status} && grep { ($_->{status} || '') ne $matching[0]{status} } @matching) {
+        push @warnings, 'Matching results do not agree. The app uses the worse status and shows both.';
+    }
+
+    # Automatic checks can only add Does not work or Needs review. An exception covers one named check.
+    my $automatic = $args{automatic} || {};
+    my %except;
+    for my $entry (@matching) {
+        $except{ $_->{check} } = $_ for @{ $entry->{exceptions} || [] };
+    }
+    my @auto_used;
+    for my $item (@{ $automatic->{does_not_work} || [] }) {
+        my $check = $item->{check} || next;
+        if ($except{$check}) {
+            push @{ $result->{exceptions_used} }, { check => $check, reason => $except{$check}{reason} };
+            next;
+        }
+        $status = worse_compatibility_status($status, 'Does not work');
+        push @auto_used, { check => $check, reason => clean($item->{reason} || '') };
+        push @problems, clean($item->{reason}) if length clean($item->{reason} || '');
+    }
+    my $needs_review = 0;
+    for my $item (@{ $automatic->{needs_review} || [] }) {
+        $needs_review = 1;
+        push @auto_used, { check => $item->{check} || '', reason => clean($item->{reason} || ''), review => 1 };
+    }
+
+    # Needed mods: Does not work spreads unless an exception names both versions. Partly works only warns.
+    # A missing mod is a setup problem. Hell2Modding is ignored.
+    my $caused_by;
+    for my $dep (@{ $args{needed} || [] }) {
+        next unless ref $dep eq 'HASH';
+        my $name = $dep->{mod} || next;
+        next if is_hell2modding($name);
+        if ($dep->{missing}) {
+            push @{ $result->{setup_problems} }, "The necessary mod $name is not installed.";
+            next;
+        }
+        my $dep_result = $dep->{result} || next;
+        next if $dep_result->{not_a_game_mod};
+        if (($dep_result->{status} || '') eq 'Does not work') {
+            my $allowed = 0;
+            for my $entry (@matching) {
+                my $want = $entry->{dependencies}{$name};
+                $allowed = 1 if defined $want && defined $dep->{version} && $want eq $dep->{version}
+                    && grep { $_->{check} eq 'dependency' } @{ $entry->{exceptions} || [] };
+            }
+            if (!$allowed) {
+                $status = worse_compatibility_status($status, 'Does not work');
+                $caused_by ||= $name;
+                push @warnings, "Does not work, because $name does not work.";
+            }
+        }
+        elsif (($dep_result->{status} || '') eq 'Partly works') {
+            push @warnings, "Warning: $name partly works.";
+        }
+    }
+
+    # After a version change, show older results for the same mod as reference only.
+    $result->{status} = $status;
+    $result->{needs_review} = $needs_review ? 1 : 0;
+    $result->{reason} = $reasons[0] || '';
+    $result->{problems} = [grep { length } @problems];
+    $result->{warnings} = \@warnings;
+    $result->{links} = \@links;
+    $result->{matching} = \@matching;
+    $result->{old_results} = \@old;
+    $result->{caused_by} = $caused_by;
+    $result->{automatic} = \@auto_used;
+    if ($list && @for_mod) {
+        # list_number and list_date come from the saved list wrapper, not from by_mod alone.
+    }
+    $result->{list_number} = $args{list_number};
+    $result->{list_date} = $args{list_date};
+    return $result;
 }
 
 # ---- Background tasks: no terminal code here ----

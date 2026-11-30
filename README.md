@@ -138,7 +138,15 @@ Landing shows the date and time of the last good check. The mod list is out of d
 
 The app examines the full list before it saves it. If part of a list is damaged, the app does not use that list. You can enable and disable mods without a new list.
 
-The compatibility list and the list of tested game versions are not available at this time.
+The app can read a compatibility list of Mac test results. The sample list is in `data/compatibility.json`. The public download address is not connected at this time, so the app does not check for a new list yet. You can use a saved list offline. The list of tested game versions is not available at this time.
+
+### Mac compatibility
+
+Each result applies to an exact mod version. The statuses are **Works**, **Partly works**, **Does not work**, and **Not tested**. **Needs review** is a separate label. **Not a game mod** marks a separate app, such as an installer. It is not a compatibility status.
+
+Works and Partly works need the exact h2macos and game versions from the test. After a mod, h2macos, or game update, the status is Not tested unless a new result or check applies. The app can show an older result for reference. Automatic checks can add Does not work, but they cannot give Works or Partly works.
+
+If a needed mod does not work, this mod does not work, unless the list has an exception for those exact versions. If a needed mod partly works, the app shows a warning and keeps the status. A missing needed mod is a setup problem. The app ignores Hell2Modding as a dependency, because h2macos replaces it.
 
 To delete the saved lists, open **Troubleshooting** and select **Clear saved lists**. This does not delete the data that the app needs for safety. It also does not delete lists that a different app version saved in a different format.
 
