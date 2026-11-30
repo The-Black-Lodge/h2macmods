@@ -151,3 +151,7 @@ We are planning the first public release. To see the plan, open the issue that h
 - [CONTEXT.md](CONTEXT.md) gives the meaning of project terms.
 - [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md) tells you how to use the tickets.
 - [docs/writing-style.md](docs/writing-style.md) gives the rules for all project text.
+
+## License
+
+h2macmods uses the [MIT License](LICENSE).
