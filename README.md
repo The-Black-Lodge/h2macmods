@@ -17,11 +17,21 @@ It needs an internet connection, and downloads the current list each time it sta
 | Up / Down | Move through the list |
 | Page Up / Page Down (Fn+Up / Fn+Down) | Move a page |
 | Home / End (Fn+Left / Fn+Right) | Go to the first or last mod |
+| Tab | Change the sorting and go back to the top |
 | q or Ctrl-C | Quit |
 
 Terminal may use the page, Home and End keys to scroll its own window. If it does, hold Shift too.
 
-Installed mods come first, with a green name and a ✓. Within the installed mods and the rest, the most recently updated come first. Deprecated and NSFW mods are hidden unless they're installed, and the top line says how many are hidden.
+Installed mods always come first, with a green name and a ✓. Tab changes how the installed mods and the rest are each sorted:
+
+1. Name (the default)
+2. Recently updated
+3. Most downloaded, counting every version
+4. Top rated, by Thunderstore rating score
+
+Ties are sorted by name, then owner. The top line shows the current sorting. The script starts with Name each time.
+
+Deprecated and NSFW mods are hidden unless they're installed, and the top line says how many are hidden.
 
 A mod counts as installed if it has a folder in `~/Library/Application Support/h2macos/plugins/` named `Namespace-Name`, as on Thunderstore. This is checked each time the script starts. Folders that don't match a Thunderstore mod aren't listed. To use another mod root, set `H2_MOD_ROOT`. The script only reads this folder and never changes it.
 
@@ -29,4 +39,4 @@ The colors follow your Terminal theme. To turn them off, run `NO_COLOR=1 ./h2mac
 
 ## Changing it
 
-The script has separate sections for getting the data, finding installed mods, tracking what's selected, drawing the list, and handling the terminal. To change the columns, edit `@COLUMNS` near the top. To change the colors, edit `%COLORS`, and to change the keys, edit `%KEYS`. Each row keeps its full Thunderstore package, ready for filtering and a details view.
+The script has separate sections for getting the data, finding installed mods, tracking what's selected, drawing the list, and handling the terminal. To change the columns, edit `@COLUMNS` near the top. To change the sorting, edit `@SORTS`. To change the colors, edit `%COLORS`, and to change the keys, edit `%KEYS`. Each row keeps its full Thunderstore package, ready for filtering and a details view.

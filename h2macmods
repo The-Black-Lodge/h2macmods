@@ -26,6 +26,15 @@ my @COLUMNS = (
     { title => 'Description', key => 'description', width => 0 },
 );
 
+# Tab goes through these in order, starting with the first. Installed mods always come first, and ties are
+# sorted by name. Each one compares two rows.
+my @SORTS = (
+    { title => 'Name',             compare => sub { 0 } },
+    { title => 'Recently updated', compare => sub { $_[1]{updated} cmp $_[0]{updated} } },
+    { title => 'Most downloaded',  compare => sub { $_[1]{downloads} <=> $_[0]{downloads} } },
+    { title => 'Top rated',        compare => sub { $_[1]{rating} <=> $_[0]{rating} } },
+);
+
 # Terminal color codes. These are the standard colors, so they follow the Terminal theme.
 my %COLORS = (
     title     => '1;35',    # bold magenta
@@ -44,6 +53,7 @@ my %KEYS = (
     "\e[5~" => 'page_up',   "\e[6~" => 'page_down',
     "\e[H"  => 'top',       "\eOH"  => 'top',    "\e[1~" => 'top',
     "\e[F"  => 'bottom',    "\eOF"  => 'bottom', "\e[4~" => 'bottom',
+    "\t"    => 'next_sort',
     'q'     => 'quit',
 );
 
@@ -67,23 +77,23 @@ sub fetch_packages {
     return $packages;
 }
 
-# Turns packages into rows for the list: installed mods first, then the most recently updated. Installed
-# mods are never hidden. Each row keeps its full package.
+# Turns packages into unsorted rows for the list. Installed mods are never hidden. Each row keeps its full
+# package.
 sub make_rows {
     my ($packages, $installed) = @_;
-    my @sorted = sort {
-        !!$installed->{ $b->{full_name} } <=> !!$installed->{ $a->{full_name} }
-            || $b->{date_updated} cmp $a->{date_updated}
-    } @$packages;
-
     my @rows;
-    for my $package (@sorted) {
+    for my $package (@$packages) {
         my $is_installed = $installed->{ $package->{full_name} };
         next if !$is_installed && ($package->{is_deprecated} || $package->{has_nsfw_content});
         my $latest = $package->{versions}[0] or next;
         (my $name = $package->{name}) =~ tr/_/ /;
+        my $downloads = 0;
+        $downloads += $_->{downloads} || 0 for @{ $package->{versions} };
         push @rows, {
-            installed   => $is_installed,
+            installed   => $is_installed ? 1 : 0,
+            updated     => $package->{date_updated},
+            downloads   => $downloads,    # all versions together
+            rating      => $package->{rating_score} || 0,
             mark        => $is_installed ? "\x{2713}" : '',
             name        => clean($name),
             owner       => clean($package->{owner}),
@@ -119,8 +129,27 @@ sub find_installed {
 
 # ---- State ----
 
+# Sorts the rows by the current sort and goes back to the top of the list.
+sub sort_rows {
+    my ($state) = @_;
+    my $compare = $SORTS[ $state->{sort} ]{compare};
+    @{ $state->{rows} } = sort {
+        $b->{installed} <=> $a->{installed}
+            || $compare->($a, $b)
+            || lc $a->{name} cmp lc $b->{name}
+            || lc $a->{owner} cmp lc $b->{owner}
+    } @{ $state->{rows} };
+    $state->{selected} = $state->{top} = 0;
+}
+
 sub handle_action {
     my ($state, $action, $page) = @_;
+    if ($action eq 'next_sort') {
+        $state->{sort} = ($state->{sort} + 1) % @SORTS;
+        sort_rows($state);
+        return;
+    }
+
     my $last = $#{ $state->{rows} };
     my $at   = $state->{selected};
 
@@ -165,7 +194,7 @@ sub render_list {
 
     my %titles = map { $_->{key} => $_->{title} } @COLUMNS;
     my @lines = (
-        paint('title', fit("Hades II mods: " . @$rows . " shown ($installed installed), $hidden hidden (deprecated or NSFW)", $width)),
+        paint('title', fit("Hades II mods | Sort: $SORTS[ $state->{sort} ]{title} | " . @$rows . " shown ($installed installed), $hidden hidden", $width)),
         paint('heading', format_row(\%titles, $width)),
     );
     for my $i ($state->{top} .. $state->{top} + $page - 1) {
@@ -175,7 +204,7 @@ sub render_list {
             :                                  format_row($row, $width, 1);
     }
     my $position = @$rows ? $state->{selected} + 1 : 0;
-    push @lines, paint('help', fit("$position/" . @$rows . "  Up/Down: move  PgUp/PgDn: page  Home/End: first/last  q: quit", $width));
+    push @lines, paint('help', fit("$position/" . @$rows . "  Up/Down: move  PgUp/PgDn: page  Home/End: ends  Tab: sort  q: quit", $width));
     return @lines;
 }
 
@@ -291,9 +320,11 @@ sub main {
     my $state = {
         rows     => make_rows($packages, $installed),
         total    => scalar @$packages,
+        sort     => 0,
         selected => 0,
         top      => 0,
     };
+    sort_rows($state);
 
     chomp(my $saved = `/bin/stty -g`);
     die "Can't read the terminal settings.\n" unless $saved;
