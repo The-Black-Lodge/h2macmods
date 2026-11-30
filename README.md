@@ -29,7 +29,9 @@ Installed mods always come first, with a green name and a ✓. Tab changes how t
 3. Most downloaded, counting every version
 4. Top rated, by Thunderstore rating score
 
-Ties are sorted by name, then owner. The top line shows the current sorting. The script starts with Name each time.
+Ties are sorted by name, then owner. The top line shows the current sorting, and the sorted column's heading is highlighted. The script starts with Name each time.
+
+Wide windows show every column. Narrower ones hide Rating, Downloads and Updated, then Description, Version and Owner if needed. Name and the sorted column always stay visible. Updated shows the date in UTC, and Downloads counts every version.
 
 Deprecated and NSFW mods are hidden unless they're installed, and the top line says how many are hidden.
 
@@ -39,4 +41,4 @@ The colors follow your Terminal theme. To turn them off, run `NO_COLOR=1 ./h2mac
 
 ## Changing it
 
-The script has separate sections for getting the data, finding installed mods, tracking what's selected, drawing the list, and handling the terminal. To change the columns, edit `@COLUMNS` near the top. To change the sorting, edit `@SORTS`. To change the colors, edit `%COLORS`, and to change the keys, edit `%KEYS`. Each row keeps its full Thunderstore package, ready for filtering and a details view.
+The script has separate sections for getting the data, finding installed mods, tracking what's selected, drawing the list, and handling the terminal. To change the columns, edit `@COLUMNS` near the top. To change which ones are hidden first in narrow windows, edit `@HIDE_ORDER`. To change the sorting, edit `@SORTS`. To change the colors, edit `%COLORS`, and to change the keys, edit `%KEYS`. Each row keeps its full Thunderstore package, ready for filtering and a details view.

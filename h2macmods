@@ -17,28 +17,40 @@ my $LIST_URL   = 'https://thunderstore.io/c/hades-ii/api/v1/package/';
 my $USER_AGENT = 'mod-browser';
 my $MOD_ROOT   = $ENV{H2_MOD_ROOT} || "$ENV{HOME}/Library/Application Support/h2macos";
 
-# The table, left to right. Width 0 takes whatever space is left. Colors are names from %COLORS.
+# The table, left to right. Description (width 0) takes whatever space is left, or Name does if Description is
+# hidden. Colors are names from %COLORS. format changes how a value is shown, and right lines it up on the right.
 my @COLUMNS = (
     { title => '',            key => 'mark',        width => 1,  color => 'installed' },
-    { title => 'Name',        key => 'name',        width => 26, color => 'name' },
+    { title => 'Name',        key => 'name',        width => 25, color => 'name' },
     { title => 'Owner',       key => 'owner',       width => 16, color => 'owner' },
-    { title => 'Version',     key => 'version',     width => 9,  color => 'version' },
+    { title => 'Version',     key => 'version',     width => 7,  color => 'version' },
+    { title => 'Updated',     key => 'updated',     width => 10, format => \&format_date },
+    { title => 'Downloads',   key => 'downloads',   width => 10, format => \&format_number, right => 1 },
+    { title => 'Rating',      key => 'rating',      width => 6,  format => \&format_number, right => 1 },
     { title => 'Description', key => 'description', width => 0 },
 );
 
+# Columns to hide when the window is too narrow, in order. Each is hidden if the space left over is less than
+# its number: that space is for Description, until Description is hidden too. The sorted column always stays.
+my @HIDE_ORDER = (
+    ['rating', 30], ['downloads', 30], ['updated', 30],
+    ['description', 11], ['version', 0], ['owner', 0],
+);
+
 # Tab goes through these in order, starting with the first. Installed mods always come first, and ties are
-# sorted by name. Each one compares two rows.
+# sorted by name. column is the key of the column to highlight, and compare compares two rows.
 my @SORTS = (
-    { title => 'Name',             compare => sub { 0 } },
-    { title => 'Recently updated', compare => sub { $_[1]{updated} cmp $_[0]{updated} } },
-    { title => 'Most downloaded',  compare => sub { $_[1]{downloads} <=> $_[0]{downloads} } },
-    { title => 'Top rated',        compare => sub { $_[1]{rating} <=> $_[0]{rating} } },
+    { title => 'Name',             column => 'name',      compare => sub { 0 } },
+    { title => 'Recently updated', column => 'updated',   compare => sub { $_[1]{updated} cmp $_[0]{updated} } },
+    { title => 'Most downloaded',  column => 'downloads', compare => sub { $_[1]{downloads} <=> $_[0]{downloads} } },
+    { title => 'Top rated',        column => 'rating',    compare => sub { $_[1]{rating} <=> $_[0]{rating} } },
 );
 
 # Terminal color codes. These are the standard colors, so they follow the Terminal theme.
 my %COLORS = (
     title     => '1;35',    # bold magenta
     heading   => '1',       # bold
+    sorted    => '30;43',   # black on yellow: the sorted column's heading
     installed => '1;32',    # bold green: the check mark and names of installed mods
     name      => '1',
     owner     => '36',      # cyan
@@ -91,7 +103,7 @@ sub make_rows {
         $downloads += $_->{downloads} || 0 for @{ $package->{versions} };
         push @rows, {
             installed   => $is_installed ? 1 : 0,
-            updated     => $package->{date_updated},
+            updated     => clean($package->{date_updated}),
             downloads   => $downloads,    # all versions together
             rating      => $package->{rating_score} || 0,
             mark        => $is_installed ? "\x{2713}" : '',
@@ -192,46 +204,97 @@ sub render_list {
     my $hidden = $state->{total} - @$rows;
     my $installed = grep { $_->{installed} } @$rows;
 
-    my %titles = map { $_->{key} => $_->{title} } @COLUMNS;
+    my $sort = $SORTS[ $state->{sort} ];
+    my $layout = [lay_out($width, $sort->{column})];
     my @lines = (
-        paint('title', fit("Hades II mods | Sort: $SORTS[ $state->{sort} ]{title} | " . @$rows . " shown ($installed installed), $hidden hidden", $width)),
-        paint('heading', format_row(\%titles, $width)),
+        paint('title', fit("Hades II mods | Sort: $sort->{title} | " . @$rows . " shown ($installed installed), $hidden hidden", $width)),
+        format_headings($layout, $width, $sort->{column}),
     );
     for my $i ($state->{top} .. $state->{top} + $page - 1) {
         my $row = $i < @$rows ? $rows->[$i] : undef;
         push @lines, !$row                   ? ''
-            : $i == $state->{selected}       ? paint('selected', format_row($row, $width))
-            :                                  format_row($row, $width, 1);
+            : $i == $state->{selected}       ? paint('selected', format_row($layout, $width, $row))
+            :                                  format_row($layout, $width, $row, 1);
     }
     my $position = @$rows ? $state->{selected} + 1 : 0;
     push @lines, paint('help', fit("$position/" . @$rows . "  Up/Down: move  PgUp/PgDn: page  Home/End: ends  Tab: sort  q: quit", $width));
     return @lines;
 }
 
-# Colors each column if $colored is set. The heading and the selected row use one style all the way across.
-sub format_row {
-    my ($row, $width, $colored) = @_;
-    my $fixed = 0;
-    $fixed += $_->{width} for @COLUMNS;
-    my $spare = $width - $fixed - 2 * $#COLUMNS;
-    $spare = 0 if $spare < 0;
+# Returns the columns that fit, each as [column, width]. $sorted is the key of the column that has to stay.
+sub lay_out {
+    my ($width, $sorted) = @_;
+    my @shown = @COLUMNS;
+    for my $rule (@HIDE_ORDER) {
+        my ($key, $room) = @$rule;
+        next if $key eq $sorted;
+        last if spare_width($width, @shown) >= $room;
+        @shown = grep { $_->{key} ne $key } @shown;
+    }
 
+    my $spare = spare_width($width, @shown);
+    my $flexible = (grep { $_->{key} eq 'description' } @shown) ? 'description' : 'name';
+    return map {
+        my $size = $_->{width} + ($_->{key} eq $flexible ? $spare : 0);
+        [$_, $size > 1 ? $size : 1];
+    } @shown;
+}
+
+# The space left after the columns' own widths and the two spaces between them.
+sub spare_width {
+    my ($width, @columns) = @_;
+    $width -= $_->{width} for @columns;
+    return $width - 2 * $#columns;
+}
+
+# The sorted column's heading gets its own color.
+sub format_headings {
+    my ($layout, $width, $sorted) = @_;
+    return join_cells($width, map {
+        my ($column, $size) = @$_;
+        [$column, $size, $column->{title}, $column->{key} eq $sorted ? 'sorted' : 'heading'];
+    } @$layout);
+}
+
+# Colors each column if $colored is set. The selected row uses one style all the way across instead.
+sub format_row {
+    my ($layout, $width, $row, $colored) = @_;
+    return join_cells($width, map {
+        my ($column, $size) = @$_;
+        my $text = $row->{ $column->{key} };
+        $text = $column->{format}->($text) if $column->{format};
+        my $color = $row->{installed} && $column->{key} eq 'name' ? 'installed' : $column->{color};
+        [$column, $size, $text, $colored ? $color : undef];
+    } @$layout);
+}
+
+# Joins cells, each [column, width, text, color], into a line exactly $width columns wide.
+sub join_cells {
+    my ($width, @cells) = @_;
     my ($line, $left) = ('', $width);
-    for my $column (@COLUMNS) {
+    for my $cell (@cells) {
+        my ($column, $size, $text, $color) = @$cell;
         if ($left < $width) {
             my $gap = $left < 2 ? $left : 2;
             $line .= ' ' x $gap;
             $left -= $gap;
         }
-        my $size = $column->{width} || $spare;
         $size = $left if $size > $left;
-        my $color = $column->{color};
-        $color = 'installed' if $column->{key} eq 'name' && $row->{installed};
-        my $text = fit($row->{ $column->{key} }, $size);
-        $line .= $colored ? paint($color, $text) : $text;
+        $text = ' ' x ($size - length $text) . $text if $column->{right} && length $text < $size;
+        $line .= paint($color, fit($text, $size));
         $left -= $size;
     }
     return $line . ' ' x $left;
+}
+
+# 2026-11-29T22:39:06Z -> 2026-11-29
+sub format_date { return substr $_[0], 0, 10 }
+
+# 1234567 -> 1,234,567
+sub format_number {
+    my ($number) = @_;
+    1 while $number =~ s/^(-?\d+)(\d{3})/$1,$2/;
+    return $number;
 }
 
 # Adds a color from %COLORS. If NO_COLOR is set (see no-color.org), only the selected row is styled.
