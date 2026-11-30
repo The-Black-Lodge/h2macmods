@@ -27,6 +27,7 @@ my $harness = TAP::Harness->new({
     lib       => ["$repo/tests/lib"],
     exec      => ['/usr/bin/perl', "-I$repo/tests/lib"],
     verbosity => $ENV{H2_TEST_VERBOSE} ? 1 : 0,
+    jobs      => $ENV{H2_TEST_VERBOSE} ? 1 : 4,    # each file has its own folder, so they can run together
 });
 my $result = $harness->runtests(map { [$_, File::Basename::basename($_)] } @tests);
 exit($result->all_passed ? 0 : 1);

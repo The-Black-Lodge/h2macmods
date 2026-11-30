@@ -84,6 +84,7 @@ my $NOT_READY = 'This function is not available at this time.';
 # Every program that the app runs. The automatic tests replace these with test versions.
 our %COMMANDS = (
     curl  => '/usr/bin/curl',
+    df    => '/bin/df',
     open  => '/usr/bin/open',
     pgrep => '/usr/bin/pgrep',
     ssh_keygen => '/usr/bin/ssh-keygen',
@@ -1944,6 +1945,387 @@ sub check_same_files {
     my @different = grep { !$files->{$_} || !$now->{$_} || !same_file($files->{$_}, $now->{$_}) } sort keys %{ { %$files, %$now } };
     die 'The mod files changed after the check: ' . display_name($different[0]) . ". Make a new plan.\n" if @different;
     return 1;
+}
+
+# ---- Safe changes: no terminal code here ----
+
+# Every change to installed mods uses run_change, so either all of it happens or none of it does. A change only
+# moves files and folders, with rename, on one disk. It never replaces anything. Old files go to the staging
+# folder, and new files come from it.
+#
+# The "change" record has everything needed to undo a change, and is saved before the first step and before each
+# one after that. Its state is:
+#   none     => there's no change
+#   working  => the steps aren't all done, or aren't checked. Undo them.
+#   undoing  => keep undoing the steps
+#   stuck    => it isn't safe to continue. Every copy is kept, and nothing else can change until it's fixed.
+#   complete => everything is done. Only deleting old files is left.
+#   undone   => everything is back. Only deleting new files is left.
+#
+# Each item is recognized by its file ID, which stays the same when it's renamed. So the files themselves show
+# which steps were done, even if the record is one step behind.
+
+my $CHANGE_FORMAT = 1;
+
+# Makes sure only one copy of the app changes mods at a time. Keep the result until the change ends. The lock ends
+# by itself if the app stops.
+sub lock_changes {
+    my ($data_root) = @_;
+    private_folder($data_root);
+    my $path = "$data_root/change.lock";
+    sysopen my $lock, $path, Fcntl::O_RDWR() | Fcntl::O_CREAT() | Fcntl::O_NOFOLLOW() | Fcntl::O_NONBLOCK(), 0600
+        or die "Cannot open $path: $!\n";
+    die "Cannot use $path: it is not a file\n" unless -f $lock;
+    flock $lock, Fcntl::LOCK_EX() | Fcntl::LOCK_NB()
+        or die "A different copy of h2macmods is changing mods. Wait until it is complete, and then try again.\n";
+    return $lock;
+}
+
+# Returns the saved change, or undef if there isn't one. It dies if it can't tell, so nothing else changes.
+sub open_change {
+    my ($data_root) = @_;
+    my $loaded = load_record($data_root, 'change', $CHANGE_FORMAT);
+    return if $loaded->{status} eq 'missing';
+    my $change = $loaded->{data};
+    die "The app cannot tell if an earlier change is complete. It did not change your mods.\n"
+        unless $loaded->{status} =~ /^(?:ok|backup)$/ && ref $change eq 'HASH'
+        && ($change->{state} || '') =~ /^(?:none|working|undoing|stuck|complete|undone)$/;
+    return if $change->{state} eq 'none';
+    die "The app cannot read the steps of an earlier change. It did not change your mods.\n"
+        unless ref $change->{steps} eq 'ARRAY' && ref $change->{records} eq 'HASH' && is_text($change->{staging});
+    return $change;
+}
+
+sub save_change {
+    my ($data_root, $change) = @_;
+    return save_record($data_root, 'change', $CHANGE_FORMAT, $change);
+}
+
+# Makes a set of changes. $where has data_root and root. %plan has:
+#   staging => a new folder for this change, inside staging_folder's folder. New files are already in it.
+#   moves   => [from, to, files] for each file or folder, in order. Each is inside the mod folder or staging. If one
+#              ends up in staging, it's only deleted if it matches files, from hash_files({ item => from }). If
+#              there isn't any, it's kept.
+#   records => the new record for each mod that changes
+#   space   => the most bytes it could still need on that disk
+#   check   => dies if the files or mods don't match the approved plan
+#   verify  => after the moves, dies unless the new files and statuses are right
+# Returns a hash of:
+#   status  => complete, undone or unfinished. If it's unfinished, use recover_change before any other change.
+#   message => what went wrong, if anything
+#   kept    => files that were kept in staging because they changed or couldn't be checked
+# It dies if it never started, and then nothing has changed.
+sub run_change {
+    my ($where, %plan) = @_;
+    my $data_root = $where->{data_root};
+    my $lock      = lock_changes($data_root);
+    die "An earlier change is not complete. Complete it before you make a different change.\n" if open_change($data_root);
+    stop_if_game_open();
+    $plan{check}->() if $plan{check};
+
+    my $records = open_safe_records($data_root);
+    my $staging = check_staging($where, $plan{staging});
+    my $steps   = plan_steps($where, $staging, $plan{moves});
+    check_space($staging, $plan{space} || 0);
+    my $change = {
+        state => 'working', next => 0, staging => $staging, root => $where->{root}, steps => $steps,
+        records => { map { $_ => { old => $records->{$_}, new => $plan{records}{$_} } } keys %{ $plan{records} || {} } },
+    };
+    # The second time, the backup has this change too. If either fails, nothing has moved.
+    my $saved = eval { save_change($data_root, $change) for 1, 2; 1 };
+    if (!$saved) {
+        my $error = $@;
+        eval { save_change($data_root, { state => 'none' }) };
+        die $error;
+    }
+
+    my $done = eval {
+        for my $number (0 .. $#$steps) {
+            stop_if_game_open();
+            save_change($data_root, { %$change, next => $number });
+            do_step($steps->[$number]);
+        }
+        save_change($data_root, { %$change, next => scalar @$steps });
+        check_steps($steps, 'to');
+        $plan{verify}->() if $plan{verify};
+        put_records($data_root, $change, 'new');
+        # From here, the change is complete. Saving it again updates the backup before any old files are deleted.
+        save_change($data_root, { %$change, state => 'complete' });
+        1;
+    };
+    return undo_change($data_root, $change, $@) if !$done;
+    return finish_change($data_root, { %$change, state => 'complete' });
+}
+
+# Finishes or undoes a change that was interrupted. Returns the same as run_change, or undef if there isn't one.
+sub recover_change {
+    my ($where) = @_;
+    my $data_root = $where->{data_root};
+    my $lock      = lock_changes($data_root);
+    my $change    = open_change($data_root) or return;
+    return { status => 'unfinished', message => $change->{problem}, kept => [] } if $change->{state} eq 'stuck';
+    my $ready = eval {
+        die "The earlier change used a different mod folder: $change->{root}\n" if $change->{root} ne $where->{root};
+        stop_if_game_open();
+        # If only cleanup was left, the staging folder could already be gone.
+        check_staging($where, $change->{staging}, $change->{state} =~ /^(?:complete|undone)$/);
+        1;
+    };
+    return { status => 'unfinished', message => $@, kept => [] } if !$ready;
+    return finish_change($data_root, $change) if $change->{state} =~ /^(?:complete|undone)$/;
+    return undo_change($data_root, $change, "The change stopped before it was complete.\n");
+}
+
+# Puts everything back, in reverse order. It stops if it isn't safe, and keeps every copy.
+sub undo_change {
+    my ($data_root, $change, $reason) = @_;
+    my $steps  = $change->{steps};
+    my $result = sub { return { status => 'unfinished', message => "$reason$_[0]", kept => [] } };
+    my $undone = eval {
+        for my $number (reverse 0 .. $#$steps) {
+            stop_if_game_open();
+            save_change($data_root, { %$change, state => 'undoing', next => $number });
+            undo_step($steps->[$number]);
+        }
+        check_steps($steps, 'from');
+        put_records($data_root, $change, 'old');
+        save_change($data_root, { %$change, state => 'undone' });
+        1;
+    };
+    if ($undone) {
+        my $finished = finish_change($data_root, { %$change, state => 'undone' });
+        $finished->{message} = join '', $reason, $finished->{message};
+        return $finished;
+    }
+    my $error = $@;
+    # Something is in the way, or isn't where it should be. Trying again can't fix that.
+    if (ref $error eq 'HASH') {
+        $error = $error->{stuck};
+        eval { save_change($data_root, { %$change, state => 'stuck', problem => "$reason$error" }) for 1, 2; 1 } or $error .= $@;
+        return $result->($error);
+    }
+    return $result->("The app cannot put the files back yet. $error");
+}
+
+# Deletes the files that aren't needed after a change is complete or undone. Anything that isn't exactly what's
+# expected is kept. If this fails, the mods are still right, and recover_change tries again.
+sub finish_change {
+    my ($data_root, $change) = @_;
+    my ($status, @kept) = ($change->{state});
+    my $end = $status eq 'complete' ? 'to' : 'from';
+    my $ok  = eval {
+        # The backup has to show the same state first, or it could try to undo a change after its files are gone.
+        save_change($data_root, $change) for 1, 2;
+        for my $step (grep { $_->{type} eq 'move' && inside($_->{$end}, $change->{staging}) } @{ $change->{steps} }) {
+            push @kept, $step->{$end} if !discard($step->{$end}, $step->{files});
+        }
+        remove_empty_folders($change->{staging});
+        save_change($data_root, { state => 'none' });
+        1;
+    };
+    return { status => $status, message => '', kept => \@kept } if $ok;
+    return { status => $status, message => "The app cannot delete some temporary files yet. $@", kept => \@kept };
+}
+
+sub stop_if_game_open {
+    die "Hades II is open. Close it before you change mods.\n" if game_running();
+}
+
+# Opens the mod records, but only if they can be changed.
+sub open_safe_records {
+    my ($data_root) = @_;
+    my $loaded = load_record($data_root, 'mods', $MODS_FORMAT);
+    return {} if $loaded->{status} eq 'missing';
+    die "The app cannot use the mod records. It did not change your mods.\n"
+        unless $loaded->{status} =~ /^(?:ok|backup)$/ && ref $loaded->{data} eq 'HASH';
+    return $loaded->{data};
+}
+
+# Saves the old or new records for the mods in this change. Other records stay the same.
+sub put_records {
+    my ($data_root, $change, $which) = @_;
+    my $names = $change->{records};
+    return unless %$names;
+    my %records = %{ open_safe_records($data_root) };
+    for my $name (keys %$names) {
+        if ($names->{$name}{$which}) { $records{$name} = $names->{$name}{$which} }
+        else                         { delete $records{$name} }
+    }
+    save_record($data_root, 'mods', $MODS_FORMAT, \%records);
+    my $now  = open_safe_records($data_root);
+    my $json = JSON::PP->new->canonical;
+    die "The app cannot save the mod records.\n" if $json->encode($now) ne $json->encode(\%records);
+}
+
+# Checks that a change's staging folder is private, and one that staging_folder could have made. It can be missing
+# only if $can_be_gone is set.
+sub check_staging {
+    my ($where, $path, $can_be_gone) = @_;
+    my $top = staging_folder($where->{data_root}, $where->{root});
+    die "The staging folder is not correct.\n"
+        unless is_text($path) && index($path, "$top/") == 0 && substr($path, length "$top/") =~ /\A[0-9]+-[0-9]+\z/;
+    my @info = lstat $path;
+    return $path if !@info && $!{ENOENT} && $can_be_gone;
+    die "The staging folder is not there: $path\n" if !@info;
+    die "The staging folder is not correct.\n" unless -d _ && $info[4] == $> && !($info[2] & 077);
+    return $path;
+}
+
+# Makes a new staging folder for one change.
+sub new_staging {
+    my ($where) = @_;
+    my $path = sprintf '%s/%d-%d', staging_folder($where->{data_root}, $where->{root}), $$, int(Time::HiRes::time() * 1_000_000);
+    mkdir $path, 0700 or die "Cannot make $path: $!\n";
+    return $path;
+}
+
+sub inside { return index($_[0], "$_[1]/") == 0 }
+
+# A file or folder's ID and type, or undef if there's nothing there. The disk isn't included, because macOS can
+# number disks differently after a restart.
+sub file_id {
+    my ($path) = @_;
+    my @info = lstat $path or do {
+        return if $!{ENOENT} || $!{ENOTDIR};
+        die "Cannot check $path: $!\n";
+    };
+    return sprintf '%s:%o', $info[1], $info[2] & 0170000;
+}
+
+# Turns the moves into steps, with the folders they need, and checks that every one can work. Nothing changes.
+sub plan_steps {
+    my ($where, $staging, $moves) = @_;
+    my $root = $where->{root};
+    my $disk = (stat $root)[0];
+    my (@steps, %moved, %filled, %made, %ids);
+    die "There is nothing to change.\n" unless $moves && @$moves;
+    for my $move (@$moves) {
+        my ($from, $to, $files) = @$move;
+        for my $path ($from, $to) {
+            my ($top) = grep { inside($path, $_) } $root, $staging;
+            die "A file is not in a safe location: $path\n" unless defined $top;
+            my @parts = split m{/}, substr($path, length "$top/"), -1;
+            die "A file is not in a safe location: $path\n" if grep { $_ eq '' || $_ eq '.' || $_ eq '..' } @parts;
+            # A link in the middle of a path could lead somewhere else.
+            my $at = $top;
+            for my $part (@parts[0 .. $#parts - 1]) {
+                $at .= "/$part";
+                next if $made{$at};
+                if (!lstat $at) {
+                    die "Cannot check $at: $!\n" unless $!{ENOENT};
+                    die "This file is not there: $path\n" if $path eq $from;
+                    push @steps, { type => 'folder', path => $at };
+                    $made{$at} = 1;
+                    next;
+                }
+                die "This is not a folder: $at\n" unless -d _;
+                die "A folder changed location in this plan: $at\n" if $moved{$at};
+            }
+        }
+        my $id = file_id($from);
+        die "This file is not there: $from\n" if !defined $id || $moved{$from} || $filled{$from};
+        die "This file is in the plan more than one time: $from\n" if $ids{$id}++;
+        die "A file is already there, and the app did not replace it: $to\n" if $filled{$to} || $made{$to} || (defined file_id($to) && !$moved{$to});
+        (my $parent = $to) =~ s{/[^/]+\z}{};
+        $parent =~ s{/[^/]+\z}{} until -e $parent;
+        die "These locations are not on the same disk: $from and $to\n" if (lstat $from)[0] != $disk || (stat $parent)[0] != $disk;
+        ($moved{$from}, $filled{$to}) = (1, 1);
+        push @steps, { type => 'move', from => $from, to => $to, id => $id, files => $files };
+    }
+    return \@steps;
+}
+
+sub do_step {
+    my ($step) = @_;
+    if ($step->{type} eq 'folder') {
+        mkdir $step->{path}, 0755 or die "Cannot make $step->{path}: $!\n";
+        return;
+    }
+    move_item(@$step{qw(from to id)});
+}
+
+# Moves one item, if it's the right one and nothing is in the way.
+sub move_item {
+    my ($from, $to, $id) = @_;
+    die "This file changed, and the app did not move it: $from\n" if (file_id($from) || '') ne $id;
+    die "A file is already there, and the app did not replace it: $to\n" if defined file_id($to);
+    rename $from, $to or die "Cannot move $from: $!\n";
+    die "The app cannot confirm that this file moved: $to\n" if (file_id($to) || '') ne $id;
+}
+
+# Undoes one step, if it was done. It dies with { stuck => reason } if that isn't safe.
+sub undo_step {
+    my ($step) = @_;
+    if ($step->{type} eq 'folder') {
+        # If there's something in it, keep it.
+        rmdir $step->{path} if -d $step->{path} && !-l $step->{path};
+        return;
+    }
+    my ($from, $to, $id) = @$step{qw(from to id)};
+    my ($at_from, $at_to) = map { my $found = file_id($_); defined $found ? $found eq $id ? 'right' : 'other' : 'none' } $from, $to;
+    return if $at_from eq 'right' && $at_to ne 'right';
+    die { stuck => "Something is in the way: $from. The file that must go there is at $to. The app kept all the files.\n" }
+        if $at_to eq 'right' && $at_from ne 'none';
+    die { stuck => "This file is not at $from or $to. The app kept all the other files.\n" } if $at_to ne 'right';
+    move_item($to, $from, $id);
+}
+
+# Checks that every item is in its place.
+sub check_steps {
+    my ($steps, $end) = @_;
+    for my $step (grep { $_->{type} eq 'move' } @$steps) {
+        die "This file is not in the correct location: $step->{$end}\n" if (file_id($step->{$end}) || '') ne $step->{id};
+    }
+}
+
+# Deletes a file or folder in staging if everything in it matches $files. Some can already be gone, if this was
+# interrupted before. Returns false if it was kept.
+sub discard {
+    my ($path, $files) = @_;
+    return 1 if !defined file_id($path);
+    return 0 if !$files;
+    my $now = eval { hash_files({ item => $path }) } or return 0;
+    return 0 if grep { !$files->{$_} || !same_file($files->{$_}, $now->{$_}) } keys %$now;
+    lstat $path;
+    if (-d _) { remove_folder($path) }
+    else      { unlink $path or die "Cannot delete $path: $!\n" }
+    return 1;
+}
+
+# Deletes a folder and the folders in it, but only the empty ones.
+sub remove_empty_folders {
+    my ($path) = @_;
+    opendir my $dir, $path or do {
+        return if $!{ENOENT};
+        die "Cannot open $path: $!\n";
+    };
+    for my $name (grep { !/\A\.\.?\z/ } readdir $dir) {
+        lstat "$path/$name";
+        remove_empty_folders("$path/$name") if -d _;
+    }
+    closedir $dir;
+    rmdir $path or $!{ENOTEMPTY} or $!{EEXIST} or die "Cannot delete $path: $!\n";
+}
+
+# Dies unless the disk has enough space. It keeps some free, because the app has to save its records too.
+sub check_space {
+    my ($path, $needed) = @_;
+    my $free = free_space($path);
+    my $want = $needed + 64 * 1024 * 1024;
+    die 'There is not sufficient disk space. This change can need up to ' . format_size($want) . ', but only '
+        . format_size($free) . " is available.\n" if $free < $want;
+    return $want;
+}
+
+sub free_space {
+    my ($path) = @_;
+    open my $df, '-|', $COMMANDS{df}, '-Pk', $path or die "Cannot check the disk space: $!\n";
+    my @lines = <$df>;
+    close $df;
+    # Size, used, available and capacity. Disk and folder names can have spaces.
+    my ($free) = ($lines[-1] || '') =~ /\s[0-9]+\s+[0-9]+\s+(-?[0-9]+)\s+[0-9]+%\s/;
+    die "Cannot check the disk space.\n" if $? || @lines < 2 || !defined $free;
+    return $free < 0 ? 0 : $free * 1024;
 }
 
 # Moves a mod's folders, in the order given. It never replaces anything, and if a move fails it undoes the rest.
