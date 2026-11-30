@@ -1,76 +1,153 @@
 # h2macmods
 
-Browse the Hades II mods on [Thunderstore](https://thunderstore.io/c/hades-ii/) from the terminal on a Mac, and enable or disable installed mods. It can't install mods yet.
+Created by Jowday.
 
-It's one Perl script that uses only what comes with macOS, so there's nothing else to install.
+h2macmods is a Terminal app for Mac. Use it to see the Hades II mods on [Thunderstore](https://thunderstore.io/c/hades-ii/). You can also enable and disable the mods that you installed. The app cannot install mods at this time.
 
-## Run it
+The app is one Perl script. It uses only the tools that macOS includes. You do not have to install other software.
+
+## Start the app
+
+Connect to the internet. Then open Terminal, go to the h2macmods folder, and run this command:
 
 ```sh
 ./h2macmods
 ```
 
-It needs an internet connection, and downloads the current list each time it starts.
+The app downloads the mod list each time that it starts.
 
-| Key | What it does |
+| Key | Function |
 |---|---|
-| Up / Down | Move through the list |
-| Page Up / Page Down (Fn+Up / Fn+Down) | Move a page |
-| Home / End (Fn+Left / Fn+Right) | Go to the first or last mod |
-| Space | Enable or disable the selected installed mod |
-| Tab | Change the sorting and go back to the top |
-| q or Ctrl-C | Quit |
+| Up / Down | Select the previous or next mod |
+| Page Up / Page Down (Fn+Up / Fn+Down) | Move one page |
+| Home / End (Fn+Left / Fn+Right) | Select the first or last mod |
+| Space | Enable or disable the selected mod, if it is installed |
+| Tab | Change the sort order and go to the top of the list |
+| q or Ctrl-C | Close the app |
 
-Terminal may use the page, Home and End keys to scroll its own window. If it does, hold Shift too.
+Terminal can use the Page Up, Page Down, Home, and End keys to move its own window. If this occurs, hold Shift when you push the key.
 
-Installed mods always come first. Active ones have a green name and a ✓, and disabled ones have a dim name and a ○. Tab changes how the installed mods and the rest are each sorted:
+## Read the list
 
-1. Name (the default)
-2. Author, which Thunderstore calls the owner
-3. Recently updated
-4. Most downloaded, counting every version
-5. Top rated, by Thunderstore rating score
+The list shows installed mods first. A green name and a ✓ show that a mod is enabled. A dim name and a ○ show that a mod is disabled.
 
-Names and authors are sorted alphabetically, ignoring capitals, accents, spaces and punctuation, so `MoreDuosMod` comes before `More Elemental Boons Mod`. Ties are sorted by name, then author. The top line shows the current sorting, and the sorted column's heading is highlighted. The script starts with Name each time.
+Push Tab to change the sort order. The app sorts installed mods and other mods separately. These are the sort orders:
 
-Wide windows show every column. Narrower ones hide Rating, Downloads and Updated, then Description and Author if needed. Name and the sorted column always stay visible. The latest version on Thunderstore comes after each name. If they don't both fit, the name is shortened, and in very narrow windows the version is left out. Updated shows the date in UTC, and Downloads counts every version.
+1. Name (the first sort order when the app starts)
+2. Author (Thunderstore uses the word "owner")
+3. Most recent update
+4. Number of downloads of all versions
+5. Thunderstore rating score
 
-Deprecated and NSFW mods are hidden unless they're installed, and the top line says how many are hidden.
+The app does not use capital letters, accents, spaces, or punctuation to sort names and authors. For example, `MoreDuosMod` is before `More Elemental Boons Mod`. If two mods have the same value, the app sorts them by name, then by author.
 
-The mod root is `~/Library/Application Support/h2macos`. To use another one, set `H2_MOD_ROOT`. A mod counts as installed if it has a folder in `plugins/` or `disabled/plugins/` there, named `Namespace-Name` as on Thunderstore. This is checked when the script starts and each time you enable or disable a mod. Folders that don't match a Thunderstore mod aren't listed.
+The top line shows the sort order. The app highlights the heading of the sorted column.
 
-## Enabling and disabling mods
+A wide window shows all columns. If the window is too small, the app hides columns in this order:
 
-Quit Hades II first: the script won't move anything while the game is running. Changes apply the next time you start the game.
+1. Rating, Downloads, and Updated
+2. Description
+3. Author
 
-- **Disabling a mod** moves its folders from `plugins/` and `plugins_data/` to `disabled/plugins/` and `disabled/plugins_data/`. The loader uses files from both folders, so both have to move. Nothing is deleted, and settings in `config/` stay where they are.
-- **Enabling a mod** moves its folders back. Any disabled mods it needs are enabled too. If it needs mods that aren't installed, the script says so.
+The app always shows the Name column and the sorted column. The latest Thunderstore version is after each name. If there is not sufficient space, the app makes the name shorter. In a very small window, the app does not show the version.
 
-If active mods need the one you're disabling, they can't work without it, so they have to be disabled too. The script lists them all first, including mods that need it through another mod and ones that aren't in the main list. Cancel is selected to start with:
+The Updated column shows the date in UTC. The Downloads column shows the total for all versions.
 
-| Key | What it does |
+The app hides deprecated mods and NSFW mods that are not installed. The top line shows the number of hidden mods.
+
+## The mods folder
+
+The app uses this folder: `~/Library/Application Support/h2macos`. To use a different folder, set `H2_MOD_ROOT`.
+
+An installed mod has a folder in `plugins/` or `disabled/plugins/`. The name of the folder is the Thunderstore `Namespace-Name`. The list does not show a folder if its name is not the name of a Thunderstore mod.
+
+The app examines these folders when it starts. It also examines them when you enable or disable a mod.
+
+## Enable or disable a mod
+
+**Warning: make a backup of your saves before you disable a mod. If a save uses the mod, the change can cause problems with the save.**
+
+1. Make a backup of your saves.
+2. Close Hades II. The app does not move mods while the game is open.
+3. Select an installed mod.
+4. Push Space.
+
+The change has an effect the next time that you start the game.
+
+When you disable a mod, the app moves its folders to these locations:
+
+- From `plugins/` to `disabled/plugins/`
+- From `plugins_data/` to `disabled/plugins_data/`
+
+h2macos uses files from the two original locations, so the app must move both folders. The app does not delete files. It does not move the settings in `config/`.
+
+When you enable a mod, the app moves its folders back. It also enables the disabled mods that the mod needs. If a necessary mod is not installed, the app shows a message.
+
+### Disable a mod that other mods need
+
+If other enabled mods need the mod, the app must disable them also. Before it makes a change, it shows all of these mods. The list includes mods that need the mod through another mod. It also includes mods that are not in the main list.
+
+The app selects Cancel first. Use these keys:
+
+| Key | Function |
 |---|---|
-| Left / Right or Tab | Choose Cancel or Disable |
-| Enter | Confirm your choice |
-| Up / Down, Page Up / Page Down, Home / End | Scroll a long list |
+| Left / Right or Tab | Select Cancel or Disable |
+| Enter | Use the selected option |
+| Up / Down, Page Up / Page Down, Home / End | Move through a long list |
 | Esc or q | Cancel |
 
-Space does nothing here, so pressing it twice by accident won't disable anything. The box needs a window at least 40 columns wide and 9 lines tall; in a smaller one, nothing is disabled. Enabling the mod again doesn't enable the mods that were disabled with it, so enable those separately.
+Space has no function in this box. This prevents an accidental change if you push Space two times.
 
-What a mod needs comes from its installed `manifest.json`, as in the loader. Optional dependencies aren't checked.
+The window must have a minimum of 40 columns and 9 lines. If the window is too small, the app cancels the change.
 
-The script never replaces an existing folder. If one of a mod's folders can't be moved, the script tries to put back any it already moved. If it can't, it says so. If it's disabling several mods and one can't be moved, it stops there, and the mods it already disabled stay disabled. Enable a mod before reinstalling it: if it's in both places, it counts as active, and the script won't move it until you've moved one copy away.
+When you enable the mod again, the app does not enable the other mods that it disabled. You must enable them separately.
 
-Disabling mods can affect saves that use them, so back up your saves first.
+The app reads the installed `manifest.json` to find the mods that a mod needs. The loader uses the same file. The app does not examine optional dependencies.
+
+### If the app cannot move a mod
+
+The app does not replace a folder. If it cannot move one of the folders of a mod, it tries to move the other folder back. If it cannot move the folder back, it shows a message.
+
+If you disable more than one mod and there is an error, the app stops. The mods that it disabled before the error stay disabled.
+
+If a mod is disabled, enable it before you install it again. If you do not, there can be two copies of the mod. The app then shows the mod as enabled, but it cannot move the mod. To correct this problem, move one copy to a different location.
 
 ## Colors
 
-The colors follow your Terminal theme. To turn them off, run `NO_COLOR=1 ./h2macmods`: the ✓, the ○ and the selected row's highlight stay.
+The app uses the colors of your Terminal theme. To stop the use of colors, run this command:
 
-## Changing it
+```sh
+NO_COLOR=1 ./h2macmods
+```
 
-The script has separate sections for getting the data, finding and moving installed mods, tracking what's selected, drawing the list, and handling the terminal. To change the columns, edit `@COLUMNS` near the top. To change which ones are hidden first in narrow windows, edit `@HIDE_ORDER`. To change the sorting, edit `@SORTS`. To change the colors, edit `%COLORS`, and to change the keys, edit `%KEYS`. Each row keeps its full Thunderstore package, ready for filtering and a details view.
+The app continues to show the ✓ and ○ symbols. It also continues to highlight the selected mod.
 
-## What's next
+## Change the app
 
-The first public release is being planned in this repo's issues, starting from the one labeled `wayfinder:map`. New features won't be built until they all have build tickets, and the final look will be decided once the app is mostly built. [CONTEXT.md](CONTEXT.md) explains the terms used, and [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md) explains how the tickets work.
+The script has separate sections for these functions:
+
+- Get the mod data
+- Find and move installed mods
+- Keep the current selection
+- Show the list
+- Control Terminal
+
+To change the app, edit these items near the top of the script:
+
+| Item | Function |
+|---|---|
+| `@COLUMNS` | Sets the columns |
+| `@HIDE_ORDER` | Sets the order in which the app hides columns |
+| `@SORTS` | Sets the sort orders |
+| `%COLORS` | Sets the colors |
+| `%KEYS` | Sets the keys |
+
+Each row keeps all the Thunderstore data for its mod. Future filters and the details view can use this data.
+
+## Plan
+
+We are planning the first public release. To see the plan, open the issue that has the `wayfinder:map` label. We will not build new features until all features have approved build tickets. Jowday will select the final appearance when the app is almost complete.
+
+- [CONTEXT.md](CONTEXT.md) gives the meaning of project terms.
+- [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md) tells you how to use the tickets.
+- [docs/writing-style.md](docs/writing-style.md) gives the rules for all project text.

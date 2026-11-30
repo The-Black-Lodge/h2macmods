@@ -1,75 +1,78 @@
 # h2macmods
 
-A macOS terminal app for setting up h2macos, managing Hades II mods, and starting the game. It's the Mod installer that h2macos's own glossary describes. This glossary covers what the app and its tickets talk about.
+h2macmods is a Terminal app for Mac. Users can use it to set up h2macos, control Hades II mods, and start the game. The h2macos glossary calls this app the Mod installer. This glossary gives the meaning of terms in the app and its tickets. Some of the functions are in the plan, but they are not in the app at this time.
 
 ## Language
 
 ### Mods
 
 **Mod**:
-A Thunderstore package, or a mod folder added another way, that h2macos can load.
+A Thunderstore package, or a mod folder from a different source, that h2macos can load.
 _Avoid_: plugin, addon
 
 **Installed mod**:
-A mod in the mod root, whether it's enabled or disabled.
+A mod that is in the mods folder. It can be enabled or disabled.
 
 **Enabled mod**:
-An installed mod that's in the folders h2macos loads from. "Enabled" doesn't mean it works.
+An installed mod that is in the folders that h2macos uses. This term does not mean that the mod operates correctly.
 _Avoid_: active mod, turned on
 
 **Disabled mod**:
-An installed mod kept where h2macos doesn't look for mods.
+An installed mod that is in a location that h2macos does not use.
 _Avoid_: inactive mod, turned off
 
 **Chosen mod**:
-An installed mod the user picked, or one that was there before h2macmods. Other installed mods are there only because another mod needed them.
+An installed mod that the user selected, or that was there before h2macmods. A mod that the user adds without h2macmods is also a chosen mod. Other installed mods are there only because a different mod needed them.
 _Avoid_: manual mod, explicit mod
 
 **Unused mod**:
-An installed mod that isn't a chosen mod and that no other installed mod needs. The app may suggest removing it, but never removes it automatically.
+An installed mod that is not a chosen mod and that no other installed mod needs. The app can recommend that the user remove it. The app does not remove it automatically.
 _Avoid_: orphan
 
 **Old-style mod**:
-A mod that changes the game's own content files, such as one installed with modimporter. h2macos doesn't support these.
-_Avoid_: Nexus mod (where a mod came from doesn't say how it was made)
+A mod that changes the files of the game. For example, modimporter can install this type of mod. h2macos cannot use old-style mods.
+_Avoid_: Nexus mod (the source of a mod does not show its type)
 
 **Clean install**:
-A Hades II install whose own files are intact, apart from the one h2macos replaces. Leftovers such as a `Mods/` folder or the modimporter script don't matter.
+A Hades II installation in which all game files are intact, except the file that h2macos replaces. Other files, such as a `Mods/` folder or the modimporter script, have no effect on this term.
 _Avoid_: vanilla install, unmodded install
 
 ### Compatibility
 
 **Compatibility list**:
-The maintainer's public record of how specific mod versions work on a Mac. It can override automatic checks.
+A public list of test results for mod versions on a Mac. The maintainer controls this list. It can replace the result of a specified automatic check.
 _Avoid_: whitelist, blacklist
 
 **Windows-only code**:
-Code in a mod that can't run on a Mac unless h2macos has a replacement for it. This can be a program or library file, or Lua that depends on the Windows version of the game. It's broader than h2macos's "Windows-native mod", which only covers program and library files.
+Code in a mod that cannot operate on a Mac without a replacement in h2macos. It can be a program, a library, or Lua code that needs the Windows version of the game. The h2macos term "Windows-native mod" includes only mods with programs and libraries.
 
 **Works**:
-The compatibility status for a mod version that's been tested on a Mac and is on the compatibility list. Automatic checks never give this status.
+A compatibility status. The main features of this mod version operated correctly in a test on a Mac. The result applies only to the tested mod, h2macos, and game versions. Only the compatibility list can give this status.
 
 **Partly works**:
-The compatibility status for a tested mod version with some features that don't work. Only the compatibility list gives this status.
+A compatibility status. In a test on a Mac, some main features of this mod version operated correctly, but other main features did not. The result applies only to the tested mod, h2macos, and game versions. Only the compatibility list can give this status.
 
-**Doesn't work**:
-The compatibility status for a mod version that's listed as unusable, has Windows-only code, or needs a mod that doesn't work. The compatibility list can override automatic results. Users can still install it after a warning.
+**Does not work**:
+A compatibility status for a mod version that users cannot use. It also applies if a mod has Windows-only code or needs a mod that does not work. The compatibility list can give an exception. The user can install the mod after a warning, if the download is safe and not damaged.
 
 **Not tested**:
-The compatibility status for a mod version with no test result and no known reason it wouldn't work.
+A compatibility status for a mod version that has no applicable test result. There is also no known reason that it does not work.
 _Avoid_: compatible, unknown
 
-### Starting the game
+**Needs review**:
+A label for a possible problem that a person must examine. It does not change the compatibility status.
+
+### Start the game
 
 **Start modded**:
-Start the game through Steam with h2macos's mod support on.
+Use Steam to start the game with h2macos mod support on.
 
 **Start unmodded**:
-Start the game through Steam with h2macos's mod support off for that start only. No mods are moved or disabled.
+Use Steam to start the game with h2macos mod support off for that start only. The app does not move or disable mods. If h2macos is installed, the game continues to load it.
 _Avoid_: vanilla mode, safe mode
 
 ### Troubleshooting
 
 **Troubleshooting line**:
-One line of text describing a user's mods and versions, which they can copy and share. Importing one compares it with your setup without changing anything.
+One line of text that gives data about the mods and software versions on a Mac. A user can copy it and share it. If it is too long for one Discord message, the app can put it in a text file. A user can also compare it with their own setup. This comparison does not change their Mac.
 _Avoid_: mod code, profile code

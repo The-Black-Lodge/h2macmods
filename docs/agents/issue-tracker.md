@@ -1,32 +1,48 @@
 # Issue tracker: GitHub
 
-Issues for h2macmods live in `The-Black-Lodge/h2macmods`. Use the `gh` CLI, which gets the repo from `git remote -v`.
+The h2macmods issues are in `The-Black-Lodge/h2macmods`. Use the `gh` command. This command gets the repository name from `git remote -v`.
 
-**Write every issue, comment and commit as if it will be public.** The repo is private for now, but its issues, edit history and commits will be public after release. Don't include personal details, local usernames or home folder paths, text from anyone's logs, or opinions about other modders. Until release, don't mention this repo or h2macos in public places.
+**Write each issue, comment, and commit as public text.** Use the [writing style](../writing-style.md). The repository is private now, but its issues, edit history, and commits can become public. Do not include these items:
 
-Changes needed in h2macos get their own issues in that repo, linked from here.
+- Personal data
+- Mac user names or home folder paths
+- Text from the log of a person
+- Opinions about other mod authors
 
-## Conventions
+Before the release, do not write about this repository or h2macos in public locations.
 
-- **Create:** `gh issue create --title "..." --body-file <file>`
-- **Read:** `gh issue view <number> --comments`
-- **List:** `gh issue list --state open --json number,title,labels,assignees`
-- **Close:** `gh issue close <number> --reason completed --comment "..."`
+Put changes for h2macos in an issue in the h2macos repository. Add a link to that issue here.
 
-Pull requests aren't used for requests. When a skill says "publish to the issue tracker", create a GitHub issue. When it says "fetch the relevant ticket", use `gh issue view <number> --comments`.
+## Commands
+
+- **Create an issue:** `gh issue create --title "..." --body-file <file>`
+- **Read an issue:** `gh issue view <number> --comments`
+- **List issues:** `gh issue list --state open --json number,title,labels,assignees`
+- **Close an issue:** `gh issue close <number> --reason completed --comment "..."`
+
+Do not use pull requests as feature requests. If a skill tells you to "publish to the issue tracker", create a GitHub issue. If it tells you to "fetch the relevant ticket", use `gh issue view <number> --comments`.
 
 ## Wayfinding operations
 
-Used by `/wayfinder`.
+The `/wayfinder` skill uses these rules.
 
-- **Map:** the issue labeled `wayfinder:map`. It holds the goal, notes, decisions so far, what's still unclear and what's out of scope.
-- **Ticket:** a sub-issue of the map, labeled `wayfinder:research`, `wayfinder:task`, `wayfinder:grilling` or `wayfinder:prototype`. Each one asks a question; it isn't a feature to build. Attach it with `gh api -X POST repos/{owner}/{repo}/issues/<map>/sub_issues -F sub_issue_id=<id>`. Use the `id` from `gh api repos/{owner}/{repo}/issues/<number>`, not the issue number.
-- **Blocking:** use GitHub's own dependencies: `gh api -X POST repos/{owner}/{repo}/issues/<number>/dependencies/blocked_by -F issue_id=<blocker id>`. List them with a GET request to the same address.
-- **Ready tickets:** open sub-issues with no assignee and no open blockers. Take the lowest number first.
-- **Claim:** run `gh issue edit <number> --add-assignee @me` before starting work.
-- **Resolve:** post an `## Answer` comment with a summary and links, then close the issue. Add one line to the map's "Decisions so far": `- [<title>](<link>) — <short answer>`.
-- **Research:** each research ticket's findings go in `docs/research/<name>.md` on a `research/<name>` branch, linked from the ticket. Review them before closing it.
+- **Map:** The map is the issue that has the `wayfinder:map` label. It contains the goal, notes, decisions, open topics, and work that is out of scope.
+- **Ticket:** A ticket is a sub-issue of the map. Each ticket asks a question. It does not build a feature. Use one of these labels: `wayfinder:research`, `wayfinder:task`, `wayfinder:grilling`, or `wayfinder:prototype`.
+- **Add a ticket to the map:** Use `gh api -X POST repos/{owner}/{repo}/issues/<map>/sub_issues -F sub_issue_id=<id>`. Get the `id` from `gh api repos/{owner}/{repo}/issues/<number>`. Do not use the issue number as the `id`.
+- **Add a blocker:** Use `gh api -X POST repos/{owner}/{repo}/issues/<number>/dependencies/blocked_by -F issue_id=<blocker id>`. To list the blockers, send a GET request to the same address.
+- **Select a ticket:** Find the open sub-issues that have no assignee and no open blockers. Select the lowest number.
+- **Claim a ticket:** Before you start work, use `gh issue edit <number> --add-assignee @me`.
+- **Complete a ticket:** Add an `## Answer` comment with a summary and links. Then close the issue. Add this line to "Decisions so far" on the map: `- [<title>](<link>): <short answer>`.
+- **Keep research:** Put the results in `docs/research/<name>.md` on a local `research/<name>` branch. Do not push the branch unless the maintainer tells you to push it. Examine the results before you close the ticket. If the branch is local, do not add a link to it.
 
 ## Build tickets
 
-Don't build any features until the map is finished, every feature has a build ticket, and the maintainer approves them. Small throwaway tests that answer a ticket's question are fine. Build tickets are separate issues labeled `ready-for-agent`, not sub-issues of the map, and link to the decisions behind them. They say what the app does, not how it looks.
+Do not build features until these conditions are true:
+
+1. The map is complete.
+2. Each feature has a build ticket.
+3. The maintainer approved the build tickets.
+
+You can make a small temporary test to answer the question in a ticket.
+
+Build tickets are separate issues that have the `ready-for-agent` label. They are not sub-issues of the map. Add links to the related decisions. Tell the reader what the app must do, but do not specify its appearance. Make sure that all app text uses the [writing style](../writing-style.md).
