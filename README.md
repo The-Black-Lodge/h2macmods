@@ -70,3 +70,7 @@ The colors follow your Terminal theme. To turn them off, run `NO_COLOR=1 ./h2mac
 ## Changing it
 
 The script has separate sections for getting the data, finding and moving installed mods, tracking what's selected, drawing the list, and handling the terminal. To change the columns, edit `@COLUMNS` near the top. To change which ones are hidden first in narrow windows, edit `@HIDE_ORDER`. To change the sorting, edit `@SORTS`. To change the colors, edit `%COLORS`, and to change the keys, edit `%KEYS`. Each row keeps its full Thunderstore package, ready for filtering and a details view.
+
+## What's next
+
+The first public release is being planned in this repo's issues, starting from the one labeled `wayfinder:map`. New features won't be built until they all have build tickets, and the final look will be decided once the app is mostly built. [CONTEXT.md](CONTEXT.md) explains the terms used, and [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md) explains how the tickets work.
