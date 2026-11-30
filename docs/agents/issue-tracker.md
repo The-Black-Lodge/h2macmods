@@ -1,6 +1,6 @@
 # Issue tracker: GitHub
 
-Issues for h2macmods live in `southpawgeek/h2macmods`. Use the `gh` CLI, which gets the repo from `git remote -v`.
+Issues for h2macmods live in `The-Black-Lodge/h2macmods`. Use the `gh` CLI, which gets the repo from `git remote -v`.
 
 **Write every issue, comment and commit as if it will be public.** The repo is private for now, but its issues, edit history and commits will be public after release. Don't include personal details, local usernames or home folder paths, text from anyone's logs, or opinions about other modders. Until release, don't mention this repo or h2macos in public places.
 
