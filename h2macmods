@@ -15,13 +15,27 @@ use JSON::PP ();
 
 my $LIST_URL   = 'https://thunderstore.io/c/hades-ii/api/v1/package/';
 my $USER_AGENT = 'mod-browser';
+my $MOD_ROOT   = $ENV{H2_MOD_ROOT} || "$ENV{HOME}/Library/Application Support/h2macos";
 
-# The table, left to right. Width 0 takes whatever space is left.
+# The table, left to right. Width 0 takes whatever space is left. Colors are names from %COLORS.
 my @COLUMNS = (
-    { title => 'Name',        key => 'name',        width => 26 },
-    { title => 'Owner',       key => 'owner',       width => 16 },
-    { title => 'Version',     key => 'version',     width => 9 },
+    { title => '',            key => 'mark',        width => 1,  color => 'installed' },
+    { title => 'Name',        key => 'name',        width => 26, color => 'name' },
+    { title => 'Owner',       key => 'owner',       width => 16, color => 'owner' },
+    { title => 'Version',     key => 'version',     width => 9,  color => 'version' },
     { title => 'Description', key => 'description', width => 0 },
+);
+
+# Terminal color codes. These are the standard colors, so they follow the Terminal theme.
+my %COLORS = (
+    title     => '1;35',    # bold magenta
+    heading   => '1',       # bold
+    installed => '1;32',    # bold green: the check mark and names of installed mods
+    name      => '1',
+    owner     => '36',      # cyan
+    version   => '33',      # yellow
+    help      => '2',       # dim
+    selected  => '7',       # swaps the text and background colors
 );
 
 my %KEYS = (
@@ -53,15 +67,24 @@ sub fetch_packages {
     return $packages;
 }
 
-# Turns packages into rows for the list, most recently updated first. Each row keeps its full package.
+# Turns packages into rows for the list: installed mods first, then the most recently updated. Installed
+# mods are never hidden. Each row keeps its full package.
 sub make_rows {
-    my ($packages) = @_;
+    my ($packages, $installed) = @_;
+    my @sorted = sort {
+        !!$installed->{ $b->{full_name} } <=> !!$installed->{ $a->{full_name} }
+            || $b->{date_updated} cmp $a->{date_updated}
+    } @$packages;
+
     my @rows;
-    for my $package (sort { $b->{date_updated} cmp $a->{date_updated} } @$packages) {
-        next if $package->{is_deprecated} || $package->{has_nsfw_content};
+    for my $package (@sorted) {
+        my $is_installed = $installed->{ $package->{full_name} };
+        next if !$is_installed && ($package->{is_deprecated} || $package->{has_nsfw_content});
         my $latest = $package->{versions}[0] or next;
         (my $name = $package->{name}) =~ tr/_/ /;
         push @rows, {
+            installed   => $is_installed,
+            mark        => $is_installed ? "\x{2713}" : '',
             name        => clean($name),
             owner       => clean($package->{owner}),
             version     => clean($latest->{version_number}),
@@ -80,6 +103,18 @@ sub clean {
     $text =~ s/[\p{Cc}\p{Cf}\s]+/ /g;
     $text =~ s/^ | $//g;
     return $text;
+}
+
+# ---- Installed mods ----
+
+# Returns the installed mods as Namespace-Name => 1. Each one is a folder in plugins/ with that name.
+sub find_installed {
+    my ($root) = @_;
+    opendir my $dir, "$root/plugins" or do {
+        return {} if $!{ENOENT};    # nothing installed yet
+        die "Can't read $root/plugins: $!\n";
+    };
+    return { map { $_ => 1 } grep { !/^\./ && -d "$root/plugins/$_" } readdir $dir };
 }
 
 # ---- State ----
@@ -126,28 +161,56 @@ sub render_list {
     my $rows = $state->{rows};
     my $page = page_size($height);
     my $hidden = $state->{total} - @$rows;
+    my $installed = grep { $_->{installed} } @$rows;
 
+    my %titles = map { $_->{key} => $_->{title} } @COLUMNS;
     my @lines = (
-        fit("Hades II mods: " . @$rows . " shown, $hidden hidden (deprecated or NSFW)", $width),
-        "\e[1m" . format_row({ map { $_->{key} => $_->{title} } @COLUMNS }, $width) . "\e[0m",
+        paint('title', fit("Hades II mods: " . @$rows . " shown ($installed installed), $hidden hidden (deprecated or NSFW)", $width)),
+        paint('heading', format_row(\%titles, $width)),
     );
     for my $i ($state->{top} .. $state->{top} + $page - 1) {
-        my $line = $i < @$rows ? format_row($rows->[$i], $width) : '';
-        $line = "\e[7m$line\e[0m" if $i == $state->{selected} && $i < @$rows;
-        push @lines, $line;
+        my $row = $i < @$rows ? $rows->[$i] : undef;
+        push @lines, !$row                   ? ''
+            : $i == $state->{selected}       ? paint('selected', format_row($row, $width))
+            :                                  format_row($row, $width, 1);
     }
     my $position = @$rows ? $state->{selected} + 1 : 0;
-    push @lines, fit("$position/" . @$rows . "  Up/Down: move  PgUp/PgDn: page  Home/End: first/last  q: quit", $width);
+    push @lines, paint('help', fit("$position/" . @$rows . "  Up/Down: move  PgUp/PgDn: page  Home/End: first/last  q: quit", $width));
     return @lines;
 }
 
+# Colors each column if $colored is set. The heading and the selected row use one style all the way across.
 sub format_row {
-    my ($row, $width) = @_;
+    my ($row, $width, $colored) = @_;
     my $fixed = 0;
     $fixed += $_->{width} for @COLUMNS;
     my $spare = $width - $fixed - 2 * $#COLUMNS;
     $spare = 0 if $spare < 0;
-    return fit(join('  ', map { fit($row->{ $_->{key} }, $_->{width} || $spare) } @COLUMNS), $width);
+
+    my ($line, $left) = ('', $width);
+    for my $column (@COLUMNS) {
+        if ($left < $width) {
+            my $gap = $left < 2 ? $left : 2;
+            $line .= ' ' x $gap;
+            $left -= $gap;
+        }
+        my $size = $column->{width} || $spare;
+        $size = $left if $size > $left;
+        my $color = $column->{color};
+        $color = 'installed' if $column->{key} eq 'name' && $row->{installed};
+        my $text = fit($row->{ $column->{key} }, $size);
+        $line .= $colored ? paint($color, $text) : $text;
+        $left -= $size;
+    }
+    return $line . ' ' x $left;
+}
+
+# Adds a color from %COLORS. If NO_COLOR is set (see no-color.org), only the selected row is styled.
+sub paint {
+    my ($color, $text) = @_;
+    return $text if !$color || $text eq '';
+    return $text if $ENV{NO_COLOR} && $color ne 'selected';
+    return "\e[$COLORS{$color}m$text\e[0m";
 }
 
 # Cuts or pads text to exactly $width terminal columns. Emoji and CJK characters take two.
@@ -222,10 +285,11 @@ sub main {
     $| = 1;
     die "Run this in a terminal window.\n" unless -t STDIN && -t STDOUT;
 
+    my $installed = find_installed($MOD_ROOT);
     print "Getting the mod list from Thunderstore...\n";
     my $packages = fetch_packages();
     my $state = {
-        rows     => make_rows($packages),
+        rows     => make_rows($packages, $installed),
         total    => scalar @$packages,
         selected => 0,
         top      => 0,

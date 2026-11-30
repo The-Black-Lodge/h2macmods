@@ -21,8 +21,12 @@ It needs an internet connection, and downloads the current list each time it sta
 
 Terminal may use the page, Home and End keys to scroll its own window. If it does, hold Shift too.
 
-The most recently updated mods come first. Deprecated and NSFW mods are hidden, and the top line says how many.
+Installed mods come first, with a green name and a ✓. Within the installed mods and the rest, the most recently updated come first. Deprecated and NSFW mods are hidden unless they're installed, and the top line says how many are hidden.
+
+A mod counts as installed if it has a folder in `~/Library/Application Support/h2macos/plugins/` named `Namespace-Name`, as on Thunderstore. This is checked each time the script starts. Folders that don't match a Thunderstore mod aren't listed. To use another mod root, set `H2_MOD_ROOT`. The script only reads this folder and never changes it.
+
+The colors follow your Terminal theme. To turn them off, run `NO_COLOR=1 ./h2macmods`: the ✓ and the selected row's highlight stay.
 
 ## Changing it
 
-The script has separate sections for getting the data, tracking what's selected, drawing the list, and handling the terminal. To change the columns, edit `@COLUMNS` near the top. To change the keys, edit `%KEYS`. Each row keeps its full Thunderstore package, ready for filtering and a details view.
+The script has separate sections for getting the data, finding installed mods, tracking what's selected, drawing the list, and handling the terminal. To change the columns, edit `@COLUMNS` near the top. To change the colors, edit `%COLORS`, and to change the keys, edit `%KEYS`. Each row keeps its full Thunderstore package, ready for filtering and a details view.
