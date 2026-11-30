@@ -148,6 +148,7 @@ Each row keeps all the Thunderstore data for its mod. Future filters and the det
 
 We are planning the first public release. To see the plan, open the issue that has the `wayfinder:map` label. We will not build new features until all features have approved build tickets. Jowday will select the final appearance when the app is almost complete.
 
+- [docs/spec.md](docs/spec.md) tells what the first release must do.
 - [CONTEXT.md](CONTEXT.md) gives the meaning of project terms.
 - [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md) tells you how to use the tickets.
 - [docs/writing-style.md](docs/writing-style.md) gives the rules for all project text.
