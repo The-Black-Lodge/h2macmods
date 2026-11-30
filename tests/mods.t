@@ -1,10 +1,10 @@
-# Reading, sorting, enabling and disabling mods.
+# Text, and reading and sorting the mod list. tests/toggle.t checks enabling and disabling.
 use strict;
 use warnings;
 use utf8;
 use Test::More;
 use JSON::PP ();
-use SafeTest qw(setup load_app write_file make_mod make_command package_data special_names tree);
+use SafeTest qw(setup load_app write_file make_command package_data);
 
 my $root = setup();
 my $json = "$root/list.json";
@@ -60,64 +60,6 @@ is($state->{rows}[1]{name}, 'Zoo Mod', 'sorts by rating after installed mods');
         'a long name is shortened before the version');
     is(main::format_name({ name => 'A very long mod name', version => '1.0.0' }, 10), "A very lo\x{2026}",
         'a very small column only has the name');
-}
-
-# ---- Dependencies ----
-my $mods = "$root/mods";
-make_mod($mods, 'A-Base');
-make_mod($mods, 'B-Middle', 'A-Base-1.0.0', 'Hell2Modding-Hell2Modding-1.0.0');
-make_mod($mods, 'C-Top', 'B-Middle-1.2.3');
-make_mod($mods, 'D-Alone');
-is_deeply([main::dependencies("$mods/plugins/B-Middle")], ['A-Base', 'Hell2Modding-Hell2Modding'], 'reads dependencies');
-is_deeply([main::dependencies("$mods/plugins/missing")], [], 'no manifest means no dependencies');
-write_file("$mods/plugins/Bad-Mod/manifest.json", '{broken');
-ok(!eval { main::dependencies("$mods/plugins/Bad-Mod"); 1 }, 'a broken manifest is an error');
-unlink "$mods/plugins/Bad-Mod/manifest.json" or die $!;
-rmdir "$mods/plugins/Bad-Mod" or die $!;
-
-# ---- Disable and enable ----
-my $start = tree($mods);
-my ($message, $others) = main::disable_mod($mods, 'A-Base');
-is_deeply($others, ['B-Middle', 'C-Top'], 'asks first when other mods need the mod, directly or not');
-is_deeply(tree($mods), $start, '...without changing anything');
-
-($message, $others) = main::disable_mod($mods, 'A-Base', 'B-Middle', 'C-Top');
-is($others, undef, 'disables approved mods');
-is_deeply(main::find_installed($mods), { 'A-Base' => 'off', 'B-Middle' => 'off', 'C-Top' => 'off', 'D-Alone' => 'on' },
-    '...but not mods that are not related');
-ok(-e "$mods/disabled/plugins_data/A-Base/data.txt" && !-e "$mods/plugins_data/A-Base", 'the data moves too');
-
-like(main::enable_mod($mods, 'B-Middle'), qr/A-Base/, 'enabling a mod says which needed mods it enables');
-is(main::find_installed($mods)->{'C-Top'}, 'off', '...but leaves other mods off');
-main::enable_mod($mods, 'C-Top');
-my $end = tree($mods);
-delete @$end{ grep { m{^/disabled/} } keys %$end };
-is_deeply($end, $start, 'disabling then enabling puts every file back');
-
-write_file("$root/home/game-open", '');
-ok(!eval { main::disable_mod($mods, 'D-Alone'); 1 }, 'no changes while the game is open');
-ok(!eval { main::enable_mod($mods, 'D-Alone'); 1 }, '...in either direction');
-unlink "$root/home/game-open" or die $!;
-
-write_file("$mods/disabled/plugins_data/D-Alone/theirs.txt", 'keep');
-my $before = tree($mods);
-ok(!eval { main::disable_mod($mods, 'D-Alone'); 1 }, 'stops if a folder is already there');
-is_deeply(tree($mods), $before, '...without replacing it or moving anything');
-
-# ---- Names that cause problems ----
-for my $name (special_names()) {
-    my $label = substr $name, 0, 20;    # a copy, already in bytes
-    my $base = "$root/home/$name/mods";
-    ok(length $name && !-e $base, "a new folder for: $label");
-    make_mod($base, 'E-Mod');
-    make_mod($base, $name) if length $name < 100;
-    my $first = tree($base);
-    main::disable_mod($base, 'E-Mod');
-    is(main::find_installed($base)->{'E-Mod'}, 'off', '...disables a mod there');
-    main::enable_mod($base, 'E-Mod');
-    my $last = tree($base);
-    delete @$last{ grep { m{^/disabled/} } keys %$last };
-    is_deeply($last, $first, '...and puts every file back');
 }
 
 done_testing();

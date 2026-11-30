@@ -117,7 +117,7 @@ is($answer[0], 'failed', "a file that can't be read stops the check");
 like($answer[1], qr/Cannot open.*main\.lua/, '...with the reason');
 chmod 0644, $main or die $!;
 is_deeply($state->{records}, $saved, '...and no result is saved');
-for my $test (['moved', sub { main::disable_mod($mods, 'A-Mod') }, sub { main::enable_mod($mods, 'A-Mod') }, qr/moved during the check/],
+for my $test (['moved', sub { SafeTest::move_mod($mods, 'A-Mod', 'off') }, sub { SafeTest::move_mod($mods, 'A-Mod', 'on') }, qr/moved during the check/],
     ['removed', sub { rename "$mods/plugins/A-Mod", "$root/home/away" or die $!; rename "$mods/plugins_data/A-Mod", "$root/home/away-data" or die $! },
         sub { rename "$root/home/away", "$mods/plugins/A-Mod" or die $!; rename "$root/home/away-data", "$mods/plugins_data/A-Mod" or die $! }, qr/moved during the check|Cannot/]) {
     my ($name, $change, $fix, $error) = @$test;

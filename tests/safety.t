@@ -38,8 +38,8 @@ ok(main->can('fetch_packages'), 'the app loads with safe paths');
 
 # Once it's loaded, the app's own file changes are checked too.
 write_file("$root/mods/plugins/A-Mod/main.lua", 'mod');
-ok(!eval { main::make_folder("$outside/made"); 1 }, "the app can't make a folder outside");
-ok(!eval { main::move_mod('A-Mod', "$root/mods", $outside, 'plugins'); 1 }, "the app can't move a mod outside");
+ok(!eval { main::do_step({ type => 'folder', path => "$outside/made" }); 1 }, "the app can't make a folder outside");
+ok(!eval { main::move_item("$root/mods/plugins/A-Mod", "$outside/A-Mod", main::file_id("$root/mods/plugins/A-Mod")); 1 }, "the app can't move a mod outside");
 ok(!eval { main::replace_private_file("$outside/saved", 'x'); 1 }, "the app can't save a file outside");
 ok(!eval { main::private_folder($outside . '/private'); 1 }, "the app can't make a private folder outside");
 is(read_file("$root/mods/plugins/A-Mod/main.lua"), 'mod', '...and the mod is still there');

@@ -14,6 +14,7 @@ make_mod("$root/mods", 'A-First');
 make_mod("$root/mods", 'B-Second', 'A-First-1.0.0');
 load_app(
     pgrep => make_command('pgrep', 'exit 1;'),
+    df    => make_command('df', 'print "Disk 1 2 3 4 5\nx 1000 10 100000000 5% /\n";'),
     curl  => make_command('curl', 'open my $f, "<", "$ENV{HOME}/../list.json" or exit 22; print <$f>;'),
 );
 
@@ -125,8 +126,8 @@ open_browse($app);
 press($app, "  ");
 ok(wait_for($app, qr/Disable A-First/), 'Space asks before disabling a mod that others need');
 press($app, " \r");
-ok(wait_for($app, qr/Canceled\. No mods were disabled/), 'Cancel is selected first, and Space does nothing');
-is(main::find_installed("$root/mods")->{'A-First'}, 'on', '...so the mod is still on');
+ok(wait_for($app, qr/Canceled\. The app did not disable any mods/), 'Cancel is selected first, and Space does nothing');
+is(main::inspect_mods("$root/mods")->{'A-First'}, 'on', '...so the mod is still on');
 press($app, "\cC\e[C\r");
 ok(wait_for($app, qr/Close h2macmods\?.*>\[ Cancel \]</s), 'Ctrl-C asks first, and ignores keys sent with it');
 press($app, "\cC");
@@ -151,7 +152,7 @@ press($app, "\e[C");
 select undef, undef, undef, 0.4;
 press($app, "\r");
 select undef, undef, undef, 0.4;
-is(main::find_installed("$root/mods")->{'A-First'}, 'on', '...and nothing can be confirmed');
+is(main::inspect_mods("$root/mods")->{'A-First'}, 'on', '...and nothing can be confirmed');
 resize($app, 24, 100);
 ok(wait_for($app, qr/>\[ Cancel \]</), 'a larger window shows it again, with Cancel selected');
 press($app, "\e[C");
@@ -170,13 +171,13 @@ press($app, "\r\e[20");
 select undef, undef, undef, 0.4;
 press($app, "1~");
 select undef, undef, undef, 0.4;
-is(main::find_installed("$root/mods")->{'A-First'}, 'on', 'pasted text does nothing, even in parts');
+is(main::inspect_mods("$root/mods")->{'A-First'}, 'on', 'pasted text does nothing, even in parts');
 $app->{out} = '';
 press($app, "\e[C\r\r\r");
 ok(wait_for($app, qr/>\[ Disable \]</), 'keys sent together can select a button');
 select undef, undef, undef, 0.1;
 press($app, "\r") , select(undef, undef, undef, 0.05) for 1 .. 5;
-is(main::find_installed("$root/mods")->{'A-First'}, 'on', '...but Enter does nothing if it is sent or repeated quickly');
+is(main::inspect_mods("$root/mods")->{'A-First'}, 'on', '...but Enter does nothing if it is sent or repeated quickly');
 press($app, '?');
 ok(wait_for($app, qr/Keyboard help.*Use the selected button/s), '? opens help for the question');
 press($app, '?');
@@ -186,7 +187,7 @@ ok(wait_for($app, qr/>\[ Disable \]</), 'select Disable again');
 select undef, undef, undef, 0.5;
 press($app, "\r");
 ok(wait_for($app, qr/Disabled A-First/), 'Enter on its own, after a wait, confirms');
-is(main::find_installed("$root/mods")->{'B-Second'}, 'off', '...and makes the whole change');
+is(main::inspect_mods("$root/mods")->{'B-Second'}, 'off', '...and makes the whole change');
 press($app, 'q');
 wait_for($app, qr/Start modded/);
 press($app, 'q');

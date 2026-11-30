@@ -39,6 +39,10 @@ our $APP_VERSION = '0.1.0-dev';
 # rejects all signed data. Never put a private key or a test key here. Nothing outside this script can change them.
 our @RELEASE_KEYS = ();
 
+# The formats of the mod and change records (see App data). Older versions must be able to read new ones.
+my $MODS_FORMAT   = 1;
+my $CHANGE_FORMAT = 1;
+
 # The author and links. Keep them all here.
 my $AUTHOR = 'Jowday';
 my %LINKS  = (
@@ -1147,9 +1151,11 @@ sub uses_other_mod_root {
 }
 
 # Makes a private folder where new mod files can be prepared. It has to be on the same disk as the mod folder,
-# so they can be renamed into place, and somewhere h2macos doesn't look. Both folders must already exist.
+# so they can be renamed into place, and somewhere h2macos doesn't look. The mod folder must already exist.
 sub staging_folder {
     my ($data_root, $mod_root) = @_;
+    # This has to be there first, or a different folder would be the right one before and after it's made.
+    private_folder($data_root);
     my $real = Cwd::realpath($mod_root);
     my $disk = defined $real ? (stat $real)[0] : undef;
     die "Cannot open the mod folder: $mod_root\n" unless defined $disk;
@@ -1195,16 +1201,6 @@ sub inspect_mods {
     return \%status;
 }
 
-# Returns whether each installed mod's main folder is enabled, as Namespace-Name => 'on' or 'off'. A mod in both
-# places is on.
-sub find_installed {
-    my ($root) = @_;
-    return {
-        (map { $_ => 'off' } grep { $_ ne $LOADER_MOD } mod_folders("$root/disabled/plugins")),
-        (map { $_ => 'on' } grep { $_ ne $LOADER_MOD } mod_folders("$root/plugins")),
-    };
-}
-
 sub mod_folders {
     my ($path) = @_;
     opendir my $dir, $path or do {
@@ -1225,108 +1221,143 @@ sub status_problem {
     return $problems{ $status || '' };
 }
 
-# Disables a mod and every active mod that needs it. Returns (message), or (undef, names) without moving
-# anything if that includes other mods that aren't in @approved. If it can't, it dies with the reason.
-sub disable_mod {
-    my ($root, $mod, @approved) = @_;
-    die "Close Hades II before you enable or disable a mod.\n" if game_running();
-    my $installed = find_installed($root);
-    die "$mod is not enabled now.\n" unless ($installed->{$mod} || '') eq 'on';
-
-    my @others = active_dependents($root, $mod, $installed);
-    my %approved = map { $_ => 1 } @approved;
-    return (undef, [sort { lc $a cmp lc $b } @others]) if grep { !$approved{$_} } @others;
-
-    # Mods go before the ones they need, so if a move fails, every mod that's still active has what it needs.
-    my @done;
-    for my $name (@others, $mod) {
-        next if eval { move_mod($name, $root, "$root/disabled", 'plugins', 'plugins_data'); push @done, $name };
-        chomp(my $error = $@);
-        $error .= ". These mods are already disabled: " . list_some(@done) if @done;
-        die "$error\n";
-    }
-    return "Disabled $mod" . (@others ? " and " . count_mods(scalar @others) . " that need it" : '');
-}
-
-# Returns the other mods that would also be disabled, in the order to show them. Nothing changes.
-sub plan_disable {
-    my ($root, $mod) = @_;
-    die "Close Hades II before you enable or disable a mod.\n" if game_running();
-    my $installed = find_installed($root);
-    die "$mod is not enabled now.\n" unless ($installed->{$mod} || '') eq 'on';
-    return [sort { lc $a cmp lc $b } active_dependents($root, $mod, $installed)];
-}
-
-# Enables a mod, along with any disabled mods it needs, and returns a message. If it can't, it dies with the reason.
-sub enable_mod {
-    my ($root, $mod) = @_;
-    die "Close Hades II before you enable or disable a mod.\n" if game_running();
-    my $installed = find_installed($root);
-    die "$mod is not disabled now.\n" unless ($installed->{$mod} || '') eq 'off';
-
-    my ($to_enable, $missing) = needed_to_enable($root, $mod, $installed);
-    # plugins moves last, so a mod isn't active until all of its files are back.
-    move_mod($_, "$root/disabled", $root, 'plugins_data', 'plugins') for @$to_enable;
-
-    my @others = grep { $_ ne $mod } @$to_enable;
-    my $message = "Enabled $mod";
-    $message .= ", and " . list_some(@others) . ", which it needs" if @others;
-    $message .= ". These necessary mods are not installed: " . list_some(@$missing) if @$missing;
-    return $message;
-}
-
-# Returns the active mods that need this one, directly or through another mod. Each comes before the mods it
-# needs. The loader skips mods that are missing something they need, so these can't work without it.
-sub active_dependents {
-    my ($root, $mod, $installed) = @_;
-    my %needed_by;
-    for my $name (sort grep { $installed->{$_} eq 'on' } keys %$installed) {
-        push @{ $needed_by{$_} }, $name for dependencies("$root/plugins/$name");
-    }
-
-    my (@found, %seen);
-    my $visit;
-    $visit = sub {
+# Works out everything that enabling or disabling a mod would change, without changing anything. $action is enable
+# or disable. Returns a hash of:
+#   mod, action => what was asked for
+#   others      => the other mods that have to change too, sorted
+#   moves       => [from, to] for each folder
+#   warnings    => what to tell the user first
+# It dies with the reason if the change isn't possible, such as when a needed mod isn't installed.
+sub plan_toggle {
+    my ($where, $mod, $action) = @_;
+    stop_if_game_open();
+    my $root    = $where->{root};
+    my $loaded  = load_record($where->{data_root}, 'mods', $MODS_FORMAT);
+    my $records = ref $loaded->{data} eq 'HASH' ? $loaded->{data} : {};
+    my $mods    = inspect_mods($root, $records);
+    my ($from, $to) = $action eq 'enable' ? ('off', 'on') : ('on', 'off');
+    my $check = sub {
         my ($name) = @_;
-        return if $seen{$name}++;
-        $visit->($_) for @{ $needed_by{$name} || [] };
-        push @found, $name if $name ne $mod;
+        my $problem = status_problem($mods->{$name});
+        die display_name($name) . " needs attention before this change. $problem\n" if $problem;
     };
-    $visit->($mod);
-    undef $visit;    # it refers to itself, so Perl wouldn't free it
-    return @found;
-}
+    $check->($mod);
+    die display_name($mod) . ($action eq 'enable' ? " is not disabled now.\n" : " is not enabled now.\n") if ($mods->{$mod} || '') ne $from;
 
-# Returns the mods to enable, with what each one needs before it, and any needed mods that aren't installed.
-sub needed_to_enable {
-    my ($root, $mod, $installed) = @_;
-    my (@to_enable, @missing, %seen);
-    my $visit;
-    $visit = sub {
+    my %needs;
+    my $needs = sub {
         my ($name) = @_;
-        return if $seen{$name}++ || $name eq 'Hell2Modding-Hell2Modding';    # h2macos takes its place
-        my $status = $installed->{$name};
-        if (!$status) {
-            push @missing, $name;
-            return;
+        return $needs{$name} ||= mod_needs($root, $name, $mods->{$name}, $records->{$name});
+    };
+    my (%change, %missing, %old);
+    if ($action eq 'enable') {
+        # What's already enabled is checked too, because something it needs could be disabled. Mods that need each
+        # other are only visited once, so they're enabled together.
+        my %seen;
+        my @todo = ($mod);
+        while (defined(my $name = shift @todo)) {
+            next if $seen{$name}++;
+            $check->($name);
+            $change{$name} = 1 if $mods->{$name} eq 'off';
+            my $wanted = $needs->($name);
+            for my $need (sort keys %$wanted) {
+                if (!$mods->{$need} || $mods->{$need} eq 'partial') {
+                    push @{ $missing{$need} }, $name;
+                    next;
+                }
+                push @todo, $need;
+                my ($version, $confirmed) = record_version($records->{$need});
+                push @{ $old{$need} }, [$name, $wanted->{$need}, $version]
+                    if $confirmed && parse_version($version) && parse_version($wanted->{$need}) && compare_versions($version, $wanted->{$need}) < 0;
+            }
         }
-        # Active mods are checked too, because something they need could be disabled.
-        my $base = $status eq 'on' ? $root : "$root/disabled";
-        $visit->($_) for dependencies("$base/plugins/$name");
-        push @to_enable, $name if $status eq 'off';
+        if (%missing) {
+            my @text = map { display_name($_) . ' (' . join(', ', map { display_name($_) } @{ $missing{$_} }) . ')' } sort keys %missing;
+            die 'These necessary mods are not installed. The mods that need them are in parentheses: ' . join('; ', @text) . ". The app did not change your mods.\n";
+        }
+    }
+    else {
+        # The loader skips mods that are missing something they need, so those have to be disabled too.
+        my %needed_by;
+        for my $name (grep { $mods->{$_} =~ /^(?:on|both|split)$/ && -e "$root/plugins/$_" } sort keys %$mods) {
+            push @{ $needed_by{$_} }, $name for keys %{ $needs->($name) };
+        }
+        my @todo = ($mod);
+        while (defined(my $name = shift @todo)) {
+            next if $change{$name}++;
+            $check->($name);
+            push @todo, @{ $needed_by{$name} || [] };
+        }
+    }
+
+    my @moves;
+    for my $name (sort keys %change) {
+        my %paths = mod_paths($root, $name, $from);
+        for my $part (sort keys %paths) {
+            my $link = readlink $paths{$part};
+            die "The app cannot move $paths{$part}, because it is a relative link.\n" if defined $link && $link !~ m{^/};
+            push @moves, [$paths{$part}, ($to eq 'off' ? "$root/disabled" : $root) . "/$part/$name"];
+        }
+    }
+    return {
+        mod => $mod, action => $action, moves => \@moves,
+        others   => [sort { lc $a cmp lc $b || $a cmp $b } grep { $_ ne $mod } keys %change],
+        warnings => [map { my $need = $_; map {
+            display_name($_->[0]) . ' needs ' . display_name($need) . " $_->[1] or newer, but version $_->[2] is installed."
+        } @{ $old{$need} } } sort keys %old],
     };
-    $visit->($mod);
-    undef $visit;    # it refers to itself, so Perl wouldn't free it
-    return (\@to_enable, \@missing);
 }
 
-# Returns what a mod needs, as Namespace-Name. This comes from its own manifest, as in the loader, because
+# Returns run_change's options for a plan that the user agreed to. It dies if the plan is different now.
+sub toggle_options {
+    my ($where, $approved) = @_;
+    my $json  = JSON::PP->new->canonical;
+    my $check = sub {
+        my $now = plan_toggle($where, @$approved{qw(mod action)});
+        die "The plan changed. The app did not change your mods.\n" if $json->encode($now) ne $json->encode($approved);
+    };
+    $check->();
+    my $status = $approved->{action} eq 'enable' ? 'on' : 'off';
+    return (
+        staging => new_staging($where),
+        moves   => $approved->{moves},
+        records => {},
+        check   => $check,    # again, now that no other copy of the app can change anything
+        verify  => sub {
+            my $mods = inspect_mods($where->{root});
+            for my $name ($approved->{mod}, @{ $approved->{others} }) {
+                die 'This mod is not in the correct location: ' . display_name($name) . "\n" if ($mods->{$name} || '') ne $status;
+            }
+        },
+    );
+}
+
+# Returns what an installed mod needs, as Namespace-Name => the lowest version. Installed manifests can leave some
+# out, so this includes what's in its record too, unless a different version was installed outside the app.
+# h2macos takes Hell2Modding's place.
+sub mod_needs {
+    my ($root, $name, $status, $record) = @_;
+    my $folder = ($status eq 'off' ? "$root/disabled" : $root) . "/plugins/$name";
+    my @needs  = dependencies($folder);
+    push @needs, @{ $record->{needs} } if $record && ($record->{source} || '') eq 'thunderstore' && !$record->{found} && ref $record->{needs} eq 'ARRAY';
+    my %needs;
+    for my $text (@needs) {
+        my ($need, $version) = is_text($text) ? $text =~ /\A([^-]+-[^-]+)-([^-]+)\z/ : ();
+        next if !defined $need || $need eq 'Hell2Modding-Hell2Modding' || $need eq $name;
+        utf8::encode($need) if utf8::is_utf8($need);    # folder names are bytes
+        my $old = $needs{$need};
+        $needs{$need} = $version if !defined $old || (parse_version($old) && parse_version($version) && compare_versions($version, $old) > 0);
+    }
+    return \%needs;
+}
+
+# Returns what a mod's own manifest says it needs, such as Namespace-Name-1.0.0. The loader uses this too, because
 # the latest version on Thunderstore may need different mods.
 sub dependencies {
     my ($folder) = @_;
     my $manifest = read_manifest($folder) or return;
     my $needs = $manifest->{dependencies};
-    return map { is_text($_) && /^([^-]+-[^-]+)-[^-]+$/ ? $1 : () } ref $needs eq 'ARRAY' ? @$needs : ();
+    return grep { is_text($_) && /\A[^-]+-[^-]+-[^-]+\z/ } ref $needs eq 'ARRAY' ? @$needs : ();
 }
 
 # Returns an installed mod's manifest, or undef if it doesn't have one.
@@ -1713,8 +1744,6 @@ sub read_at {
 #   checked   => the last full check of its files: { time, changed (how many are changed, added or missing) }
 # File names are kept as bytes, with one character for each, so every name stays exactly the same.
 
-my $MODS_FORMAT = 1;
-
 # Opens the records. Returns (records, error). If there's an error, they can't be changed, and no mod is tracked.
 # Two damaged copies are kept under a new name, then every mod starts again as an existing mod.
 sub open_records {
@@ -1978,19 +2007,23 @@ sub check_same_files {
 # Each item is recognized by its file ID, which stays the same when it's renamed. So the files themselves show
 # which steps were done, even if the record is one step behind.
 
-my $CHANGE_FORMAT = 1;
-
 # Makes sure only one copy of the app changes mods at a time. Keep the result until the change ends. The lock ends
-# by itself if the app stops.
+# by itself if the app stops. Saving the mod records uses it for a moment, so $wait is how many seconds to keep
+# trying. Only wait in a task.
 sub lock_changes {
-    my ($data_root) = @_;
+    my ($data_root, $wait) = @_;
     private_folder($data_root);
     my $path = "$data_root/change.lock";
     sysopen my $lock, $path, Fcntl::O_RDWR() | Fcntl::O_CREAT() | Fcntl::O_NOFOLLOW() | Fcntl::O_NONBLOCK(), 0600
         or die "Cannot open $path: $!\n";
     die "Cannot use $path: it is not a file\n" unless -f $lock;
-    flock $lock, Fcntl::LOCK_EX() | Fcntl::LOCK_NB()
-        or die "A different copy of h2macmods is changing mods. Wait until it is complete, and then try again.\n";
+    my $end = Time::HiRes::time() + ($wait || 0);
+    until (flock $lock, Fcntl::LOCK_EX() | Fcntl::LOCK_NB()) {
+        die "Cannot lock $path: $!\n" unless $!{EWOULDBLOCK} || $!{EINTR};
+        die "A different copy of h2macmods is changing mods. Wait until it is complete, and then try again.\n"
+            if Time::HiRes::time() >= $end;
+        Time::HiRes::sleep(0.05);
+    }
     return $lock;
 }
 
@@ -2014,7 +2047,7 @@ sub save_change {
     return save_record($data_root, 'change', $CHANGE_FORMAT, $change);
 }
 
-# Makes a set of changes. $where has data_root and root. %plan has:
+# Makes a set of changes. $where has data_root, root, and wait (see lock_changes). %plan has:
 #   staging => a new folder for this change, inside staging_folder's folder. New files are already in it.
 #   moves   => [from, to, files] for each file or folder, in order. Each is inside the mod folder or staging. If one
 #              ends up in staging, it's only deleted if it matches files, from hash_files({ item => from }). If
@@ -2031,7 +2064,7 @@ sub save_change {
 sub run_change {
     my ($where, %plan) = @_;
     my $data_root = $where->{data_root};
-    my $lock      = lock_changes($data_root);
+    my $lock      = lock_changes($data_root, $where->{wait});
     die "An earlier change is not complete. Complete it before you make a different change.\n" if open_change($data_root);
     stop_if_game_open();
     $plan{check}->() if $plan{check};
@@ -2075,7 +2108,7 @@ sub run_change {
 sub recover_change {
     my ($where, $retry) = @_;
     my $data_root = $where->{data_root};
-    my $lock      = lock_changes($data_root);
+    my $lock      = lock_changes($data_root, $where->{wait});
     my $change    = open_change($data_root) or return;
     return { status => 'unfinished', message => $change->{problem}, kept => [] } if $change->{state} eq 'stuck' && !$retry;
     my $ready = eval {
@@ -2344,39 +2377,6 @@ sub free_space {
     return $free < 0 ? 0 : $free * 1024;
 }
 
-# Moves a mod's folders, in the order given. It never replaces anything, and if a move fails it undoes the rest.
-sub move_mod {
-    my ($mod, $from, $to, @parts) = @_;
-    my @moves;
-    for my $part (@parts) {
-        my ($old, $new) = ("$from/$part/$mod", "$to/$part/$mod");
-        next unless -e $old || -l $old;
-        die "Cannot move $mod: $new already exists\n" if -e $new || -l $new;
-        my $link = readlink $old;
-        die "Cannot move $mod: $old is a relative link\n" if defined $link && $link !~ m{^/};
-        push @moves, [$old, $new, "$to/$part"];
-    }
-
-    my @done;
-    for my $move (@moves) {
-        my ($old, $new, $parent) = @$move;
-        my $ok = make_folder($to) && make_folder($parent) && rename $old, $new;
-        if (!$ok) {
-            my $error = "Cannot move $mod: $!";
-            for my $undo (reverse @done) {
-                rename $undo->[1], $undo->[0] or $error .= ". The app also cannot move $undo->[1] back: $!";
-            }
-            die "$error\n";
-        }
-        push @done, $move;
-    }
-}
-
-sub make_folder {
-    my ($path) = @_;
-    return -d $path || mkdir $path;
-}
-
 sub game_running {
     open my $pgrep, '-|', $COMMANDS{pgrep}, '-x', 'Hades II' or die "Cannot find if Hades II is open: $!\n";
     my @found = <$pgrep>;
@@ -2387,13 +2387,6 @@ sub game_running {
 }
 
 sub count_mods { return $_[0] == 1 ? '1 mod' : "$_[0] mods" }
-
-# "A, B and 3 more"
-sub list_some {
-    my (@names) = @_;
-    return join ' and ', @names if @names <= 2;
-    return "$names[0], $names[1] and " . (@names - 2) . " more";
-}
 
 # ---- State ----
 
@@ -2759,6 +2752,8 @@ sub change_records {
     my ($state, $update) = @_;
     my ($lock, $records, $error);
     my $ready = eval {
+        # This copy's own change needs the lock, so don't use it, even for a moment.
+        die "An earlier change is not complete.\n" if $state->{changing};
         $lock = lock_changes($state->{data_root});
         die "An earlier change is not complete.\n" if open_change($state->{data_root});
         1;
@@ -2817,13 +2812,19 @@ sub next_change {
     return if $state->{changing} || !@{ $state->{change_queue} };
     my $entry   = shift @{ $state->{change_queue} };
     my $options = $entry->{options};
-    my $where   = { map { $_ => $state->{$_} } qw(root data_root) };
+    my $where   = { wait => 10, map { $_ => $state->{$_} } qw(root data_root) };
     run_protected($state, $entry,
         work => sub {
             my ($report) = @_;
             my $recovered = recover_change($where);
             die "The app cannot complete the earlier change. $recovered->{message}" if $recovered && $recovered->{status} eq 'unfinished';
-            return run_change($where, $options->{plan}->($report));
+            my %plan   = $options->{plan}->($report);
+            my $result = eval { run_change($where, %plan) };
+            return $result if $result;
+            my $error = $@;
+            # It never started, so this only deletes the folder if there's nothing in it.
+            eval { remove_empty_folders(check_staging($where, $plan{staging})) };
+            die $error;
         },
         done   => sub { $options->{done}->($_[0]) if $options->{done} },
         failed => sub { $options->{failed}->($_[0]) if $options->{failed} },
@@ -2834,7 +2835,7 @@ sub next_change {
 sub start_recovery {
     my ($state, $retry) = @_;
     return if $state->{changing};
-    my $where = { map { $_ => $state->{$_} } qw(root data_root) };
+    my $where = { wait => 10, map { $_ => $state->{$_} } qw(root data_root) };
     my $entry = { text => 'The app is completing or undoing an earlier change', id => ++$state->{last_activity} };
     unshift @{ $state->{activity} }, $entry;
     run_protected($state, $entry, work => sub { return recover_change($where, $retry) });
@@ -2996,7 +2997,7 @@ sub record_files {
         done => sub {
             my ($result) = @_;
             $end->();
-            change_records($state, sub {
+            my $saved = change_records($state, sub {
                 my ($records) = @_;
                 my %new = %$records;
                 my $mods = inspect_mods($state->{root});
@@ -3009,8 +3010,9 @@ sub record_files {
                 }
                 return \%new;
             });
-            # Try these again the next time the app starts, not over and over.
-            $state->{not_recorded}{$_} = 1 for grep { !$state->{records}{$_} || !$state->{records}{$_}{files} } keys %todo;
+            # Try these again the next time the app starts, not over and over. If the records were only busy, they're
+            # tried again after the next check.
+            $state->{not_recorded}{$_} = 1 for grep { $saved ? !$state->{records}{$_} || !$state->{records}{$_}{files} : $result->{errors}{$_} } keys %todo;
             my ($name) = sort keys %{ $result->{errors} };
             $state->{message} = clean('The app cannot record the files of ' . display_name($name) . ". $result->{errors}{$name}") if defined $name;
             update_lists($state);
@@ -3417,12 +3419,10 @@ sub handle_action {
     }
 }
 
-# Enables or disables the selected mod. It stays where it is in the list. If other mods would be disabled too,
-# this asks first.
+# Asks to enable or disable the selected mod. It stays where it is in the list.
 sub toggle_selected {
     my ($state) = @_;
     my $row = current_row($state) or return;
-    my $mod = $row->{package}{full_name};
     my $problem = status_problem($row->{status});
     if ($problem) {
         $state->{message} = "The app did not change this mod. $problem Open its details to see more.";
@@ -3430,65 +3430,65 @@ sub toggle_selected {
     elsif (!$row->{installed}) {
         $state->{message} = "$row->{name} is not installed";
     }
-    elsif ($row->{off}) {
-        change_mods($state, sub { enable_mod($state->{root}, $mod) });
-    }
     else {
-        disable_or_ask($state, $mod);
+        ask_to_toggle($state, $row->{package}{full_name}, $row->{off} ? 'enable' : 'disable');
     }
 }
 
-sub disable_or_ask {
-    my ($state, $mod) = @_;
-    my $others = change_mods($state, sub { disable_mod($state->{root}, $mod) });
-    ask_to_disable($state, $mod) if $others;
-}
-
-sub ask_to_disable {
-    my ($state, $mod) = @_;
+# Shows everything that enabling or disabling a mod would change, and asks once.
+sub ask_to_toggle {
+    my ($state, $mod, $action) = @_;
+    my $where = { map { $_ => $state->{$_} } qw(root data_root) };
+    my ($word, $past) = $action eq 'enable' ? ('Enable', 'Enabled') : ('Disable', 'Disabled');
+    my $shown = display_name($mod);
     ask($state,
-        plan     => sub { plan_disable($state->{root}, $mod) },
+        plan => sub {
+            # These can be put right first, so say so before showing a plan.
+            die "$state->{change}{text}\n" if $state->{change} && $state->{change}{kind} =~ /^(?:stuck|error)$/;
+            return plan_toggle($where, $mod, $action);
+        },
         question => sub {
-            my ($others) = @_;
-            my @also = @$others
-                ? ('This will also disable ' . count_mods(scalar @$others) . ':', map { "  $_" } @$others)
-                : ('No other enabled mods need this mod.');
+            my ($plan) = @_;
+            my @others = map { '  ' . display_name($_) } @{ $plan->{others} };
+            my $count  = count_mods(scalar @others);
+            my @also   = $action eq 'enable'
+                ? (@others ? ("This also enables $count that it needs:", @others) : ('This does not enable other mods.'))
+                : (@others ? ("This also disables $count that cannot work without it:", @others) : ('This does not disable other mods.'));
             return {
-                title  => "Disable $mod?",
-                text   => [@also, '', 'Warning: if a save uses these mods, the change can cause problems with the save. '
-                    . 'Make a backup of your saves first.'],
-                action => 'Disable',
+                title  => "$word $shown?",
+                text   => [
+                    @also, '',
+                    ($action eq 'disable' ? ('Warning: if a save uses these mods, the change can cause problems with the save. '
+                        . 'Make a backup of your saves first.', '') : ()),
+                    (map { ("Warning: $_", '') } @{ $plan->{warnings} }),
+                    'This change does not download files or change settings. It does not need space for more copies of the mod files. '
+                        . 'If it fails, the app puts all the mods back.',
+                ],
+                action => $word,
             };
         },
         run => sub {
-            my ($others) = @_;
-            # If more mods need it by now, nothing has changed yet, so ask again.
-            my $more = change_mods($state, sub { disable_mod($state->{root}, $mod, @$others) });
-            ask_to_disable($state, $mod) if $more;
+            my ($plan) = @_;
+            my @others = @{ $plan->{others} };
+            start_change($state,
+                text => "$word $shown",
+                plan => sub { return toggle_options($where, $plan) },
+                done => sub {
+                    my ($result) = @_;
+                    return if $result->{status} ne 'complete' || length $result->{message} || @{ $result->{kept} };
+                    $state->{message} = clean("$past $shown" . (!@others ? ''
+                        : $action eq 'enable' ? ' and ' . count_mods(scalar @others) . ' that it needs'
+                        :                       ' and ' . count_mods(scalar @others) . ' that cannot work without it'));
+                },
+                failed => sub {
+                    my ($error) = @_;
+                    # Show the new plan, but never in place of a different question.
+                    ask_to_toggle($state, $mod, $action) if $error =~ /^The plan changed/ && !$state->{dialog} && !$state->{quit} && !$state->{quit_after};
+                },
+            );
         },
-        canceled => 'Canceled. No mods were disabled.',
+        canceled => "Canceled. The app did not $action any mods.",
     );
-}
-
-# Runs $change, which returns (message, value) or dies, then shows the message and updates the rows. Returns
-# the value.
-sub change_mods {
-    my ($state, $change) = @_;
-    my ($message, $value);
-    eval {
-        my $lock = lock_changes($state->{data_root});
-        die "An earlier change is not complete. Complete it before you make a different change.\n"
-            if $state->{changing} || open_change($state->{data_root});
-        ($message, $value) = $change->();
-        1;
-    } or $message = $@;
-
-    # Check the folders again even if it failed, because some mods may have moved.
-    $state->{message} = clean($message);
-    if (!check_mods($state)) {
-        $state->{message} = join ' ', grep { length } clean($message), $state->{mods_error};
-    }
-    return $value;
 }
 
 # ---- Confirmations ----

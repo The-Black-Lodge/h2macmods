@@ -56,7 +56,7 @@ sub make_plan {
 }
 sub fresh {
     for my $path ($mods, $data) { main::remove_folder($path) if -e $path }
-    main::make_folder($mods);
+    SafeTest::make_folder($mods);
     game(0);
     unlink map { "$root/home/$_" } qw(started continue moved second);
     make_mod($mods, $_) for qw(A-Mod B-Mod);
@@ -103,8 +103,6 @@ for my $steps (1 .. 5) {
     is_deeply([files(), read_file("$data/mods.json")], [$middle, $records], '...without changing mods or their records yet');
     ok(!grep({ $_->{removed} } values %{ $state->{records} }), '...or calling any removed');
     is(scalar @{ $state->{tasks} }, 0, '...or recording files');
-    my ($message) = do { my %copy = (%$state, message => ''); main::change_mods(\%copy, sub { die 'changed mods' }); $copy{message} };
-    like($message, qr/An earlier change is not complete/, 'nothing else can change first');
     watch();
     is_deeply(files(), $old, 'the app then puts every file back');
     is_deeply($state->{records}{'A-Mod'}, $old_record, '...and the record');
@@ -302,6 +300,48 @@ main::check_mods($state);
 finish();
 ok($state->{records}{'D-During'}, '...which are updated afterward');
 
+# Saving records uses the lock for a moment. That must never stop a change.
+fresh();
+pipe my $locked, my $tell_locked or die $!;
+my $holder = fork;
+die $! unless defined $holder;
+if (!$holder) {
+    my $lock = main::lock_changes($data);
+    syswrite $tell_locked, 'x';
+    Time::HiRes::sleep(1);
+    POSIX::_exit(0);
+}
+close $tell_locked;
+sysread $locked, my $byte, 1;
+@answers = ();
+main::start_change($state, text => 'Disable', plan => make_plan(), done => sub { push @answers, $_[0]{status} }, failed => sub { push @answers, $_[0] });
+finish();
+waitpid $holder, 0;
+is("@answers", 'complete', 'a change waits while the lock is used for a moment');
+
+fresh();
+slow_change();
+make_mod($mods, 'E-During');
+$records = read_file("$data/mods.json");
+my $called = 0;
+ok(!main::change_records($state, sub { $called++; return {} }), "the app doesn't use the lock for records during its own change");
+is_deeply([$called, read_file("$data/mods.json")], [0, $records], '...and changes nothing');
+go('continue');
+finish();
+
+# The file list for a new mod is ready during a change, so it can't be saved yet.
+fresh();
+make_mod($mods, 'F-New');
+main::check_mods($state);
+ok($state->{recording}, 'the app starts to record a new mod');
+$state->{changing} = 1;
+ok(wait_until(sub { !$state->{recording} }), 'this finishes during a change');
+ok(!$state->{records}{'F-New'}{files} && !$state->{not_recorded}{'F-New'}, '...and will be tried again');
+$state->{changing} = 0;
+main::check_mods($state);
+finish();
+ok($state->{records}{'F-New'}{files}, '...after the change');
+
 # ---- Problems the user has to fix ----
 fresh();
 interrupt(5);
@@ -344,7 +384,7 @@ is_deeply(files(), $middle, '...and keeps every file');
 fresh();
 interrupt(3);
 $middle = files();
-main::make_folder("$root/home/other");
+SafeTest::make_folder("$root/home/other");
 $state = main::new_state(%$where, root => "$root/home/other", cache_root => "$root/home/cache");
 main::check_change($state);
 is(kind(), 'error', "a change isn't recovered in a different mod folder");

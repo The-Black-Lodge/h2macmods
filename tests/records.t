@@ -184,11 +184,11 @@ is($state->{mods}{'A-On'}, 'on', 'the status is right again once it is fixed');
 is(scalar(grep { main::status_problem($_) } values %{ $state->{mods} }), 0, '...with no problems left');
 
 # A mod that moves between enabled and disabled keeps its record.
-main::disable_mod($mods, 'A-On');
+SafeTest::move_mod($mods, 'A-On', 'off');
 my $before = record('A-On');
 check();
 is_deeply([$state->{mods}{'A-On'}, record('A-On')], ['off', $before], 'a disabled mod keeps its record');
-main::enable_mod($mods, 'A-On');
+SafeTest::move_mod($mods, 'A-On', 'on');
 check();
 
 # ---- Folders that can't be read ----

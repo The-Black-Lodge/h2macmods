@@ -13,7 +13,7 @@ use File::Temp ();
 use JSON::PP ();
 use Unicode::Normalize ();
 
-our @EXPORT_OK = qw(setup load_app guard_path write_file read_file make_mod make_command package_data
+our @EXPORT_OK = qw(setup load_app guard_path write_file read_file make_folder move_mod make_mod make_command package_data
     special_names tree);
 use Exporter 'import';
 
@@ -131,6 +131,25 @@ sub read_file {
     open my $file, '<:raw', $path or die "Can't read $path: $!\n";
     local $/;
     return scalar <$file>;
+}
+
+sub make_folder {
+    my ($path) = @_;
+    guard_path($path);
+    CORE::mkdir($path) or die "Can't make $path: $!\n";
+    return $path;
+}
+
+# Moves a mod between enabled and disabled, the way something other than the app could.
+sub move_mod {
+    my ($root, $name, $to) = @_;
+    my ($old, $new) = $to eq 'off' ? ($root, "$root/disabled") : ("$root/disabled", $root);
+    for my $part (grep { -e "$old/$_/$name" } qw(plugins plugins_data)) {
+        write_file("$new/$part/.made", '');    # makes the folders it needs
+        unlink "$new/$part/.made" or die "Can't delete a test file: $!\n";
+        guard_path($_) for "$old/$part/$name", "$new/$part/$name";
+        CORE::rename("$old/$part/$name", "$new/$part/$name") or die "Can't move $name: $!\n";
+    }
 }
 
 # Makes a mod, with files in plugins and plugins_data, and returns its name. $base is the mod folder, or

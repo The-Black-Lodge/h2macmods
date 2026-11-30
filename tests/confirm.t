@@ -8,7 +8,10 @@ use SafeTest qw(setup load_app make_mod make_command write_file tree);
 binmode Test::More->builder->$_, ':encoding(UTF-8)' for qw(output failure_output todo_output);
 
 my $root = setup();
-load_app(pgrep => make_command('pgrep', 'exit(-e "$ENV{HOME}/game-open" ? 0 : 1);'));
+load_app(
+    pgrep => make_command('pgrep', 'exit(-e "$ENV{HOME}/game-open" ? 0 : 1);'),
+    df    => make_command('df', 'print "Disk 1 2 3 4 5\nx 1000 10 100000000 5% /\n";'),
+);
 
 my ($plan, @ran, $state);
 sub open_question {
@@ -158,7 +161,7 @@ my $mods = "$root/mods";
 make_mod($mods, 'A-Base');
 make_mod($mods, 'B-Needs', 'A-Base-1.0.0');
 @$state{qw(dialog help message)} = (undef, undef, '');
-main::disable_or_ask($state, 'A-Base');
+main::ask_to_toggle($state, 'A-Base', 'disable');
 main::fit_screen($state, 80, 24);
 like(shown(), qr/Disable A-Base\?.*B-Needs.*Warning:.*backup/s, 'the question lists the other mods and warns about saves');
 press('right', 1);
@@ -171,11 +174,15 @@ press('right', 1);
 write_file("$root/home/game-open", '');
 press('enter', 1);
 is_deeply(tree($mods), $before, 'nothing moves if the game opened');
-like($state->{message}, qr/Close Hades II/, '...and the app says why');
+like($state->{message}, qr/Hades II is open/, '...and the app says why');
 unlink "$root/home/game-open" or die $!;
-main::disable_or_ask($state, 'A-Base');
+main::ask_to_toggle($state, 'A-Base', 'disable');
 press('right', 1);
 press('enter', 1);
-is_deeply(main::find_installed($mods), { map { $_ => 'off' } qw(A-Base B-Needs C-New) }, 'the approved change disables them all');
+{
+    my $end = time + 10;
+    while (@{ $state->{tasks} } && time < $end) { main::check_tasks($state->{tasks}); select undef, undef, undef, 0.01 }
+}
+is_deeply(main::inspect_mods($mods), { map { $_ => 'off' } qw(A-Base B-Needs C-New) }, 'the approved change disables them all');
 
 done_testing();

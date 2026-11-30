@@ -38,15 +38,15 @@ To close the app from a different screen, push Ctrl-C. The app asks you to confi
 2. Close Hades II.
 3. Open **Installed mods**, and then select a mod.
 4. Push Space.
-5. If the app shows other mods that need this mod, read the full list.
-6. Select **Disable** to disable all these mods, or select **Cancel**.
+5. Read all the changes. They can include other mods.
+6. Select **Enable** or **Disable** to change all these mods, or select **Cancel**.
 7. Wait a short time, and then push Enter one time.
 
 If the plan changes, the app shows the new plan and selects **Cancel**. Read the new plan before you continue.
 
 To see the keyboard help, push `?`.
 
-The change has an effect the next time that you start the game.
+The app changes all the mods or puts all of them back. It does not change settings. The change has an effect the next time that you start the game.
 
 ## 5. Problems
 
@@ -63,7 +63,9 @@ If the app cannot find the age of a list, check the clock on your Mac. Then push
 
 If Hades II is open, close it. Then try again.
 
-If the app cannot move a folder, read the message. Do not delete or replace mod files. The app does not replace a folder that is already there.
+If a necessary mod is not installed, the app shows its name and does not change the mods.
+
+If the app cannot move a folder, read the message. It puts the mods back if this is safe. Do not delete or replace mod files. The app does not replace a folder that is already there.
 
 ### An earlier change is not complete
 

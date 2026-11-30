@@ -123,6 +123,9 @@ To delete the saved lists, open **Troubleshooting** and select **Clear saved lis
 2. Close Hades II. The app does not move mods while the game is open.
 3. Select an installed mod.
 4. Push Space.
+5. Read all the changes.
+6. Select **Enable** or **Disable**.
+7. Wait a short time, and then push Enter one time.
 
 The change has an effect the next time that you start the game.
 
@@ -131,19 +134,27 @@ When you disable a mod, the app moves its folders to these locations:
 - From `plugins/` to `disabled/plugins/`
 - From `plugins_data/` to `disabled/plugins_data/`
 
-h2macos uses files from the two original locations, so the app must move both folders. The app does not delete files. It does not move the settings in `config/`.
+h2macos uses files from the two original locations, so the app must move both folders. When you enable a mod, the app moves its folders back. It does not move the settings in `config/`.
 
-When you enable a mod, the app moves its folders back. It also enables the disabled mods that the mod needs. If a necessary mod is not installed, the app shows a message.
+### Other mods in the change
 
-### Disable a mod that other mods need
+The app shows all the mods in the change and asks one time. It includes direct needs and needs through another mod. It also includes mods that are not in the main list.
 
-If other enabled mods need the mod, the app must disable them also. Before it makes a change, it shows all of these mods. The list includes mods that need the mod through another mod. It also includes mods that are not in the main list.
+- When you enable a mod, the app also enables the disabled mods that it needs. If a necessary mod is not installed, the app does not make the change.
+- When you disable a mod, the app also disables the enabled mods that need it.
+- If you enable the mod again, the app does not enable the mods that needed it. You must enable them separately.
+
+If two mods need each other, the app changes them together. If a mod in the change has a `!`, the app does not make the change. If it knows that a needed mod is too old, it gives a warning.
+
+The app reads the installed `manifest.json` to find the mods that a mod needs. The loader uses the same file. For mods that the app installed, it also uses its record, because some installed manifests are not complete. The app does not examine optional dependencies.
+
+### Confirm the change
 
 The app selects Cancel first. The marks `>` and `<` also show the selected button. Use these keys:
 
 | Key | Function |
 |---|---|
-| Left / Right or Tab | Select Cancel or Disable |
+| Left / Right or Tab | Select a button |
 | Enter | Use the selected option |
 | Up / Down, Page Up / Page Down, Home / End | Move through the text |
 | Esc or q | Cancel |
@@ -158,15 +169,11 @@ These rules prevent an accidental change:
 
 The window must have a minimum of 40 columns and 9 lines to show the question. If the window is too small, the app hides the question, and you cannot confirm the change. Make the window larger to see the question again. The app then examines the plan again. To cancel, push Esc. If the window has fewer than 20 columns or 5 lines, the app hides the full screen. To close the app, push q.
 
-When you enable the mod again, the app does not enable the other mods that it disabled. You must enable them separately.
+### If there is an error
 
-The app reads the installed `manifest.json` to find the mods that a mod needs. The loader uses the same file. The app does not examine optional dependencies.
+The app changes all the mods in the plan or puts all of them back. It does not replace a folder. If the plan changes before the app starts, the app does not move the mods. Then it shows the new plan. If a different question is open, the app does not replace it.
 
-### If the app cannot move a mod
-
-The app does not replace a folder. If it cannot move one of the folders of a mod, it tries to move the other folder back. If it cannot move the folder back, it shows a message.
-
-If you disable more than one mod and there is an error, the app stops. The mods that it disabled before the error stay disabled.
+If the game opens during the change, the app stops. After the game closes, it puts the mods back. If it is not safe to put a mod back, the app keeps all the copies and shows their locations.
 
 If a mod is disabled, enable it before you install it again. If you do not, there can be two copies of the mod. The app then shows a `!` and does not move the mod. To correct this problem, move one copy to a different location.
 
@@ -178,7 +185,7 @@ A signature cannot show that code is safe. Before you use an installer, make sur
 
 ## Changes that are not complete
 
-This section applies to changes that use the safe change system. If the app or the Mac stops during a change, the app finds it at the next start. It completes the cleanup or puts the old files back. It does this before a new change. At this time, enable and disable actions do not use this system.
+If the app or the Mac stops during a change, the app finds it at the next start. It completes the cleanup or puts the old files back. It does this before a new change.
 
 If the game is open, the app waits until it closes. The mods might not have loaded correctly in that game session. If a different copy of the app is changing mods, this copy waits.
 
@@ -206,7 +213,7 @@ The script has separate sections for these functions:
 - Check signed release data
 - Save private app data and public lists
 - Check and unpack mod packages
-- Find and move installed mods
+- Find installed mods and plan changes
 - Keep records of the mods
 - Change mods safely and undo changes
 - Keep the current screens, lists, and tasks
@@ -220,7 +227,7 @@ Use `fetch_text` or `fetch_file` in a background task for each download. Both us
 
 Use `prepare_package` in a background task to check and unpack a mod package. It reads and checks all data before it makes a file. Then it checks the data again while it unpacks the files. It uses the r2modman rules for file locations. It stops unsafe paths, links, special files, damaged data, and file conflicts. Do not add an option to ignore these checks.
 
-Use `run_change` for each set of changes to installed mods. It completes all the changes or undoes all of them. It never replaces a file. Before each step, it saves the data that it needs to undo the change. It deletes an old file only after the change is complete, and only if the file did not change. If it is not safe to continue, it keeps all copies. At this time, the app does not use this function to enable or disable mods.
+Use `run_change` for each set of changes to installed mods. It completes all the changes or undoes all of them. It never replaces a file. Before each step, it saves the data that it needs to undo the change. It deletes an old file only after the change is complete, and only if the file did not change. If it is not safe to continue, it keeps all copies.
 
 Use `start_change` to run `run_change` from the app. It runs one change at a time, and it recovers an earlier change first. Users cannot cancel a change after it starts, and the change continues if the Terminal window closes. Use `change_records` to change the mod records. It uses the newest records and the same lock.
 

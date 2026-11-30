@@ -38,7 +38,7 @@ sub fresh {
         next unless -e $path;
         main::remove_folder($path);
     }
-    main::make_folder($mods);
+    SafeTest::make_folder($mods);
     game(0);
     make_mod($mods, $_) for qw(A-Update B-Remove C-Disable D-Other);
     write_file("$mods/config/A-Update.cfg", 'settings');
@@ -386,7 +386,7 @@ is(read_file("$mods/disabled/plugins/theirs"), 'theirs', '...and the file stays'
 # A different mod folder
 fresh();
 run_and_stop('do_step', 5, 'after', sub { main::run_change($where, %plan) });
-main::make_folder("$root/home/other-mods");
+SafeTest::make_folder("$root/home/other-mods");
 $result = main::recover_change({ %$where, root => "$root/home/other-mods" });
 like("$result->{status} $result->{message}", qr/^unfinished.*different mod folder/, 'a change is only recovered in its own mod folder');
 is_deeply(tree("$root/home/other-mods"), {}, '...and the other folder stays the same');
