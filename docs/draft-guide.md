@@ -10,6 +10,8 @@ The installation text is not ready.
 
 ## 2. Installation
 
+**Before you use the installer, make sure that you trust its source.** A signature cannot find a changed installer before the first installation. It also cannot stop bad code that the maintainer signs by mistake, or a stolen key.
+
 The installation text is not ready.
 
 ## 3. h2macos setup

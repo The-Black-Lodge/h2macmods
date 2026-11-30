@@ -29,6 +29,14 @@ my $CACHE_ROOT = "$ENV{HOME}/Library/Caches/h2macmods";
 my $LOADER_ROOT = "$ENV{HOME}/Library/Application Support/h2macos";    # h2macos always uses this mod folder
 my $MOD_ROOT   = $ENV{H2_MOD_ROOT} || $LOADER_ROOT;
 
+# This app's version, using SemVer. Test builds end with -test.1, -test.2 and so on. Copies run from the
+# repository end with -dev, and are never offered test builds.
+our $APP_VERSION = '0.1.0-dev';
+
+# The public release key and backup key, for both projects, like "ssh-ed25519 AAAA...". Without them, the app
+# rejects all signed data. Never put a private key or a test key here. Nothing outside this script can change them.
+our @RELEASE_KEYS = ();
+
 # The author and links. Keep them all here.
 my $AUTHOR = 'Jowday';
 my %LINKS  = (
@@ -76,6 +84,7 @@ our %COMMANDS = (
     curl  => '/usr/bin/curl',
     open  => '/usr/bin/open',
     pgrep => '/usr/bin/pgrep',
+    ssh_keygen => '/usr/bin/ssh-keygen',
     stty  => '/bin/stty',
 );
 
@@ -767,6 +776,179 @@ sub first_start {
     return 1;
 }
 
+# ---- Signed release data: no terminal code here ----
+
+# docs/release-data.md explains the format and its limits. Keep them the same.
+
+my $SIGNED_START = "H2-SIGNED-1\n";
+my %PROJECTS     = map { $_ => 1 } qw(h2macmods h2macos);
+my $MAX_SIGNED   = 8 * 1024 * 1024;
+my $MAX_RELEASES = 1000;
+my $MAX_DOWNLOAD = 256 * 1024 * 1024;
+
+# Checks the signature, then returns the signed bytes. It doesn't read them first. It dies unless one of the
+# release keys signed them for this project. There's no way to skip this.
+sub check_signature {
+    my ($bytes, $project) = @_;
+    die "The project name is not correct.\n" unless $PROJECTS{$project};
+    die "This copy of h2macmods does not have the release keys. It cannot use signed data.\n" unless @RELEASE_KEYS;
+    die "The release keys in this copy of h2macmods are not correct.\n"
+        if grep { !/\Assh-ed25519 [A-Za-z0-9+\/]{60,100}={0,2}\z/ } @RELEASE_KEYS;
+    die "The signed data is too large.\n" if length $bytes > $MAX_SIGNED;
+    my ($signature, $data) = $bytes =~ /\A\Q$SIGNED_START\E(-----BEGIN SSH SIGNATURE-----\n[A-Za-z0-9+\/=\n]{1,2000}-----END SSH SIGNATURE-----\n)(.*)\z/s
+        or die "The signed data is not complete.\n";
+
+    # ssh-keygen needs files for these. They're all public.
+    my $folder = new_download_folder($DATA_ROOT);
+    my $good   = eval {
+        # The project is part of the signature, so data for one project can't be used for the other.
+        my $keys = join '', map { "h2-release namespaces=\"$project-release\" $_\n" } @RELEASE_KEYS;
+        replace_private_file("$folder/keys", $keys);
+        replace_private_file("$folder/signature", $signature);
+        replace_private_file("$folder/data", $data);
+        run_quietly("$folder/data", $COMMANDS{ssh_keygen}, '-Y', 'verify', '-f', "$folder/keys",
+            '-I', 'h2-release', '-n', "$project-release", '-s', "$folder/signature") == 0;
+    };
+    my $error = $@;
+    eval { remove_download_folder($DATA_ROOT, $folder) };
+    die $error if $error;
+    die "The signature is not correct. The app did not use this data.\n" unless $good;
+    return $data;
+}
+
+# Runs a program with a file as its input, hides its output, and returns its status. 0 means it worked.
+sub run_quietly {
+    my ($input, @command) = @_;
+    my $pid = fork;
+    die "Cannot start a program: $!\n" unless defined $pid;
+    if (!$pid) {
+        my $ready = eval {
+            open STDIN,  '<', $input or die;
+            open STDOUT, '>', '/dev/null' or die;
+            open STDERR, '>', '/dev/null' or die;
+            # So it can't find the user's own keys or settings.
+            %ENV = (HOME => '/var/empty', PATH => '/usr/bin:/bin');
+            $SIG{ALRM} = 'DEFAULT';
+            alarm 30;
+            1;
+        };
+        no warnings 'exec';
+        exec { $command[0] } @command if $ready;
+        POSIX::_exit(127);
+    }
+    while (waitpid($pid, 0) == -1) {
+        die "Cannot check a program's result: $!\n" unless $!{EINTR};
+    }
+    return $?;
+}
+
+# Checks and reads release data for one project. Returns (data, number, date), or dies if any of it is wrong.
+# save_list then rejects it if its number is too low.
+sub read_release_data {
+    my ($bytes, $project) = @_;
+    my $json = check_signature($bytes, $project);
+    my $data = eval { JSON::PP->new->utf8->decode($json) };
+    my $bad  = sub { die "The release data is not correct: $_[0].\n" };
+    $bad->('it is damaged') unless ref $data eq 'HASH';
+    $bad->('it is for a different project') unless is_text($data->{project}) && $data->{project} eq $project;
+    $bad->('its format is missing') unless is_text($data->{format}) && $data->{format} =~ /\A[1-9][0-9]{0,8}\z/;
+    die "This release data needs a newer version of h2macmods.\n" if $data->{format} > 1;
+    $bad->('its number is missing') unless is_text($data->{number}) && $data->{number} =~ /\A[1-9][0-9]{0,14}\z/;
+    $bad->('its date is missing') unless is_text($data->{date}) && $data->{date} =~ /\A[0-9]{4}-[0-9]{2}-[0-9]{2}\z/;
+    $bad->('it has no list of releases') unless ref $data->{releases} eq 'ARRAY' && @{ $data->{releases} } <= $MAX_RELEASES;
+
+    my %seen;
+    for my $release (@{ $data->{releases} }) {
+        $bad->('a release is damaged') unless ref $release eq 'HASH';
+        my ($version, $type, $commit, $url, $sha256, $size, $problem) = @$release{qw(version type commit url sha256 size bad)};
+        $bad->('a version is not correct') unless is_text($version) && parse_version($version);
+        $bad->("version $version is there more than once") if $seen{$version}++;
+        $bad->("the type of version $version is not correct") unless is_text($type) && $type =~ /\A(?:test|final)\z/ && $type eq release_type($version);
+        $bad->("the commit of version $version is not correct") unless is_text($commit) && $commit =~ /\A[0-9a-f]{40}\z/;
+        $bad->("the checksum of version $version is not correct") unless is_text($sha256) && $sha256 =~ /\A[0-9a-f]{64}\z/;
+        $bad->("the size of version $version is not correct")
+            unless is_text($size) && $size =~ /\A[1-9][0-9]{0,11}\z/ && $size <= $MAX_DOWNLOAD;
+        # Each release's files have their own address, so they can't be the files from a different release.
+        my $start = "https://github.com/The-Black-Lodge/$project/releases/download/v$version/";
+        $bad->("the address of version $version is not correct")
+            unless is_text($url) && $url =~ /\A\Q$start\E[A-Za-z0-9_][A-Za-z0-9._-]{0,99}\z/;
+        $bad->("the problem with version $version is not correct")
+            if exists $release->{bad} && !(is_text($problem) && $problem =~ /\S/ && length $problem <= 500);
+    }
+    return ($data, $data->{number}, $data->{date});
+}
+
+sub is_text { return defined $_[0] && !ref $_[0] }
+
+# Returns [major, minor, patch, [pre-release parts]], or undef if it isn't a SemVer version. Build information
+# (+...) isn't allowed, because SemVer ignores it when comparing versions.
+sub parse_version {
+    my ($version) = @_;
+    my $number = qr/0|[1-9][0-9]{0,8}/;
+    $version =~ /\A($number)\.($number)\.($number)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?\z/ or return;
+    my @numbers = ($1, $2, $3);
+    my @parts   = defined $4 ? split(/\./, $4) : ();
+    return if length $version > 100 || grep { /\A[0-9]+\z/ && !/\A$number\z/ } @parts;
+    return [@numbers, \@parts];
+}
+
+# Compares two correct versions, like <=>. A pre-release comes before its final version.
+sub compare_versions {
+    my ($one, $two) = map { parse_version($_) || die "A version is not correct.\n" } @_;
+    for my $i (0 .. 2) {
+        my $order = $one->[$i] <=> $two->[$i];
+        return $order if $order;
+    }
+    my @one = @{ $one->[3] };
+    my @two = @{ $two->[3] };
+    return !@one <=> !@two if !@one || !@two;
+    while (@one && @two) {
+        my ($x, $y) = (shift @one, shift @two);
+        my ($x_number, $y_number) = map { /\A[0-9]+\z/ ? 1 : 0 } $x, $y;
+        my $order = $x_number && $y_number ? $x <=> $y : $y_number <=> $x_number || $x cmp $y;
+        return $order if $order;
+    }
+    return @one <=> @two;
+}
+
+# Returns test, final, or an empty string for versions that can't be released, such as -dev.
+sub release_type {
+    my ($version) = @_;
+    my $parts = (parse_version($version) || return '')->[3];
+    return 'final' if !@$parts;
+    return @$parts == 2 && $parts->[0] eq 'test' && $parts->[1] =~ /\A[1-9][0-9]*\z/ ? 'test' : '';
+}
+
+# Returns the newest release to offer, or undef if there isn't one. $installed is undef if nothing is installed.
+# Only a test build of h2macmods offers test builds, of either project. Bad releases are never offered.
+sub release_to_offer {
+    my ($data, $installed, $app_version) = @_;
+    my $tests = release_type($app_version) eq 'test';
+    my ($newest) = sort { compare_versions($b->{version}, $a->{version}) }
+        grep { !exists $_->{bad} && ($tests || $_->{type} eq 'final') } @{ $data->{releases} };
+    return unless $newest;
+    return if defined $installed && compare_versions($newest->{version}, $installed) <= 0;
+    return $newest;
+}
+
+# Returns what's wrong with a version, if its release is marked bad.
+sub release_problem {
+    my ($data, $version) = @_;
+    my ($release) = grep { $_->{version} eq $version } @{ $data->{releases} };
+    return $release ? $release->{bad} : undef;
+}
+
+# Checks a downloaded release file. It dies unless its size and checksum are the signed ones.
+sub check_release_file {
+    my ($path, $release) = @_;
+    sysopen my $file, $path, Fcntl::O_RDONLY() | Fcntl::O_NOFOLLOW() | Fcntl::O_NONBLOCK() or die "Cannot open $path: $!\n";
+    binmode $file;
+    die "The downloaded file is not correct. The app did not use it.\n" unless -f $file && -s _ == $release->{size};
+    my $sha256 = Digest::SHA->new(256)->addfile($file)->hexdigest;
+    die "The downloaded file is not correct. The app did not use it.\n" unless $sha256 eq $release->{sha256};
+    return 1;
+}
+
 # ---- Saved lists: no terminal code here ----
 
 # A saved list is one line of JSON about it, then its bytes exactly as they were downloaded. NAME.previous is the
@@ -1253,7 +1435,7 @@ sub start_download {
 # Opens the saved lists, then checks for new ones. The user can keep using the app.
 sub load_lists {
     my ($state) = @_;
-    for my $name (grep { $LISTS{$_}{read} } sort keys %LISTS) {
+    for my $name (grep { $LISTS{$_}{url} && $LISTS{$_}{read} } sort keys %LISTS) {
         my $info = $state->{info}{$name};
         start_activity($state,
             text => "The app is opening the saved $LISTS{$name}{name}",
@@ -1518,6 +1700,7 @@ sub menu_items {
             $link->('wiki', 'Open the wiki'),
             $link->('repo', 'Open the h2macmods repository'),
             { id => 'author', text => "Created by $AUTHOR" },
+            { id => 'version', text => "h2macmods $APP_VERSION" . (release_type($APP_VERSION) eq 'test' ? ' (TEST BUILD)' : '') },
         );
     }
     if ($name eq 'updates') {

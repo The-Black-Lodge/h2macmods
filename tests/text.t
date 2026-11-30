@@ -47,9 +47,11 @@ is_deeply([check_code(qq{# It can't \x{2014} a comment\nprint "It cannot start."
 # ---- The project's text ----
 my %warnings = (
     'README.md' => ['Warning: make a backup of your saves before you disable a mod.'],
+    'docs/release-data.md' => ['Before you use the installer, make sure that you trust its source.'],
     'docs/draft-guide.md' => [
         'Warning: make a backup of your saves before you disable a mod.',
         'Do not put it on the wiki before Jowday approves it.',
+        'Before you use the installer, make sure that you trust its source.',
     ],
 );
 my %allowed = (

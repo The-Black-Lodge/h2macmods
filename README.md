@@ -158,6 +158,12 @@ If you disable more than one mod and there is an error, the app stops. The mods 
 
 If a mod is disabled, enable it before you install it again. If you do not, there can be two copies of the mod. The app then shows the mod as enabled, but it cannot move the mod. To correct this problem, move one copy to a different location.
 
+## Signed release data
+
+Signed release data lets the app find and check releases. The app can check this data, but it does not have the release keys at this time. Thus, it rejects all signed release data. [docs/release-data.md](docs/release-data.md) gives the format, limits, and checks.
+
+A signature cannot show that code is safe. Before you use an installer, make sure that you trust its source.
+
 ## Colors
 
 The app uses the colors of your Terminal theme. To stop the use of colors, run this command:
@@ -175,6 +181,7 @@ The script has separate sections for these functions:
 - Download data safely
 - Get the mod data
 - Run slow work in the background
+- Check signed release data
 - Save private app data and public lists
 - Find and move installed mods
 - Keep the current screens, lists, and tasks
@@ -193,6 +200,8 @@ To change the app, edit these items near the top of the script:
 | Item | Function |
 |---|---|
 | `$AUTHOR` and `%LINKS` | Set the author name and the links |
+| `$APP_VERSION` | Sets the app version |
+| `@RELEASE_KEYS` | Sets the public release keys. Do not add test keys or private keys. |
 | `%LISTS` | Sets the public lists and their limits |
 | `%ACTION_LISTS` | Sets the lists that an action must check |
 | `%COMMANDS` | Sets the programs that the app uses |
@@ -230,6 +239,7 @@ The plan for the first public release is approved. The [map](https://github.com/
 - [docs/spec.md](docs/spec.md) tells what the first release must do.
 - [CONTEXT.md](CONTEXT.md) gives the meaning of project terms.
 - [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md) tells you how to use the tickets.
+- [docs/release-data.md](docs/release-data.md) gives the format of the signed release data.
 - [docs/draft-guide.md](docs/draft-guide.md) is the draft text for the wiki.
 - [docs/writing-style.md](docs/writing-style.md) gives the rules for all project text.
 

@@ -58,6 +58,7 @@ ok($table, 'found the list of programs');
 (my $rest = $source) =~ s/^our %COMMANDS = \(.*?^\);//ms;
 $rest =~ s/\A#!.*\n//;
 $rest =~ s{exec '/usr/bin/perl', \$0, \@ARGV}{};
+$rest =~ s/no warnings 'exec';//g;    # this only turns off a message
 unlike($rest, qr{['"`/ ](?:/usr)?/s?bin/}, 'no other program paths in the app');
 unlike($rest, qr/(?:\bsystem|\bexec)\s*\(?\s*['"]|\bqx\b|`(?!\$COMMANDS)[^`\n]*`(?=[;,)])/, 'nothing runs a program by name');
 for my $name (grep { $_ ne 'stty' } keys %main::COMMANDS) {
