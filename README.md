@@ -155,6 +155,8 @@ Before you commit a change to the app, run this command:
 
 The command fails if a test fails. To run only one test file, add its name. For example: `./run-tests tests/mods.t`.
 
+The tests also examine the project text. They find long dashes, contractions, and long sentences. They also find broken links, incorrect commands, and missing warnings. They do not change the text. To add a necessary warning, edit `%warnings` in `tests/text.t`.
+
 The tests use only tools that macOS includes. Each test file uses a new temporary folder and invented mods. The tests do not use the internet, Steam, the game, or your mods and saves.
 
 If the app must run a new program, add the program to `%COMMANDS`. The tests replace these programs with test versions, except for the program that controls Terminal.
@@ -166,6 +168,7 @@ The plan for the first public release is approved. The [map](https://github.com/
 - [docs/spec.md](docs/spec.md) tells what the first release must do.
 - [CONTEXT.md](CONTEXT.md) gives the meaning of project terms.
 - [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md) tells you how to use the tickets.
+- [docs/draft-guide.md](docs/draft-guide.md) is the draft text for the wiki.
 - [docs/writing-style.md](docs/writing-style.md) gives the rules for all project text.
 
 ## License

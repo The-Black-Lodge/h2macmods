@@ -1,0 +1,48 @@
+# Draft Mac guide
+
+This is the draft text for the Mac page on the wiki. Do not put it on the wiki before Jowday approves it. Add text for each new function in the same commit.
+
+This draft applies to the app in this repository. It does not apply to a release. The instructions are not tested with release files.
+
+## 1. Before installation
+
+The installation text is not ready.
+
+## 2. Installation
+
+The installation text is not ready.
+
+## 3. h2macos setup
+
+The setup text is not ready.
+
+## 4. Operation
+
+### Enable or disable a mod
+
+**Warning: make a backup of your saves before you disable a mod. If a save uses the mod, the change can cause problems with the save.**
+
+1. Make a backup of your saves.
+2. Close Hades II.
+3. Select an installed mod.
+4. Push Space.
+5. If the app shows other mods that need this mod, read the full list.
+6. Select **Disable** to disable all these mods, or select **Cancel**.
+
+The change has an effect the next time that you start the game.
+
+## 5. Problems
+
+### The app does not change a mod
+
+If Hades II is open, close it. Then try again.
+
+If the app cannot move a folder, read the message. Do not delete or replace mod files. The app does not replace a folder that is already there.
+
+## 6. Privacy and backups
+
+The app downloads the full mod list from Thunderstore. It does not send your list of installed mods.
+
+## 7. Removal
+
+The removal text is not ready.

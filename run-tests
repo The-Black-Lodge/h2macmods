@@ -6,7 +6,7 @@ use warnings;
 BEGIN {
     if (grep { defined $ENV{$_} } qw(PERL5LIB PERL5OPT)) {
         delete @ENV{qw(PERL5LIB PERL5OPT)};
-        exec '/usr/bin/perl', $0, @ARGV or die "Can't restart: $!\n";
+        exec '/usr/bin/perl', $0, @ARGV or die "The tests cannot start again: $!\n";
     }
 }
 

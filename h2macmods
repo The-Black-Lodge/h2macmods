@@ -7,7 +7,7 @@ use warnings;
 BEGIN {
     if (grep { defined $ENV{$_} } qw(PERL5LIB PERL5OPT)) {
         delete @ENV{qw(PERL5LIB PERL5OPT)};
-        exec '/usr/bin/perl', $0, @ARGV or die "Can't restart: $!\n";
+        exec '/usr/bin/perl', $0, @ARGV or die "The app cannot start again: $!\n";
     }
 }
 
@@ -95,13 +95,13 @@ sub fetch_packages {
     open my $curl, '-|', $COMMANDS{curl}, '-q', '-fsSL', '--compressed',
         '--proto', '=https', '--proto-redir', '=https', '--max-time', '30',
         '-A', $USER_AGENT, $LIST_URL
-        or die "Can't run curl: $!\n";
+        or die "Cannot run curl: $!\n";
     binmode $curl;
     my $json = do { local $/; <$curl> };
-    close $curl or die "Couldn't get the mod list from Thunderstore. Check your connection and try again.\n";
+    close $curl or die "The app cannot get the mod list from Thunderstore. Check your connection and try again.\n";
 
     my $packages = eval { JSON::PP->new->utf8->decode($json) };
-    die "Thunderstore sent a mod list this script can't read.\n" unless ref $packages eq 'ARRAY';
+    die "The app cannot read the mod list from Thunderstore.\n" unless ref $packages eq 'ARRAY';
     return $packages;
 }
 
@@ -174,7 +174,7 @@ sub mod_folders {
     my ($path) = @_;
     opendir my $dir, $path or do {
         return if $!{ENOENT};    # nothing there yet
-        die "Can't read $path: $!\n";
+        die "Cannot read $path: $!\n";
     };
     return grep { !/^\./ && -d "$path/$_" } readdir $dir;
 }
@@ -183,9 +183,9 @@ sub mod_folders {
 # anything if that includes other mods that aren't in @approved. If it can't, it dies with the reason.
 sub disable_mod {
     my ($root, $mod, @approved) = @_;
-    die "Quit Hades II before enabling or disabling mods.\n" if game_running();
+    die "Close Hades II before you enable or disable a mod.\n" if game_running();
     my $installed = find_installed($root);
-    die "$mod isn't active any more.\n" unless ($installed->{$mod} || '') eq 'on';
+    die "$mod is not enabled now.\n" unless ($installed->{$mod} || '') eq 'on';
 
     my @others = active_dependents($root, $mod, $installed);
     my %approved = map { $_ => 1 } @approved;
@@ -196,18 +196,18 @@ sub disable_mod {
     for my $name (@others, $mod) {
         next if eval { move_mod($name, $root, "$root/disabled", 'plugins', 'plugins_data'); push @done, $name };
         chomp(my $error = $@);
-        $error .= ". Already disabled: " . list_some(@done) if @done;
+        $error .= ". These mods are already disabled: " . list_some(@done) if @done;
         die "$error\n";
     }
-    return "Disabled $mod" . (@others ? " and " . count_mods(scalar @others) . " that needed it" : '');
+    return "Disabled $mod" . (@others ? " and " . count_mods(scalar @others) . " that need it" : '');
 }
 
 # Enables a mod, along with any disabled mods it needs, and returns a message. If it can't, it dies with the reason.
 sub enable_mod {
     my ($root, $mod) = @_;
-    die "Quit Hades II before enabling or disabling mods.\n" if game_running();
+    die "Close Hades II before you enable or disable a mod.\n" if game_running();
     my $installed = find_installed($root);
-    die "$mod isn't disabled any more.\n" unless ($installed->{$mod} || '') eq 'off';
+    die "$mod is not disabled now.\n" unless ($installed->{$mod} || '') eq 'off';
 
     my ($to_enable, $missing) = needed_to_enable($root, $mod, $installed);
     # plugins moves last, so a mod isn't active until all of its files are back.
@@ -216,7 +216,7 @@ sub enable_mod {
     my @others = grep { $_ ne $mod } @$to_enable;
     my $message = "Enabled $mod";
     $message .= ", and " . list_some(@others) . ", which it needs" if @others;
-    $message .= ". Not installed but needed: " . list_some(@$missing) if @$missing;
+    $message .= ". These necessary mods are not installed: " . list_some(@$missing) if @$missing;
     return $message;
 }
 
@@ -271,12 +271,12 @@ sub dependencies {
     my ($folder) = @_;
     open my $file, '<:raw', "$folder/manifest.json" or do {
         return if $!{ENOENT};
-        die "Can't read $folder/manifest.json: $!\n";
+        die "Cannot read $folder/manifest.json: $!\n";
     };
     my $json = do { local $/; <$file> };
     $json =~ s/^\xEF\xBB\xBF//;
     my $manifest = eval { JSON::PP->new->utf8->relaxed->decode($json) };
-    die "Can't read the dependencies in $folder/manifest.json\n" unless ref $manifest eq 'HASH';
+    die "Cannot read the dependencies in $folder/manifest.json\n" unless ref $manifest eq 'HASH';
     my $needs = $manifest->{dependencies};
     return map { /^([^-]+-[^-]+)-[^-]+$/ ? $1 : () } ref $needs eq 'ARRAY' ? @$needs : ();
 }
@@ -288,9 +288,9 @@ sub move_mod {
     for my $part (@parts) {
         my ($old, $new) = ("$from/$part/$mod", "$to/$part/$mod");
         next unless -e $old || -l $old;
-        die "Can't move $mod: $new already exists\n" if -e $new || -l $new;
+        die "Cannot move $mod: $new already exists\n" if -e $new || -l $new;
         my $link = readlink $old;
-        die "Can't move $mod: $old is a relative link, which would break\n" if defined $link && $link !~ m{^/};
+        die "Cannot move $mod: $old is a relative link\n" if defined $link && $link !~ m{^/};
         push @moves, [$old, $new, "$to/$part"];
     }
 
@@ -299,9 +299,9 @@ sub move_mod {
         my ($old, $new, $parent) = @$move;
         my $ok = make_folder($to) && make_folder($parent) && rename $old, $new;
         if (!$ok) {
-            my $error = "Can't move $mod: $!";
+            my $error = "Cannot move $mod: $!";
             for my $undo (reverse @done) {
-                rename $undo->[1], $undo->[0] or $error .= ". Also couldn't move $undo->[1] back: $!";
+                rename $undo->[1], $undo->[0] or $error .= ". The app also cannot move $undo->[1] back: $!";
             }
             die "$error\n";
         }
@@ -315,11 +315,11 @@ sub make_folder {
 }
 
 sub game_running {
-    open my $pgrep, '-|', $COMMANDS{pgrep}, '-x', 'Hades II' or die "Can't check if Hades II is running: $!\n";
+    open my $pgrep, '-|', $COMMANDS{pgrep}, '-x', 'Hades II' or die "Cannot find if Hades II is open: $!\n";
     my @found = <$pgrep>;
     close $pgrep;
     my $code = $? >> 8;
-    die "Can't check if Hades II is running\n" if $? & 127 || $code > 1;    # 1 means it isn't
+    die "Cannot find if Hades II is open\n" if $? & 127 || $code > 1;    # 1 means it isn't
     return $code == 0;
 }
 
@@ -387,7 +387,7 @@ sub toggle_selected {
     my $row = $state->{rows}[ $state->{selected} ] or return;
     my $mod = $row->{package}{full_name};
     if (!$row->{installed}) {
-        $state->{message} = "$row->{name} isn't installed";
+        $state->{message} = "$row->{name} is not installed";
     }
     elsif ($row->{off}) {
         change_mods($state, sub { enable_mod($state->{root}, $mod) });
@@ -439,7 +439,7 @@ sub handle_dialog {
     elsif ($action eq 'bottom')    { $dialog->{top} = @{ $dialog->{others} } }
     elsif ($action eq 'escape' || $action eq 'quit' || ($action eq 'enter' && $dialog->{choice} eq 'cancel')) {
         $state->{dialog}  = undef;
-        $state->{message} = 'Canceled. Nothing was disabled.';
+        $state->{message} = 'Canceled. No mods were disabled.';
     }
     elsif ($action eq 'enter') {
         $state->{dialog} = undef;
@@ -471,7 +471,7 @@ sub fit_dialog {
     return unless $state->{dialog};
     if ($width < 40 || $height < 9) {
         $state->{dialog}  = undef;
-        $state->{message} = 'Nothing disabled: make the window bigger';
+        $state->{message} = 'No mods were disabled. Make the window larger.';
         return;
     }
     scroll_dialog($state->{dialog}, page_size($height));
@@ -519,10 +519,10 @@ sub render_list {
     }
     my $position = @$rows ? $state->{selected} + 1 : 0;
     push @lines, $state->{dialog}
-        ? paint('help', fit('Left/Right: choose  Enter: confirm  Up/Down: scroll  Esc: cancel', $width))
+        ? paint('help', fit('Left/Right: select  Enter: confirm  Up/Down: scroll  Esc: cancel', $width))
         : $state->{message}
         ? paint('message', fit($state->{message}, $width))
-        : paint('help', fit("$position/" . @$rows . "  Up/Down PgUp/PgDn Home/End: move  Space: on/off  Tab: sort  q: quit", $width));
+        : paint('help', fit("$position/" . @$rows . "  Up/Down PgUp/PgDn Home/End: move  Space: enable/disable  Tab: sort  q: quit", $width));
     return @lines;
 }
 
@@ -763,10 +763,10 @@ sub run {
 sub main {
     binmode STDOUT, ':encoding(UTF-8)';
     $| = 1;
-    die "Run this in a terminal window.\n" unless -t STDIN && -t STDOUT;
+    die "Run this app in a Terminal window.\n" unless -t STDIN && -t STDOUT;
 
     my $installed = find_installed($MOD_ROOT);
-    print "Getting the mod list from Thunderstore...\n";
+    print "The app is getting the mod list from Thunderstore...\n";
     my $packages = fetch_packages();
     my $state = {
         rows     => make_rows($packages, $installed),
@@ -781,7 +781,7 @@ sub main {
     sort_rows($state);
 
     chomp(my $saved = `$COMMANDS{stty} -g`);
-    die "Can't read the terminal settings.\n" unless $saved;
+    die "Cannot read the terminal settings.\n" unless $saved;
     # Ctrl-Z is off because it would leave the terminal in this state.
     system $COMMANDS{stty}, qw(-icanon -echo min 1 time 0 susp undef dsusp undef);
     print "\e[?1049h\e[?25l\e[?7l";    # separate screen, no cursor, no line wrapping

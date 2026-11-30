@@ -101,7 +101,7 @@ wait_for($app, qr/1\/3/);
 press($app, "  ");
 ok(wait_for($app, qr/Disable A-First/), 'Space asks before disabling a mod that others need');
 press($app, " \r");
-ok(wait_for($app, qr/Nothing was disabled/), 'Cancel is selected first, and Space does nothing');
+ok(wait_for($app, qr/Canceled\. No mods were disabled/), 'Cancel is selected first, and Space does nothing');
 is(main::find_installed("$root/mods")->{'A-First'}, 'on', '...so the mod is still on');
 press($app, "\cC");
 is(finish($app), 0, 'Ctrl-C closes the app');
@@ -110,7 +110,7 @@ is(settings($app->{pty}), $app->{before}, '...and puts back the terminal setting
 $app = start(6, 30);
 ok(wait_for($app, qr/1\/3/), 'a small window still opens');
 press($app, ' ');
-ok(wait_for($app, qr/Nothing disabled/), 'a window too small for the question cancels the change');
+ok(wait_for($app, qr/No mods were disabled/), 'a window too small for the question cancels the change');
 is(main::find_installed("$root/mods")->{'A-First'}, 'on', '...so the mod is still on');
 press($app, 'q');
 is(finish($app), 0, 'a small window closes normally');
