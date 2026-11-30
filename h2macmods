@@ -334,21 +334,65 @@ sub remove_download_folder {
         my @info = lstat $folder or return;
         die "The app did not make this folder: $folder\n" unless -d _ && $info[4] == $>;
     }
-    remove_folder($path);
+    remove_folder($data_root, $path);
 }
 
-# Deletes a folder and everything in it. Links are deleted, not followed. Check the path before calling this.
+# Deletes $path and everything in it, but only if it is still a real folder strictly inside $limit on the same
+# disk. Links are unlinked, not followed. A different disk mounted inside stops the delete; files already removed
+# stay removed, and the rest are kept. Dies with the path that was not clear.
 sub remove_folder {
-    my ($path) = @_;
+    my ($limit, $path) = @_;
+    die "The app did not make this folder: " . (defined $path ? $path : '') . "\n"
+        unless defined $limit && length $limit && defined $path && length $path
+        && index($path, "$limit/") == 0;
+    my @limit_info = lstat $limit or die "Cannot check $limit: $!\n";
+    die "The app did not make this folder: $limit\n" unless -d _ && $limit_info[4] == $>;
+    my $dev  = $limit_info[0];
+    my $rel  = substr($path, length($limit) + 1);
+    my @parts = split m{/}, $rel, -1;
+    die "The app did not make this folder: $path\n" if !@parts || grep { $_ eq '' || $_ eq '.' || $_ eq '..' } @parts;
+    my $at   = $limit;
+    my $ino;
+    for my $part (@parts) {
+        $at .= "/$part";
+        my @info = lstat $at or die "Cannot check $at: $!\n";
+        die "The app kept $at, because it is not a folder on the same disk.\n"
+            unless -d _ && $info[0] == $dev && $info[4] == $>;
+        $ino = $info[1];
+    }
+    remove_folder_on_disk($path, $dev, $ino);
+}
+
+# Deletes one folder that was already checked. $ino must still be that folder's file ID on $dev.
+sub remove_folder_on_disk {
+    my ($path, $dev, $ino) = @_;
+    my @info = lstat $path or die "Cannot check $path: $!\n";
+    die "The app kept $path, because it changed.\n" unless -d _ && $info[0] == $dev && $info[1] == $ino;
+
     opendir my $folder, $path or die "Cannot open $path: $!\n";
     my @names = grep { !/\A\.\.?\z/ } readdir $folder;
     closedir $folder;
+
+    @info = lstat $path or die "Cannot check $path: $!\n";
+    die "The app kept $path, because it changed.\n" unless -d _ && $info[0] == $dev && $info[1] == $ino;
+
     for my $name (@names) {
         my $item = "$path/$name";
-        lstat $item;
-        if (-d _) { remove_folder($item) }
-        else      { unlink $item or die "Cannot delete $item: $!\n" }
+        my @item = lstat $item or die "Cannot check $item: $!\n";
+        die "The app kept $item, because it is on a different disk.\n" if $item[0] != $dev;
+        if (-d _) {
+            remove_folder_on_disk($item, $dev, $item[1]);
+        }
+        else {
+            my @again = lstat $item or die "Cannot check $item: $!\n";
+            die "The app kept $item, because it changed.\n"
+                if $again[0] != $dev || $again[1] != $item[1] || (-d _ && !-l _);
+            unlink $item or die "Cannot delete $item: $!\n";
+        }
     }
+
+    @info = lstat $path or die "Cannot check $path: $!\n";
+    die "The app kept $path, because it changed.\n" unless -d _ && $info[0] == $dev && $info[1] == $ino;
     rmdir $path or die "Cannot delete $path: $!\n";
 }
 
@@ -780,6 +824,9 @@ sub read_private_file {
 # Writes and checks a new file, then puts it in place in one step. If it fails, the old file doesn't change.
 sub replace_private_file {
     my ($path, $bytes) = @_;
+    my $parent = File::Basename::dirname($path);
+    my @parent = lstat $parent or die "Cannot save $path: $!\n";
+    die "Cannot save $path: its folder is not a private folder\n" unless -d _ && $parent[4] == $>;
     my $new = sprintf '%s.new-%d-%d', $path, $$, int(Time::HiRes::time() * 1_000_000);
     sysopen my $file, $new, Fcntl::O_WRONLY() | Fcntl::O_CREAT() | Fcntl::O_EXCL() | Fcntl::O_NOFOLLOW(), 0600
         or die "Cannot save $path: $!\n";
@@ -790,6 +837,8 @@ sub replace_private_file {
         close $file or die "$!\n";
         my $check = read_private_file($new);
         die "the saved data is not correct\n" unless defined $check && $check eq $bytes;
+        my @now = lstat $parent or die "$!\n";
+        die "its folder changed\n" unless -d _ && $now[0] == $parent[0] && $now[1] == $parent[1] && $now[4] == $>;
         rename $new, $path or die "$!\n";
         1;
     };
@@ -1120,6 +1169,13 @@ sub clearable_lists {
 sub clear_lists {
     my ($state) = @_;
     for my $path (clearable_lists($state)) {
+        my @info = lstat $path or next;
+        # Remove a regular file, or a link (the link only). Never a folder or a special file.
+        die "Cannot delete $path: it is not a file or a link\n" unless -l _ || -f _;
+        my $link = -l _;
+        my @again = lstat $path or next;
+        die "Cannot delete $path: it changed\n"
+            if $again[0] != $info[0] || $again[1] != $info[1] || ($link ? !-l _ : !-f _ || -l _);
         unlink $path or die "Cannot delete $path: $!\n";
     }
 }
@@ -1692,7 +1748,8 @@ sub prepare_package {
     };
     if (!$result) {
         my $error = $@;
-        eval { remove_folder($folder) };
+        my $parent = File::Basename::dirname($folder);
+        eval { remove_folder($parent, $folder) };
         die $error;
     }
     return $result;
@@ -2414,9 +2471,10 @@ sub finish_change {
         # The backup has to show the same state first, or it could try to undo a change after its files are gone.
         save_change($data_root, $change) for 1, 2;
         for my $step (grep { $_->{type} eq 'move' && inside($_->{$end}, $change->{staging}) } @{ $change->{steps} }) {
-            push @kept, $step->{$end} if !discard($step->{$end}, $step->{files});
+            push @kept, $step->{$end} if !discard($change->{staging}, $step->{$end}, $step->{files});
         }
-        remove_empty_folders($change->{staging});
+        # Staging can be next to the mods, not only under the private data folder.
+        remove_empty_folders(File::Basename::dirname($change->{staging}), $change->{staging});
         save_change($data_root, { state => 'none' });
         1;
     };
@@ -2576,31 +2634,61 @@ sub check_steps {
 }
 
 # Deletes a file or folder in staging if everything in it matches $files. Some can already be gone, if this was
-# interrupted before. Returns false if it was kept.
+# interrupted before. Returns false if it was kept. $limit is the staging folder that must still contain $path.
 sub discard {
-    my ($path, $files) = @_;
+    my ($limit, $path, $files) = @_;
     return 1 if !defined file_id($path);
     return 0 if !$files;
     my $now = eval { hash_files({ item => $path }) } or return 0;
     return 0 if grep { !$files->{$_} || !same_file($files->{$_}, $now->{$_}) } keys %$now;
-    lstat $path;
-    if (-d _) { remove_folder($path) }
-    else      { unlink $path or die "Cannot delete $path: $!\n" }
+    my @info = lstat $path or return 0;
+    if (-d _) {
+        remove_folder($limit, $path);
+    }
+    else {
+        my @again = lstat $path or return 0;
+        die "The app kept $path, because it changed.\n"
+            if $again[0] != $info[0] || $again[1] != $info[1] || (-d _ && !-l _);
+        die "The app did not make this file: $path\n" unless index($path, "$limit/") == 0;
+        unlink $path or die "Cannot delete $path: $!\n";
+    }
     return 1;
 }
 
-# Deletes a folder and the folders in it, but only the empty ones.
+# Deletes a folder and the folders in it, but only the empty ones, and only on the same disk under $limit.
 sub remove_empty_folders {
-    my ($path) = @_;
-    opendir my $dir, $path or do {
-        return if $!{ENOENT};
-        die "Cannot open $path: $!\n";
+    my ($limit, $path) = @_;
+    die "The app did not make this folder: " . (defined $path ? $path : '') . "\n"
+        unless defined $limit && length $limit && defined $path && length $path
+        && ($path eq $limit || index($path, "$limit/") == 0);
+    my @limit_info = lstat $limit or do {
+        return if $path eq $limit && $!{ENOENT};
+        die "Cannot check $limit: $!\n";
     };
-    for my $name (grep { !/\A\.\.?\z/ } readdir $dir) {
-        lstat "$path/$name";
-        remove_empty_folders("$path/$name") if -d _;
-    }
+    die "The app kept $limit, because it is not a folder on this disk.\n" unless -d _ && $limit_info[4] == $>;
+    my $dev = $limit_info[0];
+    remove_empty_folders_on_disk($path, $dev);
+}
+
+sub remove_empty_folders_on_disk {
+    my ($path, $dev) = @_;
+    my @info = lstat $path or do {
+        return if $!{ENOENT};
+        die "Cannot check $path: $!\n";
+    };
+    return unless -d _ && $info[0] == $dev;
+
+    opendir my $dir, $path or die "Cannot open $path: $!\n";
+    my @names = grep { !/\A\.\.?\z/ } readdir $dir;
     closedir $dir;
+    for my $name (@names) {
+        my $item = "$path/$name";
+        my @item = lstat $item or next;
+        die "The app kept $item, because it is on a different disk.\n" if $item[0] != $dev;
+        remove_empty_folders_on_disk($item, $dev) if -d _;
+    }
+    @info = lstat $path or return;
+    return unless -d _ && $info[0] == $dev;
     rmdir $path or $!{ENOTEMPTY} or $!{EEXIST} or die "Cannot delete $path: $!\n";
 }
 
@@ -3162,7 +3250,8 @@ sub next_change {
             return $result if $result;
             my $error = $@;
             # It never started, so this only deletes the folder if there's nothing in it.
-            eval { remove_empty_folders(check_staging($where, $plan{staging})) };
+            my $staging = check_staging($where, $plan{staging});
+            eval { remove_empty_folders(File::Basename::dirname($staging), $staging) };
             die $error;
         },
         done   => sub { $options->{done}->($_[0]) if $options->{done} },

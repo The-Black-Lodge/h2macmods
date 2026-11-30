@@ -55,7 +55,7 @@ sub make_plan {
     };
 }
 sub fresh {
-    for my $path ($mods, $data) { main::remove_folder($path) if -e $path }
+    for my $path ($mods, $data) { main::remove_folder($root, $path) if -e $path }
     SafeTest::make_folder($mods);
     game(0);
     unlink map { "$root/home/$_" } qw(started continue moved second);
@@ -364,7 +364,7 @@ $retry->{run}->();
 finish();
 is(kind(), 'stuck', "...but it's still checked");
 is(read_file("$moved->{from}/theirs"), 'theirs', '...and still never replaces anything');
-main::remove_folder($moved->{from});
+main::remove_folder($root, $moved->{from});
 ($retry) = grep { $_->{id} eq 'recover' } main::menu_items($state);    # on Landing, which is the first screen
 $retry->{run}->();
 finish();

@@ -21,7 +21,7 @@ sub finish {
     my $end = Time::HiRes::time() + 15;
     while (@{ $state->{tasks} } && Time::HiRes::time() < $end) { main::check_tasks($state->{tasks}); Time::HiRes::sleep(0.01) }
 }
-sub fresh { for my $path ($mods, $data) { main::remove_folder($path) if -e $path } make_folder($mods); game(0) }
+sub fresh { for my $path ($mods, $data) { main::remove_folder($root, $path) if -e $path } make_folder($mods); game(0) }
 sub off { my ($name, @needs) = @_; return make_mod("$mods/disabled", $name, @needs) }
 sub on { my ($name, @needs) = @_; return make_mod($mods, $name, @needs) }
 sub files { my $tree = tree($mods); return { map { $_ => $tree->{$_} } grep { !m{/\z} } keys %$tree } }
@@ -78,7 +78,7 @@ is(statuses(), 'A-Loop=on B-Loop=on', '...in one change');
 # A mod with no data folder
 fresh();
 on('A-Mod');
-main::remove_folder("$mods/plugins_data/A-Mod");
+main::remove_folder($mods, "$mods/plugins_data/A-Mod");
 toggle('A-Mod', 'disable');
 is(statuses(), 'A-Mod=off', 'a mod with one folder can be disabled');
 toggle('A-Mod', 'enable');
@@ -140,21 +140,21 @@ game(0);
 off('B-Needs');
 stops('two copies', qr/B-Needs needs attention.*enabled copy and a disabled copy/, 'B-Needs', 'disable');
 stops('two copies of a mod that needs it', qr/B-Needs needs attention/, 'A-Base', 'disable');
-main::remove_folder("$mods/plugins/B-Needs");
+main::remove_folder($mods, "$mods/plugins/B-Needs");
 stops('folders in different places', qr/B-Needs needs attention.*Some folders/, 'B-Needs', 'enable');
-main::remove_folder("$mods/disabled/plugins/B-Needs");
+main::remove_folder($mods, "$mods/disabled/plugins/B-Needs");
 on('B-Needs', 'A-Base-1.0.0');
-main::remove_folder("$mods/disabled/plugins_data/B-Needs");
+main::remove_folder($mods, "$mods/disabled/plugins_data/B-Needs");
 write_file("$mods/plugins/B-Needs/manifest.json", '{broken');
 stops('a manifest that cannot be read', qr/Cannot read the dependencies.*B-Needs/, 'A-Base', 'disable');
-main::remove_folder("$mods/plugins/B-Needs");
+main::remove_folder($mods, "$mods/plugins/B-Needs");
 
 # Links
 for my $test (['../../home/linked', 0], ["$root/home/linked", 1]) {
     my ($target, $works) = @$test;
     fresh();
     on('A-Link');
-    main::remove_folder("$root/home/linked") if -e "$root/home/linked";
+    main::remove_folder("$root/home", "$root/home/linked") if -e "$root/home/linked";
     rename "$mods/plugins/A-Link", "$root/home/linked" or die $!;
     symlink $target, "$mods/plugins/A-Link" or die $!;
     if (!$works) {

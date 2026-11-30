@@ -63,10 +63,10 @@ is($state->{activity}[0], undef, '...and the files are not checked again');
 for my $place ('', '/disabled') {
     my $name = $place ? 'P-Off' : 'P-On';
     make_mod("$mods$place", $name);
-    main::remove_folder("$mods$place/plugins_data/$name");
+    main::remove_folder($mods, "$mods$place/plugins_data/$name");
     same_files("only plugins$place", sub { ok(check(), 'a mod without a data folder can be checked') });
     is_deeply([sort keys %{ record($name)->{files} }], ['plugins/main.lua', 'plugins/manifest.json'], '...and recorded');
-    main::remove_folder("$mods$place/plugins/$name");
+    main::remove_folder($mods, "$mods$place/plugins/$name");
 }
 new_app();
 unlink "$data/mods.json", "$data/mods.json.backup";
@@ -168,10 +168,10 @@ for my $test (
     like(join(' ', map { $_->{text} } main::menu_items({ %$state, screens => [{ name => 'landing' }] })), qr/Problem: 1 mod with folders/, '...on Landing too');
     same_files("toggling $status", sub { main::toggle_selected($state) });
     like($state->{message}, qr/did not change this mod/, '...and the app never picks a copy');
-    main::remove_folder("$mods/$_") for @made;
+    main::remove_folder($mods, "$mods/$_") for @made;
 }
 make_mod("$mods/disabled", 'A-On');
-main::remove_folder("$mods/disabled/plugins_data/A-On");
+main::remove_folder($mods, "$mods/disabled/plugins_data/A-On");
 rename "$mods/plugins/A-On", "$root/home/plugins-A" or die $!;
 rename "$mods/disabled/plugins/A-On", "$root/home/other-A" or die $!;
 same_files('partial', sub { check() });

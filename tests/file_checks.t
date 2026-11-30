@@ -85,7 +85,7 @@ for my $name (sort keys %changes) {
     like(details('A-Mod'), qr/1 file changed since.*does not show that there is a problem/, '...and the app does not say what changed it');
     is_deeply($state->{records}{'A-Mod'}{files}, $record->{files}, '...and the record of its files stays');
     unlink $main, "$mods/plugins/A-Mod/pipe";
-    main::remove_folder("$mods/plugins_data/A-Mod/cache") if -e "$mods/plugins_data/A-Mod/cache";
+    main::remove_folder($mods, "$mods/plugins_data/A-Mod/cache") if -e "$mods/plugins_data/A-Mod/cache";
     write_file($main, "-- A-Mod\n");
 }
 write_file("$mods/config/A-Mod.cfg", 'changed');
@@ -136,7 +136,7 @@ is(check('Z-None'), "This mod is not installed.\n", 'a mod has to be installed')
 make_mod("$mods/disabled", 'A-Mod');
 main::check_mods($state);
 like(check('A-Mod'), qr/enabled copy and a disabled copy/, "a mod with two copies isn't checked, because either could be right");
-main::remove_folder("$mods/disabled/$_/A-Mod") for qw(plugins plugins_data);
+main::remove_folder($mods, "$mods/disabled/$_/A-Mod") for qw(plugins plugins_data);
 main::check_mods($state);
 
 # ---- Progress, links and special names ----
@@ -160,7 +160,7 @@ rename "$root/home/real", "$mods/plugins_data/A-Mod" or die $!;
 for my $name (special_names()) {
     write_file("$mods/plugins/A-Mod/$name/$name", 'x');
     is("@{ check('A-Mod')->{added} }", "plugins/$name/$name", 'finds the exact name: ' . substr $name, 0, 20);
-    main::remove_folder("$mods/plugins/A-Mod/$name");
+    main::remove_folder($mods, "$mods/plugins/A-Mod/$name");
 }
 
 # ---- From the app ----

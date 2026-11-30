@@ -36,7 +36,7 @@ my ($staging, %plan);
 sub fresh {
     for my $path ($mods, $data) {
         next unless -e $path;
-        main::remove_folder($path);
+        main::remove_folder($root, $path);
     }
     SafeTest::make_folder($mods);
     game(0);
@@ -192,7 +192,7 @@ kill 'KILL', $other;
 waitpid $other, 0;
 is(result(main::run_change($where, %plan)), 'complete 0', 'the lock ends if the other copy stops');
 is_new('after the other copy stops');
-main::remove_folder($data);
+main::remove_folder($root, $data);
 main::private_folder($data);
 symlink "$root/home/outside/file", "$data/change.lock" or die $!;
 ok(!eval { main::lock_changes($data); 1 }, "the lock can't be a link");

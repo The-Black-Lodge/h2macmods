@@ -2,6 +2,7 @@
 use strict;
 use warnings;
 use Test::More;
+use File::Basename ();
 use POSIX ();
 use Time::HiRes ();
 use SafeTest qw(setup load_app make_command make_folder read_file write_file special_names tree);
@@ -135,7 +136,7 @@ rejects("the manifest '$_'", qr/version is not clear/, undef, manifest => $_) fo
 rejects('a different bundle ID', qr/not the Mac version of Hades II/, sub { write_file("$app/Contents/Info.plist", plist('com.example.other', '1')) });
 rejects('a damaged Info.plist', qr/cannot read the version data/, sub { write_file("$app/Contents/Info.plist", 'x') });
 rejects('missing files', qr/files are not there/, sub { unlink "$app/Contents/MacOS/Hades II" or die $! });
-rejects('a missing game', qr/files are not there/, sub { main::remove_folder($app) });
+rejects('a missing game', qr/files are not there/, sub { main::remove_folder(File::Basename::dirname($app), $app) });
 rejects('a game outside its library', qr/not in its Steam library/, sub {
     rename $app, "$home/outside-$number" or die $!;
     symlink "$home/outside-$number", $app or die $!;

@@ -109,6 +109,25 @@ for my $bad ($data, "$data/downloads", "$data/downloads/", "$data/downloads/1-1/
     "$root/mods", "$data/downloads/1-1\n") {
     like(error(sub { main::remove_download_folder($data, $bad) }), qr/did not make/, 'never deletes: ' . substr($bad, length $root) =~ s/\n/ /gr);
 }
+
+# remove_folder needs a known limit folder, and never follows links or leaves the limit.
+write_file("$home/outside/keep", 'keep');
+my $made = main::new_download_folder($data);
+write_file("$made/file", 'x');
+like(error(sub { main::remove_folder($data, "$home/outside") }), qr/did not make/, 'remove_folder needs a path inside its limit');
+like(error(sub { main::remove_folder("$data/downloads", $data) }), qr/did not make/, '...and the path must be inside the limit, not the limit itself');
+symlink "$home/outside", "$made/escape" or die $!;
+main::remove_folder($data, $made);
+ok(!-e $made, 'remove_folder deletes a folder under its limit');
+is(read_file("$home/outside/keep"), 'keep', '...without following a link out of it');
+my $again = main::new_download_folder($data);
+write_file("$again/file", 'x');
+symlink "$again", "$data/downloads/link-dir" or die $!;
+like(error(sub { main::remove_folder($data, "$data/downloads/link-dir") }), qr/not a folder|kept/, 'remove_folder refuses a link');
+ok(-e "$again/file", '...and keeps the real folder');
+main::remove_folder($data, $again);
+unlink "$data/downloads/link-dir";
+
 symlink "$root/mods", "$data/downloads/1-1" or die $!;
 like(error(sub { main::remove_download_folder($data, "$data/downloads/1-1") }), qr/did not make/, 'never deletes through a link');
 unlink "$data/downloads/1-1" or die $!;
