@@ -146,7 +146,7 @@ Each row keeps all the Thunderstore data for its mod. Future filters and the det
 
 ## Plan
 
-We are planning the first public release. To see the plan, open the issue that has the `wayfinder:map` label. We will not build new features until all features have approved build tickets. Jowday will select the final appearance when the app is almost complete.
+The plan for the first public release is approved. The [map](https://github.com/The-Black-Lodge/h2macmods/issues/1) has links to the decisions and the build order. Build tickets with the `ready-for-agent` label are ready for an agent when their blockers are closed. Jowday will select the final appearance when the app is almost complete.
 
 - [docs/spec.md](docs/spec.md) tells what the first release must do.
 - [CONTEXT.md](CONTEXT.md) gives the meaning of project terms.
