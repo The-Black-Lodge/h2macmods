@@ -33,6 +33,12 @@ The change has an effect the next time that you start the game.
 
 ## 5. Problems
 
+### The mod list does not open
+
+1. Check your internet connection.
+2. Close the app.
+3. Start the app again.
+
 ### The app does not change a mod
 
 If Hades II is open, close it. Then try again.

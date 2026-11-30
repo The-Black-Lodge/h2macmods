@@ -14,7 +14,7 @@ Connect to the internet. Then open Terminal, go to the h2macmods folder, and run
 ./h2macmods
 ```
 
-The app downloads the mod list each time that it starts.
+The app opens immediately. Then it downloads the mod list in the background. A spinner shows that the app is working. You can close the app at any time. If the download fails, the app stays open and shows the cause.
 
 | Key | Function |
 |---|---|
@@ -127,10 +127,15 @@ The app continues to show the ✓ and ○ symbols. It also continues to highligh
 The script has separate sections for these functions:
 
 - Get the mod data
+- Run slow work in the background
 - Find and move installed mods
 - Keep the current selection
 - Show the list
 - Control Terminal
+
+The sections for functions must not control Terminal or draw on the screen. Thus, you can change the look without a change to the functions.
+
+Use `start_task` for slow work that does not change files. A task is a separate process. The app can stop it at any time. Do not use `start_task` to change mods.
 
 To change the app, edit these items near the top of the script:
 

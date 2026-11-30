@@ -116,4 +116,29 @@ press($app, 'q');
 is(finish($app), 0, 'a small window closes normally');
 is(settings($app->{pty}), $app->{before}, '...and puts back the terminal settings');
 
+# The app opens before the list arrives, and it still reads keys.
+{
+    local $main::COMMANDS{curl} = make_command('slow-curl', 'sleep 30;');
+    $app = start(24, 100);
+    ok(wait_for($app, qr/getting the mod list/), 'the app opens while the list loads');
+    ok(wait_for($app, qr{[-/\\|] The app is getting}), '...and shows that it is working');
+    my $began = time;
+    press($app, "\e");
+    press($app, 'q');
+    is(finish($app), 0, 'q works while the list loads');
+    cmp_ok(time - $began, '<', 5, '...right away');
+    is(settings($app->{pty}), $app->{before}, '...and puts back the terminal settings');
+}
+
+# Start the real script, not just its functions. Without a terminal it must stop before it does anything, and
+# it only gets that far if everything above main() is ready.
+{
+    my $script = $INC{'SafeTest.pm'} =~ s{tests/lib/SafeTest\.pm\z}{h2macmods}r;
+    open my $run, '-|', "/usr/bin/perl '$script' 2>&1 </dev/null" or die $!;
+    like(join('', <$run>), qr/^Run this app in a Terminal window\.$/, 'the script starts, then needs a terminal');
+    close $run;
+    my $source = SafeTest::read_file($script);
+    like($source, qr/^main\(\) unless caller;\n\n1;\n\z/m, 'main is the last thing in the script');
+}
+
 done_testing();

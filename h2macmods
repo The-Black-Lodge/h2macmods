@@ -12,6 +12,9 @@ BEGIN {
 }
 
 use JSON::PP ();
+use POSIX ();
+use Storable ();
+use Time::HiRes ();
 use Unicode::Collate ();
 
 my $LIST_URL   = 'https://thunderstore.io/c/hades-ii/api/v1/package/';
@@ -85,8 +88,6 @@ my %KEYS = (
     'q'     => 'quit',
 );
 
-main() unless caller;
-
 # ---- Thunderstore: no terminal code here ----
 
 # Returns every package. The endpoint sends them all in one response.
@@ -105,16 +106,33 @@ sub fetch_packages {
     return $packages;
 }
 
-# Turns packages into unsorted rows for the list. Installed mods are never hidden. Each row keeps its full
-# package.
+# Turns packages into unsorted rows for the list.
 sub make_rows {
     my ($packages, $installed) = @_;
+    return visible_rows(prepare_rows($packages), $installed);
+}
+
+# Returns the rows to show, with their current status. Installed mods are never hidden.
+sub visible_rows {
+    my ($all, $installed) = @_;
+    my @rows;
+    for my $row (@$all) {
+        my $package = $row->{package};
+        my $status  = $installed->{ $package->{full_name} };
+        next if !$status && ($package->{is_deprecated} || $package->{has_nsfw_content});
+        set_status($row, $status);
+        push @rows, $row;
+    }
+    return \@rows;
+}
+
+# Makes a row for every package. This is slow, so it runs in a background task. Each row keeps its full package.
+sub prepare_rows {
+    my ($packages) = @_;
     # Level 1 sorts alphabetically, ignoring capitals, accents, spaces and punctuation.
     my $collator = Unicode::Collate->new(level => 1);
     my @rows;
     for my $package (@$packages) {
-        my $is_installed = $installed->{ $package->{full_name} };
-        next if !$is_installed && ($package->{is_deprecated} || $package->{has_nsfw_content});
         my $latest = $package->{versions}[0] or next;
         (my $name = $package->{name}) =~ tr/_/ /;
         $name = clean($name);
@@ -133,7 +151,6 @@ sub make_rows {
             description => clean($latest->{description}),
             package     => $package,
         };
-        set_status($rows[-1], $is_installed);
     }
     return \@rows;
 }
@@ -154,6 +171,149 @@ sub clean {
     $text =~ s/[\p{Cc}\p{Cf}\s]+/ /g;
     $text =~ s/^ | $//g;
     return $text;
+}
+
+# ---- Background tasks: no terminal code here ----
+
+# A task is a separate process for slow work that doesn't change anything, so it's always safe to stop. It
+# sends messages back through a pipe. It can't draw on the screen or read keys.
+
+my $MAX_MESSAGE = 256 * 1024 * 1024;
+
+# Starts a task. $options has:
+#   text   => what the app is doing
+#   work   => the slow code. It gets a sub to report progress, called as ($done, $total) or ($text), and
+#             returns the result. If it can't finish, it dies with the reason.
+#   done   => called with the result
+#   failed => called with the reason
+sub start_task {
+    my ($tasks, %options) = @_;
+    pipe my $read, my $write or die "Cannot start a task: $!\n";
+    my $pid = fork;
+    die "Cannot start a task: $!\n" unless defined $pid;
+    if (!$pid) {
+        close $read;
+        run_task($write, $options{work});
+    }
+    close $write;
+    $read->blocking(0);
+    my $task = { %options, pid => $pid, pipe => $read, buffer => '', result => undef };
+    push @$tasks, $task;
+    return $task;
+}
+
+# The task's own process. It always ends here, so it never runs the rest of the app.
+sub run_task {
+    my ($write, $work) = @_;
+    my $sent = eval {
+        # Its own group, so Ctrl-C doesn't stop it directly and stopping it stops the programs it runs too.
+        POSIX::setpgid(0, 0);
+        @SIG{qw(INT TERM HUP WINCH)} = ('DEFAULT') x 4;
+        my %keep = map { $_ => 1 } qw(HOME PATH TMPDIR LANG https_proxy HTTPS_PROXY all_proxy ALL_PROXY no_proxy NO_PROXY);
+        delete @ENV{ grep { !$keep{$_} } keys %ENV };
+        open STDIN,  '<', '/dev/null' or die "Cannot open /dev/null: $!\n";
+        open STDOUT, '>', '/dev/null' or die "Cannot open /dev/null: $!\n";
+        open STDERR, '>', '/dev/null' or die "Cannot open /dev/null: $!\n";
+
+        my $report = sub { send_message($write, { progress => [@_] }) };
+        my $value;
+        my $message = eval { $value = $work->($report); 1 } ? { value => $value } : { error => "$@" };
+        send_message($write, $message);
+        1;
+    };
+    POSIX::_exit($sent ? 0 : 1);
+}
+
+# Each message is its length, then its data. Both ends are this script, so the data is safe to unpack.
+sub send_message {
+    my ($write, $message) = @_;
+    my $data = Storable::freeze($message);
+    $data = pack('N', length $data) . $data;
+    my $sent = 0;
+    while ($sent < length $data) {
+        my $count = syswrite $write, $data, length($data) - $sent, $sent;
+        next if !defined $count && $!{EINTR};
+        die "Cannot send the result: $!\n" unless defined $count;
+        $sent += $count;
+    }
+}
+
+# Reads new messages, and finishes tasks that have ended. Returns true if anything changed.
+sub check_tasks {
+    my ($tasks) = @_;
+    my $changed = 0;
+    for my $task (@$tasks) {
+        # Stop after a few reads, so a lot of data doesn't hold up the keys.
+        my $ended = 0;
+        for (1 .. 64) {
+            my $count = sysread $task->{pipe}, $task->{buffer}, 65536, length $task->{buffer};
+            next if !defined $count && $!{EINTR};
+            $ended = 1 if defined $count ? $count == 0 : !$!{EAGAIN};
+            last if !$count;
+        }
+        eval { $changed = 1 if read_messages($task); 1 } or do {
+            $task->{result} = { error => "The app cannot read the result of this task.\n" };
+            $ended = 1;
+        };
+        $task->{ended} = 1 if $ended;
+    }
+
+    my @ended = grep { $_->{ended} } @$tasks;
+    return $changed unless @ended;
+    @$tasks = grep { !$_->{ended} } @$tasks;
+    for my $task (@ended) {
+        end_task($task);
+        my $result = $task->{result} || { error => "The task stopped before it was complete. Try again.\n" };
+        exists $result->{error} ? $task->{failed}->($result->{error}) : $task->{done}->($result->{value});
+    }
+    return 1;
+}
+
+sub read_messages {
+    my ($task) = @_;
+    my $found = 0;
+    while (length $task->{buffer} >= 4) {
+        my $size = unpack 'N', $task->{buffer};
+        die "The message is too large\n" if $size > $MAX_MESSAGE;
+        last if length $task->{buffer} < 4 + $size;
+        my $message = Storable::thaw(substr $task->{buffer}, 4, $size);
+        substr($task->{buffer}, 0, 4 + $size) = '';
+        die "The message is not valid\n" unless ref $message eq 'HASH';
+        $found = 1;
+        if (!$message->{progress}) {
+            $task->{result} = $message;
+        }
+        elsif (@{ $message->{progress} } == 2) {
+            @$task{qw(count total)} = @{ $message->{progress} };
+        }
+        else {
+            $task->{text} = $message->{progress}[0];
+            delete @$task{qw(count total)};
+        }
+    }
+    return $found;
+}
+
+# Stops the task's whole group, including programs it started, and waits for it.
+sub end_task {
+    my ($task) = @_;
+    close $task->{pipe};
+    my $pid = $task->{pid};
+    kill 'KILL', -$pid or kill 'KILL', $pid;
+    waitpid $pid, 0;
+}
+
+sub stop_tasks {
+    my ($tasks) = @_;
+    end_task($_) for splice @$tasks;
+}
+
+# How much of the task is done, from 0 to 100, or undef if the total isn't known.
+sub task_percent {
+    my ($task) = @_;
+    my ($count, $total) = @$task{qw(count total)};
+    return unless defined $count && $total && $total > 0;
+    return $count <= 0 ? 0 : $count >= $total ? 100 : int(100 * $count / $total);
 }
 
 # ---- Installed mods ----
@@ -333,6 +493,27 @@ sub list_some {
 }
 
 # ---- State ----
+
+# Gets the mod list in the background. The list is empty until it arrives.
+sub load_list {
+    my ($state) = @_;
+    start_task($state->{tasks},
+        text => 'The app is getting the mod list from Thunderstore',
+        work => sub { prepare_rows(fetch_packages()) },
+        done => sub {
+            my ($all) = @_;
+            my $installed = eval { find_installed($state->{root}) };
+            if (!$installed) {
+                $state->{message} = clean($@);
+                return;
+            }
+            $state->{total} = @$all;
+            $state->{rows}  = visible_rows($all, $installed);
+            sort_rows($state);
+        },
+        failed => sub { $state->{message} = clean("$_[0] To try again, close the app and start it again.") },
+    );
+}
 
 # Sorts the rows by the current sort and goes back to the top of the list.
 sub sort_rows {
@@ -518,12 +699,25 @@ sub render_list {
             :                                  format_row($layout, $width, $row, 1);
     }
     my $position = @$rows ? $state->{selected} + 1 : 0;
+    my ($task) = @{ $state->{tasks} };
     push @lines, $state->{dialog}
         ? paint('help', fit('Left/Right: select  Enter: confirm  Up/Down: scroll  Esc: cancel', $width))
         : $state->{message}
         ? paint('message', fit($state->{message}, $width))
+        : $task
+        ? paint('message', fit(format_task($task, $state->{spin}), $width))
         : paint('help', fit("$position/" . @$rows . "  Up/Down PgUp/PgDn Home/End: move  Space: enable/disable  Tab: sort  q: quit", $width));
     return @lines;
+}
+
+# A bar if the total is known, or a spinner if it isn't.
+sub format_task {
+    my ($task, $spin) = @_;
+    my $percent = task_percent($task);
+    my $text = clean($task->{text});
+    return substr('|/-\\', ($spin || 0) % 4, 1) . " $text" unless defined $percent;
+    my $full = int($percent / 10);
+    return '[' . '#' x $full . '-' x (10 - $full) . "] $percent% $text";
 }
 
 # Returns the dialog as (top, left, lines), to draw over the list. top and left count from 1.
@@ -697,24 +891,29 @@ sub text_width {
 
 # ---- Terminal ----
 
+my $last_key = 0;    # when the last key arrived
+
 sub terminal_size {
     my ($height, $width) = split ' ', (`$COMMANDS{stty} size` || '');
     return ($width || 80, $height || 24);
 }
 
-# Waits for input and returns the actions for the keys pressed, or none after a short wait.
+# Waits a short time for keys or task messages, and returns the actions for any keys pressed.
 sub read_actions {
-    my ($buffer) = @_;
+    my ($buffer, @pipes) = @_;
     my $ready = '';
-    vec($ready, fileno(STDIN), 1) = 1;
+    vec($ready, fileno($_), 1) = 1 for \*STDIN, @pipes;
     my $found = select($ready, undef, undef, 0.25);
-    if ($found == 0) {
-        # Nothing followed, so this was the Esc key, not the start of another key.
+    return if $found < 0;
+    if (!$found || !vec($ready, fileno(STDIN), 1)) {
+        # If nothing follows it in time, this is the Esc key, not the start of another key. Tasks can end the
+        # wait early, so check the time.
+        return if !length $$buffer || Time::HiRes::time() - $last_key < 0.25;
         my $escape = $$buffer eq "\e";
         $$buffer = '';
         return $escape ? 'escape' : ();
     }
-    return if $found < 0;
+    $last_key = Time::HiRes::time();
 
     my $got = sysread STDIN, $$buffer, 1024, length $$buffer;
     return if !defined $got && $!{EINTR};
@@ -750,7 +949,14 @@ sub run {
                 print map { "\e[" . ($top + $_) . ";${left}H$box[$_]" } 0 .. $#box;
             }
         }
-        for my $action (read_actions(\$buffer)) {
+        my @actions = read_actions(\$buffer, map { $_->{pipe} } @{ $state->{tasks} });
+        $redraw = 1 if check_tasks($state->{tasks});
+        my $now = int(Time::HiRes::time() * 4);
+        if (@{ $state->{tasks} } && $now != $state->{spin}) {
+            $state->{spin} = $now;
+            $redraw = 1;
+        }
+        for my $action (@actions) {
             my $before = $state->{dialog};
             handle_action($state, $action, page_size($height));
             $redraw = 1;
@@ -765,31 +971,34 @@ sub main {
     $| = 1;
     die "Run this app in a Terminal window.\n" unless -t STDIN && -t STDOUT;
 
-    my $installed = find_installed($MOD_ROOT);
-    print "The app is getting the mod list from Thunderstore...\n";
-    my $packages = fetch_packages();
+    find_installed($MOD_ROOT);    # stop now if the mod folder can't be read
     my $state = {
-        rows     => make_rows($packages, $installed),
+        rows     => [],
+        tasks    => [],
+        spin     => 0,
         root     => $MOD_ROOT,
-        total    => scalar @$packages,
+        total    => 0,
         message  => '',
         dialog   => undef,
         sort     => 0,
         selected => 0,
         top      => 0,
     };
-    sort_rows($state);
 
     chomp(my $saved = `$COMMANDS{stty} -g`);
     die "Cannot read the terminal settings.\n" unless $saved;
     # Ctrl-Z is off because it would leave the terminal in this state.
     system $COMMANDS{stty}, qw(-icanon -echo min 1 time 0 susp undef dsusp undef);
     print "\e[?1049h\e[?25l\e[?7l";    # separate screen, no cursor, no line wrapping
-    my $ok    = eval { run($state); 1 };
+    my $ok    = eval { load_list($state); run($state); 1 };
     my $error = $@;
+    stop_tasks($state->{tasks});
     print "\e[?7h\e[?25h\e[?1049l";
     system $COMMANDS{stty}, $saved;
     die $error unless $ok;
 }
+
+# This is last, so everything above is ready when the app starts.
+main() unless caller;
 
 1;
