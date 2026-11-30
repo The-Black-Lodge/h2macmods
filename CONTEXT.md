@@ -34,8 +34,8 @@ A mod that changes the game's own content files, such as one installed with modi
 _Avoid_: Nexus mod (where a mod came from doesn't say how it was made)
 
 **Clean install**:
-A Hades II install with no changes or leftover files from old-style mods.
-_Avoid_: verified install (Steam's file check doesn't remove every extra file)
+A Hades II install whose own files are intact, apart from the one h2macos replaces. Leftovers such as a `Mods/` folder or the modimporter script don't matter.
+_Avoid_: vanilla install, unmodded install
 
 ### Compatibility
 
