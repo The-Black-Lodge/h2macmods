@@ -63,6 +63,14 @@ An installed mod has a folder in `plugins/` or `disabled/plugins/`. The name of 
 
 The app examines these folders when it starts. It also examines them when you enable or disable a mod.
 
+h2macos does not use `H2_MOD_ROOT`. If you set it to a different folder, the top line of the app shows this.
+
+## App data
+
+The app has a private folder for its data: `~/Library/Application Support/h2macmods`. This folder is separate from the mods, h2macos, and the game. Only your Mac user can open it. At this time, the app does not save data in this folder.
+
+The app saves each record in one step. It keeps a backup of the last good copy. If the app cannot read a record, it does not guess or replace it. If a newer app version saved the record, an older version does not replace it.
+
 ## Enable or disable a mod
 
 **Warning: make a backup of your saves before you disable a mod. If a save uses the mod, the change can cause problems with the save.**
@@ -128,6 +136,7 @@ The script has separate sections for these functions:
 
 - Get the mod data
 - Run slow work in the background
+- Save private app data
 - Find and move installed mods
 - Keep the current selection
 - Show the list

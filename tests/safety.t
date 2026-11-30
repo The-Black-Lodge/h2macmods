@@ -40,8 +40,16 @@ ok(main->can('fetch_packages'), 'the app loads with safe paths');
 write_file("$root/mods/plugins/A-Mod/main.lua", 'mod');
 ok(!eval { main::make_folder("$outside/made"); 1 }, "the app can't make a folder outside");
 ok(!eval { main::move_mod('A-Mod', "$root/mods", $outside, 'plugins'); 1 }, "the app can't move a mod outside");
+ok(!eval { main::replace_private_file("$outside/saved", 'x'); 1 }, "the app can't save a file outside");
+ok(!eval { main::private_folder($outside . '/private'); 1 }, "the app can't make a private folder outside");
 is(read_file("$root/mods/plugins/A-Mod/main.lua"), 'mod', '...and the mod is still there');
 is_deeply(tree($outside), {}, '...with nothing made outside');
+
+# Plain open can't be checked, so the app only uses it to read, or for its own pipes and /dev/null.
+my $plain_write = qr{\bopen\b[^;\n]*?['"](?:>|\+<)[^'"\n]*['"]\s*+,\s*+(?!'/dev/null')};
+like(q{open my $file, '>:raw', $path or die;}, $plain_write, 'a plain write can be found');
+unlike(read_file($INC{'SafeTest.pm'} =~ s{tests/lib/SafeTest\.pm\z}{h2macmods}r), $plain_write,
+    'the app never writes a file with plain open');
 
 # Programs can only run through %COMMANDS, and the tests replace all of them except stty.
 my $source = read_file($INC{'SafeTest.pm'} =~ s{tests/lib/SafeTest\.pm\z}{h2macmods}r);

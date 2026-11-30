@@ -11,6 +11,11 @@ BEGIN {
     }
 }
 
+use Cwd ();
+use Digest::SHA ();
+use Fcntl ();
+use File::Basename ();
+use IO::Handle ();
 use JSON::PP ();
 use POSIX ();
 use Storable ();
@@ -19,7 +24,9 @@ use Unicode::Collate ();
 
 my $LIST_URL   = 'https://thunderstore.io/c/hades-ii/api/v1/package/';
 my $USER_AGENT = 'mod-browser';
-my $MOD_ROOT   = $ENV{H2_MOD_ROOT} || "$ENV{HOME}/Library/Application Support/h2macos";
+my $DATA_ROOT  = "$ENV{HOME}/Library/Application Support/h2macmods";
+my $LOADER_ROOT = "$ENV{HOME}/Library/Application Support/h2macos";    # h2macos always uses this mod folder
+my $MOD_ROOT   = $ENV{H2_MOD_ROOT} || $LOADER_ROOT;
 
 # Every program that the app runs. The automatic tests replace these with test versions.
 our %COMMANDS = (
@@ -314,6 +321,193 @@ sub task_percent {
     my ($count, $total) = @$task{qw(count total)};
     return unless defined $count && $total && $total > 0;
     return $count <= 0 ? 0 : $count >= $total ? 100 : int(100 * $count / $total);
+}
+
+# ---- App data: no terminal code here ----
+
+# Records are JSON files in the app's own private folder:
+#   kind   => the record's name, so one can't be mistaken for another
+#   format => the format it was saved in
+#   reader => the oldest format that can still read it. Only raise it if older versions can't use the data.
+#   sha256 => a checksum of data, to find damage. It doesn't show who saved the file.
+#   data   => the data. Keep any keys you don't recognize: they may be from a newer version.
+# NAME.json.backup is the last good copy before the current one. NAME.format-N.json is the last copy in an older
+# format. It's never restored automatically, because that could lose newer records.
+
+my $MAX_RECORD = 64 * 1024 * 1024;
+
+# Makes a folder that only this Mac user can open, or checks one that's already there. Its parent must exist.
+sub private_folder {
+    my ($path) = @_;
+    if (!mkdir $path, 0700) {
+        die "Cannot make $path: $!\n" unless $!{EEXIST};
+    }
+    my @info = lstat $path or die "Cannot read $path: $!\n";
+    die "$path is not a folder. The app did not change it.\n" unless -d _;    # lstat, so links aren't allowed
+    die "$path belongs to a different Mac user. The app did not change it.\n" unless $info[4] == $>;
+    if (($info[2] & 07777) != 0700) {
+        chmod 0700, $path or die "Cannot make $path private: $!\n";
+    }
+    return $path;
+}
+
+# Returns a hash with a status and, if it can be used, the data:
+#   ok         => the current copy is good
+#   backup     => the current copy is missing or damaged, so this is the backup
+#   missing    => nothing has been saved
+#   damaged    => no copy can be used. Don't change whatever the record describes.
+#   too_new    => a newer version saved it, and this version can't read it
+#   unreadable => macOS can't open a copy, so it may still be good
+sub load_record {
+    my ($folder, $name, $format) = @_;
+    my $current = read_record("$folder/$name.json", $name, $format);
+    return $current if $current->{status} =~ /^(?:ok|too_new|unreadable)$/;
+    my $backup = read_record("$folder/$name.json.backup", $name, $format);
+    return { %$backup, status => 'backup' } if $backup->{status} eq 'ok';
+    return $backup if $backup->{status} =~ /^(?:too_new|unreadable)$/;
+    return { status => $current->{status} eq 'missing' && $backup->{status} eq 'missing' ? 'missing' : 'damaged' };
+}
+
+sub read_record {
+    my ($path, $name, $format) = @_;
+    my $bytes = eval { read_private_file($path) };
+    return { status => 'unreadable', error => $@ } if $@;
+    return { status => 'missing' } unless defined $bytes;
+
+    my $record = eval { JSON::PP->new->utf8->decode($bytes) };
+    return { status => 'damaged' } unless ref $record eq 'HASH' && ($record->{kind} || '') eq $name
+        && !grep { !defined $record->{$_} || ref $record->{$_} || $record->{$_} !~ /^[1-9][0-9]{0,8}\z/ } qw(format reader);
+    return { status => 'too_new', format => $record->{format} } if $record->{reader} > $format;
+    return { status => 'damaged' } unless exists $record->{data} && defined $record->{sha256}
+        && $record->{sha256} eq record_checksum($record);
+    return { status => 'ok', format => $record->{format}, data => $record->{data}, bytes => $bytes };
+}
+
+sub record_checksum {
+    my ($record) = @_;
+    my %signed = map { $_ => $record->{$_} } qw(kind format reader data);
+    # As text, so it's the same before saving and after loading.
+    $signed{$_} = "$signed{$_}" for qw(format reader);
+    return Digest::SHA::sha256_hex(JSON::PP->new->utf8->canonical->encode(\%signed));
+}
+
+# Saves a record in one step. If it dies, the current copy hasn't changed, or it's the new one and is complete.
+# $reader is the oldest format that can read this data, and is $format unless it's set.
+sub save_record {
+    my ($folder, $name, $format, $data, $reader) = @_;
+    $reader ||= $format;
+    my $path    = "$folder/$name.json";
+    my $current = read_record($path, $name, $format);
+    my $backup  = read_record("$path.backup", $name, $format);
+    for my $copy ($current, $backup) {
+        die "A newer version of h2macmods saved $name. The app did not change it.\n" if $copy->{status} eq 'too_new';
+        die $copy->{error} if $copy->{status} eq 'unreadable';
+    }
+    # An older version can read some newer formats, but saving would lose the parts it doesn't know about.
+    my ($good) = grep { $_->{status} eq 'ok' } $current, $backup;
+    die "A newer version of h2macmods saved $name. The app did not change it.\n" if $good && $good->{format} > $format;
+
+    my $record = { kind => $name, format => $format, reader => $reader, data => $data };
+    my $json   = JSON::PP->new->utf8->canonical->pretty;
+    # Decode it first, so the checksum is for exactly what will be loaded.
+    $record = JSON::PP->new->utf8->decode($json->encode($record));
+    $record->{sha256} = record_checksum($record);
+    my $bytes = $json->encode($record);
+    die "The $name record is too large to save.\n" if length $bytes > $MAX_RECORD;
+
+    replace_private_file("$folder/$name.format-$good->{format}.json", $good->{bytes})
+        if $good && $good->{format} < $format;
+    replace_private_file("$path.backup", $current->{bytes}) if $current->{status} eq 'ok';
+    replace_private_file($path, $bytes);
+    return 1;
+}
+
+# Returns the file's bytes, or undef if there's no file.
+sub read_private_file {
+    my ($path) = @_;
+    # O_NONBLOCK so a pipe with this name can't make the app wait forever.
+    sysopen my $file, $path, Fcntl::O_RDONLY() | Fcntl::O_NOFOLLOW() | Fcntl::O_NONBLOCK() or do {
+        return undef if $!{ENOENT};
+        die "Cannot open $path: $!\n";
+    };
+    binmode $file;
+    die "Cannot read $path: it is not a file\n" unless -f $file;
+    die "Cannot read $path: it is too large\n" if -s $file > $MAX_RECORD;
+    my $bytes = '';
+    while (1) {
+        my $count = sysread $file, $bytes, 1024 * 1024, length $bytes;
+        next if !defined $count && $!{EINTR};
+        die "Cannot read $path: $!\n" unless defined $count;
+        last if !$count;
+        die "Cannot read $path: it is too large\n" if length $bytes > $MAX_RECORD;
+    }
+    return $bytes;
+}
+
+# Writes and checks a new file, then puts it in place in one step. If it fails, the old file doesn't change.
+sub replace_private_file {
+    my ($path, $bytes) = @_;
+    my $new = sprintf '%s.new-%d-%d', $path, $$, int(Time::HiRes::time() * 1_000_000);
+    sysopen my $file, $new, Fcntl::O_WRONLY() | Fcntl::O_CREAT() | Fcntl::O_EXCL() | Fcntl::O_NOFOLLOW(), 0600
+        or die "Cannot save $path: $!\n";
+    my $saved = eval {
+        binmode $file;
+        write_all($file, $bytes);
+        $file->sync or die "$!\n";
+        close $file or die "$!\n";
+        my $check = read_private_file($new);
+        die "the saved data is not correct\n" unless defined $check && $check eq $bytes;
+        rename $new, $path or die "$!\n";
+        1;
+    };
+    if (!$saved) {
+        chomp(my $error = $@);
+        unlink $new;
+        die "Cannot save $path: $error\n";
+    }
+    # Make sure the new name is saved too. The file is already in place, so an error here changes nothing.
+    if (sysopen my $folder, File::Basename::dirname($path), Fcntl::O_RDONLY()) {
+        $folder->sync;
+    }
+    return 1;
+}
+
+sub write_all {
+    my ($file, $bytes) = @_;
+    my $written = 0;
+    while ($written < length $bytes) {
+        my $count = syswrite $file, $bytes, length($bytes) - $written, $written;
+        next if !defined $count && $!{EINTR};
+        die "$!\n" unless defined $count;
+        $written += $count;
+    }
+}
+
+# Whether the app is using a different mod folder from h2macos.
+sub uses_other_mod_root {
+    my ($mod_root, $loader_root) = @_;
+    my @mod    = stat $mod_root;
+    my @loader = stat $loader_root;
+    return "$mod[0]:$mod[1]" ne "$loader[0]:$loader[1]" if @mod && @loader;
+    return 1 if @mod || @loader;
+    s{/+\z}{} for $mod_root, $loader_root;
+    return $mod_root ne $loader_root;
+}
+
+# Makes a private folder where new mod files can be prepared. It has to be on the same disk as the mod folder,
+# so they can be renamed into place, and somewhere h2macos doesn't look. Both folders must already exist.
+sub staging_folder {
+    my ($data_root, $mod_root) = @_;
+    my $real = Cwd::realpath($mod_root);
+    my $disk = defined $real ? (stat $real)[0] : undef;
+    die "Cannot open the mod folder: $mod_root\n" unless defined $disk;
+    for my $path ("$data_root/staging", File::Basename::dirname($real) . '/.h2macmods-staging') {
+        my $parent_disk = (stat File::Basename::dirname($path))[0];
+        next unless defined $parent_disk && $parent_disk == $disk;
+        private_folder($path);
+        return $path if (stat $path)[0] == $disk;
+    }
+    die "The app cannot prepare files on the same disk as the mod folder.\n";
 }
 
 # ---- Installed mods ----
@@ -687,9 +881,10 @@ sub render_list {
     $installed .= " installed" . ($off ? ", $off disabled" : '');
 
     my $sort = $SORTS[ $state->{sort} ];
+    my $other = $state->{other_root} ? 'h2macos does not use this mod folder | ' : '';
     my $layout = [lay_out($width, $sort->{column})];
     my @lines = (
-        paint('title', fit("Sort: $sort->{title} | " . @$rows . " shown ($installed), $hidden hidden", $width)),
+        paint('title', fit("${other}Sort: $sort->{title} | " . @$rows . " shown ($installed), $hidden hidden", $width)),
         format_headings($layout, $width, $sort->{column}),
     );
     for my $i ($state->{top} .. $state->{top} + $page - 1) {
@@ -977,6 +1172,7 @@ sub main {
         tasks    => [],
         spin     => 0,
         root     => $MOD_ROOT,
+        other_root => uses_other_mod_root($MOD_ROOT, $LOADER_ROOT),
         total    => 0,
         message  => '',
         dialog   => undef,

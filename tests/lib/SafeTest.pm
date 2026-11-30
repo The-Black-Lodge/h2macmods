@@ -7,6 +7,7 @@ use warnings;
 use Carp ();
 use Cwd ();
 use Encode ();
+use Fcntl ();
 use File::Basename ();
 use File::Temp ();
 use JSON::PP ();
@@ -25,6 +26,17 @@ BEGIN {
     *CORE::GLOBAL::rename = sub ($$) { guard_path($_) for @_[0, 1]; CORE::rename($_[0], $_[1]) };
     *CORE::GLOBAL::mkdir = sub (_;$) { guard_path($_[0]); @_ > 1 ? CORE::mkdir($_[0], $_[1]) : CORE::mkdir($_[0]) };
     *CORE::GLOBAL::rmdir = sub (_) { guard_path($_[0]); CORE::rmdir($_[0]) };
+    *CORE::GLOBAL::chmod = sub (@) { my ($mode, @paths) = @_; guard_path($_) for @paths; CORE::chmod($mode, @paths) };
+    *CORE::GLOBAL::sysopen = sub (*$$;$) {
+        my ($flags, $mode) = @_[2, 3];
+        my $writes = Fcntl::O_WRONLY() | Fcntl::O_RDWR() | Fcntl::O_CREAT() | Fcntl::O_TRUNC();
+        if ($flags & $writes) {
+            guard_path($_[1]);
+            # Opening a link would change whatever it points to.
+            Carp::croak("Unsafe test path: $_[1] is a link") if -l $_[1];
+        }
+        return defined $mode ? CORE::sysopen($_[0], $_[1], $flags, $mode) : CORE::sysopen($_[0], $_[1], $flags);
+    };
     *CORE::GLOBAL::unlink = sub (@) { my @paths = @_ ? @_ : ($_); guard_path($_) for @paths; CORE::unlink(@paths) };
 }
 
