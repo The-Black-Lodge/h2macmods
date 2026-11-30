@@ -159,6 +159,7 @@ The app continues to show the ✓ and ○ symbols. It also continues to highligh
 
 The script has separate sections for these functions:
 
+- Download data safely
 - Get the mod data
 - Run slow work in the background
 - Save private app data
@@ -169,6 +170,8 @@ The script has separate sections for these functions:
 - Control Terminal
 
 The sections for functions must not control Terminal or draw on the screen. Thus, you can change the look without a change to the functions.
+
+Use `fetch_text` or `fetch_file` in a background task for each download. Both use `fetch`, which permits only HTTPS. It needs a size limit and a time limit. Use `start_download` to save a file in a private temporary folder. If the download fails or the user cancels it, the app deletes that folder.
 
 Use `start_activity` for slow work that does not change files. It uses `start_task`, and it shows the task in Activity. A task is a separate process. The app can stop it at any time. Do not use these functions to change mods.
 

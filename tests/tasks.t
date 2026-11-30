@@ -140,7 +140,7 @@ sub load {
     while (@{ $state->{tasks} } && time < $end) { main::check_tasks($state->{tasks}); Time::HiRes::sleep(0.01) }
 }
 load();
-like($state->{message}, qr/cannot get the mod list.*start it again/, 'a failed list gives the cause and the next step');
+like($state->{message}, qr/cannot download the mod list.*start it again/, 'a failed list gives the cause and the next step');
 write_file("$root/list.json", JSON::PP->new->utf8->encode([
     package_data('B-Two'), package_data('A-One'), package_data('C-Three', is_deprecated => JSON::PP::true),
 ]));

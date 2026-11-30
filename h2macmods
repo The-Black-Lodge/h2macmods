@@ -160,19 +160,164 @@ my %KEYS = (
     'a'     => 'activity',
 );
 
+# ---- Downloads: no terminal code here ----
+
+# Every request the app makes goes through fetch. Only call it in a task, because it can be slow.
+
+my %CURL_ERRORS = (
+    5  => 'Check your internet connection',
+    6  => 'Check your internet connection',
+    7  => 'Check your internet connection',
+    22 => 'The website did not supply the file',
+    28 => 'The download took too much time',
+    35 => 'The app cannot make a secure connection',
+    47 => 'The website sent the app to too many addresses',
+    60 => 'The app cannot make a secure connection',
+    63 => 'The file is too large',
+);
+
+# Downloads a file, calling $sink with each part. It dies unless all of it arrives. %options has:
+#   what    => what it is, for errors
+#   max     => the most bytes to accept, after any compression is removed
+#   seconds => the most time to take
+#   size    => the exact size, if it's known
+#   report  => called with the progress (see start_task)
+#   compressed => whether the website can compress it
+sub fetch {
+    my ($url, $sink, %options) = @_;
+    my ($what, $max, $seconds, $size) = @options{qw(what max seconds size)};
+    my $stop = sub { die "The app cannot download $what. $_[0].\n" };
+    $stop->('The address is not a safe HTTPS address') unless $url =~ m{\Ahttps://[a-z0-9.-]+(?::[0-9]+)?(?:[/?][!-~]*)?\z}i;
+    $stop->('The limits are not set') unless $max && $seconds;
+    $stop->('The file is too large') if defined $size && $size > $max;
+
+    # -q ignores ~/.curlrc, which could add personal headers. --globoff stops [] and {} making more requests.
+    my $pid = open my $curl, '-|', $COMMANDS{curl}, '-q', '-fsL', '--globoff',
+        ($options{compressed} ? '--compressed' : ()),
+        '--proto', '=https', '--proto-redir', '=https', '--max-redirs', '5', '--tlsv1.2',
+        '--connect-timeout', '15', '--max-time', $seconds, '--max-filesize', $max,
+        '-A', $USER_AGENT, '--url', $url;
+    $stop->("curl did not start: $!") unless $pid;
+    binmode $curl;
+
+    my $got = 0;
+    my $ok  = eval {
+        my $end = Time::HiRes::time() + $seconds + 5;
+        while (1) {
+            # curl has its own time limit. This is in case it stops responding.
+            my $ready = '';
+            vec($ready, fileno($curl), 1) = 1;
+            my $left  = $end - Time::HiRes::time();
+            my $found = $left > 0 ? select($ready, undef, undef, $left) : 0;
+            next if $found < 0 && $!{EINTR};
+            $stop->($CURL_ERRORS{28}) if $found <= 0;
+
+            my $count = sysread $curl, my $part, 65536;
+            next if !defined $count && $!{EINTR};
+            $stop->("The app cannot read the data: $!") unless defined $count;
+            last if !$count;
+            $got += $count;
+            $stop->($CURL_ERRORS{63}) if $got > $max || (defined $size && $got > $size);
+            $sink->($part);
+            $options{report}->($got, $size) if $options{report} && $size;
+        }
+        1;
+    };
+    my $error = $@;
+    kill 'KILL', $pid if !$ok;    # or close would wait for it
+    close $curl;
+    my $status = $?;
+    die $error if !$ok;
+    $stop->($CURL_ERRORS{ $status >> 8 } || 'curl stopped with error ' . ($status >> 8 || $status)) if $status;
+    $stop->('The file is not complete') if defined $size && $got != $size;
+    return $got;
+}
+
+# Downloads something small enough to keep in memory, and returns its bytes.
+sub fetch_text {
+    my ($url, %options) = @_;
+    my $bytes = '';
+    fetch($url, sub { $bytes .= $_[0] }, %options, compressed => 1);
+    return $bytes;
+}
+
+# Downloads a new private file. If it fails, it deletes the part it saved.
+sub fetch_file {
+    my ($url, $path, %options) = @_;
+    sysopen my $file, $path, Fcntl::O_WRONLY() | Fcntl::O_CREAT() | Fcntl::O_EXCL() | Fcntl::O_NOFOLLOW(), 0600
+        or die "Cannot save $path: $!\n";
+    binmode $file;
+    my $ok = eval {
+        fetch($url, sub { eval { write_all($file, $_[0]); 1 } or die "Cannot save $path: $@" }, %options);
+        close $file or die "Cannot save $path: $!\n";
+        1;
+    };
+    if (!$ok) {
+        my $error = $@;
+        unlink $path;
+        die $error;
+    }
+    return $path;
+}
+
+# Makes a private folder for one download, inside the app's own folder. Its name starts with this app's process
+# ID, so another copy of the app won't delete it.
+sub new_download_folder {
+    my ($data_root) = @_;
+    private_folder($data_root);
+    private_folder("$data_root/downloads");
+    my $path = sprintf '%s/downloads/%d-%d', $data_root, $$, int(Time::HiRes::time() * 1_000_000);
+    mkdir $path, 0700 or die "Cannot make $path: $!\n";
+    return $path;
+}
+
+# Deletes a folder made by new_download_folder, and nothing else.
+sub remove_download_folder {
+    my ($data_root, $path) = @_;
+    die "The app did not make this folder: $path\n"
+        unless index($path, "$data_root/downloads/") == 0
+        && substr($path, length "$data_root/downloads/") =~ /\A[0-9]+-[0-9]+\z/;
+    # Every folder above it has to be a real one, so this can't go somewhere else through a link.
+    for my $folder ($data_root, "$data_root/downloads", $path) {
+        my @info = lstat $folder or return;
+        die "The app did not make this folder: $folder\n" unless -d _ && $info[4] == $>;
+    }
+    remove_folder($path);
+}
+
+# Deletes a folder and everything in it. Links are deleted, not followed. Check the path before calling this.
+sub remove_folder {
+    my ($path) = @_;
+    opendir my $folder, $path or die "Cannot open $path: $!\n";
+    my @names = grep { !/\A\.\.?\z/ } readdir $folder;
+    closedir $folder;
+    for my $name (@names) {
+        my $item = "$path/$name";
+        lstat $item;
+        if (-d _) { remove_folder($item) }
+        else      { unlink $item or die "Cannot delete $item: $!\n" }
+    }
+    rmdir $path or die "Cannot delete $path: $!\n";
+}
+
+# Deletes this app's download folders, or with no $pid, ones left by copies of the app that aren't running.
+sub clean_downloads {
+    my ($data_root, $pid) = @_;
+    opendir my $folder, "$data_root/downloads" or return;
+    for my $name (readdir $folder) {
+        my ($owner) = $name =~ /\A([0-9]+)-[0-9]+\z/ or next;
+        next unless defined $pid ? $owner == $pid : !kill(0, $owner) && $!{ESRCH};
+        # It's only temporary files, so try again next time if this doesn't work.
+        eval { remove_download_folder($data_root, "$data_root/downloads/$name") };
+    }
+}
+
 # ---- Thunderstore: no terminal code here ----
 
 # Returns every package. The endpoint sends them all in one response.
 sub fetch_packages {
-    # -q ignores ~/.curlrc, which could add personal headers.
-    open my $curl, '-|', $COMMANDS{curl}, '-q', '-fsSL', '--compressed',
-        '--proto', '=https', '--proto-redir', '=https', '--max-time', '30',
-        '-A', $USER_AGENT, $LIST_URL
-        or die "Cannot run curl: $!\n";
-    binmode $curl;
-    my $json = do { local $/; <$curl> };
-    close $curl or die "The app cannot get the mod list from Thunderstore. Check your connection and try again.\n";
-
+    my ($report) = @_;
+    my $json = fetch_text($LIST_URL, what => 'the mod list', max => 64 * 1024 * 1024, seconds => 60, report => $report);
     my $packages = eval { JSON::PP->new->utf8->decode($json) };
     die "The app cannot read the mod list from Thunderstore.\n" unless ref $packages eq 'ARRAY';
     return $packages;
@@ -889,13 +1034,41 @@ sub cancel_activity {
     }
 }
 
+# Downloads a file in the background, and shows it in Activity. $options is the same as for fetch, plus:
+#   text   => what the app is doing
+#   url, name => the address, and the name to save it as
+#   done   => called with the file's path and its folder. Use remove_download_folder when you've finished.
+#   failed => called with the reason
+# If it fails or is canceled, its folder is deleted. Nothing outside it changes.
+sub start_download {
+    my ($state, %options) = @_;
+    die "The file name is not safe.\n" unless $options{name} =~ /\A[A-Za-z0-9_][A-Za-z0-9._-]*\z/;
+    my $folder = new_download_folder($state->{data_root});
+    my $path   = "$folder/$options{name}";
+    my $remove = sub { eval { remove_download_folder($state->{data_root}, $folder) } };
+    my %limits = map { $_ => $options{$_} } qw(what max seconds size);
+    my $entry  = eval {
+        start_activity($state,
+            text => $options{text},
+            work => sub { my ($report) = @_; return fetch_file($options{url}, $path, %limits, report => $report) },
+            done => sub { $options{done}->($path, $folder) },
+            failed   => sub { $remove->(); $options{failed}->($_[0]) },
+            canceled => $remove,
+        );
+    };
+    return $entry if $entry;
+    my $error = $@;
+    $remove->();
+    die $error;
+}
+
 # Gets the mod list in the background. The lists are empty until it arrives.
 sub load_list {
     my ($state) = @_;
     $state->{list_status} = 'working';
     start_activity($state,
         text => 'The app is getting the mod list from Thunderstore',
-        work => sub { prepare_rows(fetch_packages()) },
+        work => sub { prepare_rows(fetch_packages(@_)) },
         done => sub {
             my ($all) = @_;
             my $installed = find_installed($state->{root});
@@ -1823,9 +1996,10 @@ sub main {
     die "Run this app in a Terminal window.\n" unless -t STDIN && -t STDOUT;
 
     find_installed($MOD_ROOT);    # stop now if the mod folder can't be read
-    my $state = new_state(root => $MOD_ROOT, other_root => uses_other_mod_root($MOD_ROOT, $LOADER_ROOT));
+    my $state = new_state(root => $MOD_ROOT, data_root => $DATA_ROOT, other_root => uses_other_mod_root($MOD_ROOT, $LOADER_ROOT));
     $state->{first_start} = eval { first_start($DATA_ROOT) };
     $state->{message} = clean($@) if $@;
+    clean_downloads($DATA_ROOT);
 
     chomp(my $saved = `$COMMANDS{stty} -g`);
     die "Cannot read the terminal settings.\n" unless $saved;
@@ -1835,6 +2009,7 @@ sub main {
     my $ok    = eval { load_list($state); run($state); 1 };
     my $error = $@;
     stop_tasks($state->{tasks});
+    clean_downloads($DATA_ROOT, $$);
     print "\e[?2004l\e[?7h\e[?25h\e[?1049l";
     system $COMMANDS{stty}, $saved;
     die $error unless $ok;
