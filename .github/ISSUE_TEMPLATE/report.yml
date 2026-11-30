@@ -1,0 +1,115 @@
+name: Report
+description: Report a problem, a mod test result, or an accessibility request.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Warning: this report is public. Do not include private data.**
+
+        Do not add logs, saves, backups, account data, or Mac user names. Examine all text and images before you submit the report. If logs are necessary, Jowday can ask for them on Discord. Examine them first. Share them only if you agree.
+
+        Do not use this form for a security problem. Use the private method in the [security instructions](https://github.com/The-Black-Lodge/h2macmods/blob/main/SECURITY.md).
+
+        If you need help, use [Discord](https://discord.gg/KuMbyrN).
+  - type: dropdown
+    id: type
+    attributes:
+      label: Type of report
+      options:
+        - Problem with the app or h2macos
+        - Problem with a mod
+        - Mod test result
+        - Accessibility request
+    validations:
+      required: true
+  - type: dropdown
+    id: project
+    attributes:
+      label: Project
+      description: If you do not know, Jowday will select the correct project.
+      options:
+        - h2macmods
+        - h2macos
+        - I do not know
+    validations:
+      required: true
+  - type: textarea
+    id: versions
+    attributes:
+      label: Versions
+      description: Give the versions of h2macmods, h2macos, Hades II, and macOS. If this is about a mod, also give its full name and version. Include the mods that it needs. If you do not know a version, write "I do not know".
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What did you do?
+      description: Give the steps in the correct order. For an accessibility request, tell us what you need to do.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What was the result?
+      description: Also tell us what result you expected. For a mod test, tell us which functions you tested and which functions you did not test. For an accessibility request, tell us what makes the app difficult to use.
+    validations:
+      required: true
+  - type: textarea
+    id: error
+    attributes:
+      label: Exact error
+      description: Copy only the error message. Remove private data. Do not add a log. If there is no error, write "None".
+    validations:
+      required: true
+  - type: dropdown
+    id: again
+    attributes:
+      label: Does it occur again?
+      description: Do not try again if you can lose saves or other files.
+      options:
+        - Always
+        - Sometimes
+        - It did not occur again
+        - I did not try again
+        - This does not apply
+    validations:
+      required: true
+  - type: dropdown
+    id: minimum
+    attributes:
+      label: Does it occur with only this mod and the mods that it needs?
+      description: This test is optional. Before you change mods, make a backup of your saves. Do not use a save that you must keep.
+      options:
+        - Yes
+        - No
+        - I did not do this test
+        - This is not about a mod
+    validations:
+      required: true
+  - type: textarea
+    id: line
+    attributes:
+      label: Troubleshooting line (optional)
+      description: The line can include the names of your mods. Examine all its data before you add it. You do not have to add it.
+    validations:
+      required: false
+  - type: input
+    id: tester
+    attributes:
+      label: Tester name for a mod result (optional)
+      description: This name can be public in the compatibility list. Leave it empty if you do not want this. Your GitHub name is always visible in this report.
+    validations:
+      required: false
+  - type: markdown
+    attributes:
+      value: |
+        A person examines each report. One report or vote cannot change the status of a mod. If reports do not agree, the current result can stay until a person finds the cause. If there is no result, the mod stays Not tested.
+
+        h2macmods was not tested with screen readers. You can use this form to request an accessibility feature.
+  - type: checkboxes
+    id: public
+    attributes:
+      label: Before you submit
+      options:
+        - label: I know that this report is public. I examined it, and it does not include logs, saves, or private data.
+          required: true

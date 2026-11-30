@@ -271,6 +271,16 @@ The tests use only tools that macOS includes. Each test file uses a new temporar
 
 If the app must run a new program, add the program to `%COMMANDS`. The tests replace these programs with test versions, except for the program that controls Terminal.
 
+## Get help or report a problem
+
+The form and the private report page are not available to the public at this time. They will be available after the repositories become public.
+
+- If you need help, use [Discord](https://discord.gg/KuMbyrN).
+- To report a problem or a mod test result, use the [report form](https://github.com/The-Black-Lodge/h2macmods/issues/new?template=report.yml). You can also use it to request an accessibility feature. Use this form for h2macmods and h2macos.
+- For a security problem, read the [security instructions](SECURITY.md). Do not make the details public.
+
+Reports on GitHub are public. Do not include logs, saves, or private data. The app does not send reports. It was not tested with screen readers.
+
 ## Plan
 
 The plan for the first public release is approved. The [map](https://github.com/The-Black-Lodge/h2macmods/issues/1) has links to the decisions and the build order. Build tickets with the `ready-for-agent` label are ready for an agent when their blockers are closed. Jowday will select the final appearance when the app is almost complete.

@@ -46,6 +46,7 @@ is_deeply([check_code(qq{# It can't \x{2014} a comment\nprint "It cannot start."
 
 # ---- The project's text ----
 my %warnings = (
+    'SECURITY.md' => ['Warning: do not put a security problem in a public issue or on Discord.'],
     'README.md' => ['Warning: make a backup of your saves before you disable a mod.'],
     'docs/release-data.md' => ['Before you use the installer, make sure that you trust its source.'],
     'docs/draft-guide.md' => [
@@ -58,7 +59,7 @@ my %allowed = (
     # These are examples of text that breaks the rules.
     'docs/writing-style.md' => [q{not "don't"}],
 );
-for my $path ('README.md', 'CLAUDE.md', 'CONTEXT.md', map { s{^\Q$repo\E/}{}r } glob(qq{"$repo/docs/*.md"}), glob(qq{"$repo/docs/agents/*.md"})) {
+for my $path ('README.md', 'SECURITY.md', 'CLAUDE.md', 'CONTEXT.md', map { s{^\Q$repo\E/}{}r } glob(qq{"$repo/docs/*.md"}), glob(qq{"$repo/docs/agents/*.md"})) {
     my $text = Encode::decode('UTF-8', read_file("$repo/$path"), Encode::FB_CROAK());
     my ($folder) = "$repo/$path" =~ m{^(.*)/};
     my @problems = check_markdown($text, folder => $folder, root => $repo,

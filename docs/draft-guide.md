@@ -96,6 +96,14 @@ Mods can change their own files. Thus, changed files do not always show that the
 
 Make the Terminal window larger. The app shows the question again and selects **Cancel**. To cancel without a larger window, push Esc. If the app tells you to push q, this closes the app.
 
+### Get help or report a problem
+
+- If you need help, use [Discord](https://discord.gg/KuMbyrN).
+- To report a problem or a mod test result, use the [report form](https://github.com/The-Black-Lodge/h2macmods/issues/new?template=report.yml). You can also use it to request an accessibility feature.
+- For a security problem, use the [security instructions](https://github.com/The-Black-Lodge/h2macmods/blob/main/SECURITY.md).
+
+Reports on GitHub are public. Do not include logs, saves, or private data. If you include a troubleshooting line, examine it first. The app was not tested with screen readers.
+
 ## 6. Privacy and backups
 
 The app downloads the full mod list from Thunderstore. It does not send your list of installed mods. The app saves the mod list on your Mac, so you can use it without the internet. When the app finds an existing mod, it records data about the mod and its files on your Mac. It does not send a request for that mod. To delete the saved lists, open **Troubleshooting** and select **Clear saved lists**.
