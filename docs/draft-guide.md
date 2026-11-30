@@ -65,6 +65,17 @@ If Hades II is open, close it. Then try again.
 
 If the app cannot move a folder, read the message. Do not delete or replace mod files. The app does not replace a folder that is already there.
 
+### An earlier change is not complete
+
+Do not move or delete mod files.
+
+1. If the game is open, close it.
+2. Keep the app open until it completes or undoes the change.
+
+If the app needs your help, it shows the problem and the locations of the files. It keeps all the copies. **Do not delete a copy until you know which files to keep.** After you correct the problem, select **Try to undo the earlier change again**.
+
+If the game opened during the change, the mods might not have loaded correctly in that session.
+
 ### A mod has a `!` or `-`
 
 A `!` shows that the folders of a mod need attention. Open the details of the mod to see the problem. The app does not correct it automatically. Do not delete a copy until you know which copy to keep.

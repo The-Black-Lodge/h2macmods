@@ -200,7 +200,7 @@ for my $test (
     my ($records, $statuses, $bytes) = ($state->{records}, $state->{mods}, read_file("$data/mods.json"));
     $break->();
     ok(!check(), "$name can't be checked");
-    ok($state->{records} == $records && $state->{mods} == $statuses, '...so nothing is called removed');
+    is_deeply([$state->{records}, $state->{mods}], [$records, $statuses], '...so nothing is called removed');
     is(read_file("$data/mods.json"), $bytes, '...and the saved records stay');
     like(details('A-On'), qr/cannot check the installed mods/, '...and the app says so');
     ok(!-e $mods, '...without making the folder') if $name =~ /missing/;

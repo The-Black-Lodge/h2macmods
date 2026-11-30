@@ -176,6 +176,16 @@ Signed release data lets the app find and check releases. The app can check this
 
 A signature cannot show that code is safe. Before you use an installer, make sure that you trust its source.
 
+## Changes that are not complete
+
+This section applies to changes that use the safe change system. If the app or the Mac stops during a change, the app finds it at the next start. It completes the cleanup or puts the old files back. It does this before a new change. At this time, enable and disable actions do not use this system.
+
+If the game is open, the app waits until it closes. The mods might not have loaded correctly in that game session. If a different copy of the app is changing mods, this copy waits.
+
+If you close the app during one of these changes, the app waits until the change is complete or undone. If the Terminal window closes, the change continues. If the game must close first, you can wait or close the app. The app then continues the recovery the next time it starts.
+
+If it is not safe to continue, the app keeps all the copies and shows their locations on Landing. Do not delete a copy until you know which files to keep. After you correct the problem, select **Try to undo the earlier change again**.
+
 ## Colors
 
 The app uses the colors of your Terminal theme. To stop the use of colors, run this command:
@@ -211,6 +221,8 @@ Use `fetch_text` or `fetch_file` in a background task for each download. Both us
 Use `prepare_package` in a background task to check and unpack a mod package. It reads and checks all data before it makes a file. Then it checks the data again while it unpacks the files. It uses the r2modman rules for file locations. It stops unsafe paths, links, special files, damaged data, and file conflicts. Do not add an option to ignore these checks.
 
 Use `run_change` for each set of changes to installed mods. It completes all the changes or undoes all of them. It never replaces a file. Before each step, it saves the data that it needs to undo the change. It deletes an old file only after the change is complete, and only if the file did not change. If it is not safe to continue, it keeps all copies. At this time, the app does not use this function to enable or disable mods.
+
+Use `start_change` to run `run_change` from the app. It runs one change at a time, and it recovers an earlier change first. Users cannot cancel a change after it starts, and the change continues if the Terminal window closes. Use `change_records` to change the mod records. It uses the newest records and the same lock.
 
 Use `start_activity` for slow work that does not change files. It uses `start_task`, and it shows the task in Activity. A task is a separate process. The app can stop it at any time. Do not use these functions to change mods.
 

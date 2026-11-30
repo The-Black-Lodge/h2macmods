@@ -477,8 +477,9 @@ sub clean {
 
 # ---- Background tasks: no terminal code here ----
 
-# A task is a separate process for slow work that doesn't change anything, so it's always safe to stop. It
-# sends messages back through a pipe. It can't draw on the screen or read keys.
+# A task is a separate process for slow work. It sends messages back through a pipe. It can't draw on the screen
+# or read keys. Most tasks don't change anything, so it's always safe to stop them. A task with keep set does, so
+# the app never stops it. It finishes by itself, even if the app or its window closes.
 
 my $MAX_MESSAGE = 256 * 1024 * 1024;
 
@@ -488,6 +489,7 @@ my $MAX_MESSAGE = 256 * 1024 * 1024;
 #             returns the result. If it can't finish, it dies with the reason.
 #   done   => called with the result
 #   failed => called with the reason
+#   keep   => why this task can't be stopped, if it can't
 sub start_task {
     my ($tasks, %options) = @_;
     pipe my $read, my $write or die "Cannot start a task: $!\n";
@@ -495,7 +497,7 @@ sub start_task {
     die "Cannot start a task: $!\n" unless defined $pid;
     if (!$pid) {
         close $read;
-        run_task($write, $options{work});
+        run_task($write, $options{work}, $options{keep});
     }
     close $write;
     $read->blocking(0);
@@ -506,7 +508,7 @@ sub start_task {
 
 # The task's own process. It always ends here, so it never runs the rest of the app.
 sub run_task {
-    my ($write, $work) = @_;
+    my ($write, $work, $keep) = @_;
     my $sent = eval {
         # Its own group, so Ctrl-C doesn't stop it directly and stopping it stops the programs it runs too.
         POSIX::setpgid(0, 0);
@@ -517,7 +519,9 @@ sub run_task {
         open STDOUT, '>', '/dev/null' or die "Cannot open /dev/null: $!\n";
         open STDERR, '>', '/dev/null' or die "Cannot open /dev/null: $!\n";
 
-        my $report = sub { send_message($write, { progress => [@_] }) };
+        # If the app has closed, a task that can't be stopped keeps going without it.
+        $SIG{PIPE} = 'IGNORE' if $keep;
+        my $report = sub { eval { send_message($write, { progress => [@_] }); 1 } or $keep or die $@ };
         my $value;
         my $message = eval { $value = $work->($report); 1 } ? { value => $value } : { error => "$@" };
         send_message($write, $message);
@@ -599,15 +603,22 @@ sub read_messages {
 # Stops the task's whole group, including programs it started, and waits for it.
 sub end_task {
     my ($task) = @_;
-    close $task->{pipe};
     my $pid = $task->{pid};
+    if ($task->{keep}) {
+        # It's sent its result or stopped by itself, so this only waits for it to close.
+        close $task->{pipe};
+        waitpid $pid, 0;
+        return;
+    }
+    close $task->{pipe};
     kill 'KILL', -$pid or kill 'KILL', $pid;
     waitpid $pid, 0;
 }
 
-# Stops one task. Neither its done nor its failed code runs.
+# Stops one task, if it can be stopped. Neither its done nor its failed code runs.
 sub stop_task {
     my ($tasks, $task) = @_;
+    return 0 if $task->{keep};
     return 0 unless grep { $_ == $task } @$tasks;
     @$tasks = grep { $_ != $task } @$tasks;
     end_task($task);
@@ -616,7 +627,9 @@ sub stop_task {
 
 sub stop_tasks {
     my ($tasks) = @_;
-    end_task($_) for splice @$tasks;
+    my @stop = grep { !$_->{keep} } @$tasks;
+    @$tasks = grep { $_->{keep} } @$tasks;
+    end_task($_) for @stop;
 }
 
 # How much of the task is done, from 0 to 100, or undef if the total isn't known.
@@ -2057,13 +2070,14 @@ sub run_change {
     return finish_change($data_root, { %$change, state => 'complete' });
 }
 
-# Finishes or undoes a change that was interrupted. Returns the same as run_change, or undef if there isn't one.
+# Finishes or undoes a change that was interrupted. Returns the same as run_change, or undef if there isn't one. If
+# it's stuck, it only tries again with $retry, after the user has fixed the problem. Every step is still checked.
 sub recover_change {
-    my ($where) = @_;
+    my ($where, $retry) = @_;
     my $data_root = $where->{data_root};
     my $lock      = lock_changes($data_root);
     my $change    = open_change($data_root) or return;
-    return { status => 'unfinished', message => $change->{problem}, kept => [] } if $change->{state} eq 'stuck';
+    return { status => 'unfinished', message => $change->{problem}, kept => [] } if $change->{state} eq 'stuck' && !$retry;
     my $ready = eval {
         die "The earlier change used a different mod folder: $change->{root}\n" if $change->{root} ne $where->{root};
         stop_if_game_open();
@@ -2104,6 +2118,7 @@ sub undo_change {
         eval { save_change($data_root, { %$change, state => 'stuck', problem => "$reason$error" }) for 1, 2; 1 } or $error .= $@;
         return $result->($error);
     }
+    $error .= "The mods might not have loaded correctly in this game session.\n" if eval { game_running() };
     return $result->("The app cannot put the files back yet. $error");
 }
 
@@ -2114,6 +2129,7 @@ sub finish_change {
     my ($status, @kept) = ($change->{state});
     my $end = $status eq 'complete' ? 'to' : 'from';
     my $ok  = eval {
+        stop_if_game_open();
         # The backup has to show the same state first, or it could try to undo a change after its files are gone.
         save_change($data_root, $change) for 1, 2;
         for my $step (grep { $_->{type} eq 'move' && inside($_->{$end}, $change->{staging}) } @{ $change->{steps} }) {
@@ -2390,6 +2406,8 @@ sub new_state {
         local    => [],      # a row for each installed mod that isn't in the Thunderstore list
         mods     => {},      # each installed mod's status (see inspect_mods)
         records  => {},      # see Mod records
+        change   => undef,   # see check_change
+        change_queue => [],  # changes that haven't started
         total    => 0,
         info     => { map { $_ => {} } keys %LISTS },    # about each saved list
         tasks    => [],
@@ -2470,7 +2488,12 @@ sub start_activity {
 sub cancel_activity {
     my ($state, $entry) = @_;
     my $task = $entry->{task};
-    if ($entry->{status} ne 'working') {
+    if ($entry->{status} eq 'waiting') {
+        @{ $state->{change_queue} } = grep { $_ != $entry } @{ $state->{change_queue} };
+        $entry->{status}  = 'canceled';
+        $state->{message} = 'Canceled. This change did not start.';
+    }
+    elsif ($entry->{status} ne 'working') {
         $state->{message} = 'This task is not in progress.';
     }
     elsif ($task->{keep}) {
@@ -2691,26 +2714,30 @@ sub format_size {
 }
 
 # Looks for changes to the installed mods, without checking their files. Returns true if it worked. If it can't
-# read the mod folders, everything stays as it was, and the app says it can't check.
+# read the mod folders, everything stays as it was, and the app says it can't check. During a change, or if one
+# isn't complete, it shows where the mods are now without changing the records.
 sub check_mods {
     my ($state) = @_;
-    if (!$state->{records_open}) {
-        @$state{qw(records records_error)} = open_records($state->{data_root});
-        $state->{records_open} = 1;
-    }
-    my ($mods, $records, $changed);
-    my $ok = eval {
+    my ($mods, %details);
+    my $look = sub {
+        my ($records) = @_;
         # A missing folder is only normal if there haven't been any mods.
-        my $had_mods = grep { !$_->{removed} } values %{ $state->{records} };
+        my $had_mods = grep { !$_->{removed} } values %$records;
         die "The mod folder is not there.\n" if !-d $state->{root} && ($had_mods || -l $state->{root});
-        $mods = inspect_mods($state->{root}, $state->{records});
-        my %details;
-        for my $name (grep { !status_problem($mods->{$_}) } keys %$mods) {
-            my %paths = mod_paths($state->{root}, $name, $mods->{$name});
-            $details{$name} = read_mod($paths{plugins});
-        }
-        $details{$_} ||= { version => '', needs => [], mod_id => undef } for keys %$mods;
-        $records = update_records($state->{records}, $mods, \%details);
+        $mods = inspect_mods($state->{root}, $records);
+    };
+    my $ok = eval {
+        my $updated = change_records($state, sub {
+            my ($records) = @_;
+            $look->($records);
+            for my $name (grep { !status_problem($mods->{$_}) } keys %$mods) {
+                my %paths = mod_paths($state->{root}, $name, $mods->{$name});
+                $details{$name} = read_mod($paths{plugins});
+            }
+            $details{$_} ||= { version => '', needs => [], mod_id => undef } for keys %$mods;
+            return update_records($records, $mods, \%details);
+        });
+        $look->($state->{records}) if !$updated && !$mods;
         1;
     };
     if (!$ok) {
@@ -2720,22 +2747,44 @@ sub check_mods {
     }
     $state->{mods_error} = undef;
     $state->{mods}       = $mods;
-    save_mod_records($state, $records) if !$state->{records_error};
     update_lists($state);
     record_files($state);
     return 1;
 }
 
-# Saves the records if they changed. If it can't, the app keeps the old ones and says why.
+# Gives the saved records to $update, and saves the new ones it returns. Only one copy of the app does this at a
+# time, and never during a change, so no copy can save old records over newer ones. Returns true if it worked. If
+# the records can't be changed now, it returns false. If $update dies, so does this.
+sub change_records {
+    my ($state, $update) = @_;
+    my ($lock, $records, $error);
+    my $ready = eval {
+        $lock = lock_changes($state->{data_root});
+        die "An earlier change is not complete.\n" if open_change($state->{data_root});
+        1;
+    };
+    if (!$ready) {
+        # These two are normal, and the app already shows them.
+        $state->{records_error} = $@ =~ /^(?:A different copy|An earlier change)/ ? undef : $@;
+        # Show the records as they are, without moving damaged ones.
+        my $loaded = eval { load_record($state->{data_root}, 'mods', $MODS_FORMAT) };
+        $state->{records} = $loaded->{data} if $loaded && ref $loaded->{data} eq 'HASH';
+        return 0;
+    }
+    ($records, $error) = open_records($state->{data_root});
+    @$state{qw(records records_error)} = ($records, $error);
+    my $new = $update->($records);
+    return 0 if defined $error;
+    return save_mod_records($state, $new);
+}
+
+# Saves the records if they changed. If it can't, the app keeps the old ones and says why. Only change_records
+# calls this, because it has the lock.
 sub save_mod_records {
     my ($state, $records) = @_;
     my $json = JSON::PP->new->canonical;
     return 1 if $json->encode($records) eq $json->encode($state->{records});
-    my $saved = eval {
-        private_folder($state->{data_root});
-        save_record($state->{data_root}, 'mods', $MODS_FORMAT, $records);
-    };
-    if (!$saved) {
+    if (!eval { save_record($state->{data_root}, 'mods', $MODS_FORMAT, $records); 1 }) {
         $state->{message} = clean($@);
         return 0;
     }
@@ -2743,10 +2792,175 @@ sub save_mod_records {
     return 1;
 }
 
+# ---- Changes ----
+
+my $KEEP_CHANGE = 'This change must be completed or undone. You cannot cancel it.';
+
+# Runs a change in the background, after any that are already waiting. $options has:
+#   text => what the app is doing
+#   plan => returns run_change's options. It runs in the task, right before the change, with a sub to report
+#           progress. It can download or check things first. If it dies, nothing changes.
+#   done => called with run_change's result
+#   failed => called with the reason if the change never started
+# If an earlier change isn't complete, it's recovered first. The app can't close in the middle of a change.
+sub start_change {
+    my ($state, %options) = @_;
+    my $entry = { text => $options{text}, status => 'waiting', id => ++$state->{last_activity}, options => \%options };
+    unshift @{ $state->{activity} }, $entry;
+    push @{ $state->{change_queue} }, $entry;
+    next_change($state);
+    return $entry;
+}
+
+sub next_change {
+    my ($state) = @_;
+    return if $state->{changing} || !@{ $state->{change_queue} };
+    my $entry   = shift @{ $state->{change_queue} };
+    my $options = $entry->{options};
+    my $where   = { map { $_ => $state->{$_} } qw(root data_root) };
+    run_protected($state, $entry,
+        work => sub {
+            my ($report) = @_;
+            my $recovered = recover_change($where);
+            die "The app cannot complete the earlier change. $recovered->{message}" if $recovered && $recovered->{status} eq 'unfinished';
+            return run_change($where, $options->{plan}->($report));
+        },
+        done   => sub { $options->{done}->($_[0]) if $options->{done} },
+        failed => sub { $options->{failed}->($_[0]) if $options->{failed} },
+    );
+}
+
+# Finishes or undoes an earlier change, if it's safe now. $retry is for after the user has fixed a problem.
+sub start_recovery {
+    my ($state, $retry) = @_;
+    return if $state->{changing};
+    my $where = { map { $_ => $state->{$_} } qw(root data_root) };
+    my $entry = { text => 'The app is completing or undoing an earlier change', id => ++$state->{last_activity} };
+    unshift @{ $state->{activity} }, $entry;
+    run_protected($state, $entry, work => sub { return recover_change($where, $retry) });
+}
+
+# Runs the task for a change or recovery, then updates everything that it could have changed.
+sub run_protected {
+    my ($state, $entry, %options) = @_;
+    my $end = sub {
+        my ($status, $text) = @_;
+        @$entry{qw(status error)} = ($status, $text);
+        $state->{changing} = 0;
+        $state->{message}  = clean("$entry->{text}. $text") if length $text;
+        check_change($state);
+        my $message = $state->{message};
+        check_mods($state) and $state->{message} = $message;
+        # If the change couldn't be completed or undone, let the user decide whether to wait or close the app.
+        my $waiting = $state->{change} ? 1 : 0;
+        $state->{quit} = 1 if delete $state->{quit_after} && !$waiting;
+    };
+    @$entry{qw(status error)} = ('working', undef);
+    $state->{changing} = 1;
+    my $started = eval {
+        $entry->{task} = start_task($state->{tasks},
+            text => $entry->{text}, keep => $KEEP_CHANGE, work => $options{work},
+            done => sub {
+                my ($result) = @_;
+                my $bad = $result && $result->{status} eq 'unfinished';
+                $end->(!$result || $result->{status} eq 'complete' ? 'complete' : $bad ? 'failed' : 'undone', $result ? describe_result($result) : '');
+                $options{done}->($result) if $options{done};
+                next_change($state) if !$state->{quit};
+            },
+            failed => sub {
+                my ($error) = @_;
+                $end->('failed', $error);
+                $options{failed}->($error) if $options{failed};
+                next_change($state) if !$state->{quit};
+            },
+        );
+        1;
+    };
+    if (!$started) {
+        my $error = $@;
+        $end->('failed', $error);
+        $options{failed}->($error) if $options{failed};
+    }
+    $state->{change} = { kind => 'working', text => $entry->{text} } if $state->{changing};
+}
+
+sub describe_result {
+    my ($result) = @_;
+    my @text = $result->{status} eq 'undone' ? ('The app undid the change.') : ();
+    push @text, $result->{message} if length $result->{message};
+    push @text, 'The app kept files that changed or that it could not check: ' . join(', ', @{ $result->{kept} }) if @{ $result->{kept} };
+    return join ' ', @text;
+}
+
+# Finds out if a change isn't complete. Sets $state->{change} to undef, or a hash of:
+#   kind => working (this copy is changing mods), other (a different copy is), game (waiting for the game to close),
+#           ready (it can be recovered now), stuck (the user has to fix something), or error (it can't tell)
+#   text => what to show
+sub check_change {
+    my ($state) = @_;
+    return if $state->{changing};
+    $state->{change} = undef;
+    my $change = eval {
+        my $lock;
+        if (!eval { $lock = lock_changes($state->{data_root}); 1 }) {
+            die $@ unless $@ =~ /^A different copy/;
+            $state->{change} = { kind => 'other', text => 'A different copy of h2macmods is changing mods.' };
+            return;
+        }
+        open_change($state->{data_root});
+    };
+    if ($@) {
+        $state->{change} = { kind => 'error', text => clean($@) };
+        return;
+    }
+    return if !$change;
+    if ($change->{state} eq 'stuck') {
+        $state->{change} = { kind => 'stuck', text => clean("An earlier change needs your help. $change->{problem}") };
+        return;
+    }
+    if ($change->{root} ne $state->{root}) {
+        $state->{change} = { kind => 'error', text => clean("An earlier change is not complete. It used a different mod folder: $change->{root}") };
+        return;
+    }
+    my $open = eval { game_running() };
+    $state->{change} =
+          $@    ? { kind => 'error', text => clean("An earlier change is not complete. $@") }
+        : $open ? { kind => 'game', text => 'An earlier change is not complete. Close Hades II. Then the app completes or undoes the change. '
+            . 'The mods might not have loaded correctly in this game session.' }
+        :         { kind => 'ready', text => 'An earlier change is not complete.' };
+}
+
+# Starts recovery as soon as it's safe. While it has to wait, it checks again every two seconds.
+sub watch_change {
+    my ($state, $now) = @_;
+    return 0 if $state->{changing};
+    my $kind = $state->{change} ? $state->{change}{kind} : '';
+    return 0 unless $kind =~ /^(?:other|game|ready)$/ && $now >= ($state->{next_look} || 0);
+    $state->{next_look} = $now + 2;
+    check_change($state);
+    $kind = $state->{change} ? $state->{change}{kind} : '';
+    start_recovery($state) if $kind eq 'ready';
+    check_mods($state) if !$kind;
+    return 1;
+}
+
+# Closes the app, or waits for a change first. Closing during a change could leave it incomplete.
+sub request_quit {
+    my ($state) = @_;
+    if (!$state->{changing}) {
+        $state->{quit} = 1;
+        return;
+    }
+    $state->{quit_after} = 1;
+    # Changes that haven't started don't need to.
+    $_->{status} = 'canceled' for splice @{ $state->{change_queue} };
+    $state->{message} = 'The app will close after it completes or undoes the change.';
+}
+
 # Records the files of mods that don't have a list yet. It happens once for each mod, and only reads its files.
 sub record_files {
     my ($state) = @_;
-    return if $state->{recording} || $state->{records_error};
+    return if $state->{recording} || $state->{records_error} || $state->{changing} || $state->{change};
     my %todo;
     for my $name (grep { !$state->{records}{$_}{files} && !$state->{not_recorded}{$_} } keys %{ $state->{records} }) {
         my $status = $state->{mods}{$name} or next;
@@ -2782,16 +2996,21 @@ sub record_files {
         done => sub {
             my ($result) = @_;
             $end->();
-            my %new = %{ $state->{records} };
-            for my $name (grep { $result->{files}{$_} } keys %{ $result->{files} }) {
-                # Skip it if it was moved, removed or recorded another way by now.
-                my %now = mod_paths($state->{root}, $name, $state->{mods}{$name} || 'on');
-                next if !$new{$name} || $new{$name}{files} || join("\0", %now{sort keys %now}) ne join("\0", map { $_, $todo{$name}{$_} } sort keys %{ $todo{$name} });
-                $new{$name} = { %{ $new{$name} }, files => $result->{files}{$name} };
-            }
+            change_records($state, sub {
+                my ($records) = @_;
+                my %new = %$records;
+                my $mods = inspect_mods($state->{root});
+                for my $name (grep { $result->{files}{$_} } keys %{ $result->{files} }) {
+                    # Skip it if it was moved, removed or recorded another way by now.
+                    my %now = mod_paths($state->{root}, $name, $mods->{$name} || '');
+                    next if !$mods->{$name} || status_problem($mods->{$name}) || !$new{$name} || $new{$name}{files}
+                        || join("\0", map { $_, $now{$_} } sort keys %now) ne join("\0", map { $_, $todo{$name}{$_} } sort keys %{ $todo{$name} });
+                    $new{$name} = { %{ $new{$name} }, files => $result->{files}{$name} };
+                }
+                return \%new;
+            });
             # Try these again the next time the app starts, not over and over.
-            $state->{not_recorded}{$_} = 1 for grep { !$new{$_} || !$new{$_}{files} } keys %todo;
-            save_mod_records($state, \%new);
+            $state->{not_recorded}{$_} = 1 for grep { !$state->{records}{$_} || !$state->{records}{$_}{files} } keys %todo;
             my ($name) = sort keys %{ $result->{errors} };
             $state->{message} = clean('The app cannot record the files of ' . display_name($name) . ". $result->{errors}{$name}") if defined $name;
             update_lists($state);
@@ -2821,11 +3040,17 @@ sub check_mod_files {
                 if ($state->{mods}{$name} || '') ne $status || join("\0", map { $_, $now{$_} } sort keys %now) ne join("\0", map { $_, $paths{$_} } sort keys %paths);
             my $record = $state->{records}{$name};
             my $result = compare_files($record, $files);
-            if ($record && $record->{files} && !$state->{records_error}) {
-                my $new = { %$record, checked => { time => time, changed => @{ $result->{changed} } + @{ $result->{added} } + @{ $result->{missing} } } };
-                # A mod that came back can be trusted again only if all of its files are the same.
-                delete $new->{returned} if $result->{same};
-                save_mod_records($state, { %{ $state->{records} }, $name => $new });
+            if ($record && $record->{files}) {
+                my $json = JSON::PP->new->canonical;
+                change_records($state, sub {
+                    my ($records) = @_;
+                    # If a different copy changed the record during the check, this result could be wrong for it.
+                    return $records if !$records->{$name} || $json->encode($records->{$name}) ne $json->encode($record);
+                    my $new = { %$record, checked => { time => time, changed => @{ $result->{changed} } + @{ $result->{added} } + @{ $result->{missing} } } };
+                    # A mod that came back can be trusted again only if all of its files are the same.
+                    delete $new->{returned} if $result->{same};
+                    return { %$records, $name => $new };
+                });
                 update_lists($state);
             }
             $done->($result);
@@ -2954,6 +3179,9 @@ sub menu_items {
         my $mods    = $state->{mods_error} ? ' (the app cannot check them)' : " ($count)";
         my $working = @{ $state->{tasks} };
         return (
+            ($state->{change} ? { id => 'change', text => $state->{change}{text} . ($state->{changing} ? '. The app is working.' : '') } : ()),
+            ($state->{change} && $state->{change}{kind} eq 'stuck'
+                ? { id => 'recover', text => 'Try to undo the earlier change again', run => sub { start_recovery($state, 1) } } : ()),
             ($state->{first_start} ? { id => 'first', text => 'Set up h2macos', run => $go->('setup') } : ()),
             $later->('modded', 'Start modded'),
             $later->('unmodded', 'Start unmodded'),
@@ -3001,7 +3229,7 @@ sub menu_items {
     if ($name eq 'activity') {
         return { id => 'none', text => 'There are no tasks from this session.' } unless @{ $state->{activity} };
         return map { my $entry = $_; { id => "task $entry->{id}", text => format_activity($entry),
-            ($entry->{status} eq 'working' ? (run => sub { cancel_activity($state, $entry) }) : ()) } } @{ $state->{activity} };
+            ($entry->{status} =~ /^(?:working|waiting)$/ ? (run => sub { cancel_activity($state, $entry) }) : ()) } } @{ $state->{activity} };
     }
     return detail_items($state);
 }
@@ -3014,8 +3242,9 @@ sub format_activity {
         return "In progress: $task->{text}" . (defined $percent ? " ($percent%)" : '') . '. '
             . ($task->{keep} || 'To cancel, push Enter.');
     }
-    my %words = (complete => 'Complete', failed => 'Failed', canceled => 'Canceled');
-    return "$words{ $entry->{status} }: $entry->{text}" . ($entry->{status} eq 'failed' ? ". $entry->{error}" : '');
+    return "Waiting: $entry->{text}. To cancel, push Enter." if $entry->{status} eq 'waiting';
+    my %words = (complete => 'Complete', failed => 'Failed', canceled => 'Canceled', undone => 'Undone');
+    return "$words{ $entry->{status} }: $entry->{text}" . (defined $entry->{error} && length $entry->{error} ? ". $entry->{error}" : '');
 }
 
 sub detail_items {
@@ -3134,8 +3363,8 @@ sub ask_to_quit {
         previous => $previous,
         plan     => sub { 1 },
         question => sub { return { title => 'Close h2macmods?', action => 'Close',
-            text => ['This stops tasks that are in progress. It does not change your mods.'] } },
-        run      => sub { $state->{quit} = 1 },
+            text => ['This stops tasks that are in progress. If the app is changing mods, it completes or undoes the change first.'] } },
+        run      => sub { request_quit($state) },
         canceled => '',
     );
 }
@@ -3143,7 +3372,7 @@ sub ask_to_quit {
 sub handle_action {
     my ($state, $action, $page) = @_;
     if ($state->{too_small}) {
-        $state->{quit} = 1 if $action eq 'quit';
+        request_quit($state) if $action eq 'quit';
         return;
     }
     $state->{message} = '';
@@ -3156,7 +3385,7 @@ sub handle_action {
         return;
     }
     if ($action eq 'quit' || $action eq 'escape') {
-        go_back($state) or $state->{quit} = $action eq 'quit';
+        go_back($state) or $action eq 'quit' and request_quit($state);
         return;
     }
     if ($action eq 'activity') {
@@ -3246,7 +3475,13 @@ sub ask_to_disable {
 sub change_mods {
     my ($state, $change) = @_;
     my ($message, $value);
-    eval { ($message, $value) = $change->(); 1 } or $message = $@;
+    eval {
+        my $lock = lock_changes($state->{data_root});
+        die "An earlier change is not complete. Complete it before you make a different change.\n"
+            if $state->{changing} || open_change($state->{data_root});
+        ($message, $value) = $change->();
+        1;
+    } or $message = $@;
 
     # Check the folders again even if it failed, because some mods may have moved.
     $state->{message} = clean($message);
@@ -3799,6 +4034,7 @@ sub run {
         my @keys = read_keys(\$buffer, \$state->{deliberate}, map { $_->{pipe} } @{ $state->{tasks} });
         $redraw = 1 if check_tasks($state->{tasks});
         check_clock($state, time);
+        $redraw = 1 if watch_change($state, time);
         my $now = int(Time::HiRes::time() * 4);
         if (@{ $state->{tasks} } && $now != $state->{spin}) {
             $state->{spin} = $now;
@@ -3835,6 +4071,7 @@ sub main {
     $state->{first_start} = eval { first_start($DATA_ROOT) };
     $state->{message} = clean($@) if $@;
     clean_downloads($DATA_ROOT);
+    check_change($state);
     check_mods($state);
 
     chomp(my $saved = `$COMMANDS{stty} -g`);
