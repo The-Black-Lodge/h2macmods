@@ -3783,6 +3783,116 @@ sub examine_mod_tree {
     };
 }
 
+# ---- h2macos support data for mod checks (CHECK-03): no terminal code here ----
+
+sub read_memory_support {
+    my ($bytes) = @_;
+    my $data = eval { JSON::PP->new->utf8->decode($bytes) };
+    die "The h2macos support data is damaged.\n" unless ref $data eq 'HASH';
+    die "The h2macos support data format is not supported.\n"
+        unless is_text($data->{format}) && $data->{format} =~ /\A[1-9][0-9]{0,8}\z/ && $data->{format} == 1;
+    die "The h2macos support data is missing a version.\n" unless is_text($data->{h2macos}) && parse_version($data->{h2macos});
+    die "The h2macos support data is missing a commit.\n" unless is_text($data->{commit}) && length $data->{commit};
+    for my $key (qw(functions patterns mid_hooks)) {
+        die "The h2macos support data is missing $key.\n" unless ref $data->{$key} eq 'ARRAY';
+    }
+    return $data;
+}
+
+sub memory_function_status {
+    my ($support, $name) = @_;
+    return unless $support && is_text($name);
+    my ($row) = grep { ($_->{name} || '') eq $name } @{ $support->{functions} || [] };
+    return $row;
+}
+
+sub normalize_ida_pattern {
+    my ($pattern) = @_;
+    return '' unless defined $pattern;
+    $pattern =~ s/\s+/ /g;
+    $pattern =~ s/\A\s+|\s+\z//g;
+    $pattern = uc $pattern;
+    return $pattern;
+}
+
+# True when a mid_hook enforced block matches this mod file exactly.
+sub mid_hook_matches {
+    my ($hook, %ctx) = @_;
+    my $en = $hook->{enforced} or return 0;
+    return 0 unless ($en->{mod} || '') eq ($ctx{mod} || '');
+    return 0 unless ($en->{version} || '') eq ($ctx{version} || '');
+    my $file = $en->{file} or return 0;
+    my $sha = $en->{sha256} or return 0;
+    my $files = $ctx{files} || {};
+    my $got = $files->{$file};
+    $got = $files->{"plugins/$ctx{mod}/$file"} if !defined $got && $ctx{mod};
+    # Allow basename keys and full relative paths ending with the file name.
+    if (!defined $got) {
+        for my $key (keys %$files) {
+            next unless $key eq $file || $key =~ m{/(?:\Q$file\E)\z};
+            $got = $files->{$key};
+            last;
+        }
+    }
+    return 0 unless defined $got && $got eq $sha;
+    return 1;
+}
+
+# Adjusts automatic Does not work / Needs review using support data. Never returns Works.
+sub resolve_automatic_with_support {
+    my ($automatic, $support, $ctx) = @_;
+    $automatic ||= {};
+    $ctx ||= {};
+    my @bad = @{ $automatic->{does_not_work} || [] };
+    my @review = @{ $automatic->{needs_review} || [] };
+    my @exceptions;
+
+    if (!$support) {
+        if (@bad) {
+            push @review, {
+                check => 'missing_support',
+                reason => 'There is no h2macos support data for this version, so a Does not work result could not be confirmed as replaced.',
+            };
+        }
+        return {
+            does_not_work => \@bad,
+            needs_review => \@review,
+            exceptions_used => \@exceptions,
+        };
+    }
+
+    my @kept;
+    for my $item (@bad) {
+        my $cleared = 0;
+        if (($item->{check} || '') eq 'windows_native' || ($item->{check} || '') eq 'native_module') {
+            for my $hook (@{ $support->{mid_hooks} || [] }) {
+                if (mid_hook_matches($hook, %$ctx)) {
+                    push @exceptions, {
+                        check => 'support_replacement',
+                        reason => 'h2macos has a tested replacement for this exact mod file.',
+                        patch_id => $hook->{patch_id},
+                    };
+                    $cleared = 1;
+                    last;
+                }
+            }
+        }
+        push @kept, $item unless $cleared;
+    }
+
+    # Patterns without an exact mid-hook identity stay Needs review.
+    for my $item (@review) {
+        next unless ($item->{check} || '') eq 'unclear_pattern';
+        # leave as Needs review — a known pattern string alone is not enough
+    }
+
+    return {
+        does_not_work => \@kept,
+        needs_review => \@review,
+        exceptions_used => \@exceptions,
+    };
+}
+
 # ---- Mod packages: no terminal code here ----
 
 # Packages are zip files, and nothing in them can be trusted. prepare_package checks every part of the zip, and

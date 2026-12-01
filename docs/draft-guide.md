@@ -304,7 +304,7 @@ The app did not install this version of the mod, or the mod changed outside the 
 
 The app uses these statuses: **Works**, **Partly works**, **Does not work**, and **Not tested**. **Needs review** is separate. **Not a game mod** means the package is a separate app, not a mod for Hades II.
 
-Automatic checks look for Windows PE files by their contents and for Lua that may start programs or load native modules. Those checks can add Does not work or Needs review. Finding nothing never means Works.
+Automatic checks look for Windows PE files by their contents and for Lua that may start programs or load native modules. Those checks can add Does not work or Needs review. Finding nothing never means Works. If h2macos publishes support data for the version in use, an exact tested file replacement can clear one Does not work result. A known pattern name alone is not enough.
 
 A result applies only to the tested mod, h2macos, and game versions. After an update, read Not tested as "there is no applicable result," not as a pass. If a needed mod does not work, this mod does not work unless the list has an exception. A missing needed mod is a setup problem. Hell2Modding is not counted as a dependency on a Mac.
 
