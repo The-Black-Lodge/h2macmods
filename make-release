@@ -1,0 +1,370 @@
+#!/usr/bin/perl
+# Build and check h2macmods release files. Never publishes. Never reads a private
+# key unless the maintainer passes its path. Automatic tests use a temporary key.
+use strict;
+use warnings;
+
+BEGIN {
+    if (grep { defined $ENV{$_} } qw(PERL5LIB PERL5OPT)) {
+        delete @ENV{qw(PERL5LIB PERL5OPT)};
+        exec '/usr/bin/perl', $0, @ARGV or die "make-release cannot start again: $!\n";
+    }
+}
+
+use Cwd ();
+use Digest::SHA ();
+use File::Basename ();
+use File::Path ();
+use File::Temp ();
+use JSON::PP ();
+use POSIX ();
+use Time::HiRes ();
+
+our $REPO = Cwd::realpath(File::Basename::dirname(Cwd::abs_path($0)));
+our %COMMANDS = (
+    ssh_keygen => '/usr/bin/ssh-keygen',
+    gh         => '/usr/bin/gh',
+    sh         => '/bin/sh',
+);
+
+sub release_type {
+    my ($version) = @_;
+    return 'final' if $version =~ /\A[0-9]+\.[0-9]+\.[0-9]+\z/;
+    return 'test' if $version =~ /\A[0-9]+\.[0-9]+\.[0-9]+-test\.[1-9][0-9]*\z/;
+    return '';
+}
+
+sub is_release_version {
+    my ($version) = @_;
+    return release_type($version) ne '';
+}
+
+sub release_read_file {
+    my ($path) = @_;
+    open my $file, '<:raw', $path or die "Cannot read $path: $!\n";
+    local $/;
+    my $bytes = <$file>;
+    close $file;
+    return defined $bytes ? $bytes : '';
+}
+
+sub release_write_file {
+    my ($path, $bytes) = @_;
+    my $parent = File::Basename::dirname($path);
+    File::Path::make_path($parent) if length $parent && $parent ne '.';
+    open my $file, '>:raw', $path or die "Cannot write $path: $!\n";
+    print {$file} $bytes;
+    close $file or die "Cannot write $path: $!\n";
+    return $path;
+}
+
+sub file_sha256 {
+    my ($path) = @_;
+    open my $file, '<:raw', $path or die "Cannot read $path: $!\n";
+    my $sha = Digest::SHA->new(256);
+    my $buf;
+    while (read $file, $buf, 1024 * 1024) {
+        $sha->add($buf);
+    }
+    close $file;
+    return $sha->hexdigest;
+}
+
+sub require_licenses {
+    my ($repo) = @_;
+    my $license = "$repo/LICENSE";
+    die "LICENSE is missing. The release tool did not continue.\n"
+        unless -f $license && !-l $license && -s $license;
+    return 1;
+}
+
+# Stops if a file contains this Mac's home path or user folder. Does not print the path.
+sub check_private_paths {
+    my (@files) = @_;
+    my $real_home = (getpwuid $<)[7] // '';
+    my $user = getpwuid($<) ? (getpwuid $<)[0] : '';
+    my @needles = grep { length $_ && $_ ne '/' } ($real_home, $ENV{HOME} // '', $user ? "/Users/$user/" : ());
+    for my $file (@files) {
+        die "This file is not there: $file\n" unless -f $file;
+        my $bytes = release_read_file($file);
+        for my $needle (@needles) {
+            if (index($bytes, $needle) >= 0) {
+                die "This file has a private path from this Mac: " . File::Basename::basename($file) . "\n";
+            }
+        }
+    }
+    return 1;
+}
+
+sub set_app_version {
+    my ($bytes, $version) = @_;
+    $bytes =~ s/\bour \$APP_VERSION = '[^']*'/our \$APP_VERSION = '$version'/
+        or die "Cannot set APP_VERSION in the app file.\n";
+    return $bytes;
+}
+
+sub set_installer_release {
+    my ($bytes, $url, $sha256) = @_;
+    $bytes =~ s/\bour \$RELEASE_URL\s*=\s*[^;]+;/our \$RELEASE_URL    = '$url';/
+        or die "Cannot set RELEASE_URL in the installer.\n";
+    $bytes =~ s/\bour \$RELEASE_SHA256\s*=\s*[^;]+;/our \$RELEASE_SHA256 = '$sha256';/
+        or die "Cannot set RELEASE_SHA256 in the installer.\n";
+    return $bytes;
+}
+
+sub git_commit {
+    my ($repo) = @_;
+    # Quiet when the folder is not a git checkout (automatic tests).
+    open my $pipe, '-|', '/bin/sh', '-c', 'git -C "$1" rev-parse HEAD 2>/dev/null', 'sh', $repo
+        or return '0' x 40;
+    chomp(my $commit = <$pipe> // '');
+    close $pipe;
+    return $commit =~ /\A[0-9a-f]{40}\z/ ? $commit : '0' x 40;
+}
+
+sub build_release_json {
+    my (%opts) = @_;
+    my $version = $opts{version};
+    my $type = release_type($version);
+    die "The version is not a final or test release version.\n" unless $type;
+    my $url = "$opts{base_url}/h2macmods";
+    return {
+        project => 'h2macmods',
+        format => 1,
+        number => $opts{number} || 1,
+        date => $opts{date} || POSIX::strftime('%Y-%m-%d', localtime),
+        releases => [{
+            version => $version,
+            type => $type,
+            commit => $opts{commit} || git_commit($opts{repo} || $REPO),
+            url => $url,
+            sha256 => $opts{sha256},
+            size => 0 + $opts{size},
+            ($opts{bad} ? (bad => $opts{bad}) : ()),
+        }],
+    };
+}
+
+sub sign_release_data {
+    my ($json_bytes, $key) = @_;
+    die "A signing key path is required.\n" unless defined $key && length $key;
+    die "The signing key is missing.\n" unless -f $key && !-l $key;
+    my $dir = File::Temp->newdir('h2macmods-sign-XXXXXXXX', TMPDIR => 1);
+    my $data = "$dir/data.json";
+    release_write_file($data, $json_bytes);
+    my $ssh = $COMMANDS{ssh_keygen};
+    system($ssh, '-q', '-Y', 'sign', '-f', $key, '-n', 'h2macmods-release', $data) == 0
+        or die "ssh-keygen could not sign the release data.\n";
+    my $sig = release_read_file("$data.sig");
+    die "The signature file is missing.\n" unless $sig =~ /BEGIN SSH SIGNATURE/;
+    return "H2-SIGNED-1\n$sig$json_bytes";
+}
+
+sub run_repo_tests {
+    my ($repo) = @_;
+    my $script = "$repo/run-tests";
+    die "run-tests is missing.\n" unless -f $script;
+    system($COMMANDS{sh}, $script) == 0 or die "The automatic tests failed. The release tool stopped.\n";
+    return 1;
+}
+
+sub build_release {
+    my (%opts) = @_;
+    my $version = $opts{version} or die "build_release needs a version.\n";
+    die "The version is not a final or test release version.\n" unless is_release_version($version);
+    my $repo = $opts{repo} || $REPO;
+    my $outdir = $opts{outdir} or die "build_release needs an outdir.\n";
+    my $key = $opts{key} or die "build_release needs a signing key path.\n";
+    my $base_url = $opts{base_url}
+        || "https://github.com/The-Black-Lodge/h2macmods/releases/download/v$version";
+
+    require_licenses($repo);
+    run_repo_tests($repo) unless $opts{skip_tests};
+
+    File::Path::remove_tree($outdir) if -d $outdir && $opts{clean};
+    File::Path::make_path($outdir);
+
+    my $app_bytes = set_app_version(release_read_file("$repo/h2macmods"), $version);
+    my $app_path = "$outdir/h2macmods";
+    release_write_file($app_path, $app_bytes);
+    chmod 0755, $app_path or die "Cannot make the app runnable: $!\n";
+    check_private_paths($app_path);
+
+    my $sha = file_sha256($app_path);
+    my $size = -s $app_path;
+    release_write_file("$outdir/h2macmods.sha256", "$sha  h2macmods\n");
+
+    my $url = "$base_url/h2macmods";
+    my $installer = set_installer_release(release_read_file("$repo/install-h2macmods"), $url, $sha);
+    release_write_file("$outdir/install-h2macmods", $installer);
+    chmod 0755, "$outdir/install-h2macmods" or die "Cannot make the installer runnable: $!\n";
+    check_private_paths("$outdir/install-h2macmods");
+
+    release_write_file("$outdir/LICENSE", release_read_file("$repo/LICENSE"));
+
+    my $data = build_release_json(
+        version => $version,
+        sha256 => $sha,
+        size => $size,
+        base_url => $base_url,
+        repo => $repo,
+        number => $opts{number} || 1,
+        date => $opts{date},
+        commit => $opts{commit},
+        bad => $opts{bad},
+    );
+    my $json = JSON::PP->new->utf8->canonical->pretty->encode($data);
+    release_write_file("$outdir/release-data.json", $json);
+    my $signed = sign_release_data($json, $key);
+    release_write_file("$outdir/release-data.signed", $signed);
+    check_private_paths("$outdir/release-data.json", "$outdir/release-data.signed", "$outdir/h2macmods.sha256");
+
+    verify_release_files($outdir, $version);
+    return {
+        version => $version,
+        outdir => $outdir,
+        sha256 => $sha,
+        size => $size,
+        type => release_type($version),
+    };
+}
+
+sub verify_release_files {
+    my ($outdir, $version) = @_;
+    my $app = "$outdir/h2macmods";
+    my $installer = "$outdir/install-h2macmods";
+    my $sum = "$outdir/h2macmods.sha256";
+    die "The app file is missing.\n" unless -f $app;
+    die "The installer is missing.\n" unless -f $installer;
+    die "LICENSE is missing from the release folder.\n" unless -f "$outdir/LICENSE";
+    my $sha = file_sha256($app);
+    my $sum_text = release_read_file($sum);
+    die "The checksum file does not match the app.\n" unless $sum_text =~ /\Q$sha\E/;
+    my $inst = release_read_file($installer);
+    die "The installer checksum does not match the app.\n"
+        unless $inst =~ /\bour \$RELEASE_SHA256\s*=\s*'\Q$sha\E'/;
+    die "The installer release URL is missing.\n"
+        unless $inst =~ /\bour \$RELEASE_URL\s*=\s*'https:\/\/github\.com\/The-Black-Lodge\/h2macmods\/releases\/download\/v\Q$version\E\/h2macmods'/;
+    my $app_bytes = release_read_file($app);
+    die "The app version does not match.\n"
+        unless $app_bytes =~ /\bour \$APP_VERSION = '\Q$version\E'/;
+    check_private_paths($app, $installer, "$outdir/LICENSE");
+    return 1;
+}
+
+sub mark_bad_release {
+    my (%opts) = @_;
+    my $signed_path = $opts{signed_path} or die "mark_bad_release needs signed_path.\n";
+    my $version = $opts{version} or die "mark_bad_release needs version.\n";
+    my $problem = $opts{problem} or die "mark_bad_release needs problem.\n";
+    die "The problem text is too long.\n" if length $problem > 500;
+    my $bytes = release_read_file($signed_path);
+    my ($json) = $bytes =~ /\AH2-SIGNED-1\n-----BEGIN SSH SIGNATURE-----\n.*?\n-----END SSH SIGNATURE-----\n(.*)\z/s;
+    die "The signed release data is not complete.\n" unless defined $json;
+    my $data = JSON::PP->new->utf8->decode($json);
+    my ($release) = grep { $_->{version} eq $version } @{ $data->{releases} || [] };
+    die "That version is not in the release data.\n" unless $release;
+    $release->{bad} = $problem;
+    $data->{number} = $opts{number} || ($data->{number} + 1);
+    $data->{date} = $opts{date} || POSIX::strftime('%Y-%m-%d', localtime);
+    my $outdir = $opts{outdir} or die "mark_bad_release needs outdir.\n";
+    File::Path::make_path($outdir);
+    my $new_json = JSON::PP->new->utf8->canonical->pretty->encode($data);
+    release_write_file("$outdir/release-data.json", $new_json);
+    release_write_file("$outdir/release-data.signed", sign_release_data($new_json, $opts{key}));
+    return { number => $data->{number}, path => "$outdir/release-data.signed" };
+}
+
+# Prepares a draft only. Never publishes.
+sub prepare_github_draft {
+    my (%opts) = @_;
+    my $outdir = $opts{outdir};
+    my $version = $opts{version};
+    my $title = $opts{title} || "h2macmods $version";
+    my $notes = $opts{notes} || "Draft release for h2macmods $version. Not published.";
+    my $tag = "v$version";
+    my @files = grep { -f } map { "$outdir/$_" }
+        qw(h2macmods install-h2macmods h2macmods.sha256 LICENSE release-data.json);
+    die "Release files are missing for the draft.\n" unless @files;
+    my @cmd = ($COMMANDS{gh}, 'release', 'create', $tag, @files,
+        '--draft', '--title', $title, '--notes', $notes);
+    if ($opts{dry_run}) {
+        return { draft => 1, command => \@cmd };
+    }
+    system(@cmd) == 0 or die "Could not create the GitHub draft release.\n";
+    return { draft => 1, tag => $tag };
+}
+
+sub usage {
+    return <<'USAGE';
+make-release — build checked h2macmods release files (never publishes)
+
+  ./make-release --version VERSION --outdir DIR --key PATH [options]
+
+Options:
+  --version VERSION   Final (0.1.0) or test (0.1.0-test.1) SemVer
+  --outdir DIR        Folder for release files
+  --key PATH          Path to the Ed25519 release key (private; not in the repo)
+  --skip-tests        Do not run ./run-tests (maintainer use only when already run)
+  --mark-bad VERSION --problem TEXT --from-signed FILE
+                      Write new signed data that marks a release as bad
+  --draft             Create a GitHub release draft with gh (never publishes)
+  --help              Show this help
+
+The tool writes: h2macmods, install-h2macmods, h2macmods.sha256, LICENSE,
+release-data.json, release-data.signed. It checks private paths and matching
+checksums. It never replaces a published GitHub asset automatically.
+USAGE
+}
+
+sub main {
+    my @argv = @_;
+    return print usage() if !@argv || grep { $_ eq '--help' || $_ eq '-h' } @argv;
+    my %opts;
+    while (@argv) {
+        my $arg = shift @argv;
+        if ($arg eq '--version') { $opts{version} = shift @argv }
+        elsif ($arg eq '--outdir') { $opts{outdir} = shift @argv }
+        elsif ($arg eq '--key') { $opts{key} = shift @argv }
+        elsif ($arg eq '--skip-tests') { $opts{skip_tests} = 1 }
+        elsif ($arg eq '--draft') { $opts{draft} = 1 }
+        elsif ($arg eq '--mark-bad') { $opts{mark_bad} = shift @argv }
+        elsif ($arg eq '--problem') { $opts{problem} = shift @argv }
+        elsif ($arg eq '--from-signed') { $opts{from_signed} = shift @argv }
+        elsif ($arg eq '--number') { $opts{number} = shift @argv }
+        else { die "Unknown option: $arg\n" . usage() }
+    }
+
+    if ($opts{mark_bad}) {
+        die "mark-bad needs --problem, --from-signed, --outdir, and --key.\n"
+            unless $opts{problem} && $opts{from_signed} && $opts{outdir} && $opts{key};
+        my $result = mark_bad_release(
+            version => $opts{mark_bad},
+            problem => $opts{problem},
+            signed_path => $opts{from_signed},
+            outdir => $opts{outdir},
+            key => $opts{key},
+            number => $opts{number},
+        );
+        print "Wrote bad-release list number $result->{number} to $result->{path}\n";
+        return 0;
+    }
+
+    die "Need --version, --outdir, and --key.\n" . usage()
+        unless $opts{version} && $opts{outdir} && $opts{key};
+
+    my $built = build_release(%opts, clean => 1);
+    print "Built h2macmods $built->{version} ($built->{type}) in $built->{outdir}\n";
+    print "SHA-256: $built->{sha256}\n";
+    if ($opts{draft}) {
+        my $draft = prepare_github_draft(outdir => $opts{outdir}, version => $opts{version});
+        print "Created GitHub draft for $draft->{tag}\n";
+    }
+    else {
+        print "Draft not created. Pass --draft when you are ready for a GitHub draft.\n";
+    }
+    return 0;
+}
+
+main(@ARGV) unless caller;
+1;

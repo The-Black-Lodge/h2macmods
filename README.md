@@ -20,6 +20,10 @@ To get the mod list, connect to the internet. Then open Terminal, go to the h2ma
 
 The app opens immediately. Then it opens the saved mod list and checks for a new list in the background. A spinner shows that the app is working. You can close the app at any time. If the check fails, the app shows the cause and uses the last good list.
 
+## Release tool
+
+`make-release` builds checked release files for a final or test version. It runs the automatic tests, sets the version, writes the app, installer, checksum, LICENSE, and signed release data, and scans for private paths. It can create a GitHub draft with `--draft`. It never publishes and never reads a private key unless you pass `--key`. Real release keys are not in this repository.
+
 ## Installer
 
 `install-h2macmods` installs a checked app release at `~/.local/bin/h2macmods`. Read it before you run it. Run `./install-h2macmods --help` for offline help. It checks the Mac and macOS version before it changes any file. It checks the release SHA-256 that is built into the installer. It does not replace an unknown file or a link at that path. When it replaces a recognized app, it keeps one checked previous copy. Run `./install-h2macmods --restore` or use **Setup > Restore the previous h2macmods version** to put that copy back without the internet. After a restore, the app does not offer the skipped version again unless you select it. If `~/.local/bin` is not on PATH, it asks before it changes zsh or bash settings. It reads that answer from the Terminal, not from a `curl` pipe. If you refuse or it cannot ask, it still installs the app and shows the full path. Run `./install-h2macmods --remove` or use **Setup > Remove h2macmods** to remove the app file. Removal keeps mods, saves, backups, and h2macos by default. The public install command is not in this README yet.
