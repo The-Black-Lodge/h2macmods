@@ -112,10 +112,21 @@ for my $code ('exit 1;', 'kill "KILL", $$;') {
 }
 
 # ---- The right project ----
-my $loader = { %{ list() }, project => 'h2macos', releases => [release('0.2.0', project => 'h2macos', extra => ['ok'])] };
-is(error(signed($loader), 'h2macos'), 'no error', 'data for h2macos works, with extra fields');
+my $loader = { %{ list() }, project => 'h2macos', releases => [release('0.2.0', project => 'h2macos',
+    dylib_sha256 => 'c' x 64, min_h2macmods => '0.1.0', extra => ['ok'])],
+    games => [{ h2macos => '0.2.0', depot => '1145355', manifest => '123', result => 'works', build => '100', game_version => '1.0' }],
+    originals => [{ depot => '1145355', manifest => '123', size => 1000, sha256 => 'd' x 64 }],
+};
+is(error(signed($loader), 'h2macos'), 'no error', 'data for h2macos works, with tested games and originals');
 like(error(signed($loader), 'h2macmods'), qr/signature is not correct/, "...but not as h2macmods data");
 like(error(sign($encode->encode($loader), 'release', 'h2macmods-release')), qr/different project/, '...even if it was signed for the wrong project');
+my $bad_game = { %{ $loader }, games => [{ h2macos => '0.2.0', depot => '1145355', manifest => '123', result => 'does_not_work' }] };
+like(error(signed($bad_game), 'h2macos'), qr/reason/, 'a does_not_work game needs a reason');
+my $bad_orig = { %{ $loader }, originals => [{ depot => '1', manifest => '2', size => 1, sha256 => 'd' x 64 },
+    { depot => '1', manifest => '2', size => 2, sha256 => 'e' x 64 }] };
+like(error(signed($bad_orig), 'h2macos'), qr/more than once/, 'duplicate originals are rejected');
+my $wrong_dylib = { %{ list() }, project => 'h2macos', releases => [release('0.2.0', project => 'h2macos', dylib_sha256 => 'zz')] };
+like(error(signed($wrong_dylib), 'h2macos'), qr/dylib checksum/, 'a bad dylib checksum is rejected');
 
 # ---- Bad data with a good signature ----
 for my $test (

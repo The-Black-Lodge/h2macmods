@@ -1299,6 +1299,59 @@ sub read_release_data {
             unless is_text($url) && $url =~ /\A\Q$start\E[A-Za-z0-9_][A-Za-z0-9._-]{0,99}\z/;
         $bad->("the problem with version $version is not correct")
             if exists $release->{bad} && !(is_text($problem) && $problem =~ /\S/ && length $problem <= 500);
+        if ($project eq 'h2macos') {
+            my ($dylib, $min, $blocks) = @$release{qw(dylib_sha256 min_h2macmods blocks_unmodded)};
+            $bad->("the dylib checksum of version $version is not correct")
+                if exists $release->{dylib_sha256} && !(is_text($dylib) && $dylib =~ /\A[0-9a-f]{64}\z/);
+            $bad->("the oldest h2macmods version for $version is not correct")
+                if exists $release->{min_h2macmods} && !(is_text($min) && parse_version($min));
+            $bad->("blocks_unmodded for version $version is not correct")
+                if exists $release->{blocks_unmodded} && !JSON::PP::is_bool($release->{blocks_unmodded})
+                && !($blocks =~ /\A[01]\z/);
+        }
+    }
+    if ($project eq 'h2macos') {
+        if (exists $data->{games}) {
+            $bad->('the list of tested games is damaged') unless ref $data->{games} eq 'ARRAY' && @{ $data->{games} } <= 10_000;
+            for my $game (@{ $data->{games} }) {
+                $bad->('a tested game entry is damaged') unless ref $game eq 'HASH';
+                my ($ver, $depot, $manifest, $result, $reason) = @$game{qw(h2macos depot manifest result reason)};
+                $bad->('a tested game version is not correct') unless is_text($ver) && parse_version($ver);
+                $bad->('a tested game depot is not correct') unless is_text($depot) && $depot =~ /\A[1-9][0-9]{0,11}\z/;
+                $bad->('a tested game manifest is not correct') unless is_text($manifest) && $manifest =~ /\A[1-9][0-9]{0,19}\z/;
+                $bad->('a tested game result is not correct') unless is_text($result) && $result =~ /\A(?:works|does_not_work)\z/;
+                $bad->('a tested game reason is not correct')
+                    if $result eq 'does_not_work' && !(is_text($reason) && $reason =~ /\S/ && length $reason <= 500);
+                $bad->('a tested game reason is not correct')
+                    if $result eq 'works' && exists $game->{reason} && defined $reason && length $reason;
+                if (exists $game->{build}) {
+                    $bad->('a tested game build is not correct') unless is_text($game->{build}) && $game->{build} =~ /\A[0-9]{1,20}\z/;
+                }
+                if (exists $game->{game_version}) {
+                    $bad->('a tested game version label is not correct')
+                        unless is_text($game->{game_version}) && $game->{game_version} =~ /\A[0-9A-Za-z._-]{1,40}\z/;
+                }
+                if (exists $game->{blocks_unmodded}) {
+                    $bad->('blocks_unmodded for a tested game is not correct')
+                        unless JSON::PP::is_bool($game->{blocks_unmodded}) || $game->{blocks_unmodded} =~ /\A[01]\z/;
+                }
+            }
+        }
+        if (exists $data->{originals}) {
+            $bad->('the list of original libraries is damaged') unless ref $data->{originals} eq 'ARRAY' && @{ $data->{originals} } <= 10_000;
+            my %seen_orig;
+            for my $orig (@{ $data->{originals} }) {
+                $bad->('an original library entry is damaged') unless ref $orig eq 'HASH';
+                my ($depot, $manifest, $size, $sha256) = @$orig{qw(depot manifest size sha256)};
+                $bad->('an original depot is not correct') unless is_text($depot) && $depot =~ /\A[1-9][0-9]{0,11}\z/;
+                $bad->('an original manifest is not correct') unless is_text($manifest) && $manifest =~ /\A[1-9][0-9]{0,19}\z/;
+                $bad->('an original size is not correct')
+                    unless is_text($size) && $size =~ /\A[1-9][0-9]{0,11}\z/;
+                $bad->('an original checksum is not correct') unless is_text($sha256) && $sha256 =~ /\A[0-9a-f]{64}\z/;
+                my $key = "$depot/$manifest";
+                $bad->('an original library is listed more than once') if $seen_orig{$key}++;
+            }
+        }
     }
     return ($data, $data->{number}, $data->{date});
 }

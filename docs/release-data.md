@@ -46,6 +46,18 @@ Each release has these fields:
 
 Do not use other version types or build data such as `+1`. The app ignores fields that it does not know. Thus, the data for h2macos can include more fields.
 
+### Extra fields for h2macos
+
+The h2macos list can also include `games` and `originals`. See [h2macos tested-versions.md](https://github.com/The-Black-Lodge/h2macos/blob/main/docs/tested-versions.md).
+
+Each h2macos release can include:
+
+| Field | Contents |
+|---|---|
+| `dylib_sha256` | SHA-256 of the published dylib |
+| `min_h2macmods` | Oldest h2macmods SemVer that can install this release |
+| `blocks_unmodded` | Optional. `true` if a known problem can stop an unmodded start |
+
 ## Limits
 
 - The full file can have a maximum of 8 MiB.
