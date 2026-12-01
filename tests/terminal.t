@@ -75,6 +75,18 @@ sub resize {
 
 sub press { my ($app, $keys) = @_; syswrite $app->{pty}, $keys }
 
+# Reads any remaining screen output so a large dialog cannot fill the pty and stall the app.
+sub drain {
+    my ($app, $seconds) = @_;
+    my $end = time + ($seconds // 0.3);
+    while (time <= $end) {
+        my $ready = '';
+        vec($ready, fileno $app->{pty}, 1) = 1;
+        last unless select($ready, undef, undef, 0.05) > 0;
+        sysread $app->{pty}, $app->{out}, 65536, length $app->{out} or last;
+    }
+}
+
 # Waits for the app to close, stopping it if it doesn't. Returns its exit status.
 sub finish {
     my ($app) = @_;
@@ -125,6 +137,7 @@ $app = start(24, 100);
 open_browse($app);
 press($app, "  ");
 ok(wait_for($app, qr/Disable A-First/), 'Space asks before disabling a mod that others need');
+drain($app);
 press($app, " \r");
 ok(wait_for($app, qr/Canceled\. The app did not disable any mods/), 'Cancel is selected first, and Space does nothing');
 is(main::inspect_mods("$root/mods")->{'A-First'}, 'on', '...so the mod is still on');

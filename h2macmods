@@ -97,11 +97,14 @@ my $NOT_READY = 'This function is not available at this time.';
 our %COMMANDS = (
     curl  => '/usr/bin/curl',
     df    => '/bin/df',
+    ditto => '/usr/bin/ditto',
     open  => '/usr/bin/open',
+    pbcopy => '/usr/bin/pbcopy',
     pgrep => '/usr/bin/pgrep',
     plutil => '/usr/bin/plutil',
     ssh_keygen => '/usr/bin/ssh-keygen',
     stty  => '/bin/stty',
+    sw_vers => '/usr/bin/sw_vers',
     xattr => '/usr/bin/xattr',
     codesign => '/usr/bin/codesign',
 );
@@ -169,6 +172,7 @@ my %SCREENS = (
     save_backup     => 'Save backup',
     logs            => 'Share logs',
     share_logs_warn => 'Share logs warning',
+    line_preview    => 'Troubleshooting line',
 );
 
 # The keyboard help for each kind of screen.
@@ -4509,6 +4513,256 @@ sub check_same_files {
 }
 
 
+
+# ---- Troubleshooting line (LINE-01..05) ----
+
+my $LINE_FORMAT = 1;
+my $LINE_LABEL = 'H2M1';
+my $LINE_DISCORD_MAX = 1900;
+
+sub macos_product_version {
+    my ($out, $code) = eval {
+        open(my $p, '-|', $COMMANDS{sw_vers}, '-productVersion') or die $!;
+        local $/; my $t = <$p>; close $p; ($t, $? >> 8)
+    };
+    return 'unknown' unless defined $out && $code == 0;
+    chomp $out;
+    return $out =~ /\A\d+(?:\.\d+){1,2}\z/ ? $out : 'unknown';
+}
+
+# Builds the structured data for a troubleshooting line. No paths, user names, or checksums.
+sub build_troubleshooting_data {
+    my ($state, %opts) = @_;
+    my $hide_local_names = $opts{hide_local_names} ? 1 : 0;
+    my $libs = $state->{libraries} || {};
+    my $h2 = 'unknown';
+    if (($libs->{state} || '') eq 'installed' && $libs->{h2macos_version}) {
+        $h2 = $libs->{h2macos_version};
+        $h2 = 'local build' if $opts{local_h2macos} || ($libs->{active}{local} // 0);
+    }
+    elsif (($libs->{state} || '') eq 'not_installed') {
+        $h2 = 'not installed';
+    }
+    elsif ($libs->{state}) {
+        $h2 = $libs->{state};
+    }
+
+    my $game = $state->{game};
+    my $game_ver = $game && $game->{version} ? $game->{version} : 'unknown';
+    my $depot = $game && $game->{depot} ? "$game->{depot}" : 'unknown';
+    my $manifest = $game && $game->{manifest} ? "$game->{manifest}" : 'unknown';
+
+    my $compat = $state->{info}{compatibility} || {};
+    my $compat_number = $compat->{number} || 'unknown';
+    my $compat_date = $compat->{date} || ($compat->{checked} ? format_time($compat->{checked}) : 'unknown');
+
+    my @mods;
+    my $local_hidden = 0;
+    my %listed = map { $_->{package}{full_name} => $_ } @{ $state->{all} || [] };
+    for my $name (sort keys %{ $state->{mods} || {} }) {
+        my $status = $state->{mods}{$name};
+        my $row = $listed{$name};
+        my $local = !$row || $row->{local};
+        if ($local && $hide_local_names) {
+            $local_hidden++;
+            next;
+        }
+        my ($version, $confirmed) = record_version(($state->{records} || {})->{$name});
+        $version = 'unknown' unless length $version;
+        my $state_name = status_problem($status) ? 'attention'
+            : $status eq 'off' ? 'disabled'
+            : $status eq 'on' ? 'enabled'
+            : $status || 'unknown';
+        push @mods, {
+            name => display_name($name),
+            version => $version,
+            confirmed => $confirmed ? 1 : 0,
+            state => $state_name,
+            local => $local ? 1 : 0,
+        };
+    }
+
+    my @problems;
+    push @problems, { kind => 'setup', text => 'game not found' } unless $game;
+    push @problems, { kind => 'compatibility', text => 'compatibility list missing' }
+        unless ($compat->{data} || ($compat_number ne 'unknown'));
+    push @problems, { kind => 'change', text => 'unfinished change' }
+        if $state->{change} && ($state->{change}{kind} || '') =~ /^(?:stuck|error|working)$/;
+    if ($state->{game_files}) {
+        my $gf = $state->{game_files};
+        my $status = $gf->{status} || 'unknown';
+        my $n = $gf->{changed_count} // $gf->{changed} // 0;
+        my $text;
+        if ($gf->{size_only}) {
+            $text = $n ? "game files size check, $n different" : 'game files size check only';
+        }
+        elsif ($status eq 'changed') {
+            $text = "game files changed ($n)";
+        }
+        else {
+            $text = "game files $status";
+        }
+        push @problems, {
+            kind => 'game_files',
+            text => $text,
+            date => $gf->{checked} ? format_time($gf->{checked}) : 'unknown',
+            size_only => $gf->{size_only} ? 1 : 0,
+        };
+    }
+    if ($libs->{state} && $libs->{state} ne 'installed' && $libs->{state} ne 'not_installed') {
+        push @problems, { kind => 'h2macos', text => "h2macos $libs->{state}" };
+    }
+    for my $extra (@{ $state->{known_problems} || [] }) {
+        next unless ref $extra eq 'HASH' && is_text($extra->{kind}) && is_text($extra->{text});
+        next if $hide_local_names && $extra->{local};
+        push @problems, { kind => $extra->{kind}, text => $extra->{text} };
+    }
+    for my $name (sort keys %{ $state->{mods} || {} }) {
+        my $local = !$listed{$name} || $listed{$name}{local};
+        next if $local && $hide_local_names;
+        my $problem = status_problem($state->{mods}{$name});
+        push @problems, { kind => 'duplicate', text => display_name($name) . ": $problem" } if $problem;
+    }
+
+    return {
+        format => $LINE_FORMAT,
+        created => time,
+        app => $APP_VERSION,
+        h2macos => $h2,
+        game => $game_ver,
+        macos => macos_product_version(),
+        depot => $depot,
+        manifest => $manifest,
+        compatibility_number => $compat_number,
+        compatibility_date => $compat_date,
+        mods => \@mods,
+        local_mods_hidden => $local_hidden,
+        problems => \@problems,
+    };
+}
+
+sub troubleshooting_preview_lines {
+    my ($data) = @_;
+    my @lines = (
+        'Troubleshooting line preview',
+        'Created: ' . format_time($data->{created} || 0),
+        "h2macmods: $data->{app}",
+        "h2macos: $data->{h2macos}",
+        "Game: $data->{game}",
+        "macOS: $data->{macos}",
+        "Depot: $data->{depot}",
+        "Manifest: $data->{manifest}",
+        "Compatibility list: $data->{compatibility_number} ($data->{compatibility_date})",
+    );
+    if ($data->{local_mods_hidden}) {
+        push @lines, "Hidden local mods (not on Thunderstore): $data->{local_mods_hidden}";
+    }
+    push @lines, 'Mods:';
+    for my $mod (@{ $data->{mods} || [] }) {
+        my $conf = $mod->{confirmed} ? '' : ' (version not confirmed)';
+        push @lines, "  $mod->{name} $mod->{version}$conf [$mod->{state}]";
+    }
+    push @lines, 'Mods: none' unless @{ $data->{mods} || [] };
+    push @lines, 'Problems:';
+    push @lines, map { "  $_->{text}" } @{ $data->{problems} || [] };
+    push @lines, '  none' unless @{ $data->{problems} || [] };
+    return @lines;
+}
+
+# Discord-safe alphabet: A-Z a-z 0-9 _ -
+sub _line_b64 {
+    my ($bytes) = @_;
+    my $out = '';
+    my @b = unpack 'C*', $bytes;
+    my @a = ('A'..'Z', 'a'..'z', 0..9, '-', '_');
+    while (@b) {
+        my ($b1, $b2, $b3) = (shift @b, shift @b, shift @b);
+        my $n = ($b1 << 16) | (($b2 // 0) << 8) | ($b3 // 0);
+        $out .= $a[($n >> 18) & 63] . $a[($n >> 12) & 63];
+        $out .= defined $b2 ? $a[($n >> 6) & 63] : '';
+        $out .= defined $b3 ? $a[$n & 63] : '';
+    }
+    return $out;
+}
+
+sub _line_b64_decode {
+    my ($text) = @_;
+    my %v; @v{'A'..'Z', 'a'..'z', 0..9, '-', '_'} = 0..63;
+    $text =~ s/[^A-Za-z0-9_-]//g;
+    my @c = map { $v{$_} } split //, $text;
+    my $out = '';
+    while (@c) {
+        my ($c1, $c2, $c3, $c4) = (shift @c, shift @c, shift @c, shift @c);
+        last unless defined $c1 && defined $c2;
+        my $n = ($c1 << 18) | ($c2 << 12) | (($c3 // 0) << 6) | ($c4 // 0);
+        $out .= chr(($n >> 16) & 255);
+        $out .= chr(($n >> 8) & 255) if defined $c3;
+        $out .= chr($n & 255) if defined $c4;
+    }
+    return $out;
+}
+
+sub encode_troubleshooting_line {
+    my ($data) = @_;
+    my $json = JSON::PP->new->utf8->canonical->encode($data);
+    my $deflate = Compress::Raw::Zlib::Deflate->new(
+        -WindowBits => -Compress::Raw::Zlib::MAX_WBITS(),
+        -AppendOutput => 1,
+    ) or die "Cannot compress the troubleshooting line.\n";
+    my $out = '';
+    my $status = $deflate->deflate($json, $out);
+    die "Cannot compress the troubleshooting line.\n" unless $status == Compress::Raw::Zlib::Z_OK();
+    $status = $deflate->flush($out);
+    die "Cannot compress the troubleshooting line.\n" unless $status == Compress::Raw::Zlib::Z_OK();
+    my $payload = _line_b64($out);
+    my $crc = sprintf '%08x', Compress::Raw::Zlib::crc32($payload);
+    return "$LINE_LABEL.$payload.$crc";
+}
+
+sub copy_text_to_clipboard {
+    my ($text) = @_;
+    open my $pipe, '|-', $COMMANDS{pbcopy} or die "Cannot copy text: $!\n";
+    binmode $pipe;
+    print {$pipe} $text;
+    close $pipe or die "Cannot copy text: $!\n";
+    return 1;
+}
+
+sub save_troubleshooting_line_file {
+    my ($data_root, $line) = @_;
+    my $root = log_share_temp_root($data_root);
+    my $path = sprintf '%s/%d-%d-line.txt', $root, $$, int(Time::HiRes::time() * 1000);
+    replace_private_file($path, $line);
+    return $path;
+}
+
+# Reads a line back for tests and later compare. Treats the payload as untrusted bytes.
+sub decode_troubleshooting_line {
+    my ($line) = @_;
+    die "The troubleshooting line is empty.\n" unless is_text($line) && length $line;
+    $line =~ s/\A\s+|\s+\z//g;
+    $line =~ s/\A```(?:\w*\n)?|\n?```\z//g;
+    $line =~ s/\s+//g;
+    die "The troubleshooting line has the wrong format.\n"
+        unless $line =~ /\A(H2M\d+)\.([A-Za-z0-9_-]+)\.([0-9a-f]{8})\z/;
+    my ($label, $payload, $crc) = ($1, $2, $3);
+    die "The troubleshooting line check value does not match.\n"
+        unless sprintf('%08x', Compress::Raw::Zlib::crc32($payload)) eq $crc;
+    my $raw = _line_b64_decode($payload);
+    die "The troubleshooting line has no data.\n" unless length $raw;
+    my $inflate = Compress::Raw::Zlib::Inflate->new(
+        -WindowBits => -Compress::Raw::Zlib::MAX_WBITS(),
+        -AppendOutput => 1,
+    ) or die "Cannot read the troubleshooting line.\n";
+    my $json = '';
+    my $status = $inflate->inflate($raw, $json);
+    die "Cannot read the troubleshooting line.\n"
+        unless $status == Compress::Raw::Zlib::Z_STREAM_END() || $status == Compress::Raw::Zlib::Z_OK();
+    my $data = eval { JSON::PP->new->utf8->decode($json) };
+    die "The troubleshooting line data is not valid.\n" unless ref $data eq 'HASH';
+    return { label => $label, data => $data };
+}
+
 # ---- Game and loader logs for sharing (LOG-01..05) ----
 
 my $LOG_SHARE_LIMIT = 10 * 1024 * 1024;    # adjustable soft limit for a share zip
@@ -4633,7 +4887,8 @@ sub log_share_temp_root {
     return private_folder("$data_root/log-shares");
 }
 
-# Removes temporary share folders older than one day. Never touches original logs.
+# Removes temporary share folders and troubleshooting line files older than one day.
+# Never touches original logs.
 sub clean_old_log_shares {
     my ($data_root, $now) = @_;
     $now //= time;
@@ -4642,13 +4897,16 @@ sub clean_old_log_shares {
     my $removed = 0;
     for my $name (readdir $dir) {
         next if $name =~ /\A\.\.?\z/;
-        next unless $name =~ /\A\d+-\d+\z/;
         my $path = "$root/$name";
         next if -l $path;
-        next unless -d $path;
         my @info = lstat $path or next;
         next unless $now - ($info[9] || 0) > $LOG_SHARE_KEEP_SECONDS;
-        eval { remove_folder($data_root, $path); $removed++ };
+        if ($name =~ /\A\d+-\d+\z/ && -d _) {
+            eval { remove_folder($data_root, $path); $removed++ };
+        }
+        elsif ($name =~ /\A\d+-\d+-line\.txt\z/ && -f _) {
+            eval { unlink $path; $removed++ };
+        }
     }
     closedir $dir;
     return $removed;
@@ -4699,19 +4957,29 @@ sub prepare_log_share {
         $dest_name =~ s{/}{_}g;
         my $dest = "$folder/$dest_name";
         open my $in, '<:raw', $src or die "Cannot read $log->{id}: $!\n";
-        open my $out, '>:raw', $dest or die "Cannot write a temporary log copy: $!\n";
+        sysopen my $out, $dest, Fcntl::O_WRONLY() | Fcntl::O_CREAT() | Fcntl::O_EXCL() | Fcntl::O_NOFOLLOW(), 0600
+            or die "Cannot write a temporary log copy: $!\n";
+        binmode $out;
         my $sha = Digest::SHA->new(256);
         my $size = 0;
-        while (1) {
-            my $n = sysread $in, my ($chunk), 1024 * 1024;
-            next if !defined $n && $!{EINTR};
-            die "Cannot read $log->{id}: $!\n" unless defined $n;
-            last if !$n;
-            $sha->add($chunk);
-            print {$out} $chunk;
-            $size += $n;
+        my $ok = eval {
+            while (1) {
+                my $n = sysread $in, my ($chunk), 1024 * 1024;
+                next if !defined $n && $!{EINTR};
+                die "Cannot read $log->{id}: $!\n" unless defined $n;
+                last if !$n;
+                $sha->add($chunk);
+                write_all($out, $chunk);
+                $size += $n;
+            }
+            close $out or die "$!\n";
+            1;
+        };
+        if (!$ok) {
+            close $out;
+            unlink $dest;
+            die $@;
         }
-        close $out;
         close $in;
         if ($args{game_open} || $args{allow_change}) {
             push @warnings, "The newest lines in $log->{id} can be missing." unless grep { /newest lines/ } @warnings;
@@ -4727,7 +4995,7 @@ sub prepare_log_share {
 
     # Private zip via ditto if available, else a folder the user can open.
     my $zip = "$folder.zip";
-    my $ditto = $args{ditto} || '/usr/bin/ditto';
+    my $ditto = $args{ditto} || $COMMANDS{ditto};
     if (-x $ditto) {
         system($ditto, '-c', '-k', '--sequesterRsrc', '--keepParent', $folder, $zip);
         if ($? == 0 && -f $zip) {
@@ -6695,8 +6963,9 @@ sub menu_items {
         $bytes += $_->{bytes} || 0 for @{ $listed->{copies} };
         my $count  = @{ $listed->{copies} };
         return ((map { $later->(@$_) } ['problems', 'See problems and changes that are not complete'],
-            ['copy', 'Copy a troubleshooting line'],
             ['compare', 'Compare a troubleshooting line']),
+            { id => 'copy', text => 'Copy a troubleshooting line',
+                run => sub { ask_to_copy_troubleshooting_line($state) } },
             { id => 'logs', text => 'Share logs', run => sub { open_logs_screen($state) } },
             { id => 'backup', text => 'Back up saves', run => sub { ask_to_backup_saves($state) } },
             { id => 'save_backups', text => 'Open save backups', run => $go->('save_backups') },
@@ -6793,6 +7062,9 @@ sub menu_items {
     }
     if ($name eq 'document') {
         return document_items($state);
+    }
+    if ($name eq 'line_preview') {
+        return line_preview_items($state);
     }
     if ($name eq 'logs') {
         return logs_menu_items($state);
@@ -7904,7 +8176,90 @@ sub ask_to_repair_h2macos {
 }
 
 
+
+sub ask_to_copy_troubleshooting_line {
+    my ($state) = @_;
+    my $data = build_troubleshooting_data($state, hide_local_names => 0);
+    go_to($state, 'line_preview', data => $data, hide_local_names => 0);
+}
+
+sub line_preview_items {
+    my ($state) = @_;
+    my $screen = screen($state);
+    my $data = $screen->{data} || {};
+    my @items = map { { id => "p $_", text => $_ } } troubleshooting_preview_lines($data);
+    push @items, {
+        id => 'hide',
+        text => ($screen->{hide_local_names}
+            ? 'Include names of mods that are not on Thunderstore'
+            : 'Hide names of mods that are not on Thunderstore'),
+        run => sub {
+            $screen->{hide_local_names} = !$screen->{hide_local_names};
+            $screen->{data} = build_troubleshooting_data($state, hide_local_names => $screen->{hide_local_names});
+        },
+    };
+    push @items, {
+        id => 'copy',
+        text => 'Copy the troubleshooting line',
+        run => sub { confirm_copy_troubleshooting_line($state, $screen->{data}) },
+    };
+    return @items;
+}
+
+sub confirm_copy_troubleshooting_line {
+    my ($state, $data) = @_;
+    my $line = eval { encode_troubleshooting_line($data) };
+    if (!$line) {
+        $state->{message} = clean($@);
+        return;
+    }
+    ask($state,
+        plan => sub { return { line => $line, length => length $line } },
+        question => sub {
+            my ($plan) = @_;
+            my @text = (
+                'The copied text is readable. Anyone with it can read the data.',
+                'If you paste it in a public place, it is public.',
+                'Copying replaces what is on the clipboard.',
+                "The line uses format $LINE_LABEL and has $plan->{length} characters.",
+            );
+            if ($plan->{length} > $LINE_DISCORD_MAX) {
+                push @text, 'This line is too long for one Discord message. The app will save the full text in a private file and open it.';
+            }
+            else {
+                push @text, 'If Discord changes the text, paste it as code.';
+            }
+            return { title => 'Copy the troubleshooting line?', action => 'Copy', text => \@text };
+        },
+        run => sub {
+            my ($plan) = @_;
+            if ($plan->{length} > $LINE_DISCORD_MAX) {
+                my $path = eval { save_troubleshooting_line_file($state->{data_root}, $plan->{line}) };
+                if (!$path) {
+                    $state->{message} = clean($@);
+                    return;
+                }
+                eval { system($COMMANDS{open}, '-R', $path); 1 }
+                    or $state->{message} = clean($@) . " Path: $path";
+                eval { copy_text_to_clipboard($plan->{line}); 1 };
+                $state->{message} = join ' ',
+                    'The full troubleshooting line is in a private file and on the clipboard.',
+                    "Path: $path",
+                    'It is too long for one Discord message.';
+            }
+            else {
+                eval { copy_text_to_clipboard($plan->{line}); 1 }
+                    or do { $state->{message} = clean($@); return };
+                $state->{message} = 'The troubleshooting line is on the clipboard. If Discord changes it, paste it as code.';
+            }
+            go_back($state) if screen($state)->{name} eq 'line_preview';
+        },
+        canceled => 'Canceled. The app did not copy the troubleshooting line.',
+    );
+}
+
 sub open_logs_screen {
+
     my ($state) = @_;
     my $logs = eval {
         list_shareable_logs(loader_root => $LOADER_ROOT, home => $ENV{HOME});

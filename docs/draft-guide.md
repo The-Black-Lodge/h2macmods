@@ -159,6 +159,16 @@ The app changes all the mods or puts all of them back. It does not change settin
 
 ## 5. Problems
 
+### Copy a troubleshooting line
+
+1. Open **Troubleshooting**.
+2. Select **Copy a troubleshooting line**.
+3. Read the preview. You can hide names of mods that are not on Thunderstore.
+4. Select **Copy the troubleshooting line**.
+5. Read the warning. Cancel is selected first. Confirm only if you want to replace the clipboard.
+
+The line is readable. Anyone with it can read the data. If it is too long for one Discord message, the app saves the full text in a private file and opens it. Never shorten the line. The check value does not prove the source. If Discord changes the text, paste it as code.
+
 ### Share logs
 
 1. Open **Troubleshooting**.
