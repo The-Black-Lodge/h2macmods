@@ -173,6 +173,8 @@ my %SCREENS = (
     logs            => 'Share logs',
     share_logs_warn => 'Share logs warning',
     line_preview    => 'Troubleshooting line',
+    compare_line    => 'Compare a line',
+    line_compare    => 'Line comparison',
 );
 
 # The keyboard help for each kind of screen.
@@ -4514,11 +4516,16 @@ sub check_same_files {
 
 
 
-# ---- Troubleshooting line (LINE-01..05) ----
+# ---- Troubleshooting line (LINE-01..08) ----
 
 my $LINE_FORMAT = 1;
 my $LINE_LABEL = 'H2M1';
 my $LINE_DISCORD_MAX = 1900;
+my $LINE_MAX_CHARS = 100_000;
+my $LINE_MAX_PAYLOAD = 80_000;
+my $LINE_MAX_JSON = 200_000;
+my $LINE_MAX_MODS = 500;
+my $LINE_MAX_PROBLEMS = 200;
 
 sub macos_product_version {
     my ($out, $code) = eval {
@@ -4736,31 +4743,243 @@ sub save_troubleshooting_line_file {
     return $path;
 }
 
-# Reads a line back for tests and later compare. Treats the payload as untrusted bytes.
+# Reads a line for compare. Rejects incomplete or damaged input before any data is shown.
+# Treats every value as untrusted. Never runs data or looks anything up online.
 sub decode_troubleshooting_line {
     my ($line) = @_;
-    die "The troubleshooting line is empty.\n" unless is_text($line) && length $line;
+    die "The troubleshooting line is empty.\n" unless defined $line && length $line;
+    die "The troubleshooting line is too long.\n" if length $line > $LINE_MAX_CHARS;
     $line =~ s/\A\s+|\s+\z//g;
-    $line =~ s/\A```(?:\w*\n)?|\n?```\z//g;
-    $line =~ s/\s+//g;
-    die "The troubleshooting line has the wrong format.\n"
-        unless $line =~ /\A(H2M\d+)\.([A-Za-z0-9_-]+)\.([0-9a-f]{8})\z/;
-    my ($label, $payload, $crc) = ($1, $2, $3);
-    die "The troubleshooting line check value does not match.\n"
+    $line =~ s/\A```(?:[A-Za-z0-9_-]*\r?\n)?//;
+    $line =~ s/\r?\n?```\z//;
+    $line =~ s/\e\[[0-9;?]*[A-Za-z]//g;    # terminal color/style marks
+    $line =~ s/[\s\x00-\x1f\x7f]+//g;
+    die "The troubleshooting line is empty.\n" unless length $line;
+    die "The troubleshooting line is incomplete or damaged.\n"
+        unless $line =~ /\A(H2M(\d+))\.([A-Za-z0-9_-]+)\.([0-9a-f]{8})\z/;
+    my ($label, $version, $payload, $crc) = ($1, $2 + 0, $3, $4);
+    die "Update h2macmods to read this troubleshooting line (format $label).\n"
+        if $version > $LINE_FORMAT;
+    die "The troubleshooting line is too large.\n" if length $payload > $LINE_MAX_PAYLOAD;
+    die "The troubleshooting line is incomplete or damaged.\n"
         unless sprintf('%08x', Compress::Raw::Zlib::crc32($payload)) eq $crc;
-    my $raw = _line_b64_decode($payload);
-    die "The troubleshooting line has no data.\n" unless length $raw;
+    my $raw = eval { _line_b64_decode($payload) };
+    die "The troubleshooting line is incomplete or damaged.\n" if $@ || !defined $raw || !length $raw;
+    die "The troubleshooting line is too large.\n" if length $raw > $LINE_MAX_JSON;
     my $inflate = Compress::Raw::Zlib::Inflate->new(
         -WindowBits => -Compress::Raw::Zlib::MAX_WBITS(),
         -AppendOutput => 1,
+        -Bufsize => $LINE_MAX_JSON,
     ) or die "Cannot read the troubleshooting line.\n";
     my $json = '';
     my $status = $inflate->inflate($raw, $json);
-    die "Cannot read the troubleshooting line.\n"
-        unless $status == Compress::Raw::Zlib::Z_STREAM_END() || $status == Compress::Raw::Zlib::Z_OK();
-    my $data = eval { JSON::PP->new->utf8->decode($json) };
-    die "The troubleshooting line data is not valid.\n" unless ref $data eq 'HASH';
-    return { label => $label, data => $data };
+    die "The troubleshooting line is incomplete or damaged.\n"
+        unless ($status == Compress::Raw::Zlib::Z_STREAM_END() || $status == Compress::Raw::Zlib::Z_OK())
+            && length $json && length $json <= $LINE_MAX_JSON;
+    my $data = eval { JSON::PP->new->utf8->max_depth(8)->decode($json) };
+    die "The troubleshooting line is incomplete or damaged.\n" unless ref $data eq 'HASH';
+    my $format = $data->{format};
+    $format = $version unless defined $format;
+    die "Update h2macmods to read this troubleshooting line (format $format).\n"
+        if looks_like_number($format) && $format > $LINE_FORMAT;
+    sanitize_troubleshooting_data($data);
+    my $mods = $data->{mods};
+    my $problems = $data->{problems};
+    die "The troubleshooting line is incomplete or damaged.\n"
+        unless (!defined $mods || ref $mods eq 'ARRAY')
+            && (!defined $problems || ref $problems eq 'ARRAY');
+    die "The troubleshooting line has too many mods.\n" if $mods && @$mods > $LINE_MAX_MODS;
+    die "The troubleshooting line has too many problems.\n" if $problems && @$problems > $LINE_MAX_PROBLEMS;
+    return { label => $label, format => $LINE_FORMAT, data => $data, line => "$label.$payload.$crc" };
+}
+
+sub looks_like_number {
+    my ($value) = @_;
+    return defined $value && !ref $value && $value =~ /\A[0-9]+\z/;
+}
+
+# Removes terminal control text from imported strings. Never follows links or paths in the data.
+sub sanitize_imported_text {
+    my ($text) = @_;
+    $text = '' unless defined $text;
+    $text =~ s/\e\[[0-9;?]*[A-Za-z]//g;
+    return clean($text);
+}
+
+sub sanitize_troubleshooting_data {
+    my ($data) = @_;
+    return unless ref $data eq 'HASH';
+    for my $key (keys %$data) {
+        my $value = $data->{$key};
+        if (!ref $value) {
+            $data->{$key} = sanitize_imported_text($value);
+        }
+        elsif (ref $value eq 'ARRAY') {
+            for my $i (0 .. $#$value) {
+                my $item = $value->[$i];
+                if (ref $item eq 'HASH') {
+                    sanitize_troubleshooting_data($item);
+                }
+                elsif (!ref $item) {
+                    $value->[$i] = sanitize_imported_text($item);
+                }
+                else {
+                    $value->[$i] = '';
+                }
+            }
+        }
+        elsif (ref $value eq 'HASH') {
+            sanitize_troubleshooting_data($value);
+        }
+        else {
+            delete $data->{$key};
+        }
+    }
+    return $data;
+}
+
+sub read_troubleshooting_line_file {
+    my ($path) = @_;
+    die "Enter a file path.\n" unless is_text($path) && length $path;
+    die "The app will not follow a link to a troubleshooting line.\n" if -l $path;
+    die "That path is not a file.\n" unless -f $path;
+    my $size = -s $path;
+    die "The troubleshooting line file is too large.\n" if !defined $size || $size > $LINE_MAX_CHARS;
+    sysopen my $file, $path, Fcntl::O_RDONLY() | Fcntl::O_NOFOLLOW() | Fcntl::O_NONBLOCK()
+        or die "Cannot read the file: $!\n";
+    my $bytes = '';
+    while (length $bytes < $LINE_MAX_CHARS + 1) {
+        my $n = sysread $file, my ($chunk), 64 * 1024;
+        next if !defined $n && $!{EINTR};
+        die "Cannot read the file: $!\n" unless defined $n;
+        last if !$n;
+        $bytes .= $chunk;
+    }
+    close $file;
+    die "The troubleshooting line file is too large.\n" if length $bytes > $LINE_MAX_CHARS;
+    utf8::decode($bytes);
+    return decode_troubleshooting_line($bytes);
+}
+
+# Compares imported data with this Mac. Unknown never counts as different.
+sub compare_troubleshooting_data {
+    my ($local, $remote, %opts) = @_;
+    my $show_matches = $opts{show_matches} ? 1 : 0;
+    my @other_problems;
+    for my $problem (@{ $remote->{problems} || [] }) {
+        next unless ref $problem eq 'HASH';
+        push @other_problems, {
+            kind => sanitize_imported_text($problem->{kind} || 'problem'),
+            text => sanitize_imported_text($problem->{text} || 'unknown problem'),
+        };
+    }
+    my @version_fields = (
+        [h2macos => 'h2macos'],
+        [game => 'Game'],
+        [macos => 'macOS'],
+        [depot => 'Depot'],
+        [manifest => 'Manifest'],
+        [app => 'h2macmods'],
+    );
+    my (@versions, $matches);
+    for my $pair (@version_fields) {
+        my ($key, $label) = @$pair;
+        my $row = _compare_values($label, $remote->{$key}, $local->{$key});
+        if ($row->{status} eq 'same') {
+            $matches++;
+            push @versions, $row if $show_matches;
+        }
+        else {
+            push @versions, $row;
+        }
+    }
+    my %local_mods = map { $_->{name} => $_ } @{ $local->{mods} || [] };
+    my %remote_mods = map { $_->{name} => $_ } @{ $remote->{mods} || [] };
+    my @mod_names = sort keys %{ { %local_mods, %remote_mods } };
+    my @mods;
+    for my $name (@mod_names) {
+        my $l = $local_mods{$name};
+        my $r = $remote_mods{$name};
+        my $other = $r ? _mod_summary($r) : 'not listed';
+        my $here = $l ? _mod_summary($l) : 'not installed';
+        my $status = !_known($other) || !_known($here) ? 'unknown'
+            : $other eq $here ? 'same' : 'different';
+        if ($status eq 'same') {
+            $matches++;
+            next unless $show_matches;
+        }
+        push @mods, { name => $name, other => $other, local => $here, status => $status };
+    }
+    return {
+        other_problems => \@other_problems,
+        local_compatibility => {
+            number => $local->{compatibility_number} || 'unknown',
+            date => $local->{compatibility_date} || 'unknown',
+        },
+        other_compatibility => {
+            number => $remote->{compatibility_number} || 'unknown',
+            date => $remote->{compatibility_date} || 'unknown',
+        },
+        versions => \@versions,
+        mods => \@mods,
+        matches_hidden => $show_matches ? 0 : ($matches || 0),
+        note => 'Unknown does not mean different. A difference does not prove a cause.',
+    };
+}
+
+sub _known {
+    my ($value) = @_;
+    return defined $value && length $value && $value ne 'unknown' && $value ne 'not listed'
+        && $value ne 'not installed';
+}
+
+sub _compare_values {
+    my ($label, $other, $local) = @_;
+    $other = defined $other && length $other ? $other : 'unknown';
+    $local = defined $local && length $local ? $local : 'unknown';
+    my $status = $other eq 'unknown' || $local eq 'unknown' ? 'unknown'
+        : $other eq $local ? 'same' : 'different';
+    return { field => $label, other => $other, local => $local, status => $status };
+}
+
+sub _mod_summary {
+    my ($mod) = @_;
+    return 'unknown' unless ref $mod eq 'HASH';
+    my $version = $mod->{version} || 'unknown';
+    my $state = $mod->{state} || 'unknown';
+    my $conf = $mod->{confirmed} ? '' : ' unconfirmed';
+    return "$version $state$conf";
+}
+
+sub troubleshooting_compare_lines {
+    my ($report) = @_;
+    my @lines = (
+        'Compare troubleshooting line',
+        $report->{note},
+        '',
+        'Problems on the other Mac:',
+    );
+    push @lines, map { "  $_->{text}" } @{ $report->{other_problems} || [] };
+    push @lines, '  none reported' unless @{ $report->{other_problems} || [] };
+    my $lc = $report->{local_compatibility} || {};
+    my $oc = $report->{other_compatibility} || {};
+    push @lines, '',
+        "Local compatibility list: $lc->{number} ($lc->{date})",
+        "Other compatibility list: $oc->{number} ($oc->{date})",
+        '',
+        'Versions:';
+    for my $row (@{ $report->{versions} || [] }) {
+        push @lines, "  $row->{field}: other $row->{other} / this Mac $row->{local} [$row->{status}]";
+    }
+    push @lines, '  no version differences' unless @{ $report->{versions} || [] };
+    push @lines, '', 'Mods:';
+    for my $row (@{ $report->{mods} || [] }) {
+        push @lines, "  $row->{name}: other $row->{other} / this Mac $row->{local} [$row->{status}]";
+    }
+    push @lines, '  no mod differences' unless @{ $report->{mods} || [] };
+    push @lines, '', "Matching items hidden: $report->{matches_hidden}"
+        if $report->{matches_hidden};
+    return @lines;
 }
 
 # ---- Game and loader logs for sharing (LOG-01..05) ----
@@ -6962,8 +7181,9 @@ sub menu_items {
         my $bytes  = 0;
         $bytes += $_->{bytes} || 0 for @{ $listed->{copies} };
         my $count  = @{ $listed->{copies} };
-        return ((map { $later->(@$_) } ['problems', 'See problems and changes that are not complete'],
-            ['compare', 'Compare a troubleshooting line']),
+        return ((map { $later->(@$_) } ['problems', 'See problems and changes that are not complete']),
+            { id => 'compare', text => 'Compare a troubleshooting line',
+                run => sub { open_compare_line_menu($state) } },
             { id => 'copy', text => 'Copy a troubleshooting line',
                 run => sub { ask_to_copy_troubleshooting_line($state) } },
             { id => 'logs', text => 'Share logs', run => sub { open_logs_screen($state) } },
@@ -7065,6 +7285,12 @@ sub menu_items {
     }
     if ($name eq 'line_preview') {
         return line_preview_items($state);
+    }
+    if ($name eq 'compare_line') {
+        return compare_line_menu_items($state);
+    }
+    if ($name eq 'line_compare') {
+        return line_compare_items($state);
     }
     if ($name eq 'logs') {
         return logs_menu_items($state);
@@ -8176,6 +8402,121 @@ sub ask_to_repair_h2macos {
 }
 
 
+
+
+sub open_compare_line_menu {
+    my ($state) = @_;
+    go_to($state, 'compare_line');
+}
+
+sub compare_line_menu_items {
+    my ($state) = @_;
+    return (
+        { id => 'paste', text => 'Paste a troubleshooting line', run => sub { ask_to_paste_troubleshooting_line($state) } },
+        { id => 'file', text => 'Read a troubleshooting line from a file', run => sub { ask_to_read_troubleshooting_line_file($state) } },
+        { id => 'note', text => 'The app does not install mods, open links, or look up mods from a line.' },
+    );
+}
+
+sub ask_to_paste_troubleshooting_line {
+    my ($state) = @_;
+    $state->{message} = 'Paste the troubleshooting line, then push Enter.';
+    open_field($state, '', sub { }, sub {
+        my ($text) = @_;
+        return if !length $text;
+        my $decoded = eval { decode_troubleshooting_line($text) };
+        if (!$decoded) {
+            $state->{message} = clean($@);
+            return;
+        }
+        show_line_comparison($state, $decoded);
+    });
+}
+
+sub ask_to_read_troubleshooting_line_file {
+    my ($state) = @_;
+    $state->{message} = 'Enter the path of a troubleshooting line file, then push Enter.';
+    open_field($state, '', sub { }, sub {
+        my ($path) = @_;
+        return if !length $path;
+        utf8::encode($path);
+        my $decoded = eval { read_troubleshooting_line_file($path) };
+        if (!$decoded) {
+            $state->{message} = clean($@);
+            return;
+        }
+        show_line_comparison($state, $decoded);
+    });
+}
+
+sub show_line_comparison {
+    my ($state, $decoded) = @_;
+    my $local = build_troubleshooting_data($state, hide_local_names => 0);
+    my $report = compare_troubleshooting_data($local, $decoded->{data}, show_matches => 0);
+    go_to($state, 'line_compare',
+        report => $report,
+        decoded => $decoded,
+        show_matches => 0,
+        local => $local,
+    );
+    $state->{message} = 'Comparison only. The app did not change mods or files.';
+}
+
+sub line_compare_items {
+    my ($state) = @_;
+    my $screen = screen($state);
+    my $report = $screen->{report} || {};
+    my @items = map { { id => "c $_", text => $_ } } troubleshooting_compare_lines($report);
+    push @items, {
+        id => 'matches',
+        text => $screen->{show_matches} ? 'Hide matching data' : 'Show matching data',
+        run => sub {
+            $screen->{show_matches} = !$screen->{show_matches};
+            $screen->{report} = compare_troubleshooting_data(
+                $screen->{local}, $screen->{decoded}{data},
+                show_matches => $screen->{show_matches},
+            );
+        },
+    };
+    push @items, {
+        id => 'save',
+        text => 'Save this troubleshooting line in a private file',
+        run => sub { ask_to_save_imported_line($state) },
+    };
+    return @items;
+}
+
+sub ask_to_save_imported_line {
+    my ($state) = @_;
+    my $screen = screen($state);
+    my $line = $screen->{decoded}{line} or do {
+        $state->{message} = 'There is no troubleshooting line to save.';
+        return;
+    };
+    ask($state,
+        plan => sub { return { line => $line } },
+        question => sub {
+            return {
+                title => 'Save the troubleshooting line?',
+                action => 'Save',
+                text => [
+                    'The app saves the full line in a private temporary file.',
+                    'It does not upload the line or change mods.',
+                ],
+            };
+        },
+        run => sub {
+            my $path = eval { save_troubleshooting_line_file($state->{data_root}, $line) };
+            if (!$path) {
+                $state->{message} = clean($@);
+                return;
+            }
+            eval { system($COMMANDS{open}, '-R', $path); 1 };
+            $state->{message} = "The troubleshooting line is saved. Path: $path";
+        },
+        canceled => 'Canceled. The app did not save the troubleshooting line.',
+    );
+}
 
 sub ask_to_copy_troubleshooting_line {
     my ($state) = @_;

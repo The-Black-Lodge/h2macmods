@@ -169,6 +169,16 @@ The app changes all the mods or puts all of them back. It does not change settin
 
 The line is readable. Anyone with it can read the data. If it is too long for one Discord message, the app saves the full text in a private file and opens it. Never shorten the line. The check value does not prove the source. If Discord changes the text, paste it as code.
 
+### Compare a troubleshooting line
+
+1. Open **Troubleshooting**.
+2. Select **Compare a troubleshooting line**.
+3. Paste a line, or enter the path of a line file.
+4. Read the comparison. Problems from the other Mac appear first. Local compatibility data is separate.
+5. You can show matching data, or save the imported line in a private file if you ask.
+
+The app rejects damaged or incomplete lines. It does not install mods, open links, or look up mods from a line. Unknown does not mean different. A difference does not prove a cause.
+
 ### Share logs
 
 1. Open **Troubleshooting**.

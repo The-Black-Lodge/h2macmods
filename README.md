@@ -51,7 +51,7 @@ The first screen is Landing. From there, you can go to these screens:
 - **Mod details** shows name, author, description, categories, labels, versions, status on this Mac, Mac compatibility, and the mods that this mod needs. You can enable or disable an installed mod, open its Thunderstore page or website, and open its folder. You can open an installed README or changelog, or load the latest text from Thunderstore after a first confirmation. The app shows that text as safe plain text. It does not load images or run content. Install, update, and remove stay unavailable until those functions are ready.
 - **Setup** finds Hades II. Its other functions are not available at this time.
 - **Updates** shows functions that are not available at this time.
-- **Troubleshooting** lets you copy a troubleshooting line, share logs, back up saves, open saved mod copies, and clear saved lists. Other troubleshooting functions are not available at this time.
+- **Troubleshooting** lets you copy or compare a troubleshooting line, share logs, back up saves, open saved mod copies, and clear saved lists. Other troubleshooting functions are not available at this time.
 - **Activity** shows the tasks from this session, with their results and errors. If you can cancel a task, select it and push Enter.
 
 You can also open the Discord, the wiki, and the h2macmods repository from Landing. The app shows each address. It opens a page only when you select it.
