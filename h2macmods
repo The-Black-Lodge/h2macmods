@@ -2350,6 +2350,155 @@ sub apply_update_mod {
     return { plan => $plan, moved => scalar @undo };
 }
 
+# Plans removal of an installed mod and every installed mod that needs it, including disabled (MOD-11).
+# Settings stay. Suggests orphaned needed mods but never includes them in the remove set.
+sub plan_remove_mods {
+    my (%args) = @_;
+    die "Close Hades II before you remove mods.\n" if game_running();
+    my $mod = $args{mod} or die "plan_remove_mods needs a mod.\n";
+    die "Hell2Modding is provided by h2macos. It is not removed as a mod.\n" if is_hell2modding($mod);
+    my $root = $args{root} or die "plan_remove_mods needs a mods root.\n";
+    my $installed = $args{mods} || {};
+    my $records = $args{records} || {};
+    my $status = $installed->{$mod};
+    die display_name($mod) . " is not installed.\n" unless $status;
+    die display_name($mod) . " needs attention before removal. " . status_problem($status) . "\n"
+        if status_problem($status);
+
+    my %needs_of;
+    my $needs = sub {
+        my ($name) = @_;
+        return $needs_of{$name} ||= mod_needs($root, $name, $installed->{$name}, $records->{$name});
+    };
+
+    my %needed_by;
+    for my $name (grep { $installed->{$_} && !status_problem($installed->{$_}) } sort keys %$installed) {
+        for my $need (keys %{ $needs->($name) }) {
+            push @{ $needed_by{$need} }, $name;
+        }
+    }
+
+    my %remove = ($mod => 1);
+    my @todo = ($mod);
+    while (defined(my $name = shift @todo)) {
+        for my $dep (@{ $needed_by{$name} || [] }) {
+            next if $remove{$dep}++;
+            my $st = $installed->{$dep};
+            die display_name($dep) . " needs attention before removal. " . status_problem($st) . "\n"
+                if status_problem($st);
+            push @todo, $dep;
+        }
+    }
+
+    my @remove = sort { lc $a cmp lc $b || $a cmp $b } keys %remove;
+
+    # Orphaned dependencies of the remove set: still installed, not removed, and nothing remaining needs them.
+    my %candidates;
+    for my $name (@remove) {
+        $candidates{$_} = 1 for keys %{ $needs->($name) };
+    }
+    my %still_needed;
+    for my $name (grep { $installed->{$_} && !$remove{$_} } keys %$installed) {
+        next if status_problem($installed->{$name});
+        $still_needed{$_} = 1 for keys %{ $needs->($name) };
+    }
+    my @suggest = sort { lc $a cmp lc $b || $a cmp $b }
+        grep { $installed->{$_} && !$remove{$_} && !$still_needed{$_} } keys %candidates;
+
+    return {
+        mod => $mod,
+        remove => \@remove,
+        suggest => \@suggest,
+        keep_settings => 1,
+        keep => ['Settings in config/', 'Saved mod copies', 'Saves and backups', 'h2macos'],
+    };
+}
+
+# Moves plugins and plugins_data for each mod in the plan aside, then deletes the aside folders on success.
+# Config stays. On failure, earlier moves are undone.
+sub apply_remove_mods {
+    my (%args) = @_;
+    my $plan = $args{plan} or die "apply_remove_mods needs a plan.\n";
+    my $root = $args{root} or die "apply_remove_mods needs a mods root.\n";
+    my $data_root = $args{data_root};
+    my $installed = $args{mods} || inspect_mods($root);
+    die "Close Hades II before you remove mods.\n" if game_running();
+
+    if (($args{save_copy} // 1) && $data_root) {
+        for my $name (@{ $plan->{remove} }) {
+            my $status = $installed->{$name} || next;
+            next if status_problem($status);
+            my %paths = mod_paths($root, $name, $status);
+            next unless %paths;
+            my $files = hash_files(\%paths);
+            my $record = ($args{records} || {})->{$name} || { source => 'existing', files => {} };
+            my $comparison = compare_files($record, $files);
+            my ($version) = record_version(($args{records} || {})->{$name});
+            my $copy_plan = plan_mod_copies(
+                action => 'remove',
+                comparison => $comparison,
+                mod => $name,
+                version => $version || 'unknown',
+            );
+            save_mod_copy($data_root, $copy_plan, \%paths, $files) if @{ $copy_plan->{save} || [] };
+        }
+    }
+
+    my $aside_root = $args{aside};
+    if (!$aside_root) {
+        if ($data_root) {
+            private_folder("$data_root/staging");
+            $aside_root = "$data_root/staging/remove-" . $$ . '-' . int(Time::HiRes::time() * 1000);
+        }
+        else {
+            $aside_root = "$root/.h2macmods-remove-aside";
+        }
+        if (!-d $aside_root) {
+            mkdir $aside_root, 0700 or die "Cannot make $aside_root: $!\n" unless $!{EEXIST};
+        }
+    }
+
+    my @undo;
+    my @asides;
+    my $ok = eval {
+        for my $name (@{ $plan->{remove} }) {
+            my $status = $installed->{$name};
+            die display_name($name) . " is not installed now.\n" unless $status;
+            die "Refusing to remove a link-shaped status for " . display_name($name) . ".\n"
+                if status_problem($status);
+            my $base = $status eq 'off' ? "$root/disabled" : $root;
+            for my $part (qw(plugins plugins_data)) {
+                my $path = "$base/$part/$name";
+                next unless -e $path || -l $path;
+                die "Refusing to remove a link: $path\n" if -l $path;
+                die "Not a folder: $path\n" unless -d $path;
+                my $aside = "$aside_root/$part-$name";
+                die "Aside path already exists: $aside\n" if -e $aside || -l $aside;
+                my $parent = File::Basename::dirname($aside);
+                if (!-d $parent) {
+                    mkdir $parent, 0755 or die "Cannot make $parent: $!\n" unless $!{EEXIST};
+                }
+                rename $path, $aside or die "Cannot remove " . display_name($name) . ": $!\n";
+                push @undo, [ $aside, $path ];
+                push @asides, $aside;
+            }
+        }
+        1;
+    };
+    if (!$ok) {
+        my $err = $@;
+        for my $pair (reverse @undo) {
+            my ($now, $was) = @$pair;
+            rename $now, $was if -e $now && !-e $was;
+        }
+        die $err;
+    }
+    for my $aside (@asides) {
+        eval { remove_folder($aside_root, $aside) };
+    }
+    return { plan => $plan, removed => scalar @asides };
+}
+
 # Returns what an installed mod needs, as Namespace-Name => the lowest version. Installed manifests can leave some
 # out, so this includes what's in its record too, unless a different version was installed outside the app.
 # h2macos takes Hell2Modding's place.
@@ -9794,7 +9943,11 @@ sub detail_action_items {
             text => 'Update this mod',
             run => sub { open_update_mod($state, $mod) },
         };
-        push @items, { id => 'remove', text => 'Remove this mod', error => $NOT_READY };
+        push @items, {
+            id => 'remove',
+            text => 'Remove this mod',
+            run => sub { ask_to_remove_mod($state, $mod) },
+        };
     }
     else {
         if ($row->{package} && $row->{package}{is_deprecated}) {
@@ -10991,6 +11144,80 @@ sub update_mod_items {
         run => sub { ask_to_update_mod($state, $opts) },
     };
     return @items;
+}
+
+sub ask_to_remove_mod {
+    my ($state, $mod) = @_;
+    my $suggestion = suggest_save_backup(mod_change => 1, data_root => $state->{data_root});
+    ask($state,
+        plan => sub {
+            die "Close Hades II before you remove mods.\n" if game_running();
+            die "Finish or undo the earlier change before you remove mods.\n"
+                if $state->{change} || $state->{changing};
+            return plan_remove_mods(
+                mod => $mod,
+                root => $state->{root},
+                mods => $state->{mods} || {},
+                records => $state->{records} || {},
+            );
+        },
+        question => sub {
+            my ($plan) = @_;
+            return {
+                title => 'Remove ' . display_name($mod) . '?',
+                action => 'Remove',
+                text => [
+                    'The app will remove these mods from the enabled or disabled folders:',
+                    (map { '- ' . display_name($_) } @{ $plan->{remove} }),
+                    'Settings in config/ stay unless you delete them separately.',
+                    (@{ $plan->{suggest} } ? (
+                        'These mods may be unused after this removal. The app will not remove them unless you choose to:',
+                        (map { '- ' . display_name($_) } @{ $plan->{suggest} }),
+                    ) : ()),
+                    ($suggestion->{needed} ? ($suggestion->{message},
+                        'You can back up saves from Landing first.') : ()),
+                    'Changed and added files are saved before removal when records exist.',
+                    'Cancel is selected first.',
+                ],
+            };
+        },
+        run => sub {
+            my ($plan) = @_;
+            my $ok = eval {
+                apply_remove_mods(
+                    plan => $plan,
+                    root => $state->{root},
+                    data_root => $state->{data_root},
+                    mods => $state->{mods} || {},
+                    records => $state->{records} || {},
+                );
+                1;
+            };
+            if (!$ok) {
+                $state->{message} = clean($@);
+                return;
+            }
+            # Drop records for removed mods; keep config-only leftovers visible via inspect.
+            change_records($state, sub {
+                my ($records) = @_;
+                my %new = %$records;
+                delete $new{$_} for @{ $plan->{remove} };
+                return \%new;
+            });
+            check_mods($state);
+            update_lists($state);
+            my $count = scalar @{ $plan->{remove} };
+            $state->{message} = $count == 1
+                ? 'Removed ' . display_name($plan->{remove}[0]) . '.'
+                : "Removed $count mods.";
+            if (@{ $plan->{suggest} }) {
+                $state->{message} .= ' Unused suggestions: '
+                    . join(', ', map { display_name($_) } @{ $plan->{suggest} }) . '.';
+            }
+            go_back($state) if (screen($state) || {})->{name} eq 'details';
+        },
+        canceled => 'Canceled. The app did not remove any mods.',
+    );
 }
 
 sub ask_to_update_mod {

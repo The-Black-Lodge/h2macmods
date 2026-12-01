@@ -37,6 +37,15 @@ You need an Apple silicon Mac with macOS 13.3 or later. You need the Steam versi
 5. Read which downloads Thunderstore will see. Cancel is selected first on the confirmation.
 6. Thunderstore download for update is not connected yet. A prepared package set can be applied as one change. Changed files can be saved when records exist. Undo runs if a later step fails.
 
+### Remove a mod
+
+1. Close Hades II. Finish any change that is not complete.
+2. Open **Installed mods**, select a mod, then **Remove this mod**.
+3. Read every mod that will be removed. This includes disabled mods that need the selected mod.
+4. Settings in `config/` stay. Deleting settings is a separate action.
+5. If other mods may be unused after the removal, the app lists them as suggestions only. It does not remove them.
+6. Cancel is selected first. Changed files can be saved when records exist. Undo runs if a later step fails.
+
 ### Scan a package (maintainer)
 
 1. Download a package to a temporary folder. Treat it as untrusted.
