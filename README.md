@@ -278,7 +278,7 @@ If a mod is disabled, enable it before you install it again. If you do not, ther
 
 ## Signed release data
 
-Signed release data lets the app find and check releases. The app can check this data, but it does not have the release keys at this time. Thus, it rejects all signed release data. [docs/release-data.md](docs/release-data.md) gives the format, limits, and checks.
+Signed release data lets the app find and check releases. The app has the two approved public release keys (release and backup). It accepts signed data only from those keys. Automatic test keys are not in a user build. [docs/release-data.md](docs/release-data.md) gives the format, limits, and checks.
 
 A signature cannot show that code is safe. Before you use an installer, make sure that you trust its source.
 

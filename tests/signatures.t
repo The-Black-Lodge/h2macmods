@@ -51,18 +51,46 @@ sub list { my (%extra) = @_; return { project => 'h2macmods', format => 1, numbe
 sub signed { my ($list, $key) = @_; return sign($encode->encode($list), $key || 'release', "$list->{project}-release") }
 sub error { my ($bytes, $project) = @_; return eval { main::read_release_data($bytes, $project || 'h2macmods'); 1 } ? 'no error' : $@ }
 
-# ---- The app as it is now ----
-is_deeply(\@main::RELEASE_KEYS, [], 'there are no release keys yet, and no test keys');
+# ---- The public release keys (SEC-03) ----
+my @approved = (
+    'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINF0Omfctd4VQhdzA1+9n7fnVJK5V1TGoVaCRcIFXrB+',
+    'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHB8uhLlmm7UKDx8cSr0h0PkEfMLBs+Y04KsG8n5LDqI',
+);
+is_deeply(\@main::RELEASE_KEYS, \@approved, 'the two approved public keys are in the app');
 my $good = signed(list());
-like(error($good), qr/does not have the release keys/, '...so the app rejects all signed data');
+like(error($good), qr/signature is not correct/, 'rejects a signature from an automatic test key');
 {
     local @ENV{qw(H2_RELEASE_KEYS RELEASE_KEYS H2_TEST)} = ($public{release}) x 3;
-    like(error($good), qr/does not have the release keys/, "the environment can't add a key");
+    is_deeply(\@main::RELEASE_KEYS, \@approved, "the environment cannot change the release keys");
+    like(error($good), qr/signature is not correct/, '...and still rejects a test-key signature');
 }
 my $source = read_file($INC{'SafeTest.pm'} =~ s{tests/lib/SafeTest\.pm\z}{h2macmods}r);
-unlike($source, qr/PRIVATE KEY|H2_TEST/, 'the app has no private key or test option');
+unlike($source, qr/PRIVATE KEY|BEGIN OPENSSH PRIVATE/, 'the app has no private key');
+unlike($source, qr/H2_TEST/, 'the app has no test option that adds keys');
+for my $key (@approved) {
+    like($source, qr/\Q$key\E/, 'the app source includes an approved public key');
+}
 
-# ---- Good signatures ----
+# Signed fixtures from the real release and backup keys (maintainer signs tests/data/sec03-*.json).
+sub fixture_signed {
+    my ($name) = @_;
+    my $repo = $INC{'SafeTest.pm'} =~ s{tests/lib/SafeTest\.pm\z}{}r;
+    my $json = read_file("$repo/tests/data/$name.json");
+    my $sig  = read_file("$repo/tests/data/$name.json.sig");
+    return "H2-SIGNED-1\n$sig$json";
+}
+{
+    my ($found, $number, $date) = main::read_release_data(fixture_signed('sec03-sample-release'), 'h2macmods');
+    is_deeply([$found->{releases}[0]{version}, $number, $date], ['0.1.0', 1, '2026-12-01'], 'the real release key verifies sample data');
+    ($found, $number, $date) = main::read_release_data(fixture_signed('sec03-sample-backup'), 'h2macmods');
+    is_deeply([$found->{releases}[0]{version}, $number, $date], ['0.1.0', 1, '2026-12-01'], 'the real backup key verifies sample data');
+    is(error(fixture_signed('sec03-h2macos-sample-release'), 'h2macos'), 'no error', 'the real release key verifies h2macos sample data');
+    my $tampered = fixture_signed('sec03-sample-release');
+    $tampered =~ s/"number":1/"number":2/;
+    like(error($tampered), qr/signature is not correct/, 'rejects changed data signed by the real key');
+}
+
+# ---- Good signatures (ephemeral test keys; not the approved release keys) ----
 @main::RELEASE_KEYS = @public{qw(release backup)};
 for my $key (qw(release backup)) {
     my ($found, $number, $date) = main::read_release_data(signed(list(), $key), 'h2macmods');

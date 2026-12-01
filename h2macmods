@@ -39,7 +39,12 @@ our $APP_VERSION = '0.1.0-dev';
 
 # The public release key and backup key, for both projects, like "ssh-ed25519 AAAA...". Without them, the app
 # rejects all signed data. Never put a private key or a test key here. Nothing outside this script can change them.
-our @RELEASE_KEYS = ();
+# Fingerprints (ssh-keygen -lf): release SHA256:g5zLZdN6hR6ejrdvJU8WUPeB/dTDPWcA/fxYM3wMJmg
+# backup SHA256:rxTRJZzQiW+/pxGNdKbu4Kocb5MfxbbFORsIwrki4U4
+our @RELEASE_KEYS = (
+    'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINF0Omfctd4VQhdzA1+9n7fnVJK5V1TGoVaCRcIFXrB+',
+    'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHB8uhLlmm7UKDx8cSr0h0PkEfMLBs+Y04KsG8n5LDqI',
+);
 
 # The formats of the mod and change records (see App data). Older versions must be able to read new ones.
 my $MODS_FORMAT   = 1;

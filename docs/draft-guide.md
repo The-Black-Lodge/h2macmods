@@ -65,7 +65,7 @@ You need an Apple silicon Mac with macOS 13.3 or later. You need the Steam versi
 ### Make a release (maintainer)
 
 1. Choose a final version such as `0.1.0`, or a test version such as `0.1.0-test.1`.
-2. Run `./make-release --version VERSION --outdir DIR --key PATH` with the offline release key.
+2. Run `./make-release --version VERSION --outdir DIR --key PATH` with the offline release key. The app checks that data with the two public keys in `@RELEASE_KEYS` (release and backup). Never put a private key in the repository.
 3. Read the files in `DIR`. Confirm the checksum and installer match. The tool does not publish.
 4. When ready for a GitHub draft only, add `--draft`. Never replace a published asset. For a bad release, use `--mark-bad` with a higher list number.
 
