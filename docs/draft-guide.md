@@ -84,6 +84,10 @@ Steam can remove h2macos during the check. After the new file check, the app can
 
 If macOS shows **Possible malware, Paste blocked** for a command from the official page, make sure that the command is from that page. Select **Paste Anyway** only if you trust the command. If macOS shows **Malware Detected, Paste Blocked**, stop and report the problem. Do not bypass **Malware Detected**.
 
+### Save backups
+
+The app can copy the full Hades II save folder into a private backup folder. Close the game first. Confirm that Steam Cloud sync is finished. The app does not change your saves. Matching files do not prove that a save will work with different mods. Do not post backups in public places. The buttons to start a backup from Landing are not ready yet.
+
 ## 4. Operation
 
 ### Move between screens

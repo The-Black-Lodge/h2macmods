@@ -4324,6 +4324,175 @@ sub check_same_files {
     return 1;
 }
 
+# ---- Save backups: no terminal code here ----
+
+my $SAVE_BACKUP_FORMAT = 1;
+my $DEFAULT_SAVE_FOLDER = 'Library/Application Support/Supergiant Games/Hades II';
+
+sub save_backups_root {
+    my ($data_root) = @_;
+    private_folder($data_root);
+    return private_folder("$data_root/save-backups");
+}
+
+# Possible save folders. Prefer the default Supergiant path under HOME. Tests pass home => ...
+sub find_save_folders {
+    my (%args) = @_;
+    my $home = $args{home} // $ENV{HOME};
+    my @found;
+    for my $path (@{ $args{candidates} || ["$home/$DEFAULT_SAVE_FOLDER"] }) {
+        next unless defined $path && length $path;
+        my @info = lstat $path or next;
+        next unless -d _ && !-l _;
+        push @found, $path;
+    }
+    return \@found;
+}
+
+# Makes a checked private backup of one save folder. Never changes the originals.
+# %args:
+#   data_root, source => required
+#   sync_ok => must be true when the app cannot confirm Steam Cloud sync (SAVE-03)
+#   metadata => optional hash (h2macos, game, mods, last_start, note)
+# Returns the backup info from read_save_backup. On failure after files were made, leaves an incomplete backup.
+sub make_save_backup {
+    my (%args) = @_;
+    my ($data_root, $source) = @args{qw(data_root source)};
+    die "The save backup needs the app data folder and the save folder.\n"
+        unless defined $data_root && defined $source;
+    die "Close Hades II before you back up saves.\n" if game_running();
+    die "Confirm that Steam Cloud has finished syncing before you back up saves.\n" unless $args{sync_ok};
+    my @info = lstat $source or die "Cannot read the save folder: $!\n";
+    die "The save folder is a link. The app did not back it up.\n" if -l _;
+    die "The save folder is not a folder.\n" unless -d _;
+
+    my $paths = { tree => $source };
+    my $files = hash_files($paths);
+    my (@unsafe, $bytes);
+    for my $name (sort keys %$files) {
+        my $item = $files->{$name};
+        if ($item->{other} || $item->{link}) {
+            push @unsafe, $name;
+            next;
+        }
+        $bytes += $item->{size} || 0;
+    }
+    die "The save folder has a file type that is not safe to copy: $unsafe[0]\n" if @unsafe;
+    die "The save folder is empty.\n" unless keys %$files;
+
+    my $root = save_backups_root($data_root);
+    check_space($root, $bytes);
+    my ($sec, $min, $hour, $day, $month, $year) = gmtime(Time::HiRes::time());
+    my $stamp = sprintf '%04d-%02d-%02d-%02d%02d%02d', $year + 1900, $month + 1, $day, $hour, $min, $sec;
+    my $path = "$root/$stamp";
+    my $n = 0;
+    while (-e $path || -l $path) {
+        $n++;
+        $path = sprintf '%s/%s-%d', $root, $stamp, $n;
+        die "The app cannot make a unique folder for the save backup.\n" if $n > 999;
+    }
+    mkdir $path, 0700 or die "Cannot make $path: $!\n";
+
+    my $write_record = sub {
+        my ($complete, $saved, $error) = @_;
+        my $meta = ref $args{metadata} eq 'HASH' ? $args{metadata} : {};
+        my $record = {
+            kind => 'save-backup', format => $SAVE_BACKUP_FORMAT, complete => $complete ? JSON::PP::true() : JSON::PP::false(),
+            created => time, source => $source, files => $saved || {},
+            note => 'Matching files do not prove that a save will work with different mods.',
+            warning => 'Do not post save backups in public places.',
+            mods_note => 'The listed mods might not have been used with these saves.',
+            (map { $_ => $meta->{$_} } grep { exists $meta->{$_} } qw(h2macos game mods last_start)),
+            ($error ? (error => clean($error)) : ()),
+        };
+        replace_private_file("$path/backup.json", JSON::PP->new->utf8->canonical->pretty->encode($record));
+    };
+
+    my $ok = eval {
+        die "Close Hades II before you back up saves.\n" if game_running();
+        my %saved;
+        for my $name (sort keys %$files) {
+            my $info = $files->{$name};
+            my $rel = $name;
+            $rel =~ s{\Atree/}{} or die "The save file path is not correct: $name\n";
+            my $from = "$source/$rel";
+            my $dest = make_parents($path, "files/$rel");
+            sysopen my $in, $from, Fcntl::O_RDONLY() | Fcntl::O_NOFOLLOW() | Fcntl::O_NONBLOCK()
+                or die "Cannot open $from: $!\n";
+            binmode $in;
+            sysopen my $out, $dest, Fcntl::O_WRONLY() | Fcntl::O_CREAT() | Fcntl::O_EXCL() | Fcntl::O_NOFOLLOW(), 0600
+                or die "Cannot save $dest: $!\n";
+            binmode $out;
+            my $sha = Digest::SHA->new(256);
+            while (1) {
+                my $count = sysread $in, my ($chunk), 1024 * 1024;
+                next if !defined $count && $!{EINTR};
+                die "Cannot read $from: $!\n" unless defined $count;
+                last if !$count;
+                $sha->add($chunk);
+                write_all($out, $chunk);
+            }
+            close $out or die "Cannot save $dest: $!\n";
+            close $in;
+            my $digest = $sha->hexdigest;
+            die "The save backup of $rel is not correct.\n"
+                unless $digest eq $info->{sha256} && -s $dest == ($info->{size} || 0);
+            $saved{$rel} = { size => $info->{size} + 0, sha256 => $digest };
+        }
+        die "Close Hades II before you back up saves.\n" if game_running();
+        my $again = hash_files($paths);
+        for my $name (sort keys %$files) {
+            die "The saves changed during the backup. Try again.\n"
+                unless $again->{$name} && same_file($files->{$name}, $again->{$name});
+        }
+        die "The saves changed during the backup. Try again.\n"
+            if grep { !$files->{$_} } keys %$again;
+        $write_record->(1, \%saved);
+        1;
+    };
+    if (!$ok) {
+        my $error = $@;
+        eval { $write_record->(0, {}, $error) };
+        die $error;
+    }
+    return read_save_backup($path);
+}
+
+# Reads one save backup. Returns undef if missing. Dies if damaged.
+sub read_save_backup {
+    my ($path) = @_;
+    return unless defined $path && length $path;
+    my @info = lstat $path or do {
+        return if $!{ENOENT};
+        die "Cannot read $path: $!\n";
+    };
+    die "The save backup is not a folder: $path\n" unless -d _;
+    my $bytes = read_private_file("$path/backup.json");
+    die "The save backup has no record: $path\n" unless defined $bytes;
+    my $record = eval { JSON::PP->new->utf8->decode($bytes) };
+    die "The save backup is damaged: $path\n"
+        unless ref $record eq 'HASH' && ($record->{kind} || '') eq 'save-backup'
+        && ($record->{format} || 0) == $SAVE_BACKUP_FORMAT && ref $record->{files} eq 'HASH';
+    my $complete = $record->{complete} ? 1 : 0;
+    if ($complete) {
+        for my $rel (sort keys %{ $record->{files} }) {
+            my $expect = $record->{files}{$rel};
+            my $file = "$path/files/$rel";
+            die "The save backup is missing $rel.\n" unless -f $file && !-l $file;
+            my $got = hash_file($file, -s $file);
+            die "The save backup is damaged: $rel\n"
+                unless $got eq ($expect->{sha256} || '') && (-s $file) == ($expect->{size} || 0);
+        }
+    }
+    my $total = 0;
+    $total += $_->{size} || 0 for values %{ $record->{files} };
+    return {
+        path => $path, complete => $complete ? 1 : 0, created => $record->{created} || 0,
+        files => $record->{files}, bytes => $total, record => $record,
+        label => $complete ? 'complete' : 'incomplete',
+    };
+}
+
 # ---- Safe changes: no terminal code here ----
 
 # Every change to installed mods uses run_change, so either all of it happens or none of it does. A change only

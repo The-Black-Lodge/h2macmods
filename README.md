@@ -99,6 +99,10 @@ Setup shows a reason when an h2macos action is not available. Open **Read the st
 
 If macOS shows **Possible malware, Paste blocked** for an install command from the official page, make sure that the command is from that page. Select **Paste Anyway** only if you trust the command. If macOS shows **Malware Detected, Paste Blocked**, stop and report the problem. Do not bypass **Malware Detected**.
 
+### Save backups
+
+The app can make a private backup of the Hades II save folder under `Library/Application Support/h2macmods/save-backups/`. It copies the full folder, including settings and the Steam Cloud file. It does not change the originals. Before a backup, close the game and confirm that Steam Cloud sync is finished. The app checks every file name, size, and SHA-256. If a copy fails, the backup is labeled incomplete. Matching files do not prove that a save will work with different mods. Do not post save backups in public places. The Landing and Troubleshooting actions that start a backup are not finished yet.
+
 ## Read the list
 
 The list shows installed mods first. A green name and a ✓ show that a mod is enabled. A dim name and a ○ show that a mod is disabled. A `!` shows that the folders of a mod need attention. A `-` shows that a mod was removed outside the app.
