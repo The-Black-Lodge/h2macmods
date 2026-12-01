@@ -322,6 +322,8 @@ Use `fetch_text` or `fetch_file` in a background task for each download. Both us
 
 Use `prepare_package` in a background task to check and unpack a mod package. It reads and checks all data before it makes a file. Then it checks the data again while it unpacks the files. It uses the r2modman rules for file locations. It stops unsafe paths, links, special files, damaged data, and file conflicts. Do not add an option to ignore these checks.
 
+The app can examine package and installed mod files for Windows PE programs and libraries by their contents, not only by extension. It can also mark Lua bytecode, program starts, and native module loads for review. A result with no problem does not mean Works. The use of `rom.memory` alone is not a problem.
+
 Use `run_change` for each set of changes to installed mods. It completes all the changes or undoes all of them. It never replaces a file. Before each step, it saves the data that it needs to undo the change. It deletes an old file only after the change is complete, and only if the file did not change. If it is not safe to continue, it keeps all copies.
 
 Use `start_change` to run `run_change` from the app. It runs one change at a time, and it recovers an earlier change first. Users cannot cancel a change after it starts, and the change continues if the Terminal window closes. Use `change_records` to change the mod records. It uses the newest records and the same lock.

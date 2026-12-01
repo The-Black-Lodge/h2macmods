@@ -3621,6 +3621,168 @@ sub start_game_file_check {
     );
 }
 
+# ---- Windows and review checks on mod files (CHECK-01, CHECK-02): no terminal code here ----
+
+# How much of one file to read for content checks. Larger files are "could not check".
+my $CHECK_FILE_MAX = 32 * 1024 * 1024;
+
+# Returns { offset } when bytes contain a valid Windows PE (MZ + e_lfanew + PE\0\0). Extension is ignored.
+sub find_windows_pe {
+    my ($bytes) = @_;
+    return unless defined $bytes && length($bytes) >= 0x40;
+    return unless substr($bytes, 0, 2) eq 'MZ';
+    my $pe_off = unpack('V', substr($bytes, 0x3c, 4));
+    return if $pe_off < 0x40;
+    return if $pe_off > length($bytes) - 4;
+    return unless substr($bytes, $pe_off, 4) eq "PE\0\0";
+    return { offset => $pe_off };
+}
+
+sub read_check_bytes {
+    my ($path) = @_;
+    sysopen my $file, $path, Fcntl::O_RDONLY() | Fcntl::O_NOFOLLOW() | Fcntl::O_NONBLOCK() or do {
+        return (undef, $!{ENOENT} ? 'missing' : 'unreadable');
+    };
+    binmode $file;
+    return (undef, 'not_file') unless -f $file;
+    my $size = -s $file;
+    return (undef, 'too_large') if defined $size && $size > $CHECK_FILE_MAX;
+    my $bytes = '';
+    while (1) {
+        my $n = sysread $file, $bytes, 1024 * 1024, length $bytes;
+        next if !defined $n && $!{EINTR};
+        return (undef, 'unreadable') unless defined $n;
+        last if !$n;
+        return (undef, 'too_large') if length($bytes) > $CHECK_FILE_MAX;
+    }
+    close $file;
+    return ($bytes, undef);
+}
+
+# Checks one file's bytes. Returns { does_not_work => [], needs_review => [], file => name }.
+sub examine_mod_bytes {
+    my ($bytes, $name) = @_;
+    $name //= '';
+    my @bad;
+    my @review;
+    my $base = $name;
+    $base =~ s{\A.*/}{};
+
+    if (my $pe = find_windows_pe($bytes)) {
+        push @bad, {
+            check => 'windows_native',
+            reason => "Found a Windows program or library in $base (PE at offset $pe->{offset}).",
+            file => $name,
+        };
+    }
+    elsif ($base =~ /\.(?:exe|dll|asi|sys)\z/i) {
+        push @review, {
+            check => 'windows_extension',
+            reason => "File $base has a Windows extension without a valid PE header.",
+            file => $name,
+        };
+    }
+
+    if (defined $bytes && length($bytes) >= 4 && substr($bytes, 0, 4) eq "\x1bLua") {
+        push @review, {
+            check => 'lua_bytecode',
+            reason => "File $base looks like Lua bytecode.",
+            file => $name,
+        };
+    }
+
+    if (defined $bytes && ($name =~ /\.lua\z/i || $bytes =~ /\A[\x09\x0a\x0d\x20-\x7e]*\z/)) {
+        my $text = $bytes;
+        # Text-only heuristics. Hidden or built-at-runtime uses can be missed.
+        if ($text =~ /\bos\.execute\s*\(|\bio\.popen\s*\(|\bpackage\.loadlib\s*\(/) {
+            push @review, {
+                check => 'program_start',
+                reason => "File $base can start a program or load a native library.",
+                file => $name,
+            };
+        }
+        if ($text =~ /\brequire\s*\(\s*['"][^'"]+\.(?:dll|so|dylib)['"]/i
+            || $text =~ /\bpackage\.loadlib\s*\(/) {
+            push @review, {
+                check => 'native_module',
+                reason => "File $base may load a native module.",
+                file => $name,
+            };
+        }
+    }
+
+    return {
+        file => $name,
+        does_not_work => \@bad,
+        needs_review => \@review,
+    };
+}
+
+sub examine_mod_file {
+    my ($path) = @_;
+    my ($bytes, $why) = read_check_bytes($path);
+    if ($why) {
+        return {
+            file => $path,
+            does_not_work => [],
+            needs_review => [{
+                check => 'could_not_check',
+                reason => $why eq 'too_large' ? 'The file is too large to check.'
+                    : $why eq 'missing' ? 'The file is not there.'
+                    : 'The app could not check this file.',
+                file => $path,
+            }],
+        };
+    }
+    return examine_mod_bytes($bytes, $path);
+}
+
+# Walks a mod folder (or package unpack root). Never follows links. Never runs files.
+sub examine_mod_tree {
+    my ($root) = @_;
+    die "The mod folder is not there.\n" unless defined $root && -d $root && !-l $root;
+    my (@bad, @review);
+    my $checked = 0;
+    my @stack = ($root);
+    while (@stack) {
+        my $dir = pop @stack;
+        opendir my $dh, $dir or next;
+        my @names = readdir $dh;
+        closedir $dh;
+        for my $name (sort @names) {
+            next if $name eq '.' || $name eq '..';
+            my $path = "$dir/$name";
+            lstat $path or next;
+            if (-l _) {
+                push @review, {
+                    check => 'could_not_check',
+                    reason => 'A link was not followed.',
+                    file => $path,
+                };
+                next;
+            }
+            if (-d _) {
+                push @stack, $path;
+                next;
+            }
+            next unless -f _;
+            my $result = examine_mod_file($path);
+            $checked++;
+            push @bad, @{ $result->{does_not_work} || [] };
+            push @review, @{ $result->{needs_review} || [] };
+        }
+    }
+    return {
+        does_not_work => \@bad,
+        needs_review => \@review,
+        files_checked => $checked,
+        automatic => {
+            does_not_work => \@bad,
+            needs_review => \@review,
+        },
+    };
+}
+
 # ---- Mod packages: no terminal code here ----
 
 # Packages are zip files, and nothing in them can be trusted. prepare_package checks every part of the zip, and
