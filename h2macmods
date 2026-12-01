@@ -165,6 +165,8 @@ my %SCREENS = (
     activity        => 'Activity',
     filters         => 'Search and filters',
     document        => 'Mod text',
+    save_backups    => 'Save backups',
+    save_backup     => 'Save backup',
 );
 
 # The keyboard help for each kind of screen.
@@ -4673,6 +4675,135 @@ sub read_save_backup {
     };
 }
 
+# Lists recognized save backups, newest first. Skips folders that are not backups.
+sub list_save_backups {
+    my ($data_root) = @_;
+    my $root = eval { save_backups_root($data_root) };
+    return [] unless $root && -d $root;
+    opendir my $dir, $root or die "Cannot read $root: $!\n";
+    my @names = grep { !/\A\.\.?\z/ } readdir $dir;
+    closedir $dir;
+    my (@backups, @damaged);
+    for my $name (sort @names) {
+        my $path = "$root/$name";
+        next if -l $path;
+        next unless -d $path;
+        my $info = eval { read_save_backup($path) };
+        if ($info) {
+            push @backups, $info;
+        }
+        elsif ($@) {
+            push @damaged, { path => $path, error => clean($@) };
+        }
+    }
+    @backups = sort { ($b->{created} || 0) <=> ($a->{created} || 0) || $b->{path} cmp $a->{path} } @backups;
+    return wantarray ? (\@backups, \@damaged) : \@backups;
+}
+
+# Whether a complete backup still matches its record (unchanged). Incomplete and damaged are not deletable.
+sub save_backup_unchanged {
+    my ($info) = @_;
+    return 0 unless $info && $info->{complete};
+    return eval { read_save_backup($info->{path}); 1 } ? 1 : 0;
+}
+
+# Deletes only a complete, unchanged backup that the app made. Never follows links.
+sub delete_save_backup {
+    my ($data_root, $path) = @_;
+    my $root = save_backups_root($data_root);
+    die "The app did not make this save backup.\n"
+        unless index($path, "$root/") == 0 && $path ne $root && $path !~ m{(?:^|/)\.\.(?:/|\z)};
+    die "The save backup is a link. The app did not delete it.\n" if -l $path;
+    my $info = read_save_backup($path);
+    die "The app deletes only a complete save backup.\n" unless $info->{complete};
+    die "The save backup changed. Open its folder. The app did not delete it.\n"
+        unless save_backup_unchanged($info);
+    # Extra files beyond the record: refuse.
+    my $files_root = "$path/files";
+    if (-d $files_root && !-l $files_root) {
+        my $listed = hash_files({ tree => $files_root });
+        for my $name (keys %$listed) {
+            (my $rel = $name) =~ s{\Atree/}{};
+            die "The save backup has an extra file. Open its folder. The app did not delete it.\n"
+                unless $info->{files}{$rel};
+        }
+    }
+    remove_folder($data_root, $path);
+    return 1;
+}
+
+# Warnings for a user-chosen backup destination (SAVE-07). Returns a list of warning strings.
+sub backup_destination_warnings {
+    my (%args) = @_;
+    my ($dest, $source, $home, $steam, $mods) = @args{qw(dest source home steam mods)};
+    $home //= $ENV{HOME};
+    $steam //= $STEAM_ROOT;
+    $mods //= $LOADER_ROOT;
+    my @warnings;
+    return ('The backup folder is not set.') unless defined $dest && length $dest;
+    my $real_dest = eval { Cwd::realpath($dest) } || $dest;
+    my $real_source = defined $source ? (eval { Cwd::realpath($source) } || $source) : '';
+    push @warnings, 'The backup folder cannot be the save folder itself.'
+        if length $real_source && $real_dest eq $real_source;
+    for my $pair (
+        [ $steam, 'Steam' ],
+        [ $mods, 'mod' ],
+        [ defined $args{game} ? $args{game} : '', 'game' ],
+    ) {
+        my ($base, $label) = @$pair;
+        next unless defined $base && length $base;
+        my $real = eval { Cwd::realpath($base) } || $base;
+        push @warnings, "This folder is inside a $label folder. A backup there can be removed or changed with those files."
+            if index("$real_dest/", "$real/") == 0 || $real_dest eq $real;
+    }
+    for my $cloud (qw(Library/CloudStorage Library/Mobile Documents Dropbox Google Drive OneDrive iCloud Drive)) {
+        my $path = "$home/$cloud";
+        my $real = eval { Cwd::realpath($path) } || next;
+        push @warnings, 'This folder can sync online. Do not put save backups in a synced folder.'
+            if index("$real_dest/", "$real/") == 0 || $real_dest eq $real;
+    }
+    if (defined $source && length $source) {
+        my $src_disk = eval { (stat $source)[0] };
+        my $dst_disk = eval { (stat $dest)[0] } || eval { (stat File::Basename::dirname($dest))[0] };
+        push @warnings, 'This backup is on the same disk as the saves. A disk problem can affect both.'
+            if defined $src_disk && defined $dst_disk && $src_disk == $dst_disk;
+    }
+    return @warnings;
+}
+
+# SAVE-01 suggestion. %args may include: reason keys and context.
+# Returns { needed => 0|1, reasons => [...], last_backup => info or undef, message => ... }
+sub suggest_save_backup {
+    my (%args) = @_;
+    my @reasons;
+    push @reasons, 'before you update, disable, or remove mods' if $args{mod_change};
+    push @reasons, 'before the next modded start after an h2macos or game update' if $args{after_update};
+    push @reasons, 'for an untested mod or game version' if $args{untested};
+    push @reasons, 'because game files are changed or unknown' if $args{game_files};
+    push @reasons, 'the first time you start modded or unmodded' if $args{first_start};
+
+    my $last;
+    if ($args{data_root}) {
+        my $list = eval { list_save_backups($args{data_root}) } || [];
+        ($last) = grep { $_->{complete} } @$list;
+    }
+    my $fresh = 0;
+    if ($last && $args{saves_unchanged_since_backup} && $args{backed_up_since_last_session}) {
+        $fresh = 1;
+    }
+    my $needed = @reasons && !$fresh ? 1 : 0;
+    my $message = $needed
+        ? 'A save backup is suggested: ' . join('; ', @reasons)
+            . '. A backup does not make mod changes safe.'
+            . ($last && $last->{created}
+                ? ' The last complete backup was at ' . format_time($last->{created}) . '.'
+                : ' There is no complete backup yet.')
+        : '';
+    return {
+        needed => $needed, reasons => \@reasons, last_backup => $last, message => $message, fresh => $fresh,
+    };
+}
+
 # ---- Safe changes: no terminal code here ----
 
 # Every change to installed mods uses run_change, so either all of it happens or none of it does. A change only
@@ -6257,7 +6388,8 @@ sub menu_items {
             { id => 'setup', text => 'Setup', run => $go->('setup') },
             { id => 'troubleshooting', text => 'Troubleshooting', run => $go->('troubleshooting') },
             { id => 'activity', text => "Activity ($working in progress)", run => $go->('activity') },
-            $later->('backup', 'Back up saves'),
+            { id => 'backup', text => 'Back up saves', run => sub { ask_to_backup_saves($state) } },
+            { id => 'save_backups', text => 'Open save backups', run => $go->('save_backups') },
             { id => 'game_status', text => 'Game: ' . describe_game($state) },
             { id => 'h2macos_status', text => 'h2macos: ' . describe_h2macos($state) },
             { id => 'update_status', text => 'Updates: not examined' },
@@ -6329,7 +6461,9 @@ sub menu_items {
         my $count  = @{ $listed->{copies} };
         return ((map { $later->(@$_) } ['problems', 'See problems and changes that are not complete'],
             ['logs', 'Share logs'], ['copy', 'Copy a troubleshooting line'],
-            ['compare', 'Compare a troubleshooting line'], ['backup', 'Back up saves']),
+            ['compare', 'Compare a troubleshooting line']),
+            { id => 'backup', text => 'Back up saves', run => sub { ask_to_backup_saves($state) } },
+            { id => 'save_backups', text => 'Open save backups', run => $go->('save_backups') },
             { id => 'steps', text => 'Read the steps for the Steam file check',
                 run => sub { go_to($state, 'steam_steps') } },
             { id => 'copies', text => "Saved mod copies ($count, " . format_size($bytes) . ')',
@@ -6337,6 +6471,47 @@ sub menu_items {
             { id => 'clear', text => 'Clear saved lists (' . format_size(saved_lists_size($state)) . ' in use)',
                 run => sub { ask_to_clear_lists($state) } },
             $link->('discord', 'Get help on Discord'));
+    }
+    if ($name eq 'save_backups') {
+        my ($backups, $damaged) = eval { list_save_backups($state->{data_root}) };
+        if (!$backups) {
+            return { id => 'error', text => 'The app cannot read the save backups. ' . clean($@) };
+        }
+        my @items = (
+            { id => 'make', text => 'Back up saves', run => sub { ask_to_backup_saves($state) } },
+            { id => 'warning', text => 'Do not post save backups in public places. A backup does not make mod changes safe.' },
+        );
+        push @items, { id => "damaged $_->{path}", text => 'Damaged backup: ' . display_name($_->{path}) }
+            for @{ $damaged || [] };
+        for my $backup (@$backups) {
+            my $when = $backup->{created} ? format_time($backup->{created}) : 'unknown date';
+            push @items, {
+                id   => "backup $backup->{path}",
+                text => "$backup->{label} backup ($when, " . format_size($backup->{bytes}) . '): ' . display_name($backup->{path}),
+                run  => sub { go_to($state, 'save_backup', backup => $backup->{path}) },
+            };
+        }
+        push @items, { id => 'none', text => 'There are no save backups yet.' } unless @$backups || @{ $damaged || [] };
+        return @items;
+    }
+    if ($name eq 'save_backup') {
+        my $path = screen($state)->{backup};
+        my $backup = eval { read_save_backup($path) };
+        if (!$backup) {
+            return { id => 'missing', text => 'This save backup is not available. ' . clean($@) };
+        }
+        return (
+            { id => 'status', text => 'Status: ' . $backup->{label} },
+            { id => 'when', text => 'Created: ' . ($backup->{created} ? format_time($backup->{created}) : 'unknown') },
+            { id => 'size', text => 'Size: ' . format_size($backup->{bytes}) },
+            { id => 'location', text => 'Location: ' . display_name($backup->{path}) },
+            { id => 'open', text => 'Open this folder', run => sub {
+                $state->{message} = eval { open_path($backup->{path}); 1 } ? 'The folder is open.' : clean($@);
+            } },
+            { id => 'delete', text => 'Delete this save backup', run => sub {
+                ask_to_delete_save_backup($state, $backup->{path});
+            } },
+        );
     }
     if ($name eq 'copies') {
         my $listed = eval { list_mod_copies($state->{data_root}) };
@@ -7486,12 +7661,133 @@ sub ask_to_repair_h2macos {
     );
 }
 
+# Asks to make a save backup from Landing or Troubleshooting.
+sub ask_to_backup_saves {
+    my ($state, %opts) = @_;
+    my $folders = find_save_folders(home => $ENV{HOME});
+    if (!@$folders) {
+        $state->{message} = 'The app did not find the Hades II save folder.';
+        return;
+    }
+    if (@$folders > 1) {
+        $state->{message} = 'There is more than one save folder. Choosing between them is not ready yet.';
+        return;
+    }
+    my $source = $folders->[0];
+    ask($state,
+        plan => sub {
+            die "Close Hades II before you back up saves.\n" if game_running();
+            return { source => $source };
+        },
+        question => sub {
+            my @warnings = backup_destination_warnings(
+                dest => eval { save_backups_root($state->{data_root}) } || '',
+                source => $source, home => $ENV{HOME}, steam => $STEAM_ROOT, mods => $state->{root},
+            );
+            return {
+                title  => 'Back up saves?',
+                action => 'Back up',
+                text   => [
+                    "The app will copy $source into a private backup folder.",
+                    'Close the game first. Confirm that Steam Cloud sync is finished.',
+                    'Matching files do not prove that a save will work with different mods.',
+                    'Do not post save backups in public places.',
+                    (map { ("Warning: $_", '') } @warnings),
+                    ($opts{suggestion} ? ($opts{suggestion}, '') : ()),
+                ],
+            };
+        },
+        run => sub {
+            my ($plan) = @_;
+            start_activity($state,
+                text => 'Backing up Hades II saves',
+                work => sub {
+                    return make_save_backup(
+                        data_root => $state->{data_root}, source => $plan->{source}, sync_ok => 1,
+                        metadata => {
+                            h2macos => ($state->{libraries} || {})->{h2macos_version},
+                            game => $state->{game} ? {
+                                depot => $state->{game}{depot}, manifest => $state->{game}{manifest},
+                            } : undef,
+                            mods => [sort keys %{ $state->{mods} || {} }],
+                        },
+                    );
+                },
+                done => sub {
+                    my ($info) = @_;
+                    $state->{message} = 'Save backup complete (' . format_size($info->{bytes}) . ') at '
+                        . display_name($info->{path}) . '.';
+                    $opts{after}->($info) if $opts{after};
+                },
+                failed => sub {
+                    my ($error) = @_;
+                    $state->{message} = clean($error);
+                    $opts{failed}->($error) if $opts{failed};
+                },
+            );
+        },
+        canceled => 'Canceled. The app did not back up saves.',
+    );
+}
+
+# Two confirmations before deleting a complete, unchanged save backup.
+sub ask_to_delete_save_backup {
+    my ($state, $path) = @_;
+    my $backup = eval { read_save_backup($path) };
+    if (!$backup) {
+        $state->{message} = clean($@ || 'This save backup is not available.');
+        return;
+    }
+    ask($state,
+        plan => sub { return { path => $path, created => $backup->{created}, location => $path } },
+        question => sub {
+            return {
+                title => 'Delete this save backup?',
+                action => 'Continue',
+                text => [
+                    'This is the first confirmation. Cancel is selected first.',
+                    'Created: ' . ($backup->{created} ? format_time($backup->{created}) : 'unknown'),
+                    'Location: ' . display_name($path),
+                    'The app deletes only a complete backup that it made and that did not change.',
+                ],
+            };
+        },
+        run => sub {
+            ask($state,
+                plan => sub { return { path => $path } },
+                question => sub {
+                    return {
+                        title => 'Delete this save backup for sure?',
+                        action => 'Delete',
+                        text => [
+                            'This is the second confirmation. Cancel is selected first.',
+                            'Location: ' . display_name($path),
+                            'The app will not restore this backup.',
+                        ],
+                    };
+                },
+                run => sub {
+                    eval { delete_save_backup($state->{data_root}, $path); 1 }
+                        or do { $state->{message} = clean($@); return };
+                    $state->{message} = 'The save backup was deleted.';
+                    go_back($state) if screen($state)->{name} eq 'save_backup';
+                },
+                canceled => 'Canceled. The save backup is still there.',
+            );
+        },
+        canceled => 'Canceled. The save backup is still there.',
+    );
+}
+
 # Shows everything that enabling or disabling a mod would change, and asks once.
 sub ask_to_toggle {
     my ($state, $mod, $action) = @_;
     my $where = { map { $_ => $state->{$_} } qw(root data_root) };
     my ($word, $past) = $action eq 'enable' ? ('Enable', 'Enabled') : ('Disable', 'Disabled');
     my $shown = display_name($mod);
+    my $suggestion = $action eq 'disable'
+        ? suggest_save_backup(mod_change => 1, data_root => $state->{data_root})
+        : { needed => 0 };
     ask($state,
         plan => sub {
             # These can be put right first, so say so before showing a plan.
@@ -7509,8 +7805,12 @@ sub ask_to_toggle {
                 title  => "$word $shown?",
                 text   => [
                     @also, '',
-                    ($action eq 'disable' ? ('Warning: if a save uses these mods, the change can cause problems with the save. '
-                        . 'Make a backup of your saves first.', '') : ()),
+                    ($action eq 'disable'
+                        ? ('Warning: if a save uses these mods, the change can cause problems with the save. '
+                            . 'Make a backup of your saves first.', '')
+                        : ()),
+                    ($suggestion->{needed} ? ($suggestion->{message},
+                        'You can back up saves from Landing first.', '') : ()),
                     (map { ("Warning: $_", '') } @{ $plan->{warnings} }),
                     'This change does not download files or change settings. It does not need space for more copies of the mod files. '
                         . 'If it fails, the app puts all the mods back.',

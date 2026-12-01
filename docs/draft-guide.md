@@ -94,7 +94,14 @@ If macOS shows **Possible malware, Paste blocked** for a command from the offici
 
 ### Save backups
 
-The app can copy the full Hades II save folder into a private backup folder. Close the game first. Confirm that Steam Cloud sync is finished. The app does not change your saves. Matching files do not prove that a save will work with different mods. Do not post backups in public places. The buttons to start a backup from Landing are not ready yet.
+The app can copy the full Hades II save folder into a private backup folder. Close the game first. Confirm that Steam Cloud sync is finished. The app does not change your saves. Matching files do not prove that a save will work with different mods. Do not post backups in public places.
+
+1. Open **Landing** or **Troubleshooting**.
+2. Select **Back up saves**.
+3. Read the warnings. Cancel is selected first.
+4. Select **Back up**.
+
+To see backups, select **Open save backups**. To delete one complete unchanged backup, confirm two times. Cancel is selected first each time. The app does not restore backups.
 
 ## 4. Operation
 

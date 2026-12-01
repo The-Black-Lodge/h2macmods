@@ -112,7 +112,7 @@ If macOS shows **Possible malware, Paste blocked** for an install command from t
 
 ### Save backups
 
-The app can make a private backup of the Hades II save folder under `Library/Application Support/h2macmods/save-backups/`. It copies the full folder, including settings and the Steam Cloud file. It does not change the originals. Before a backup, close the game and confirm that Steam Cloud sync is finished. The app checks every file name, size, and SHA-256. If a copy fails, the backup is labeled incomplete. Matching files do not prove that a save will work with different mods. Do not post save backups in public places. The Landing and Troubleshooting actions that start a backup are not finished yet.
+The app can make a private backup of the Hades II save folder under `Library/Application Support/h2macmods/save-backups/`. It copies the full folder, including settings and the Steam Cloud file. It does not change the originals. Before a backup, close the game and confirm that Steam Cloud sync is finished. The app checks every file name, size, and SHA-256. If a copy fails, the backup is labeled incomplete. Matching files do not prove that a save will work with different mods. Do not post save backups in public places. Open **Back up saves** from Landing or Troubleshooting. Open **Open save backups** to see dates, sizes, and locations, open a backup folder, or delete a complete unchanged backup after two confirmations. The app never deletes a changed or damaged backup. Disabling a mod can suggest a backup in the same warning.
 
 ## Read the list
 
