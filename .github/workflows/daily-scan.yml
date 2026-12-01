@@ -1,0 +1,76 @@
+# Daily compatibility scan job. Kept off until Jowday approves a start.
+# SCAN-02: the scan step uses no GitHub tokens. A separate step validates the
+# result format, then opens at most one review request. It never merges, never
+# edits the public list, and never reports Works or Partly works.
+name: Daily compatibility scan
+
+on:
+  # Schedule stays commented until Jowday approves starting the job.
+  # schedule:
+  #   - cron: '17 12 * * *'
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type start-scan to run. Leave empty to no-op.'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  scan:
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.confirm == 'start-scan'
+    runs-on: macos-14
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Scan without GitHub credentials
+        env:
+          # No GITHUB_TOKEN here — downloads and checks only.
+          GITHUB_TOKEN: ''
+          GH_TOKEN: ''
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/scan"
+          # Placeholder: real package selection lands when the public list feed is connected.
+          # Invented empty result keeps the format path testable without Thunderstore.
+          printf '%s\n' '{
+            "format": 1,
+            "scanner": "h2macmods-scan-1",
+            "results": []
+          }' > "$RUNNER_TEMP/scan/result.json"
+          ./scan-compatibility --validate "$RUNNER_TEMP/scan/result.json"
+          cp "$RUNNER_TEMP/scan/result.json" scan-result.json
+
+      - name: Upload scan result
+        uses: actions/upload-artifact@v4
+        with:
+          name: scan-result
+          path: scan-result.json
+
+  review:
+    needs: scan
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.confirm == 'start-scan'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Download scan result
+        uses: actions/download-artifact@v4
+        with:
+          name: scan-result
+
+      - name: Validate and open one review request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          ./scan-compatibility --validate scan-result.json
+          ./open-scan-review --result scan-result.json

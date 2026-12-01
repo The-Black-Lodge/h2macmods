@@ -22,7 +22,7 @@ The app opens immediately. Then it opens the saved mod list and checks for a new
 
 ## Compatibility scanner
 
-`scan-compatibility` checks a mod zip with the same content rules as the app. It needs no GitHub access. It never runs package files and never changes the public list. Results are Not tested, Does not work, or could_not_check. Use `--validate` to check a result file.
+`scan-compatibility` checks a mod zip with the same content rules as the app. It needs no GitHub access. It never runs package files and never changes the public list. Results are Not tested, Does not work, or could_not_check. Use `--validate` to check a result file. `open-scan-review` validates a result and can open one GitHub review issue. The daily scan workflow is present but its schedule stays off until Jowday approves a start.
 
 ## Release tool
 

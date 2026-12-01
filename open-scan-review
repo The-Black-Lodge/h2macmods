@@ -1,0 +1,124 @@
+#!/usr/bin/perl
+# Open at most one GitHub review request from a validated scan result.
+# Never changes the compatibility list. Never merges. Never runs result data.
+use strict;
+use warnings;
+
+BEGIN {
+    if (grep { defined $ENV{$_} } qw(PERL5LIB PERL5OPT)) {
+        delete @ENV{qw(PERL5LIB PERL5OPT)};
+        exec '/usr/bin/perl', $0, @ARGV or die "open-scan-review cannot start again: $!\n";
+    }
+}
+
+use Cwd ();
+use File::Basename ();
+use JSON::PP ();
+
+my $REPO = Cwd::realpath(File::Basename::dirname(__FILE__));
+
+{
+    package main;
+    no warnings 'redefine';
+    my $ok = do "$REPO/scan-compatibility";
+    die $@ || "Cannot load scan-compatibility: $!\n" unless $ok;
+}
+
+our %COMMANDS = (
+    gh => '/usr/bin/gh',
+);
+
+# Returns the single review body, or undef if there is nothing to review.
+sub review_from_scan {
+    my ($data) = @_;
+    main::validate_scan_result($data);
+    my @rows = grep {
+        my $r = $_;
+        (@{ $r->{problems} || [] } && ($r->{status} eq 'Does not work' || $r->{status} eq 'could_not_check'))
+            || ($r->{status} eq 'could_not_check');
+    } @{ $data->{results} || [] };
+    return unless @rows;
+    # One request only: summarize every finding in a single body.
+    my @lines = (
+        '## Compatibility scan review',
+        '',
+        'This request was opened from a local scan result. It does not change the public list.',
+        'A person must review each finding before any list change.',
+        '',
+        'The scan never reports Works or Partly works.',
+        '',
+    );
+    for my $row (@rows) {
+        push @lines, "### $row->{mod} $row->{version}", '', "Status: $row->{status}", '';
+        for my $p (@{ $row->{problems} || [] }) {
+            my $check = $p->{check} // '';
+            my $reason = $p->{reason} // '';
+            $reason =~ s/[^\x09\x0a\x0d\x20-\x7e]/?/g;
+            push @lines, "- `$check`: $reason";
+        }
+        push @lines, "- error: $row->{error}" if $row->{error};
+        push @lines, '';
+    }
+    return join("\n", @lines);
+}
+
+sub open_review_request {
+    my (%opts) = @_;
+    my $data = $opts{data};
+    my $body = review_from_scan($data);
+    return { opened => 0, reason => 'nothing to review' } unless defined $body;
+    my $title = $opts{title} || 'Compatibility scan findings for review';
+    if ($opts{dry_run}) {
+        return { opened => 1, draft => 1, title => $title, body => $body, dry_run => 1 };
+    }
+    my $gh = $COMMANDS{gh};
+    # Issue only — never a merge, never a list edit.
+    open my $pipe, '|-', $gh, 'issue', 'create', '--title', $title, '--body-file', '-'
+        or die "Cannot start gh: $!\n";
+    print {$pipe} $body;
+    close $pipe or die "gh issue create failed.\n";
+    return { opened => 1, title => $title };
+}
+
+sub usage {
+    return <<'USAGE';
+open-scan-review — validate a scan result and open one review issue
+
+  ./open-scan-review --result RESULT.json [--dry-run]
+
+Requires a result that passes scan-compatibility --validate. Opens at most one
+GitHub issue. Does not edit the compatibility list or merge anything.
+USAGE
+}
+
+sub main {
+    my @argv = @_;
+    return print usage() if !@argv || grep { $_ eq '--help' || $_ eq '-h' } @argv;
+    my ($path, $dry);
+    while (@argv) {
+        my $arg = shift @argv;
+        if ($arg eq '--result') { $path = shift @argv }
+        elsif ($arg eq '--dry-run') { $dry = 1 }
+        else { die "Unknown argument: $arg\n" }
+    }
+    die usage() unless $path;
+    open my $fh, '<:raw', $path or die "Cannot read $path: $!\n";
+    local $/;
+    my $json = <$fh>;
+    close $fh;
+    my $data = JSON::PP->new->utf8->decode($json);
+    my $result = open_review_request(data => $data, dry_run => $dry);
+    if ($result->{dry_run} && $result->{opened}) {
+        print $result->{body}, "\n";
+    }
+    elsif ($result->{opened}) {
+        print "Opened one review request.\n";
+    }
+    else {
+        print "No review request: $result->{reason}\n";
+    }
+    return 0;
+}
+
+main(@ARGV) unless caller;
+1;

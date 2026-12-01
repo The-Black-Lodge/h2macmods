@@ -25,7 +25,8 @@ You need an Apple silicon Mac with macOS 13.3 or later. You need the Steam versi
 1. Download a package to a temporary folder. Treat it as untrusted.
 2. Run `./scan-compatibility path/to/mod.zip --mod Author-Name --version 1.2.3`.
 3. Read the JSON result. A problem is not a pass. The scanner never writes Works or Partly works.
-4. Do not publish package copies. The daily GitHub job stays off until Jowday approves it.
+4. Do not publish package copies. To open one review issue from a result, run `./open-scan-review --result result.json --dry-run` first.
+5. The daily GitHub job schedule stays off until Jowday approves it. Manual runs require the `start-scan` confirm input.
 
 ### Make a release (maintainer)
 
