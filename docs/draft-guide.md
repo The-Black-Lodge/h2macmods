@@ -98,7 +98,25 @@ The app never deletes saves or save backups during this removal.
 
 If macOS shows **Possible malware, Paste blocked** for a command from the official page, make sure that the command is from that page. Select **Paste Anyway** only if you trust the command. If macOS shows **Malware Detected, Paste Blocked**, stop and report the problem. Do not bypass **Malware Detected**.
 
-## 3. h2macos setup
+## 3. Start the game
+
+### Start modded
+
+1. Close Hades II if it is already open. Finish or undo incomplete mod changes.
+2. On Landing, select **Start modded**. Cancel is selected first.
+3. h2macos must be installed. If it is missing or needs repair, use Setup. The app does not select an unmodded start for you.
+4. Read every warning together, including first-start save backup suggestions.
+5. The app sends `open "steam://rungameid/1145350"`. If Steam asks about custom arguments, cancel in Steam.
+
+### Start unmodded
+
+1. The library must be the right original, or a known h2macos with the right `.orig.dylib`. If not, use the Steam file check.
+2. On Landing, select **Start unmodded**. Cancel is selected first.
+3. Incomplete mod changes do not block a safe unmodded start.
+4. With h2macos installed, the app sends `open "steam://run/1145350//--rom_enabled%20false/"`. Mods are off for this session. h2macos still loads.
+5. Without h2macos, the app uses the same command as a modded start.
+
+## 4. h2macos setup
 
 ### Find Hades II
 
@@ -189,7 +207,7 @@ The app can copy the full Hades II save folder into a private backup folder. Clo
 
 To see backups, select **Open save backups**. To delete one complete unchanged backup, confirm two times. Cancel is selected first each time. The app does not restore backups.
 
-## 4. Operation
+## 5. Operation
 
 ### Move between screens
 
@@ -243,7 +261,7 @@ To see the keyboard help, push `?`.
 
 The app changes all the mods or puts all of them back. It does not change settings. The change has an effect the next time that you start the game.
 
-## 5. Problems
+## 6. Problems
 
 ### See problems and next steps
 
@@ -369,12 +387,12 @@ Make the Terminal window larger. The app shows the question again and selects **
 
 Reports on GitHub are public. Do not include logs, saves, or private data. If you include a troubleshooting line, examine it first. The app was not tested with screen readers.
 
-## 6. Privacy and backups
+## 7. Privacy and backups
 
 The app downloads the full mod list from Thunderstore. It does not send your list of installed mods. The app saves the mod list on your Mac, so you can use it without the internet. When the app finds an existing mod, it records data about the mod and its files on your Mac. It does not send a request for that mod. To delete the saved lists, open **Troubleshooting** and select **Clear saved lists**.
 
 If you open a link, your browser sends a request to that site. The app opens a link only when you select it.
 
-## 7. Removal
+## 8. Removal
 
 The removal text is not ready.

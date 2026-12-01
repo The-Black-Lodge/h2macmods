@@ -156,8 +156,8 @@ is(settings($app->{pty}), $app->{before}, '...and puts back the terminal setting
 $app = start(6, 30);
 ok(wait_for($app, qr/Start modded/), 'a small window still opens');
 select undef, undef, undef, 0.7;
-# One more than usual, because Start unmodded takes two lines here.
-press($app, "\e[B" x 4 . "\r");
+# Start modded, Start unmodded, Installed mods, then Browse.
+press($app, "\e[B" x 3 . "\r");
 ok(wait_for($app, qr/1\/3/), '...and can go to the list');
 press($app, ' ');
 ok(wait_for($app, qr/Make the window larger/), 'a window too small for the question hides it');

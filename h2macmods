@@ -1233,6 +1233,170 @@ sub open_path {
     return 1;
 }
 
+# Steam start URLs for Hades II (START-06/07). h2macos => true when an unmodded start needs rom_enabled false.
+sub steam_start_url {
+    my ($mode, %args) = @_;
+    die "The start mode must be modded or unmodded.\n" unless ($mode || '') =~ /\A(?:modded|unmodded)\z/;
+    return 'steam://rungameid/1145350' if $mode eq 'modded' || !$args{h2macos};
+    return 'steam://run/1145350//--rom_enabled%20false/';
+}
+
+# Sends one Steam start request. Tests replace COMMANDS{open}. Never changes Steam launch options.
+sub request_steam_start {
+    my ($url) = @_;
+    die "The Steam start address is not allowed.\n"
+        unless defined $url && $url =~ m{\Asteam://(?:rungameid/1145350|run/1145350//--rom_enabled%20false/)\z};
+    system($COMMANDS{open}, $url) == 0 or die "Cannot send the Steam start request.\n";
+    return 1;
+}
+
+# Records that the user has started modded or unmodded at least once (START-05).
+sub record_game_start {
+    my ($data_root, $mode) = @_;
+    die "The start mode must be modded or unmodded.\n" unless ($mode || '') =~ /\A(?:modded|unmodded)\z/;
+    private_folder($data_root);
+    my $loaded = load_record($data_root, 'app', 1);
+    my $data = ref $loaded->{data} eq 'HASH' ? { %{ $loaded->{data} } } : {};
+    $data->{started} = JSON::PP::true;
+    $data->{"started_$mode"} = JSON::PP::true;
+    save_record($data_root, 'app', 1, $data);
+    return 1;
+}
+
+sub has_started_game_mode {
+    my ($data_root, $mode) = @_;
+    my $loaded = eval { load_record($data_root, 'app', 1) };
+    return 0 unless $loaded && ref $loaded->{data} eq 'HASH';
+    return $loaded->{data}{"started_$mode"} ? 1 : 0;
+}
+
+# Plans a modded or unmodded start (START-01..07, START-12). Does not send a Steam request.
+# Returns { block, errors, warnings, command, needs_h2macos, alternatives, mode, h2macos, ... }.
+sub plan_start_game {
+    my (%args) = @_;
+    my $mode = $args{mode} || '';
+    die "plan_start_game needs mode modded or unmodded.\n" unless $mode =~ /\A(?:modded|unmodded)\z/;
+    my @errors;
+    my @warnings;
+    my @alternatives;
+    my $libs = $args{libraries};
+    my $data_root = $args{data_root};
+
+    if (game_running()) {
+        return {
+            mode => $mode, block => 1, errors => ['Hades II is already open. The app did not send a start request.'],
+            warnings => [], command => undef,
+        };
+    }
+    if ($args{steam_busy}) {
+        return {
+            mode => $mode, block => 1, errors => [ $args{steam_busy} ],
+            warnings => [], command => undef,
+        };
+    }
+
+    my $state_name = $libs ? ($libs->{state} || '') : '';
+    my $h2macos = $state_name eq 'installed' ? 1 : 0;
+    my $safe_unmodded = $libs && (
+        $state_name eq 'not_installed'
+        || ($state_name eq 'installed' && ($libs->{orig}{kind} || '') eq 'right_original')
+    );
+
+    if (!$libs || ($libs->{status} || '') eq 'cannot tell' || $state_name =~ /^(?:unknown|cannot_tell|changed)$/) {
+        push @errors, ($libs && $libs->{reason})
+            ? $libs->{reason}
+            : 'The game libraries are not safe to start.';
+        push @errors, 'Use the Steam file check steps from Setup, then examine the libraries again.';
+        return {
+            mode => $mode, block => 1, errors => \@errors, warnings => \@warnings,
+            command => undef, h2macos => $h2macos,
+        };
+    }
+
+    if ($mode eq 'modded' && $args{change_open}) {
+        return {
+            mode => $mode, block => 1,
+            errors => ['Finish or undo the earlier change before a modded start.'],
+            warnings => \@warnings, command => undef, h2macos => $h2macos,
+        };
+    }
+
+    if ($mode eq 'modded' && $state_name eq 'needs_repair') {
+        return {
+            mode => $mode, block => 1, needs_h2macos => 1,
+            errors => ['h2macos needs repair before a modded start.'],
+            warnings => \@warnings, alternatives => [qw(repair unmodded)],
+            command => undef, h2macos => 0, choice => undef,
+        };
+    }
+
+    if ($mode eq 'modded' && !$h2macos) {
+        return {
+            mode => $mode, block => 1, needs_h2macos => 1,
+            errors => ['h2macos is not installed. A modded start needs h2macos.'],
+            warnings => \@warnings, alternatives => [qw(install unmodded)],
+            command => undef, h2macos => 0, choice => undef,
+        };
+    }
+
+    if ($mode eq 'unmodded' && !$safe_unmodded) {
+        push @errors, 'An unmodded start needs the right original library, or a known h2macos version with the right .orig.dylib.';
+        push @errors, 'Use the Steam file check steps from Setup.';
+        if ($h2macos && $args{blocks_unmodded}) {
+            push @alternatives, 'update', 'remove';
+        }
+        return {
+            mode => $mode, block => 1, errors => \@errors, warnings => \@warnings,
+            alternatives => \@alternatives, command => undef, h2macos => $h2macos,
+        };
+    }
+
+    # START-04: version warnings never block modded by themselves.
+    if (($args{version_status} || '') eq 'untested' || ($args{version_status} || '') eq 'unknown') {
+        push @warnings, $args{version_detail} || 'This game version is untested or unknown.';
+        push @warnings, 'An untested or unknown version can crash or damage saves.';
+    }
+    if (($args{version_status} || '') eq 'known_failure') {
+        push @warnings, $args{version_detail} || 'This game version has a known failure with mods.';
+        push @warnings, 'A stronger risk of a crash or save damage applies. Check Updates for a fix if one is available.';
+    }
+    if ($mode eq 'unmodded' && $args{blocks_unmodded}) {
+        push @warnings, 'This h2macos version can stop an unmodded start. Prefer an update or safe removal.';
+    }
+
+    if ($data_root && !has_started_game_mode($data_root, $mode)) {
+        my $backup = suggest_save_backup(first_start => 1, data_root => $data_root);
+        push @warnings, $backup->{message} if $backup->{needed};
+        if ($mode eq 'unmodded') {
+            push @warnings, 'The first unmodded start: modded saves may have problems without their mods.';
+        }
+    }
+    elsif ($data_root) {
+        my $backup = suggest_save_backup(
+            after_update => $args{after_update},
+            untested => (($args{version_status} || '') =~ /untested|unknown/) ? 1 : 0,
+            game_files => $args{game_files},
+            data_root => $data_root,
+        );
+        push @warnings, $backup->{message} if $backup->{needed};
+    }
+
+    if ($mode eq 'unmodded' && $h2macos) {
+        push @warnings, 'Continue starts this session with mods off. h2macos still loads.';
+        push @warnings, 'If Steam shows different launch arguments, cancel in Steam. Do not change saved Steam options.';
+    }
+    elsif ($mode eq 'modded' || ($mode eq 'unmodded' && !$h2macos)) {
+        push @warnings, 'If Steam asks about custom launch arguments, cancel. Do not change saved Steam options.';
+    }
+
+    my $command = steam_start_url($mode, h2macos => $h2macos);
+    return {
+        mode => $mode, block => 0, errors => \@errors, warnings => \@warnings,
+        command => $command, h2macos => $h2macos, needs_h2macos => 0, alternatives => [],
+        ok => 1,
+    };
+}
+
 # ---- App data: no terminal code here ----
 
 # Records are JSON files in the app's own private folder:
@@ -9365,8 +9529,8 @@ sub menu_items {
             ($state->{change} && $state->{change}{kind} eq 'stuck'
                 ? { id => 'recover', text => 'Try to undo the earlier change again', run => sub { start_recovery($state, 1) } } : ()),
             ($state->{first_start} ? { id => 'first', text => 'Set up h2macos', run => $go->('setup') } : ()),
-            $later->('modded', 'Start modded'),
-            $later->('unmodded', 'Start unmodded'),
+            { id => 'modded', text => 'Start modded', run => sub { ask_to_start_game($state, 'modded') } },
+            { id => 'unmodded', text => 'Start unmodded', run => sub { ask_to_start_game($state, 'unmodded') } },
             { id => 'installed', text => "Installed mods$mods", run => $go->('installed') },
             { id => 'browse', text => 'Browse mods', run => $go->('browse') },
             { id => 'updates', text => 'Updates', run => $go->('updates') },
@@ -11179,6 +11343,78 @@ sub ask_to_delete_save_backup {
 }
 
 # Shows everything that enabling or disabling a mod would change, and asks once.
+sub ask_to_start_game {
+    my ($state, $mode) = @_;
+    ask($state,
+        plan => sub {
+            my $busy = $state->{game} ? eval { game_busy($state->{game}) } : undef;
+            my $plan = plan_start_game(
+                mode => $mode,
+                libraries => $state->{libraries},
+                data_root => $state->{data_root},
+                steam_busy => $busy,
+                change_open => ($state->{change} || $state->{changing}) ? 1 : 0,
+                version_status => $state->{start_version_status},
+                version_detail => $state->{start_version_detail},
+                after_update => $state->{suggest_backup_after_update},
+                game_files => game_file_problem($state) ? 1 : 0,
+                blocks_unmodded => $state->{blocks_unmodded},
+            );
+            if ($plan->{block}) {
+                if ($plan->{needs_h2macos} && @{ $plan->{alternatives} || [] }) {
+                    # Keep the plan so the confirm text can list alternatives; run will not start.
+                    return $plan;
+                }
+                die join(' ', @{ $plan->{errors} || ['The app cannot start the game.'] }) . "\n";
+            }
+            return $plan;
+        },
+        question => sub {
+            my ($plan) = @_;
+            if ($plan->{block} && $plan->{needs_h2macos}) {
+                return {
+                    title => 'h2macos is required for a modded start',
+                    action => 'Open Setup',
+                    text => [
+                        @{ $plan->{errors} || [] },
+                        'Choose Install or Repair in Setup, or start unmodded yourself from Landing.',
+                        'The app does not select an unmodded start for you.',
+                        'Cancel is selected first.',
+                    ],
+                };
+            }
+            my $title = $mode eq 'modded' ? 'Start Hades II modded?' : 'Start Hades II unmodded?';
+            my $action = $mode eq 'modded' ? 'Start modded' : 'Start unmodded';
+            return {
+                title => $title,
+                action => $action,
+                text => [
+                    (@{ $plan->{warnings} } ? (@{ $plan->{warnings} }, '') : ()),
+                    "The app will send: open \"$plan->{command}\"",
+                    'If Steam shows different arguments, cancel in Steam.',
+                    'Cancel is selected first.',
+                ],
+            };
+        },
+        run => sub {
+            my ($plan) = @_;
+            if ($plan->{block} && $plan->{needs_h2macos}) {
+                go_to($state, 'setup');
+                $state->{message} = 'Open Install or Repair for h2macos, or start unmodded from Landing.';
+                return;
+            }
+            my $ok = eval { request_steam_start($plan->{command}); 1 };
+            if (!$ok) {
+                $state->{message} = clean($@);
+                return;
+            }
+            eval { record_game_start($state->{data_root}, $mode) };
+            $state->{message} = 'The start request was sent to Steam. The app does not know if the game opened.';
+        },
+        canceled => 'Canceled. The app did not send a start request.',
+    );
+}
+
 sub ask_to_install_mod {
     my ($state, $mod) = @_;
     ask($state,
