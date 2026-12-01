@@ -163,6 +163,7 @@ my %SCREENS = (
     copies          => 'Saved mod copies',
     copy_details    => 'Saved copy',
     activity        => 'Activity',
+    filters         => 'Search and filters',
 );
 
 # The keyboard help for each kind of screen.
@@ -181,6 +182,8 @@ my %HELP = (
         ['Enter',               'Open the details of the selected mod'],
         ['Space',               'Enable or disable the selected mod'],
         ['Tab',                 'Change the sort order'],
+        ['/',                   'Search this list'],
+        ['f',                   'Open search and filters'],
         @HELP_ALL,
     ],
     menu => [
@@ -222,6 +225,8 @@ my %KEYS = (
     '?'     => 'help',
     'a'     => 'activity',
     'r'     => 'refresh',
+    '/'     => 'search',
+    'f'     => 'filters',
 );
 
 # ---- Downloads: no terminal code here ----
@@ -448,18 +453,192 @@ sub make_rows {
     return visible_rows(prepare_rows($packages), $installed);
 }
 
-# Returns the rows to show, with their current status. Installed mods are never hidden.
+# Default search and filter state for FIND-02..04. Kept until the app closes.
+sub default_find_state {
+    return {
+        search => '',
+        # Empty means all statuses / categories are included.
+        status => {},
+        categories => {},
+        hide_categories => {},
+        needs_review_only => 0,
+        mac => '',                  # '', works, partly_works, does_not_work, not_tested
+        show_deprecated => 0,
+        show_nsfw => 0,
+    };
+}
+
+# Search text: treat _ and spaces as the same, and collapse spaces.
+sub normalize_search {
+    my ($text) = @_;
+    $text = '' unless defined $text;
+    $text =~ tr/_/ /;
+    $text =~ s/\s+/ /g;
+    $text =~ s/^ | $//g;
+    return $text;
+}
+
+# Fold for FIND-02: ignore capitals and accents; keep spaces so partial phrases match.
+sub fold_search {
+    my ($text) = @_;
+    $text = normalize_search($text);
+    $text = Unicode::Normalize::NFD($text);
+    $text =~ s/\p{Mn}//g;
+    return CORE::fc($text);
+}
+
+# Whether a row matches the typed search (name, author, description).
+sub row_matches_search {
+    my ($row, $query) = @_;
+    my $needle = fold_search($query);
+    return 1 if $needle eq '';
+    for my $field (qw(name author description)) {
+        return 1 if index(fold_search($row->{$field}), $needle) >= 0;
+    }
+    return 0;
+}
+
+# Status key for filters: not_installed, enabled, disabled, update_available.
+sub row_status_filter {
+    my ($row, $records) = @_;
+    return 'not_installed' unless $row->{installed};
+    return 'disabled' if $row->{status} eq 'off' || $row->{status} eq 'removed';
+    my $record = ($records || {})->{ $row->{package}{full_name} };
+    my $latest = $row->{local} ? undef : $row->{version};
+    return 'update_available' if update_status($record, $latest) eq 'update';
+    return 'enabled' if $row->{status} eq 'on' || $row->{installed};
+    return 'disabled';
+}
+
+# Whether a row passes the active filters. Installed mods are never hidden by deprecated/NSFW.
+sub row_matches_filters {
+    my ($row, $find, $compat, $records) = @_;
+    $find ||= default_find_state();
+    my $package = $row->{package} || {};
+    my $installed = $row->{installed};
+
+    if (!$installed) {
+        return 0 if !$find->{show_deprecated} && $package->{is_deprecated};
+        return 0 if !$find->{show_nsfw} && $package->{has_nsfw_content};
+    }
+
+    my %want_status = %{ $find->{status} || {} };
+    if (%want_status) {
+        my $key = row_status_filter($row, $records);
+        return 0 unless $want_status{$key};
+    }
+
+    return 0 if $find->{needs_review_only} && !($compat && $compat->{needs_review});
+
+    my %want_cat = %{ $find->{categories} || {} };
+    my %hide_cat = %{ $find->{hide_categories} || {} };
+    my @cats = package_categories($package);
+    return 0 if grep { $hide_cat{$_} } @cats;
+    if (%want_cat) {
+        return 0 unless grep { $want_cat{$_} } @cats;
+    }
+
+    if (my $mac = $find->{mac} || '') {
+        my $label = ($compat && $compat->{status}) ? $compat->{status} : 'Not tested';
+        my %map = (
+            works => 'Works', partly_works => 'Partly works', does_not_work => 'Does not work',
+            not_tested => 'Not tested',
+        );
+        return 0 unless $label eq ($map{$mac} || $mac);
+    }
+
+    return row_matches_search($row, $find->{search});
+}
+
+# Returns the rows to show, with their current status. Installed mods are never hidden by NSFW/deprecated.
 sub visible_rows {
-    my ($all, $installed) = @_;
+    my ($all, $installed, $find) = @_;
+    $find ||= default_find_state();
     my @rows;
     for my $row (@$all) {
         my $package = $row->{package};
         my $status  = $installed->{ $package->{full_name} };
-        next if !$status && ($package->{is_deprecated} || $package->{has_nsfw_content});
+        next if !$status && !$find->{show_deprecated} && $package->{is_deprecated};
+        next if !$status && !$find->{show_nsfw} && $package->{has_nsfw_content};
         set_status($row, $status);
         push @rows, $row;
     }
     return \@rows;
+}
+
+# Categories on a package, or "No category" when the list is empty.
+sub package_categories {
+    my ($package) = @_;
+    my @cats = ref($package) eq 'HASH' && ref($package->{categories}) eq 'ARRAY'
+        ? @{ $package->{categories} } : ();
+    @cats = map { clean($_) } grep { length clean($_) } @cats;
+    return @cats ? @cats : ('No category');
+}
+
+# Applies search and filters to a list of status-ready rows. Uses only saved lists.
+sub filter_list_rows {
+    my ($rows, $find, $state) = @_;
+    $find ||= default_find_state();
+    my $compat_list = ($state && $state->{info}{compatibility} || {})->{data};
+    my $records = $state ? $state->{records} : {};
+    my @out;
+    for my $row (@$rows) {
+        my $compat;
+        if ($compat_list && $row->{package}{full_name} && length($row->{version} || '')) {
+            $compat = eval {
+                compatibility_status(
+                    mod => $row->{package}{full_name}, version => $row->{version},
+                    list => $compat_list,
+                    h2macos => ($state->{libraries} || {})->{h2macos_version},
+                    game => $state->{game} ? { depot => $state->{game}{depot}, manifest => $state->{game}{manifest} } : undef,
+                );
+            };
+        }
+        push @out, $row if row_matches_filters($row, $find, $compat, $records);
+    }
+    return \@out;
+}
+
+# Short summary of active find settings for the list header.
+sub describe_find {
+    my ($find) = @_;
+    $find ||= default_find_state();
+    my @parts;
+    push @parts, 'search' if length normalize_search($find->{search});
+    push @parts, 'status' if %{ $find->{status} || {} };
+    push @parts, 'category' if %{ $find->{categories} || {} } || %{ $find->{hide_categories} || {} };
+    push @parts, 'Mac' if $find->{mac};
+    push @parts, 'Needs review' if $find->{needs_review_only};
+    push @parts, 'deprecated' if $find->{show_deprecated};
+    push @parts, 'NSFW' if $find->{show_nsfw};
+    return @parts ? join(', ', @parts) : 'defaults';
+}
+
+sub restore_find_defaults {
+    my ($list) = @_;
+    $list->{find} = default_find_state();
+}
+
+# Opens search for the current list. Results update as the user types. Esc keeps the text.
+sub start_list_search {
+    my ($state) = @_;
+    my $list = current_list($state) or return;
+    my $find = $list->{find} ||= default_find_state();
+    open_field($state, $find->{search}, sub {
+        $find->{search} = $_[0];
+        update_lists($state);
+    });
+}
+
+# Unique category names from the Thunderstore list, plus No category.
+sub all_list_categories {
+    my ($state) = @_;
+    my %seen;
+    for my $row (@{ $state->{all} || [] }) {
+        $seen{$_} = 1 for package_categories($row->{package});
+    }
+    $seen{'No category'} = 1;
+    return sort keys %seen;
 }
 
 # Makes a row for every package. This is slow, so it runs in a background task. Each row keeps its full package.
@@ -5066,7 +5245,7 @@ sub new_state {
     my (%options) = @_;
     return {
         screens  => [{ name => 'landing' }],
-        lists    => { map { $_ => { rows => [], sort => 0, selected => 0, top => 0 } } qw(installed browse) },
+        lists    => { map { $_ => { rows => [], sort => 0, selected => 0, top => 0, find => default_find_state() } } qw(installed browse) },
         all      => [],      # a row for every package
         local    => [],      # a row for each installed mod that isn't in the Thunderstore list
         mods     => {},      # each installed mod's status (see inspect_mods)
@@ -5971,20 +6150,33 @@ sub describe_version {
 # mod and says so.
 sub update_lists {
     my ($state) = @_;
-    my $browse  = visible_rows($state->{all}, $state->{mods});
+    my $browse_find    = ($state->{lists}{browse}{find}    ||= default_find_state());
+    my $installed_find = ($state->{lists}{installed}{find} ||= default_find_state());
+    my $browse_pool = visible_rows($state->{all}, $state->{mods}, $browse_find);
     my %listed  = map { $_->{package}{full_name} => $_ } @{ $state->{all} };
     my $records = $state->{records};
     $state->{local}  = [map { local_row($_, $records->{$_}, $state->{mods}{$_}) } grep { !$listed{$_} } sort keys %{ $state->{mods} }];
-    $state->{hidden} = @{ $state->{all} } - @$browse;
+    $state->{hidden} = @{ $state->{all} } - @$browse_pool;
     my @removed = map {
         my $row = $listed{$_} ? { %{ $listed{$_} } } : local_row($_, $records->{$_});
         set_status($row, 'removed');
         $row;
     } grep { !$state->{mods}{$_} && ($records->{$_}{removed} || '') eq 'outside' } sort keys %$records;
-    push @$browse, @{ $state->{local} };
-    my %rows = (browse => $browse, installed => [(grep { $_->{installed} } @$browse), @removed]);
+
+    # Installed candidates use every installed package, not the Browse filters.
+    for my $row (@{ $state->{all} }) {
+        set_status($row, $state->{mods}{ $row->{package}{full_name} });
+    }
+    my @installed_pool = grep { $_->{installed} } @{ $state->{all} };
+    push @installed_pool, @{ $state->{local} }, @removed;
+
+    my %rows = (
+        browse    => filter_list_rows([@$browse_pool, @{ $state->{local} }], $browse_find, $state),
+        installed => filter_list_rows(\@installed_pool, $installed_find, $state),
+    );
     for my $name (qw(installed browse)) {
         my $list = $state->{lists}{$name};
+        $list->{find} ||= default_find_state();
         my ($old, $at) = ($list->{rows}[ $list->{selected} ], $list->{selected});
         $list->{rows} = $rows{$name};
         order_rows($list);
@@ -6180,6 +6372,78 @@ sub menu_items {
         return map { my $entry = $_; { id => "task $entry->{id}", text => format_activity($entry),
             ($entry->{status} =~ /^(?:working|waiting)$/ ? (run => sub { cancel_activity($state, $entry) }) : ()) } } @{ $state->{activity} };
     }
+    if ($name eq 'filters') {
+        my $list_name = $screen->{list} || 'browse';
+        my $list = $state->{lists}{$list_name} || $state->{lists}{browse};
+        my $find = $list->{find} ||= default_find_state();
+        my $apply = sub { update_lists($state) };
+        my $mark = sub { $_[0] ? 'on' : 'off' };
+        my @status = (
+            [not_installed => 'Not installed'],
+            [enabled => 'Enabled'],
+            [disabled => 'Disabled'],
+            [update_available => 'Update available'],
+        );
+        my @mac = (
+            ['' => 'All Mac statuses'],
+            [works => 'Works'],
+            [partly_works => 'Partly works'],
+            [does_not_work => 'Does not work'],
+            [not_tested => 'Not tested'],
+        );
+        my @items = (
+            { id => 'summary', text => 'Active: ' . describe_find($find)
+                . '. Results: ' . @{ $list->{rows} } . ($list_name eq 'browse' ? ', ' . ($state->{hidden} || 0) . ' hidden by NSFW or deprecated' : '') },
+            { id => 'restore', text => 'Restore the default search and filters', run => sub {
+                restore_find_defaults($list);
+                $apply->();
+                $state->{message} = 'The app restored the default search and filters for this list.';
+            } },
+            { id => 'search', text => 'Search: ' . (length normalize_search($find->{search}) ? $find->{search} : '(none)'),
+                run => sub {
+                    go_back($state);
+                    start_list_search($state);
+                } },
+            { id => 'show deprecated', text => 'Show deprecated mods: ' . $mark->($find->{show_deprecated}), run => sub {
+                $find->{show_deprecated} = !$find->{show_deprecated}; $apply->();
+            } },
+            { id => 'show nsfw', text => 'Show NSFW mods: ' . $mark->($find->{show_nsfw}), run => sub {
+                $find->{show_nsfw} = !$find->{show_nsfw}; $apply->();
+            } },
+            { id => 'needs review', text => 'Needs review only: ' . $mark->($find->{needs_review_only}), run => sub {
+                $find->{needs_review_only} = !$find->{needs_review_only}; $apply->();
+            } },
+        );
+        for my $pair (@status) {
+            my ($key, $label) = @$pair;
+            push @items, { id => "status $key", text => "Status $label: " . $mark->($find->{status}{$key}), run => sub {
+                if ($find->{status}{$key}) { delete $find->{status}{$key} }
+                else { $find->{status}{$key} = 1 }
+                $apply->();
+            } };
+        }
+        for my $pair (@mac) {
+            my ($key, $label) = @$pair;
+            my $on = ($find->{mac} || '') eq $key;
+            push @items, { id => 'mac ' . ($key || 'all'), text => "Mac: $label" . ($on ? ' (selected)' : ''), run => sub {
+                $find->{mac} = $key;
+                $apply->();
+            } };
+        }
+        for my $cat (all_list_categories($state)) {
+            push @items, { id => "include $cat", text => "Include category $cat: " . $mark->($find->{categories}{$cat}), run => sub {
+                if ($find->{categories}{$cat}) { delete $find->{categories}{$cat} }
+                else { $find->{categories}{$cat} = 1 }
+                $apply->();
+            } };
+            push @items, { id => "hide $cat", text => "Hide category $cat: " . $mark->($find->{hide_categories}{$cat}), run => sub {
+                if ($find->{hide_categories}{$cat}) { delete $find->{hide_categories}{$cat} }
+                else { $find->{hide_categories}{$cat} = 1 }
+                $apply->();
+            } };
+        }
+        return @items;
+    }
     return detail_items($state);
 }
 
@@ -6363,6 +6627,13 @@ sub handle_action {
     elsif ($action eq 'next_sort') {
         $list->{sort} = ($list->{sort} + 1) % @SORTS;
         sort_rows($list);
+    }
+    elsif ($action eq 'search') {
+        start_list_search($state);
+    }
+    elsif ($action eq 'filters') {
+        my $name = screen($state)->{name};
+        go_to($state, 'filters', list => $name) if $name eq 'browse' || $name eq 'installed';
     }
     elsif ($action eq 'enter') {
         my $row = current_row($state);
@@ -6916,7 +7187,7 @@ sub render_footer {
               $state->{help}   ? 'Up/Down: scroll  Esc: close'
             : $state->{dialog} ? 'Left/Right: select  Enter: confirm  Up/Down: scroll  Esc: cancel  ?: help'
             : $state->{field}  ? 'Type the text  Enter or Esc: close'
-            : $list ? "${place}a: Activity  ?: help  q: back  Enter: details  Space: enable/disable  Tab: sort"
+            : $list ? "${place}a: Activity  ?: help  q: back  Enter: details  Space: enable/disable  Tab: sort  /: search  f: filters"
             : 'a: Activity  r: check lists  ?: help  ' . ($first ? 'q: quit' : 'q: back') . '  Up/Down: move  Enter: select',
             $width)),
     );
@@ -6949,6 +7220,8 @@ sub render_list {
     my $rows = $list->{rows};
     my $page = page_size($height);
     my $name = screen($state)->{name};
+    my $find = $list->{find} || default_find_state();
+    my $filters = describe_find($find);
     my $hidden = $name eq 'browse' ? ', ' . ($state->{hidden} || 0) . ' hidden' : '';
     my $installed = grep { $_->{installed} } @$rows;
     my $off = grep { $_->{off} } @$rows;
@@ -6962,7 +7235,7 @@ sub render_list {
         . (!defined $age ? ' (age not known)' : $age >= $LISTS{thunderstore}{old} ? ' (out of date)' : '');
     my $layout = [lay_out($width, $sort->{column})];
     my @lines = (
-        paint('title', fit("$other$SCREENS{$name} | Sort: $sort->{title} | " . @$rows . " shown ($installed)$hidden$checked", $width)),
+        paint('title', fit("$other$SCREENS{$name} | Sort: $sort->{title} | Filters: $filters | " . @$rows . " shown ($installed)$hidden$checked", $width)),
         format_headings($layout, $width, $sort->{column}),
     );
     for my $i ($list->{top} .. $list->{top} + $page - 1) {

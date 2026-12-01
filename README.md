@@ -24,6 +24,8 @@ The app opens immediately. Then it opens the saved mod list and checks for a new
 | Enter | Use the selected line, or open the details of the selected mod |
 | Space | Enable or disable the selected mod, if it is installed |
 | Tab | Change the sort order and go to the top of the list |
+| / | Search the current list |
+| f | Open search and filters |
 | ? | Open or close the keyboard help |
 | a | Open Activity |
 | r | Check for new lists |
@@ -129,7 +131,7 @@ The app always shows the Name column and the sorted column. The latest Thunderst
 
 The Updated column shows the date in UTC. The Downloads column shows the total for all versions.
 
-The app hides deprecated mods and NSFW mods that are not installed. The top line of Browse mods shows the number of hidden mods.
+The app hides deprecated mods and NSFW mods that are not installed. The top line of Browse mods shows the number of hidden mods. Push `/` to search the current list. The app examines names, authors, and descriptions as you type. It does not use capital letters or accents. It treats spaces and underscores as the same. Push `f` to open search and filters. You can filter by status, category, Mac compatibility, Needs review, deprecated, and NSFW. Installed and Browse keep separate search, filters, sort, and position until the app closes. The top line shows the active filters and the number of results. Select **Restore the default search and filters** to clear them for that list. Deprecated and NSFW filters do not hide installed mods.
 
 ## The mods folder
 
@@ -333,7 +335,7 @@ To change the app, edit these items near the top of the script:
 | `%HELP` and `@HELP_ALL` | Set the keyboard help |
 | `$CONFIRM_WAIT` | Sets the time before Enter can confirm a change |
 
-Each row keeps all the Thunderstore data for its mod. Future filters and the details view can use this data.
+Each row keeps all the Thunderstore data for its mod. Search and filters use this saved data. They do not send a request for each mod.
 
 ## Run the tests
 

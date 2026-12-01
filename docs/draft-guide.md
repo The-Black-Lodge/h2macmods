@@ -100,6 +100,17 @@ The app can copy the full Hades II save folder into a private backup folder. Clo
 
 To close the app from a different screen, push Ctrl-C. The app asks you to confirm.
 
+### Search and filter mods
+
+1. Open **Installed mods** or **Browse mods**.
+2. Push `/` to search. Type part of a name, author, or description.
+3. Push Esc or Enter to close the search field. The results stay.
+4. Push `f` to open search and filters.
+5. Select status, category, Mac compatibility, Needs review, deprecated, or NSFW filters.
+6. To clear them for this list, select **Restore the default search and filters**.
+
+Installed and Browse keep separate search and filters until you close the app. Deprecated and NSFW filters do not hide installed mods.
+
 ### Enable or disable a mod
 
 **Warning: make a backup of your saves before you disable a mod. If a save uses the mod, the change can cause problems with the save.**
