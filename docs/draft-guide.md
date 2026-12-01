@@ -63,6 +63,16 @@ The app keeps the notices and the LGPL source location with the saved release. I
 
 Repair can restore a missing renamed original when h2macos is recognized. If the renamed file is unknown, the app does not change either library.
 
+### Updates
+
+1. Open **Updates**.
+2. Read each section: h2macmods, h2macos, and mods.
+3. For mods, select the updates you want. **Update all** uses only selected mods.
+4. Unconfirmed versions and mods that do not work on Mac stay out unless you include them.
+5. Confirm each update. Cancel is selected first. A game start never installs an update.
+
+Mod install from Updates is not available in this build. Use Setup for h2macos when a newer signed release is listed.
+
 ### Update h2macos
 
 1. Close Hades II. Wait until Steam is ready.

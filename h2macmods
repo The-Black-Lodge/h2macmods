@@ -4524,6 +4524,300 @@ sub check_same_files {
 
 
 
+
+# ---- Updates screen (UPD-01, UPD-02) ----
+
+# Builds the three update sections from saved lists and installed state. Does not delay Landing.
+sub collect_updates {
+    my ($state) = @_;
+    my $now = time;
+    my $ts = $state->{info}{thunderstore} || {};
+    my $tested = ($state->{info}{tested} || {})->{data};
+    my $libs = $state->{libraries} || {};
+
+    my $app = {
+        id => 'app',
+        kind => 'app',
+        label => 'h2macmods',
+        current => $APP_VERSION,
+        available => undef,
+        status => 'current',
+        checked => $ts->{checked},
+        failed => $ts->{failed} ? 1 : 0,
+        link => $LINKS{repo},
+        note => 'h2macmods updates from a release are not available in this build.',
+    };
+
+    my $h2 = {
+        id => 'h2macos',
+        kind => 'h2macos',
+        label => 'h2macos',
+        current => $libs->{h2macos_version} || (($libs->{state} || '') eq 'not_installed' ? 'not installed' : 'unknown'),
+        available => undef,
+        status => 'none',
+        checked => ($state->{info}{tested} || {})->{checked},
+        failed => ($state->{info}{tested} || {})->{failed} ? 1 : 0,
+        link => undef,
+        note => undef,
+    };
+    if ($tested) {
+        my $offer = eval { release_to_offer($tested, $libs->{h2macos_version}, $APP_VERSION) };
+        if ($offer && (!$libs->{h2macos_version} || compare_versions($offer->{version}, $libs->{h2macos_version}) > 0)) {
+            @$h2{qw(available status)} = ($offer->{version}, 'update');
+        }
+        elsif ($libs->{h2macos_version}) {
+            $h2->{status} = 'current';
+        }
+        else {
+            $h2->{status} = 'none';
+            $h2->{note} = 'No h2macos release is ready to install from the signed list.';
+        }
+    }
+    else {
+        $h2->{note} = 'There is no saved list of tested h2macos versions.';
+        $h2->{status} = 'unknown';
+    }
+
+    my @mods;
+    my %packages = map { $_->{package}{full_name} => $_ } grep { $_->{package} } @{ $state->{all} || [] };
+    for my $name (sort keys %{ $state->{mods} || {} }) {
+        my $mod_status = $state->{mods}{$name};
+        next unless defined $mod_status;    # include enabled and disabled
+        my $record = ($state->{records} || {})->{$name};
+        my $row = $packages{$name};
+        my $latest = $row && !$row->{local} ? $row->{version} : undef;
+        my $ustatus = update_status($record, $latest);
+        my ($current, $confirmed) = record_version($record);
+        $current = 'unknown' unless length $current;
+        my $compat = 'Not tested';
+        if ($row && ($state->{info}{compatibility} || {})->{data}) {
+            my $result = eval {
+                compatibility_status(
+                    mod => $name, version => $latest || $current,
+                    list => $state->{info}{compatibility}{data},
+                    h2macos => $libs->{h2macos_version},
+                    game => $state->{game} ? { depot => $state->{game}{depot}, manifest => $state->{game}{manifest} } : undef,
+                );
+            };
+            $compat = $result->{status} if $result;
+        }
+        my $stops = $compat eq 'Does not work';
+        my $default_on = ($ustatus eq 'update') && $confirmed && !$stops;
+        push @mods, {
+            id => "mod:$name",
+            kind => 'mod',
+            name => $name,
+            label => display_name($name),
+            current => $current,
+            available => $latest,
+            update_status => $ustatus,
+            confirmed => $confirmed ? 1 : 0,
+            enabled => $mod_status eq 'on' ? 1 : 0,
+            stops_working => $stops ? 1 : 0,
+            selected => $default_on ? 1 : 0,
+            include_optional => 0,
+            link => ($row && $row->{package}) ? package_page_url($row->{package}) : '',
+        };
+    }
+
+    return {
+        checked => $now,
+        thunderstore_checked => $ts->{checked},
+        thunderstore_failed => $ts->{failed} ? 1 : 0,
+        app => $app,
+        h2macos => $h2,
+        mods => \@mods,
+    };
+}
+
+sub updates_mod_candidates {
+    my ($updates, %opts) = @_;
+    my $include_optional = $opts{include_optional} ? 1 : 0;
+    my @out;
+    for my $mod (@{ $updates->{mods} || [] }) {
+        next unless ($mod->{update_status} || '') eq 'update' || $mod->{include_optional};
+        next unless $mod->{available};
+        my $blocked = !$mod->{confirmed} || $mod->{stops_working};
+        if ($blocked && !($include_optional || $mod->{include_optional})) {
+            next;
+        }
+        next unless $mod->{selected};
+        push @out, $mod;
+    }
+    return @out;
+}
+
+
+sub updates_summary_line {
+    my ($state) = @_;
+    my $u = $state->{updates} || collect_updates($state);
+    $state->{updates} = $u;
+    my $mods = grep { ($_->{update_status} || '') eq 'update' } @{ $u->{mods} || [] };
+    my $h2 = ($u->{h2macos}{status} || '') eq 'update' ? 1 : 0;
+    my $failed = $u->{thunderstore_failed} || $u->{h2macos}{failed};
+    return 'Updates: the last list check failed. Open Updates for details.' if $failed && !$mods && !$h2;
+    return 'Updates: none found in the saved lists.' unless $mods || $h2;
+    my @parts;
+    push @parts, "$h2 h2macos" if $h2;
+    push @parts, count_mods($mods) if $mods;
+    return 'Updates: ' . join(', ', @parts) . ' may be available. Open Updates.';
+}
+
+sub refresh_updates {
+    my ($state) = @_;
+    $state->{updates} = collect_updates($state);
+    return $state->{updates};
+}
+
+sub updates_menu_items {
+    my ($state) = @_;
+    my $u = refresh_updates($state);
+    my @items;
+    my $section = sub {
+        my ($title, $body) = @_;
+        push @items, { id => "sec $title", text => $title };
+        push @items, @$body;
+    };
+
+    my $app = $u->{app};
+    my $app_when = $app->{checked} ? format_time($app->{checked}) : 'not checked';
+    $section->('h2macmods', [
+        { id => 'app_status', text => $app->{failed}
+            ? "Last check failed at $app_when. A failed check does not mean there are no updates."
+            : "Current version: $app->{current}. Last list check: $app_when." },
+        { id => 'app_note', text => $app->{note} },
+        { id => 'app_link', text => 'Open the h2macmods repository', run => sub {
+            $state->{message} = eval { open_link($LINKS{repo}); 1 } ? 'The app sent the link to your browser.' : clean($@);
+        } },
+    ]);
+
+    my $h2 = $u->{h2macos};
+    my $h2_when = $h2->{checked} ? format_time($h2->{checked}) : 'not checked';
+    my @h2_items = (
+        { id => 'h2_status', text => $h2->{failed}
+            ? "Last check failed at $h2_when. A failed check does not mean there are no updates."
+            : "Current: $h2->{current}. Last signed-list check: $h2_when." },
+    );
+    if (($h2->{status} || '') eq 'update') {
+        push @h2_items, {
+            id => 'h2_update',
+            text => "Update h2macos to $h2->{available}",
+            run => sub { ask_to_update_h2macos($state) },
+        };
+    }
+    elsif ($h2->{note}) {
+        push @h2_items, { id => 'h2_note', text => $h2->{note} };
+    }
+    else {
+        push @h2_items, { id => 'h2_current', text => 'h2macos is current for this app version.' };
+    }
+    $section->('h2macos', \@h2_items);
+
+    my @mod_items;
+    my $ts_when = $u->{thunderstore_checked} ? format_time($u->{thunderstore_checked}) : 'not checked';
+    push @mod_items, {
+        id => 'mods_check',
+        text => $u->{thunderstore_failed}
+            ? "Last mod list check failed at $ts_when. A failed check does not mean there are no updates."
+            : "Last mod list check: $ts_when.",
+    };
+    for my $mod (@{ $u->{mods} }) {
+        next unless ($mod->{update_status} || '') =~ /^(?:update|maybe|not confirmed)$/ || $mod->{available};
+        next unless ($mod->{update_status} || '') eq 'update' || !$mod->{confirmed} || $mod->{stops_working};
+        my $mark = $mod->{selected} ? '[x]' : '[ ]';
+        my $extra = !$mod->{confirmed} ? ' (version not confirmed)'
+            : $mod->{stops_working} ? ' (Does not work on Mac unless you include it)'
+            : $mod->{enabled} ? '' : ' (disabled)';
+        push @mod_items, {
+            id => $mod->{id},
+            text => "$mark $mod->{label}: $mod->{current} -> $mod->{available}$extra",
+            run => sub {
+                $mod->{selected} = !$mod->{selected};
+                if (($mod->{stops_working} || !$mod->{confirmed}) && $mod->{selected}) {
+                    $mod->{include_optional} = 1;
+                }
+            },
+        };
+        if ($mod->{link}) {
+            my $url = $mod->{link};
+            push @mod_items, {
+                id => "link $mod->{id}",
+                text => "  More data: $url",
+                run => sub {
+                    $state->{message} = eval { open_link($url); 1 } ? 'The app sent the link to your browser.' : clean($@);
+                },
+            };
+        }
+        push @mod_items, {
+            id => "one $mod->{id}",
+            text => "  Update only $mod->{label}",
+            run => sub { ask_to_update_one_mod($state, $mod) },
+        };
+    }
+    push @mod_items, { id => 'mods_none', text => 'No mod updates in the saved list.' }
+        unless grep { $_->{id} =~ /\Amod:/ } @mod_items;
+    push @mod_items, {
+        id => 'update_all',
+        text => 'Update all selected mods',
+        run => sub { ask_to_update_selected_mods($state) },
+    };
+    $section->('Mods', \@mod_items);
+    return @items;
+}
+
+sub ask_to_update_one_mod {
+    my ($state, $mod) = @_;
+    ask($state,
+        plan => sub { return { mod => $mod->{name}, to => $mod->{available} } },
+        question => sub {
+            my ($plan) = @_;
+            return {
+                title => "Update $mod->{label}?",
+                action => 'Update',
+                text => [
+                    "Current version: $mod->{current}. New version: $plan->{to}.",
+                    'Mod download and install from Updates is not available in this build.',
+                    'Cancel is selected first. A game start never installs an update.',
+                ],
+            };
+        },
+        run => sub {
+            $state->{message} = 'Mod updates from this screen are not available in this build.';
+        },
+        canceled => 'Canceled. The app did not update the mod.',
+    );
+}
+
+sub ask_to_update_selected_mods {
+    my ($state) = @_;
+    my $u = $state->{updates} || refresh_updates($state);
+    ask($state,
+        plan => sub {
+            my @mods = updates_mod_candidates($u);
+            die "Select at least one mod update.\n" unless @mods;
+            return { mods => [ map { $_->{name} } @mods ], count => scalar @mods };
+        },
+        question => sub {
+            my ($plan) = @_;
+            return {
+                title => 'Update the selected mods?',
+                action => 'Update',
+                text => [
+                    'Update all applies only to mods you selected.',
+                    'It skips unconfirmed versions and mods that do not work on Mac, unless you included them.',
+                    'Mods: ' . join(', ', map { display_name($_) } @{ $plan->{mods} }),
+                    'Mod download and install from Updates is not available in this build.',
+                    'A game start never installs an update.',
+                ],
+            };
+        },
+        run => sub {
+            $state->{message} = 'Mod updates from this screen are not available in this build.';
+        },
+        canceled => 'Canceled. The app did not update any mods.',
+    );
+}
+
 # ---- Visible problems (UI-05, UI-15) ----
 
 sub game_file_status {
@@ -7282,7 +7576,7 @@ sub menu_items {
             { id => 'game_files', text => game_file_status_line($state),
                 (game_file_problem($state) ? (run => sub { go_to($state, 'steam_steps') }) : ()) },
             { id => 'h2macos_status', text => 'h2macos: ' . describe_h2macos($state) },
-            { id => 'update_status', text => 'Updates: not examined' },
+            { id => 'update_status', text => updates_summary_line($state), run => \$go->('updates') },
             { id => 'problems', text => problem_summary_line($state),
                 run => sub { go_to($state, 'problems') } },
             (map { { id => "list $_", text => describe_list($state, $_, time) } } qw(thunderstore compatibility tested)),
@@ -7295,7 +7589,7 @@ sub menu_items {
         );
     }
     if ($name eq 'updates') {
-        return map { $later->(@$_) } ['app', 'h2macmods updates'], ['loader', 'h2macos updates'], ['mods', 'Mod updates'];
+        return updates_menu_items($state);
     }
     if ($name eq 'setup') {
         my $actions = h2macos_setup_actions($state);
