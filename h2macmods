@@ -186,6 +186,7 @@ my %SCREENS = (
     remove_app     => 'Remove h2macmods',
     restore_app    => 'Restore previous h2macmods',
     update_mod     => 'Update this mod',
+    delete_settings => 'Delete mod settings',
 );
 
 # The keyboard help for each kind of screen.
@@ -2497,6 +2498,146 @@ sub apply_remove_mods {
         eval { remove_folder($aside_root, $aside) };
     }
     return { plan => $plan, removed => scalar @asides };
+}
+
+# Lists settings with an exact link to a removed mod (SET-01/SET-02). Uses the confirmed h2macos mod ID only for
+# config/<id>/ and config/<id>.cfg. Never matches a name that only starts the same. Nothing is selected.
+sub list_exact_settings {
+    my (%args) = @_;
+    my $root = $args{root} or die "list_exact_settings needs a mods root.\n";
+    my $mod_id = $args{mod_id};
+    my $record = $args{record} || {};
+    my $installed = $args{mods} || {};
+    my $records = $args{records} || {};
+    my @items;
+
+    if ($record->{files} && ref $record->{files} eq 'HASH') {
+        for my $name (sort keys %{ $record->{files} }) {
+            next unless is_text($name) && $name =~ m{\Aconfig/};
+            next if $name =~ m{(?:\A|/)\.\.?(?:/|\z)};
+            my $path = "$root/$name";
+            next unless -e $path || -l $path;
+            push @items, {
+                path => $path, kind => 'recorded', label => $name, selected => 0,
+            };
+        }
+    }
+
+    my $id_ok = defined $mod_id && length $mod_id && $mod_id =~ /\A[A-Za-z0-9_]+(?:-[A-Za-z0-9_]+)?\z/;
+    my $duplicate = 0;
+    if ($id_ok) {
+        my $package = $args{package} || '';
+        for my $name (keys %$installed) {
+            next if $name eq $package;
+            next unless $installed->{$name};
+            my $other = $records->{$name} || {};
+            my $other_id = $other->{mod_id};
+            if (!defined $other_id || !length $other_id) {
+                my $status = $installed->{$name};
+                next if status_problem($status);
+                my $base = $status eq 'off' ? "$root/disabled" : $root;
+                my $folder = "$base/plugins/$name";
+                next unless -d $folder && !-l $folder;
+                $other_id = eval { read_mod($folder)->{mod_id} };
+            }
+            $duplicate = 1 if defined $other_id && $other_id eq $mod_id;
+            last if $duplicate;
+        }
+    }
+
+    if ($id_ok && !$duplicate) {
+        my $folder = "$root/config/$mod_id";
+        if ((-d $folder || -l $folder) && !grep { $_->{path} eq $folder } @items) {
+            push @items, {
+                path => $folder, kind => 'folder', label => "config/$mod_id/", selected => 0,
+            };
+        }
+        my $cfg = "$root/config/$mod_id.cfg";
+        if ((-e $cfg || -l $cfg) && !grep { $_->{path} eq $cfg } @items) {
+            push @items, {
+                path => $cfg, kind => 'cfg', label => "config/$mod_id.cfg", selected => 0,
+            };
+        }
+    }
+
+    return { items => \@items, mod_id => $mod_id, duplicate => $duplicate ? 1 : 0 };
+}
+
+# Saves a checked copy of each selected setting, then deletes it. On any failure, earlier deletes are undone.
+sub apply_delete_settings {
+    my (%args) = @_;
+    my $root = $args{root} or die "apply_delete_settings needs a mods root.\n";
+    my $data_root = $args{data_root} or die "apply_delete_settings needs a data root.\n";
+    my $items = $args{items} || [];
+    die "Close Hades II before you delete settings.\n" if game_running();
+    die "Select at least one settings file.\n" unless @$items;
+
+    private_folder("$data_root/setting-copies");
+    my $stamp = int(Time::HiRes::time() * 1000);
+    my $aside_root = "$data_root/setting-copies/delete-$stamp-$$";
+    mkdir $aside_root, 0700 or die "Cannot make $aside_root: $!\n";
+
+    my @undo;
+    my $ok = eval {
+        for my $item (@$items) {
+            my $path = $item->{path};
+            die "A settings path is missing.\n" unless defined $path && length $path;
+            die "Refusing a settings path outside config/: $path\n"
+                unless index($path, "$root/config/") == 0;
+            die "Refusing a linked settings path: $path\n" if -l $path;
+            lstat $path or die "Cannot read $path: $!\n";
+            die "The settings path is gone: $path\n" unless -e _;
+
+            my $rel = substr($path, length("$root/config/"));
+            die "The settings name is not safe.\n" if $rel =~ m{(?:\A|/)\.\.?(?:/|\z)} || !length $rel;
+            my $aside = "$aside_root/$rel";
+            my $parent = File::Basename::dirname($aside);
+            if (!-d $parent) {
+                my @parts = split m{/}, substr($parent, length($aside_root) + 1);
+                my $at = $aside_root;
+                for my $part (@parts) {
+                    $at .= "/$part";
+                    next if mkdir $at, 0700;
+                    die "Cannot make $at: $!\n" unless $!{EEXIST};
+                }
+            }
+            # Space check for this item's size before moving.
+            my $bytes = 0;
+            if (-f $path) {
+                $bytes = -s $path;
+            }
+            elsif (-d $path) {
+                my $files = hash_files({ item => $path });
+                $bytes += $_->{size} || 0 for values %$files;
+            }
+            check_space($data_root, $bytes + 64 * 1024);
+
+            rename $path, $aside or die "Cannot move settings aside: $!\n";
+            push @undo, [ $aside, $path ];
+
+            # Checked copy record for SET-03.
+            my $copy_files = -d $aside
+                ? hash_files({ item => $aside })
+                : { file => { size => (-s $aside), sha256 => hash_file($aside, -s $aside) } };
+            my $record = {
+                kind => 'setting-copy', format => 1, path => $path, created => time, files => $copy_files,
+            };
+            replace_private_file("$aside.copy.json", JSON::PP->new->utf8->canonical->pretty->encode($record));
+            my $again = read_private_file("$aside.copy.json");
+            die "The settings copy record is not correct.\n" unless defined $again && length $again;
+        }
+        1;
+    };
+    if (!$ok) {
+        my $err = $@;
+        for my $pair (reverse @undo) {
+            my ($now, $was) = @$pair;
+            rename $now, $was if -e $now && !-e $was;
+        }
+        eval { remove_folder("$data_root/setting-copies", $aside_root) };
+        die $err;
+    }
+    return { aside => $aside_root, deleted => scalar @undo };
 }
 
 # Returns what an installed mod needs, as Namespace-Name => the lowest version. Installed manifests can leave some
@@ -9429,6 +9570,9 @@ sub menu_items {
     if ($name eq 'update_mod') {
         return update_mod_items($state);
     }
+    if ($name eq 'delete_settings') {
+        return delete_settings_items($state);
+    }
     if ($name eq 'line_preview') {
         return line_preview_items($state);
     }
@@ -11183,6 +11327,7 @@ sub ask_to_remove_mod {
         },
         run => sub {
             my ($plan) = @_;
+            my $prior_records = { %{ $state->{records} || {} } };
             my $ok = eval {
                 apply_remove_mods(
                     plan => $plan,
@@ -11215,8 +11360,153 @@ sub ask_to_remove_mod {
                     . join(', ', map { display_name($_) } @{ $plan->{suggest} }) . '.';
             }
             go_back($state) if (screen($state) || {})->{name} eq 'details';
+            # Offer exact settings deletion for the first removed mod that still has linked settings.
+            for my $name (@{ $plan->{remove} }) {
+                my $rec = $prior_records->{$name} || {};
+                my $listed = eval {
+                    list_exact_settings(
+                        root => $state->{root},
+                        package => $name,
+                        mod_id => $rec->{mod_id},
+                        record => $rec,
+                        mods => $state->{mods} || {},
+                        records => $state->{records} || {},
+                    );
+                };
+                next unless $listed && @{ $listed->{items} };
+                go_to($state, 'delete_settings', options => {
+                    package => $name,
+                    mod_id => $rec->{mod_id},
+                    record => $rec,
+                    items => $listed->{items},
+                });
+                $state->{message} .= ' Review leftover settings next. Nothing is selected yet.';
+                last;
+            }
         },
         canceled => 'Canceled. The app did not remove any mods.',
+    );
+}
+
+sub delete_settings_items {
+    my ($state) = @_;
+    my $screen = screen($state);
+    my $opts = $screen->{options} || {};
+    my $package = $opts->{package} || '';
+    my $listed = $opts->{items}
+        ? { items => $opts->{items}, mod_id => $opts->{mod_id} }
+        : eval {
+            list_exact_settings(
+                root => $state->{root},
+                package => $package,
+                mod_id => $opts->{mod_id},
+                record => $opts->{record} || {},
+                mods => $state->{mods} || {},
+                records => $state->{records} || {},
+            );
+        };
+    if (!$listed) {
+        return { id => 'error', text => clean($@) };
+    }
+    $opts->{items} = $listed->{items};
+    my @items = (
+        { id => 'intro', text => 'Only settings with an exact link to this mod are listed. None are selected.' },
+    );
+    if ($listed->{duplicate}) {
+        push @items, {
+            id => 'dup',
+            text => 'Another installed mod uses the same mod ID, so the shared folder and .cfg are not offered.',
+        };
+    }
+    elsif (!defined $opts->{mod_id} || !length $opts->{mod_id}) {
+        push @items, {
+            id => 'noid',
+            text => 'The mod ID is not confirmed. Only recorded config files are listed.',
+        };
+    }
+    for my $i (0 .. $#{ $listed->{items} }) {
+        my $item = $listed->{items}[$i];
+        my $mark = $item->{selected} ? '[x]' : '[ ]';
+        push @items, {
+            id => "item $i",
+            text => "$mark $item->{label}",
+            run => sub { $item->{selected} = !$item->{selected} },
+        };
+    }
+    push @items, { id => 'none', text => 'No exact settings were found.' } unless @{ $listed->{items} };
+    push @items, {
+        id => 'open',
+        text => 'Open the settings folder',
+        run => sub {
+            my $folder = "$state->{root}/config";
+            $state->{message} = eval { open_path($folder); 1 }
+                ? 'The app opened the settings folder.'
+                : clean($@);
+        },
+    };
+    push @items, {
+        id => 'delete',
+        text => 'Delete selected settings',
+        run => sub { ask_to_delete_settings($state, $opts) },
+    };
+    return @items;
+}
+
+sub ask_to_delete_settings {
+    my ($state, $opts) = @_;
+    ask($state,
+        plan => sub {
+            die "Close Hades II before you delete settings.\n" if game_running();
+            die "Finish or undo the earlier change before you delete settings.\n"
+                if $state->{change} || $state->{changing};
+            my @selected = grep { $_->{selected} } @{ $opts->{items} || [] };
+            die "Select at least one settings file. Nothing is selected automatically.\n" unless @selected;
+            return { selected => \@selected, count => scalar @selected };
+        },
+        question => sub {
+            my ($plan) = @_;
+            return {
+                title => 'Delete selected settings?',
+                action => 'Delete',
+                text => [
+                    'The app will save a checked copy of each file, then delete:',
+                    (map { '- ' . $_->{label} } @{ $plan->{selected} }),
+                    'If a copy cannot be saved or checked, that file stays.',
+                    'Cancel is selected first.',
+                ],
+            };
+        },
+        run => sub {
+            my ($plan) = @_;
+            my $ok = eval {
+                apply_delete_settings(
+                    root => $state->{root},
+                    data_root => $state->{data_root},
+                    items => $plan->{selected},
+                );
+                1;
+            };
+            if (!$ok) {
+                $state->{message} = clean($@);
+                return;
+            }
+            $state->{message} = 'Deleted ' . $plan->{count}
+                . ($plan->{count} == 1 ? ' settings file.' : ' settings files.');
+            # Refresh listed items after deletion.
+            my $listed = eval {
+                list_exact_settings(
+                    root => $state->{root},
+                    package => $opts->{package},
+                    mod_id => $opts->{mod_id},
+                    record => $opts->{record} || {},
+                    mods => $state->{mods} || {},
+                    records => $state->{records} || {},
+                );
+            };
+            $opts->{items} = $listed ? $listed->{items} : [];
+            go_back($state) unless @{ $opts->{items} };
+        },
+        canceled => 'Canceled. The app did not delete any settings.',
     );
 }
 

@@ -42,9 +42,17 @@ You need an Apple silicon Mac with macOS 13.3 or later. You need the Steam versi
 1. Close Hades II. Finish any change that is not complete.
 2. Open **Installed mods**, select a mod, then **Remove this mod**.
 3. Read every mod that will be removed. This includes disabled mods that need the selected mod.
-4. Settings in `config/` stay. Deleting settings is a separate action.
+4. Settings in `config/` stay unless you delete them next.
 5. If other mods may be unused after the removal, the app lists them as suggestions only. It does not remove them.
 6. Cancel is selected first. Changed files can be saved when records exist. Undo runs if a later step fails.
+
+### Delete leftover settings
+
+1. After a removal, if exact settings remain, the app opens **Delete mod settings**.
+2. Only `config/<mod ID>/`, `config/<mod ID>.cfg`, and recorded `config/` files for that mod are listed. Names that only start the same are not listed.
+3. If another installed mod shares the same mod ID, the shared folder and `.cfg` are not offered.
+4. Select each file to delete. Nothing is selected automatically. You can open the settings folder.
+5. Cancel is selected first. The app saves a checked copy before each deletion. If a copy fails, that file stays.
 
 ### Scan a package (maintainer)
 
