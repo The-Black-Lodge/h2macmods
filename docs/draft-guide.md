@@ -38,7 +38,22 @@ The result is **intact** when the active library is the right original, or when 
 
 ### Install h2macos
 
-The installation text is not ready. Examine the game libraries first. When installation is available, the app shows each file change with Cancel selected.
+1. Close Hades II. Wait until Steam is ready.
+2. Examine the game libraries.
+3. Open **Setup**, and then select **Install h2macos**.
+4. Read every path and warning. Cancel is selected first.
+5. Select **Install**.
+
+The app keeps the notices and the LGPL source location with the saved release. If the game files are changed or unknown, the app warns you. That warning does not skip the original library check.
+
+### Repair h2macos
+
+1. Close Hades II. Wait until Steam is ready.
+2. Open **Setup**, and then select **Repair h2macos**.
+3. Read the plan. Cancel is selected first.
+4. Select **Repair**.
+
+Repair can restore a missing renamed original when h2macos is recognized. If the renamed file is unknown, the app does not change either library.
 
 ## 4. Operation
 

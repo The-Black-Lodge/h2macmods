@@ -211,8 +211,8 @@ wipe_libs();
 put_file($LIB, $h2macos);
 my $no_orig = examine();
 is($no_orig->{status}, 'cannot tell', 'known h2macos without .orig is cannot tell');
-is($no_orig->{state}, 'needs_repair', '...needs repair, but only after a clear original');
-ok(!$no_orig->{can_change}, '...and does not change files while .orig is missing');
+is($no_orig->{state}, 'needs_repair', '...needs repair from a saved original');
+ok($no_orig->{can_change}, '...and repair can place a missing .orig');
 
 wipe_libs();
 put_file($LIB, $h2macos);

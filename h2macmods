@@ -2709,11 +2709,16 @@ sub examine_game_libraries {
         };
     }
     if ($active->{kind} eq 'known_h2macos') {
+        my $orig_missing = ($orig->{kind} || '') eq 'missing';
         return {
-            %$result, status => 'cannot tell', state => 'needs_repair', can_change => 0,
+            %$result, status => 'cannot tell', state => 'needs_repair',
+            # A missing .orig can be repaired from a saved original. An unknown .orig is left alone.
+            can_change => $orig_missing ? 1 : 0,
             h2macos_version => $active->{version},
-            reason => 'h2macos is present, but the renamed original library is missing or not recognized. '
-                . 'The app did not change either file.',
+            reason => $orig_missing
+                ? 'h2macos is present, but the renamed original library is missing.'
+                : 'h2macos is present, but the renamed original library is not recognized. '
+                    . 'The app did not change either file.',
         };
     }
     return {
@@ -2913,7 +2918,7 @@ sub plan_library_change {
     my (%args) = @_;
     my ($action, $game, $data_root, $tested, $new_dylib)
         = @args{qw(action game data_root tested new_dylib)};
-    die "The library change action is not known.\n" unless ($action || '') =~ /\A(?:install|update|remove)\z/;
+    die "The library change action is not known.\n" unless ($action || '') =~ /\A(?:install|update|remove|repair)\z/;
     die "The library change needs the game location.\n" unless $game && $data_root;
     my ($app, $library, $depot, $manifest) = @$game{qw(app library depot manifest)};
     check_game_ready($game);
@@ -3001,6 +3006,55 @@ sub plan_library_change {
         $expect_state = 'not_installed';
         $describe = 'Remove h2macos and restore the right original library';
     }
+    elsif ($action eq 'repair') {
+        # Known h2macos with a missing .orig: put the right original beside it. Do not touch an unknown .orig.
+        die "h2macos does not need this repair.\n" unless ($exam->{state} || '') eq 'needs_repair';
+        die "h2macos is not recognized on the active library.\n"
+            unless ($exam->{active}{kind} || '') eq 'known_h2macos';
+        die "The renamed original is not recognized. The app did not change either file.\n"
+            unless ($exam->{orig}{kind} || '') eq 'missing';
+        my $saved_orig = $args{original_path};
+        if (!defined $saved_orig) {
+            my $expected = expected_original_library(
+                depot => $depot, manifest => $manifest, library => $library, tested => $tested,
+            );
+            die "The right original is not available for repair.\n"
+                unless ($expected->{status} || '') eq 'ok' && defined $expected->{sha256};
+            $saved_orig = library_originals_folder($data_root, $depot, $manifest) . "/$expected->{sha256}.dylib";
+        }
+        die "The saved original is missing.\n" unless -f $saved_orig && !-l $saved_orig;
+        my $check_orig = hash_library_file($saved_orig);
+        my $expected = expected_original_library(
+            depot => $depot, manifest => $manifest, library => $library, tested => $tested,
+        );
+        die "The saved original is not the right original.\n"
+            unless ($expected->{status} || '') eq 'ok'
+            && $check_orig->{size} == $expected->{size}
+            && (!defined $expected->{sha256} || $check_orig->{sha256} eq $expected->{sha256});
+        my $staged_orig = "$staging/orig.dylib";
+        copy_library_file($saved_orig, $staged_orig);
+        push @moves, [$staged_orig, $orig, hash_files({ item => $staged_orig })];
+        if (defined $new_dylib) {
+            my $new_hash = hash_library_file($new_dylib);
+            my $known = known_dylib_versions($tested, $args{local_dylib_sha256});
+            die "The new file is not a known h2macos library.\n" unless $known->{ $new_hash->{sha256} };
+            my $staged_new = "$staging/new.dylib";
+            my $staged_prev = "$staging/previous.dylib";
+            copy_library_file($new_dylib, $staged_new);
+            copy_library_file($active, $staged_prev);
+            push @moves, {
+                type => 'replace', from => $staged_new, to => $active,
+                previous => file_id($active), previous_path => $staged_prev,
+                files => hash_files({ item => $staged_prev }),
+            };
+            $space = (-s $staged_new) + (-s $staged_prev) + (-s $staged_orig) + 1024;
+        }
+        else {
+            $space = (-s $staged_orig) + 1024;
+        }
+        $expect_state = 'installed';
+        $describe = 'Repair h2macos and the renamed original library';
+    }
 
     my $pinned = {
         depot => "$depot", manifest => "$manifest", app => $app, library => $library,
@@ -3037,6 +3091,149 @@ sub plan_library_change {
         expect_state => $expect_state,
         exam => $exam,
     };
+}
+
+# ---- Install and repair h2macos from a checked package ----
+
+# Required names inside an h2macos release package (directory).
+my $H2MACOS_DYLIB_NAME = 'libsdkencryptedappticket.dylib';
+my $H2MACOS_NOTICE     = 'NOTICE.txt';
+my $H2MACOS_LGPL       = 'LGPL-SOURCE.txt';
+
+# Folder that keeps a checked installed release for offline repair.
+sub h2macos_release_folder {
+    my ($data_root, $version) = @_;
+    die "The h2macos release folder needs a version.\n" unless is_text($version) && parse_version($version);
+    private_folder($data_root);
+    private_folder("$data_root/h2macos-releases");
+    my $path = "$data_root/h2macos-releases/$version";
+    private_folder($path);
+    return $path;
+}
+
+# Dies unless this app can install the release (LOAD-05 version limit).
+sub check_h2macos_app_version {
+    my ($release, $app_version) = @_;
+    my $min = $release->{min_h2macmods};
+    return unless is_text($min) && parse_version($min);
+    die "This h2macos release needs h2macmods $min or newer. Update h2macmods first.\n"
+        if compare_versions($app_version, $min) < 0;
+}
+
+# Picks the h2macos release to install. Dies if none, or if this app is too old.
+sub select_h2macos_release {
+    my ($tested, $installed, $app_version) = @_;
+    die "The signed h2macos list is missing.\n" unless $tested && ref $tested->{releases} eq 'ARRAY';
+    my $release = release_to_offer($tested, $installed, $app_version);
+    die "There is no h2macos release to install.\n" unless $release;
+    die "The h2macos release is missing a dylib checksum.\n"
+        unless is_text($release->{dylib_sha256}) && $release->{dylib_sha256} =~ /\A[0-9a-f]{64}\z/;
+    check_h2macos_app_version($release, $app_version);
+    return $release;
+}
+
+# Checks a package directory for the dylib, notices, and LGPL source location (LOAD-05 / LEGAL-03 keep).
+# Returns { dylib => path, notice => path, lgpl => path, sha256 => ... }.
+sub check_h2macos_package {
+    my ($folder, $release) = @_;
+    die "The h2macos package folder is missing.\n" unless defined $folder && -d $folder && !-l $folder;
+    my $dylib = "$folder/$H2MACOS_DYLIB_NAME";
+    my $notice = "$folder/$H2MACOS_NOTICE";
+    my $lgpl = "$folder/$H2MACOS_LGPL";
+    die "The h2macos package is missing $H2MACOS_DYLIB_NAME.\n" unless -f $dylib && !-l $dylib;
+    die "The h2macos package is missing $H2MACOS_NOTICE.\n" unless -f $notice && !-l $notice;
+    die "The h2macos package is missing $H2MACOS_LGPL.\n" unless -f $lgpl && !-l $lgpl;
+    my $hash = hash_library_file($dylib);
+    die "The h2macos dylib checksum is not correct.\n"
+        unless $hash->{sha256} eq $release->{dylib_sha256};
+    my $sig = library_signature_status($dylib);
+    die "The h2macos dylib signature is not correct.\n" if $sig eq 'failed';
+    die "The app cannot check the h2macos dylib signature.\n" if $sig eq 'missing';
+    library_quarantine($dylib);
+    open my $notice_fh, '<:raw', $notice or die "Cannot read $notice: $!\n";
+    local $/;
+    my $notice_text = <$notice_fh>;
+    close $notice_fh;
+    die "The h2macos notices are empty.\n" unless defined $notice_text && $notice_text =~ /\S/;
+    open my $lgpl_fh, '<:raw', $lgpl or die "Cannot read $lgpl: $!\n";
+    my $lgpl_text = <$lgpl_fh>;
+    close $lgpl_fh;
+    die "The h2macos LGPL source location is missing.\n"
+        unless defined $lgpl_text && $lgpl_text =~ m{https://[A-Za-z0-9._~:/?#\[\]@!\$&'()*+,;=%-]+};
+    return { dylib => $dylib, notice => $notice, lgpl => $lgpl, sha256 => $hash->{sha256}, size => $hash->{size} };
+}
+
+# Saves a checked package for offline repair. Never replaces a different file for the same version.
+sub save_h2macos_release {
+    my ($data_root, $release, $package) = @_;
+    my $checked = check_h2macos_package($package, $release);
+    my $folder = h2macos_release_folder($data_root, $release->{version});
+    for my $name ($H2MACOS_DYLIB_NAME, $H2MACOS_NOTICE, $H2MACOS_LGPL) {
+        my $dest = "$folder/$name";
+        if (defined file_id($dest)) {
+            next if $name ne $H2MACOS_DYLIB_NAME;
+            my $have = hash_library_file($dest);
+            die "A different h2macos release is already saved for this version.\n"
+                unless $have->{sha256} eq $checked->{sha256};
+            next;
+        }
+        my $src = $name eq $H2MACOS_DYLIB_NAME ? $checked->{dylib}
+            : $name eq $H2MACOS_NOTICE ? $checked->{notice} : $checked->{lgpl};
+        if ($name eq $H2MACOS_DYLIB_NAME) {
+            copy_library_file($src, $dest);
+        }
+        else {
+            open my $in, '<:raw', $src or die "Cannot read $src: $!\n";
+            sysopen my $out, $dest, Fcntl::O_WRONLY() | Fcntl::O_CREAT() | Fcntl::O_EXCL() | Fcntl::O_NOFOLLOW(), 0644
+                or die "Cannot make $dest: $!\n";
+            binmode $out;
+            while (sysread $in, my ($chunk), 1024 * 1024) {
+                print {$out} $chunk or die "Cannot write $dest: $!\n";
+            }
+            close $in;
+            close $out or die "Cannot finish $dest: $!\n";
+        }
+    }
+    my $meta = "$folder/release.json";
+    if (!defined file_id($meta)) {
+        my $json = JSON::PP->new->utf8->canonical->pretty->encode({
+            version => $release->{version}, dylib_sha256 => $release->{dylib_sha256},
+            min_h2macmods => $release->{min_h2macmods}, sha256 => $release->{sha256},
+            size => $release->{size}, url => $release->{url},
+        });
+        sysopen my $out, $meta, Fcntl::O_WRONLY() | Fcntl::O_CREAT() | Fcntl::O_EXCL() | Fcntl::O_NOFOLLOW(), 0600
+            or die "Cannot make $meta: $!\n";
+        binmode $out;
+        print {$out} $json or die "Cannot write $meta: $!\n";
+        close $out or die "Cannot finish $meta: $!\n";
+    }
+    return check_h2macos_package($folder, $release);
+}
+
+# Loads a saved release package if it still matches the signed release entry (LOAD-13/14).
+sub load_saved_h2macos_release {
+    my ($data_root, $release) = @_;
+    my $folder = "$data_root/h2macos-releases/$release->{version}";
+    return unless -d $folder && !-l $folder;
+    return eval { check_h2macos_package($folder, $release) };
+}
+
+# GAME-11 warning lines for a game file check result. Empty if intact or no check.
+sub game_file_install_warnings {
+    my ($game_check) = @_;
+    return () unless $game_check && ref $game_check eq 'HASH';
+    my $status = $game_check->{status} || '';
+    return () if $status eq 'intact';
+    if ($status eq 'changed') {
+        return (
+            'Some game files do not match the Steam manifest. Mods, crashes, and saves can have problems.',
+            'You can continue with installation or repair. This does not skip the original library check.',
+        );
+    }
+    return (
+        'The app cannot tell if the game files are intact. Mods, crashes, and saves can have problems.',
+        'You can continue with installation or repair. This does not skip the original library check.',
+    );
 }
 
 # Recovers an interrupted library change. If Steam changed the game version, stops without touching new files.
@@ -5199,18 +5396,35 @@ sub start_change {
     return $entry;
 }
 
+# Where to run a change: the mod folder by default, or the saved/planned library Frameworks folder.
+sub change_where {
+    my ($state, $plan_where) = @_;
+    my $where = { wait => 10, map { $_ => $state->{$_} } qw(root data_root) };
+    if ($plan_where && $plan_where->{root}) {
+        @$where{qw(root library_root)} = ($plan_where->{root}, $plan_where->{library_root} || $plan_where->{root});
+    }
+    else {
+        my $open = eval { open_change($where->{data_root}) };
+        if ($open && is_text($open->{root}) && $open->{root} ne $where->{root}) {
+            @$where{qw(root library_root)} = ($open->{root}, $open->{root});
+        }
+    }
+    return $where;
+}
+
 sub next_change {
     my ($state) = @_;
     return if $state->{changing} || !@{ $state->{change_queue} };
     my $entry   = shift @{ $state->{change_queue} };
     my $options = $entry->{options};
-    my $where   = { wait => 10, map { $_ => $state->{$_} } qw(root data_root) };
     run_protected($state, $entry,
         work => sub {
             my ($report) = @_;
+            my $where = change_where($state);
             my $recovered = recover_change($where);
             die "The app cannot complete the earlier change. $recovered->{message}" if $recovered && $recovered->{status} eq 'unfinished';
             my %plan   = $options->{plan}->($report);
+            $where = change_where($state, $plan{where});
             my $result = eval { run_change($where, %plan) };
             return $result if $result;
             my $error = $@;
@@ -5228,7 +5442,7 @@ sub next_change {
 sub start_recovery {
     my ($state, $retry) = @_;
     return if $state->{changing};
-    my $where = { wait => 10, map { $_ => $state->{$_} } qw(root data_root) };
+    my $where = change_where($state);
     my $entry = { text => 'The app is completing or undoing an earlier change', id => ++$state->{last_activity} };
     unshift @{ $state->{activity} }, $entry;
     run_protected($state, $entry, work => sub { return recover_change($where, $retry) });
@@ -5607,10 +5821,14 @@ sub menu_items {
         return map { $later->(@$_) } ['app', 'h2macmods updates'], ['loader', 'h2macos updates'], ['mods', 'Mod updates'];
     }
     if ($name eq 'setup') {
-        return game_items($state), map { $later->(@$_) } ['install', 'Install h2macos'],
-            ['update', 'Update h2macos'], ['repair', 'Repair h2macos'], ['remove', 'Remove h2macos'],
-            ['steps', 'Read the steps for the Steam file check'],
-            ['restore', 'Restore the previous h2macmods version'], ['uninstall', 'Remove h2macmods'];
+        return game_items($state),
+            { id => 'install', text => 'Install h2macos', run => sub { ask_to_install_h2macos($state) } },
+            $later->('update', 'Update h2macos'),
+            { id => 'repair', text => 'Repair h2macos', run => sub { ask_to_repair_h2macos($state) } },
+            $later->('remove', 'Remove h2macos'),
+            $later->('steps', 'Read the steps for the Steam file check'),
+            $later->('restore', 'Restore the previous h2macmods version'),
+            $later->('uninstall', 'Remove h2macmods');
     }
     if ($name eq 'troubleshooting') {
         my $listed = eval { list_mod_copies($state->{data_root}) } || { copies => [], damaged => [] };
@@ -5876,6 +6094,164 @@ sub toggle_selected {
     else {
         ask_to_toggle($state, $row->{package}{full_name}, $row->{off} ? 'enable' : 'disable');
     }
+}
+
+# Asks before installing h2macos from a checked package directory already on disk.
+# %args: package => folder, release => optional release hash (else from tested list), game_check => optional.
+sub ask_to_install_h2macos {
+    my ($state, %args) = @_;
+    my $game = $state->{game} or do {
+        $state->{message} = 'Find Hades II before you install h2macos.';
+        return;
+    };
+    my $tested = ($state->{info}{tested} || {})->{data};
+    if (!$args{package}) {
+        my $release = eval { select_h2macos_release($tested, undef, $APP_VERSION) };
+        if ($@ || !$release) {
+            $state->{message} = clean($@ || 'There is no h2macos release to install. The signed list is not available yet.');
+            return;
+        }
+        my $saved = load_saved_h2macos_release($state->{data_root}, $release);
+        if (!$saved) {
+            $state->{message} = 'Download a checked h2macos release first. Automatic download is not connected yet.';
+            return;
+        }
+        $args{package} = h2macos_release_folder($state->{data_root}, $release->{version});
+        $args{release} = $release;
+    }
+    ask($state,
+        plan => sub {
+            die "$state->{change}{text}\n" if $state->{change} && $state->{change}{kind} =~ /^(?:stuck|error)$/;
+            my $release = $args{release} || select_h2macos_release($tested, undef, $APP_VERSION);
+            my $package = $args{package} or die "The h2macos package is missing.\n";
+            my $checked = check_h2macos_package($package, $release);
+            my $plan = plan_library_change(
+                action => 'install', game => $game, data_root => $state->{data_root},
+                tested => $tested, new_dylib => $checked->{dylib},
+                local_dylib_sha256 => local_dylib_sha256(),
+            );
+            $plan->{release} = $release;
+            $plan->{package} = $package;
+            $plan->{warnings} = [ game_file_install_warnings($args{game_check} || $state->{game_check}) ];
+            return $plan;
+        },
+        question => sub {
+            my ($plan) = @_;
+            return {
+                title => 'Install h2macos?',
+                text  => [
+                    (map { ("Warning: $_", '') } @{ $plan->{warnings} }),
+                    'Close Hades II and wait until Steam is ready.',
+                    '',
+                    "Install h2macos $plan->{release}{version}.",
+                    'Active library: ' . display_name(game_file_path($game->{app}, $LIBRARY_REL)),
+                    'Renamed original: ' . display_name(game_file_path($game->{app}, $LIBRARY_ORIG_REL)),
+                    '',
+                    'The app keeps the notices and the LGPL source location with the saved release.',
+                    'If the change fails, the app puts the previous library back when it is safe.',
+                ],
+                action => 'Install',
+            };
+        },
+        run => sub {
+            my ($plan) = @_;
+            start_change($state,
+                text => $plan->{text} || 'Install h2macos',
+                plan => sub {
+                    save_h2macos_release($state->{data_root}, $plan->{release}, $plan->{package});
+                    my $next = plan_library_change(
+                        action => 'install', game => $game, data_root => $state->{data_root},
+                        tested => $tested, new_dylib => check_h2macos_package($plan->{package}, $plan->{release})->{dylib},
+                        local_dylib_sha256 => local_dylib_sha256(),
+                    );
+                    return %$next;
+                },
+                done => sub {
+                    my ($result) = @_;
+                    return if $result->{status} ne 'complete';
+                    $state->{libraries} = examine_game_libraries(
+                        app => $game->{app}, library => $game->{library}, depot => $game->{depot},
+                        manifest => $game->{manifest}, tested => $tested,
+                        local_dylib_sha256 => local_dylib_sha256(),
+                    );
+                    $state->{message} = 'Installed h2macos ' . $plan->{release}{version} . '.';
+                },
+            );
+        },
+    );
+}
+
+# Asks before repairing a missing .orig.dylib beside a known h2macos library.
+sub ask_to_repair_h2macos {
+    my ($state, %args) = @_;
+    my $game = $state->{game} or do {
+        $state->{message} = 'Find Hades II before you repair h2macos.';
+        return;
+    };
+    my $tested = ($state->{info}{tested} || {})->{data};
+    ask($state,
+        plan => sub {
+            die "$state->{change}{text}\n" if $state->{change} && $state->{change}{kind} =~ /^(?:stuck|error)$/;
+            my $exam = examine_game_libraries(
+                app => $game->{app}, library => $game->{library}, depot => $game->{depot},
+                manifest => $game->{manifest}, tested => $tested,
+                local_dylib_sha256 => local_dylib_sha256(),
+            );
+            die clean($exam->{reason} || 'h2macos does not need repair.') . "\n"
+                unless ($exam->{state} || '') eq 'needs_repair' && $exam->{can_change};
+            my $new_dylib = $args{package}
+                ? check_h2macos_package($args{package}, $args{release} || select_h2macos_release(
+                    $tested, undef, $APP_VERSION))->{dylib}
+                : undef;
+            if (!$new_dylib && $exam->{h2macos_version} && $exam->{h2macos_version} ne 'local build') {
+                my ($release) = grep { $_->{version} eq $exam->{h2macos_version} } @{ $tested->{releases} || [] };
+                if ($release) {
+                    my $saved = load_saved_h2macos_release($state->{data_root}, $release);
+                    $new_dylib = $saved->{dylib} if $saved;
+                }
+            }
+            my $plan = plan_library_change(
+                action => 'repair', game => $game, data_root => $state->{data_root},
+                tested => $tested, new_dylib => $new_dylib,
+                local_dylib_sha256 => local_dylib_sha256(),
+            );
+            $plan->{warnings} = [ game_file_install_warnings($args{game_check} || $state->{game_check}) ];
+            $plan->{exam} = $exam;
+            return $plan;
+        },
+        question => sub {
+            my ($plan) = @_;
+            return {
+                title => 'Repair h2macos?',
+                text  => [
+                    (map { ("Warning: $_", '') } @{ $plan->{warnings} }),
+                    'Close Hades II and wait until Steam is ready.',
+                    '',
+                    'Put the right original library beside the installed h2macos library.',
+                    'Active library: ' . display_name(game_file_path($game->{app}, $LIBRARY_REL)),
+                    'Renamed original: ' . display_name(game_file_path($game->{app}, $LIBRARY_ORIG_REL)),
+                ],
+                action => 'Repair',
+            };
+        },
+        run => sub {
+            my ($plan) = @_;
+            start_change($state,
+                text => $plan->{text} || 'Repair h2macos',
+                plan => sub { return %$plan },
+                done => sub {
+                    my ($result) = @_;
+                    return if $result->{status} ne 'complete';
+                    $state->{libraries} = examine_game_libraries(
+                        app => $game->{app}, library => $game->{library}, depot => $game->{depot},
+                        manifest => $game->{manifest}, tested => $tested,
+                        local_dylib_sha256 => local_dylib_sha256(),
+                    );
+                    $state->{message} = 'Repaired h2macos.';
+                },
+            );
+        },
+    );
 }
 
 # Shows everything that enabling or disabling a mod would change, and asks once.

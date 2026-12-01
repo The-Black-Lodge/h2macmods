@@ -81,7 +81,13 @@ The landing screen shows the short result: not examined, not installed, a versio
 
 The app can change only the two approved library files. It records each step before it runs. It copies a new file into `Frameworks` under a temporary name, checks it, and uses Perl `rename` so the active library is never missing. It saves each right original under the app data folder for that exact game version and never replaces a saved original.
 
-If a step fails or the app stops, it undoes safe changes. If Steam updated the game, the app does not change the new files and asks for a new plan. If macOS stops a change, the app undoes what it can and explains the step. An Operation not permitted error does not prove that App Management is the cause. After a complete change, the app checks both library files, their signatures, quarantine status, and the game version before it shows the new h2macos state. Install, update, and remove actions that use this system are not finished in the interface yet.
+If a step fails or the app stops, it undoes safe changes. If Steam updated the game, the app does not change the new files and asks for a new plan. If macOS stops a change, the app undoes what it can and explains the step. An Operation not permitted error does not prove that App Management is the cause. After a complete change, the app checks both library files, their signatures, quarantine status, and the game version before it shows the new h2macos state.
+
+### Install or repair h2macos
+
+Open **Setup** and select **Install h2macos** or **Repair h2macos**. The app shows every file path, selects Cancel first, and asks you to close the game and Steam. Installation needs a checked release package with the dylib, `NOTICE.txt`, and `LGPL-SOURCE.txt` (with an https address). The package dylib must match the signed `dylib_sha256`. If this app is older than `min_h2macmods`, installation stops.
+
+The app keeps a checked copy of the installed release, its notices, and the LGPL source location for offline repair. If a saved copy fails a check, the app does not use it. Repair can place a missing renamed original beside a known h2macos library. An unknown `.orig.dylib` is left alone. If the game file check is changed or cannot tell, the app shows a warning and still requires the original library check.
 
 ## Read the list
 
