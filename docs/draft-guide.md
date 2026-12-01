@@ -2,7 +2,23 @@
 
 This is the draft text for the Mac page on the wiki. Do not put it on the wiki before Jowday approves it. Add text for each new function in the same commit.
 
-This draft applies to the app in this repository. It does not apply to a release. The instructions are not tested with release files.
+| Field | Value |
+|---|---|
+| Draft date | 2026-12-01 |
+| App version (placeholder) | `0.1.0-dev` until the test build version is set |
+| h2macos version (placeholder) | set when the matching release is chosen |
+| Supported terminal apps | Terminal.app (tested in development). Other terminal apps: not tested |
+
+This draft applies to the app in this repository. It does not apply to a release. The instructions are not tested with release files. Replace placeholder versions and addresses only after the final checks (DOC-07).
+
+## CrossOver page notes
+
+The public CrossOver wiki page can stay. The Mac native page is for Steam Hades II on Apple silicon with h2macos. CrossOver is a different path. Draft links for when Jowday publishes the Mac page:
+
+- On the Mac page: "If you use CrossOver instead of the native Mac build, see the CrossOver page on this wiki."
+- On the CrossOver page: "If you use the Steam Mac build with h2macos, see the Mac page on this wiki."
+
+Do not edit the public wiki until Jowday approves it (SHIP-07).
 
 ## 1. Before installation
 
@@ -404,4 +420,8 @@ If you open a link, your browser sends a request to that site. The app opens a l
 
 ## 8. Removal
 
-The removal text is not ready.
+Use the steps in [Remove h2macos](#remove-h2macos) and [Remove h2macmods](#remove-h2macmods). Close the game first. Cancel is selected first on each confirm.
+
+If you only want to stop mods for one session, use **Start unmodded** instead of removal.
+
+After removal, Steam **Verify integrity of game files** can restore the original library if a development install left a renamed original.

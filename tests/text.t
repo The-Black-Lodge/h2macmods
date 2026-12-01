@@ -54,6 +54,10 @@ my %warnings = (
         'Do not put it on the wiki before Jowday approves it.',
         'Before you use the installer, make sure that you trust its source.',
     ],
+    'docs/volunteer-instructions.md' => [
+        'Do not bypass **Malware Detected**.',
+        'Turn **Steam Cloud off** for that profile before you install mods.',
+    ],
 );
 my %allowed = (
     # These are examples of text that breaks the rules.

@@ -8644,10 +8644,15 @@ sub remove_empty_folders_on_disk {
         die "Cannot check $path: $!\n";
     };
     return unless -d _ && $info[0] == $dev;
+    my $ino = $info[1];
 
     opendir my $dir, $path or die "Cannot open $path: $!\n";
     my @names = grep { !/\A\.\.?\z/ } readdir $dir;
     closedir $dir;
+
+    @info = lstat $path or return;
+    return unless -d _ && $info[0] == $dev && $info[1] == $ino;
+
     for my $name (@names) {
         my $item = "$path/$name";
         my @item = lstat $item or next;
@@ -8655,7 +8660,7 @@ sub remove_empty_folders_on_disk {
         remove_empty_folders_on_disk($item, $dev) if -d _;
     }
     @info = lstat $path or return;
-    return unless -d _ && $info[0] == $dev;
+    return unless -d _ && $info[0] == $dev && $info[1] == $ino;
     rmdir $path or $!{ENOTEMPTY} or $!{EEXIST} or die "Cannot delete $path: $!\n";
 }
 

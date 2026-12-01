@@ -2,9 +2,11 @@
 
 Created by Jowday.
 
-h2macmods is a Terminal app for Mac. Use it to see the Hades II mods on [Thunderstore](https://thunderstore.io/c/hades-ii/). You can also enable and disable the mods that you installed. The app cannot install mods at this time.
+h2macmods is a Terminal app for Mac. Use it to browse [Thunderstore](https://thunderstore.io/c/hades-ii/) Hades II mods, install and remove mods with h2macos, and start the game modded or unmodded.
 
 The app is one Perl script. It uses only the tools that macOS includes. You do not have to install other software.
+
+**User summary:** supported on Apple silicon, macOS 13.3 or later, Steam Hades II. Install from a checked `install-h2macmods` release when Jowday publishes one. The public install command is not in this README yet (SHIP-04 / SHIP-07). Update and remove from **Setup** or the installer. Privacy: the app does not send your installed mod list. License: [MIT](LICENSE). Links: [Discord](https://discord.gg/KuMbyrN), [wiki](https://sgg-modding.github.io/Hades2ModWiki/), [repository](https://github.com/The-Black-Lodge/h2macmods). Full draft steps: [docs/draft-guide.md](docs/draft-guide.md).
 
 ## Supported Macs
 
@@ -394,6 +396,9 @@ The plan for the first public release is approved. The [map](https://github.com/
 - [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md) tells you how to use the tickets.
 - [docs/release-data.md](docs/release-data.md) gives the format of the signed release data.
 - [docs/draft-guide.md](docs/draft-guide.md) is the draft text for the wiki.
+- [docs/draft-release-notes.md](docs/draft-release-notes.md) is the draft release note text.
+- [docs/volunteer-instructions.md](docs/volunteer-instructions.md) is the private volunteer draft (not for the public wiki yet).
+- [docs/compatibility-list.md](docs/compatibility-list.md) explains the compatibility list and file-keep rules.
 - [docs/writing-style.md](docs/writing-style.md) gives the rules for all project text.
 
 ## License
