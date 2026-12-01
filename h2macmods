@@ -1992,6 +1992,123 @@ sub toggle_options {
     );
 }
 
+# Plans installing $mod and needed mods from Thunderstore package data. Never includes Hell2Modding.
+# %args: mod, packages (array of package hashes), mods (inspect_mods), records, compatibility (optional).
+sub plan_install_mods {
+    my (%args) = @_;
+    die "Close Hades II before you install mods.\n" if game_running();
+    my $mod = $args{mod} or die "plan_install_mods needs a mod.\n";
+    die "Hell2Modding is provided by h2macos. It is not installed as a mod.\n" if is_hell2modding($mod);
+    my $packages = $args{packages} || [];
+    my %by_name = map { $_->{full_name} => $_ } grep { ref $_ eq 'HASH' && $_->{full_name} } @$packages;
+    die "A mod that is not on Thunderstore cannot be installed.\n" unless $by_name{$mod};
+    my $installed = $args{mods} || {};
+    my $records = $args{records} || {};
+
+    my (%want, @order, %seen);
+    my $visit;
+    $visit = sub {
+        my ($name) = @_;
+        return if $seen{$name}++;
+        return if is_hell2modding($name);
+        my $pkg = $by_name{$name};
+        die "A necessary mod is missing from Thunderstore: " . display_name($name) . ".\n" unless $pkg;
+        my $latest = $pkg->{versions} && $pkg->{versions}[0];
+        die "The Thunderstore entry for " . display_name($name) . " has no version.\n" unless $latest;
+        my $version = $latest->{version_number};
+        my @deps = ref $latest->{dependencies} eq 'ARRAY' ? @{ $latest->{dependencies} } : ();
+        for my $dep (@deps) {
+            next unless is_text($dep);
+            my ($need, $min) = $dep =~ /\A([^-]+-[^-]+)-(.+)\z/ or next;
+            next if is_hell2modding($need) || $need eq $name;
+            die "A necessary mod is missing from Thunderstore: " . display_name($need) . ".\n"
+                unless $by_name{$need} && $by_name{$need}{versions} && $by_name{$need}{versions}[0];
+            my $have = $installed->{$need};
+            my ($have_ver) = record_version($records->{$need});
+            if (!$have) {
+                $want{$need} = {
+                    action => 'install',
+                    version => $by_name{$need}{versions}[0]{version_number},
+                    min => $min,
+                };
+            }
+            elsif ($have eq 'off') {
+                my $need_update = $have_ver && parse_version($have_ver) && parse_version($min)
+                    && compare_versions($have_ver, $min) < 0;
+                $want{$need} = {
+                    action => $need_update ? 'update_enable' : 'enable',
+                    version => $need_update ? $by_name{$need}{versions}[0]{version_number} : $have_ver,
+                    min => $min,
+                    ask_enable => 1,
+                };
+            }
+            elsif ($have_ver && parse_version($have_ver) && parse_version($min)
+                && compare_versions($have_ver, $min) < 0) {
+                $want{$need} = {
+                    action => 'update',
+                    version => $by_name{$need}{versions}[0]{version_number},
+                    min => $min,
+                };
+            }
+            $visit->($need) if $want{$need};
+        }
+        my $have = $installed->{$name};
+        if (!$have) {
+            $want{$name} = { action => 'install', version => $version };
+        }
+        elsif ($name eq $mod) {
+            $want{$name} = { action => 'update', version => $version };
+        }
+        push @order, $name if $want{$name};
+    };
+    $visit->($mod);
+
+    my @steps;
+    my $bytes = 0;
+    my @warnings;
+    my @ask_enable;
+    for my $name (@order) {
+        my $info = $want{$name} or next;
+        my $pkg = $by_name{$name};
+        my $latest = $pkg->{versions}[0];
+        my $size = 0 + ($latest->{file_size} || $latest->{downloads} || 0);    # tests may set file_size
+        $size = 1 if $info->{action} =~ /install|update/ && $size <= 0;
+        push @steps, {
+            mod => $name,
+            action => $info->{action},
+            version => $info->{version},
+            size => $info->{action} =~ /install|update/ ? $size : 0,
+            label => display_name($name),
+        };
+        $bytes += $size if $info->{action} =~ /install|update/;
+        push @ask_enable, $name if $info->{ask_enable};
+        if ($args{compatibility}) {
+            my $status = eval {
+                compatibility_status(
+                    mod => $name, version => $info->{version},
+                    list => $args{compatibility},
+                );
+            };
+            if ($status && ($status->{status} || '') eq 'Does not work') {
+                push @warnings, display_name($name) . ' is marked Does not work on Mac.';
+            }
+            if ($status && $status->{not_a_game_mod}) {
+                die display_name($name) . " is not a game mod. The app did not install it.\n";
+            }
+        }
+    }
+
+    return {
+        mod => $mod,
+        steps => \@steps,
+        order => \@order,
+        bytes => $bytes,
+        warnings => \@warnings,
+        ask_enable => \@ask_enable,
+        keep => ['Mods not in this plan', 'Saves and backups', 'h2macos'],
+    };
+}
+
 # Returns what an installed mod needs, as Namespace-Name => the lowest version. Installed manifests can leave some
 # out, so this includes what's in its record too, unless a different version was installed outside the app.
 # h2macos takes Hell2Modding's place.
@@ -8599,7 +8716,7 @@ sub describe_mod {
     my ($state, $row) = @_;
     my $name   = $row->{package}{full_name};
     my $record = $state->{records}{$name};
-    my $status = $row->{status};
+    my $status = $row->{status} // '';
     return 'removed from the mod folders' if $status eq 'removed';
     return 'not installed' if !$row->{installed};
     my $problem = status_problem($status);
@@ -9432,10 +9549,18 @@ sub detail_action_items {
         push @items, { id => 'remove', text => 'Remove this mod', error => $NOT_READY };
     }
     else {
-        my $warn = ($row->{package} && $row->{package}{is_deprecated})
-            ? 'This mod is deprecated. Installation is not available at this time.'
-            : $NOT_READY;
-        push @items, { id => 'install', text => 'Install this mod', error => $warn };
+        if ($row->{package} && $row->{package}{is_deprecated}) {
+            push @items, { id => 'install', text => 'Install this mod',
+                error => 'This mod is deprecated. Installation is not available at this time.' };
+        }
+        elsif ($row->{local}) {
+            push @items, { id => 'install', text => 'Install this mod',
+                error => 'A mod that is not on Thunderstore cannot be installed.' };
+        }
+        else {
+            push @items, { id => 'install', text => 'Install this mod',
+                run => sub { ask_to_install_mod($state, $mod) } };
+        }
     }
 
     my $page = package_page_url($row->{package});
@@ -10509,6 +10634,51 @@ sub ask_to_delete_save_backup {
 }
 
 # Shows everything that enabling or disabling a mod would change, and asks once.
+sub ask_to_install_mod {
+    my ($state, $mod) = @_;
+    ask($state,
+        plan => sub {
+            die "Close Hades II before you install mods.\n" if game_running();
+            die "Finish or undo the earlier change before you install mods.\n"
+                if $state->{change} || $state->{changing};
+            my @packages = map { $_->{package} } grep { $_->{package} && !$_->{local} } @{ $state->{all} || [] };
+            return plan_install_mods(
+                mod => $mod,
+                packages => \@packages,
+                mods => $state->{mods} || {},
+                records => $state->{records} || {},
+                compatibility => ($state->{info}{compatibility} || {})->{data},
+            );
+        },
+        question => sub {
+            my ($plan) = @_;
+            my $mb = sprintf '%.1f', ($plan->{bytes} || 0) / (1024 * 1024);
+            return {
+                title => 'Install ' . display_name($mod) . '?',
+                action => 'Install',
+                text => [
+                    'The app will install or change:',
+                    (map { "- $_->{label}: $_->{action} $_->{version}" } @{ $plan->{steps} }),
+                    "Total download size: about $mb MiB (from the package list).",
+                    (@{ $plan->{ask_enable} } ? (
+                        'These disabled mods would be enabled: '
+                            . join(', ', map { display_name($_) } @{ $plan->{ask_enable} }) . '.'
+                    ) : ()),
+                    (@{ $plan->{warnings} } ? ('Warnings:', map { "- $_" } @{ $plan->{warnings} }) : ()),
+                    'Download and install from this screen is not complete in this build. Cancel is selected first.',
+                ],
+            };
+        },
+        run => sub {
+            my ($plan) = @_;
+            $state->{message}
+                = 'Mod download and install from Browse is not complete in this build. The plan listed '
+                . scalar(@{ $plan->{steps} }) . ' change(s).';
+        },
+        canceled => 'Canceled. The app did not install the mod.',
+    );
+}
+
 sub ask_to_toggle {
     my ($state, $mod, $action) = @_;
     my $where = { map { $_ => $state->{$_} } qw(root data_root) };

@@ -20,6 +20,14 @@ You need an Apple silicon Mac with macOS 13.3 or later. You need the Steam versi
 6. If you say no, or if it cannot ask, it still installs the app. It shows the full path and the manual PATH steps.
 7. Open the app with the full path, or open a new Terminal window and type `h2macmods` after PATH is set.
 
+### Install a mod
+
+1. Open **Browse mods** and select a mod that is not installed.
+2. Select **Install this mod**. Cancel is selected first.
+3. Read the list of mods to install or enable, the total download size, and any warnings.
+4. Hell2Modding is never installed as a mod. A disabled needed mod is listed so you can confirm enabling it.
+5. Download and file changes from this plan are not complete in this build.
+
 ### Scan a package (maintainer)
 
 1. Download a package to a temporary folder. Treat it as untrusted.
