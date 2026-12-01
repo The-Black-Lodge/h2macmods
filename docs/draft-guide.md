@@ -55,6 +55,24 @@ The app keeps the notices and the LGPL source location with the saved release. I
 
 Repair can restore a missing renamed original when h2macos is recognized. If the renamed file is unknown, the app does not change either library.
 
+### Update h2macos
+
+1. Close Hades II. Wait until Steam is ready.
+2. Open **Setup**, and then select **Update h2macos**.
+3. Read the plan. Cancel is selected first.
+4. Select **Update**.
+
+The renamed original stays. Only the active h2macos library changes.
+
+### Remove h2macos
+
+1. Close Hades II. Wait until Steam is ready.
+2. Open **Setup**, and then select **Remove h2macos**.
+3. Read the plan. Cancel is selected first.
+4. Select **Remove**.
+
+Mods, settings, and saves stay. If Steam already restored the original library, the app can remove only the extra renamed copy.
+
 ## 4. Operation
 
 ### Move between screens

@@ -89,6 +89,12 @@ Open **Setup** and select **Install h2macos** or **Repair h2macos**. The app sho
 
 The app keeps a checked copy of the installed release, its notices, and the LGPL source location for offline repair. If a saved copy fails a check, the app does not use it. Repair can place a missing renamed original beside a known h2macos library. An unknown `.orig.dylib` is left alone. If the game file check is changed or cannot tell, the app shows a warning and still requires the original library check.
 
+### Update or remove h2macos
+
+**Update** replaces only the active h2macos library. The renamed original stays. The new version must be newer than the installed one.
+
+**Remove** replaces a known h2macos library with the right original. Mods, settings, saves, and backups stay. If Steam already restored the original, the app keeps it and can remove only a recognized extra `.orig.dylib` that has a checked backup. Unknown files are not removed.
+
 ## Read the list
 
 The list shows installed mods first. A green name and a ✓ show that a mod is enabled. A dim name and a ○ show that a mod is disabled. A `!` shows that the folders of a mod need attention. A `-` shows that a mod was removed outside the app.

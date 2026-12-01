@@ -2987,24 +2987,36 @@ sub plan_library_change {
         $describe = 'Update the installed h2macos library';
     }
     elsif ($action eq 'remove') {
-        die "h2macos is not installed.\n" unless ($exam->{state} || '') eq 'installed';
-        die "The renamed original is not the right original.\n"
-            unless ($exam->{orig}{kind} || '') eq 'right_original';
-        save_library_original(data_root => $data_root, depot => $depot, manifest => $manifest, path => $orig);
-        my $staged_new = "$staging/restore.dylib";
-        my $staged_prev = "$staging/previous.dylib";
-        copy_library_file($orig, $staged_new);
-        copy_library_file($active, $staged_prev);
-        push @moves, {
-            type => 'replace', from => $staged_new, to => $active,
-            previous => file_id($active), previous_path => $staged_prev,
-            files => hash_files({ item => $staged_prev }),
-        };
-        # Move the recognized .orig into staging for cleanup after a successful remove.
-        push @moves, [$orig, "$staging/old-orig.dylib", hash_files({ item => $orig })];
-        $space = (-s $staged_new) + (-s $staged_prev) + 1024;
-        $expect_state = 'not_installed';
-        $describe = 'Remove h2macos and restore the right original library';
+        if (($exam->{state} || '') eq 'not_installed'
+            && ($exam->{active}{kind} || '') eq 'right_original'
+            && ($exam->{orig}{kind} || '') eq 'right_original') {
+            # Steam already restored the original. Remove only a recognized .orig with a checked backup.
+            save_library_original(data_root => $data_root, depot => $depot, manifest => $manifest, path => $orig);
+            push @moves, [$orig, "$staging/old-orig.dylib", hash_files({ item => $orig })];
+            $space = (-s $orig) + 1024;
+            $expect_state = 'not_installed';
+            $describe = 'Remove the extra renamed original after Steam restored the library';
+        }
+        else {
+            die "h2macos is not installed.\n" unless ($exam->{state} || '') eq 'installed';
+            die "The renamed original is not the right original.\n"
+                unless ($exam->{orig}{kind} || '') eq 'right_original';
+            save_library_original(data_root => $data_root, depot => $depot, manifest => $manifest, path => $orig);
+            my $staged_new = "$staging/restore.dylib";
+            my $staged_prev = "$staging/previous.dylib";
+            copy_library_file($orig, $staged_new);
+            copy_library_file($active, $staged_prev);
+            push @moves, {
+                type => 'replace', from => $staged_new, to => $active,
+                previous => file_id($active), previous_path => $staged_prev,
+                files => hash_files({ item => $staged_prev }),
+            };
+            # Move the recognized .orig into staging for cleanup after a successful remove.
+            push @moves, [$orig, "$staging/old-orig.dylib", hash_files({ item => $orig })];
+            $space = (-s $staged_new) + (-s $staged_prev) + 1024;
+            $expect_state = 'not_installed';
+            $describe = 'Remove h2macos and restore the right original library';
+        }
     }
     elsif ($action eq 'repair') {
         # Known h2macos with a missing .orig: put the right original beside it. Do not touch an unknown .orig.
@@ -5823,9 +5835,9 @@ sub menu_items {
     if ($name eq 'setup') {
         return game_items($state),
             { id => 'install', text => 'Install h2macos', run => sub { ask_to_install_h2macos($state) } },
-            $later->('update', 'Update h2macos'),
+            { id => 'update', text => 'Update h2macos', run => sub { ask_to_update_h2macos($state) } },
             { id => 'repair', text => 'Repair h2macos', run => sub { ask_to_repair_h2macos($state) } },
-            $later->('remove', 'Remove h2macos'),
+            { id => 'remove', text => 'Remove h2macos', run => sub { ask_to_remove_h2macos($state) } },
             $later->('steps', 'Read the steps for the Steam file check'),
             $later->('restore', 'Restore the previous h2macmods version'),
             $later->('uninstall', 'Remove h2macmods');
@@ -6175,6 +6187,155 @@ sub ask_to_install_h2macos {
                         local_dylib_sha256 => local_dylib_sha256(),
                     );
                     $state->{message} = 'Installed h2macos ' . $plan->{release}{version} . '.';
+                },
+            );
+        },
+    );
+}
+
+# Asks before updating h2macos to a newer checked release. Keeps the right .orig.dylib.
+sub ask_to_update_h2macos {
+    my ($state, %args) = @_;
+    my $game = $state->{game} or do {
+        $state->{message} = 'Find Hades II before you update h2macos.';
+        return;
+    };
+    my $tested = ($state->{info}{tested} || {})->{data};
+    my $exam = examine_game_libraries(
+        app => $game->{app}, library => $game->{library}, depot => $game->{depot},
+        manifest => $game->{manifest}, tested => $tested,
+        local_dylib_sha256 => local_dylib_sha256(),
+    );
+    unless (($exam->{state} || '') eq 'installed') {
+        $state->{message} = clean($exam->{reason} || 'Install h2macos before you update it.');
+        return;
+    }
+    if (!$args{package}) {
+        my $release = eval { select_h2macos_release($tested, $exam->{h2macos_version}, $APP_VERSION) };
+        if ($@ || !$release) {
+            $state->{message} = clean($@ || 'There is no newer h2macos release.');
+            return;
+        }
+        my $saved = load_saved_h2macos_release($state->{data_root}, $release);
+        if (!$saved) {
+            $state->{message} = 'Download a checked h2macos release first. Automatic download is not connected yet.';
+            return;
+        }
+        $args{package} = h2macos_release_folder($state->{data_root}, $release->{version});
+        $args{release} = $release;
+    }
+    ask($state,
+        plan => sub {
+            die "$state->{change}{text}\n" if $state->{change} && $state->{change}{kind} =~ /^(?:stuck|error)$/;
+            my $release = $args{release} || select_h2macos_release($tested, $exam->{h2macos_version}, $APP_VERSION);
+            my $checked = check_h2macos_package($args{package}, $release);
+            die "That h2macos library is already installed.\n"
+                if ($exam->{active}{sha256} || '') eq $checked->{sha256};
+            my $plan = plan_library_change(
+                action => 'update', game => $game, data_root => $state->{data_root},
+                tested => $tested, new_dylib => $checked->{dylib},
+                local_dylib_sha256 => local_dylib_sha256(),
+            );
+            $plan->{release} = $release;
+            $plan->{package} = $args{package};
+            $plan->{warnings} = [ game_file_install_warnings($args{game_check} || $state->{game_check}) ];
+            $plan->{from_version} = $exam->{h2macos_version};
+            return $plan;
+        },
+        question => sub {
+            my ($plan) = @_;
+            return {
+                title => 'Update h2macos?',
+                text  => [
+                    (map { ("Warning: $_", '') } @{ $plan->{warnings} }),
+                    'Close Hades II and wait until Steam is ready.',
+                    '',
+                    "Update h2macos from $plan->{from_version} to $plan->{release}{version}.",
+                    'The renamed original library stays in place.',
+                    'Active library: ' . display_name(game_file_path($game->{app}, $LIBRARY_REL)),
+                ],
+                action => 'Update',
+            };
+        },
+        run => sub {
+            my ($plan) = @_;
+            start_change($state,
+                text => $plan->{text} || 'Update h2macos',
+                plan => sub {
+                    save_h2macos_release($state->{data_root}, $plan->{release}, $plan->{package});
+                    my $next = plan_library_change(
+                        action => 'update', game => $game, data_root => $state->{data_root},
+                        tested => $tested,
+                        new_dylib => check_h2macos_package($plan->{package}, $plan->{release})->{dylib},
+                        local_dylib_sha256 => local_dylib_sha256(),
+                    );
+                    return %$next;
+                },
+                done => sub {
+                    my ($result) = @_;
+                    return if $result->{status} ne 'complete';
+                    $state->{libraries} = examine_game_libraries(
+                        app => $game->{app}, library => $game->{library}, depot => $game->{depot},
+                        manifest => $game->{manifest}, tested => $tested,
+                        local_dylib_sha256 => local_dylib_sha256(),
+                    );
+                    $state->{message} = 'Updated h2macos to ' . $plan->{release}{version} . '.';
+                },
+            );
+        },
+    );
+}
+
+# Asks before removing h2macos, or an extra .orig.dylib after Steam restored the original.
+sub ask_to_remove_h2macos {
+    my ($state, %args) = @_;
+    my $game = $state->{game} or do {
+        $state->{message} = 'Find Hades II before you remove h2macos.';
+        return;
+    };
+    my $tested = ($state->{info}{tested} || {})->{data};
+    ask($state,
+        plan => sub {
+            die "$state->{change}{text}\n" if $state->{change} && $state->{change}{kind} =~ /^(?:stuck|error)$/;
+            my $plan = plan_library_change(
+                action => 'remove', game => $game, data_root => $state->{data_root},
+                tested => $tested, local_dylib_sha256 => local_dylib_sha256(),
+            );
+            $plan->{warnings} = [ game_file_install_warnings($args{game_check} || $state->{game_check}) ];
+            return $plan;
+        },
+        question => sub {
+            my ($plan) = @_;
+            my $restored = ($plan->{text} || '') =~ /Steam restored/;
+            return {
+                title => $restored ? 'Remove the extra renamed original?' : 'Remove h2macos?',
+                text  => [
+                    (map { ("Warning: $_", '') } @{ $plan->{warnings} }),
+                    'Close Hades II and wait until Steam is ready.',
+                    '',
+                    ($restored
+                        ? 'Steam already restored the original library. Remove only the extra renamed copy.'
+                        : 'Replace the known h2macos library with the right original. Mods, settings, and saves stay.'),
+                    'Active library: ' . display_name(game_file_path($game->{app}, $LIBRARY_REL)),
+                    'Renamed original: ' . display_name(game_file_path($game->{app}, $LIBRARY_ORIG_REL)),
+                ],
+                action => 'Remove',
+            };
+        },
+        run => sub {
+            my ($plan) = @_;
+            start_change($state,
+                text => $plan->{text} || 'Remove h2macos',
+                plan => sub { return %$plan },
+                done => sub {
+                    my ($result) = @_;
+                    return if $result->{status} ne 'complete';
+                    $state->{libraries} = examine_game_libraries(
+                        app => $game->{app}, library => $game->{library}, depot => $game->{depot},
+                        manifest => $game->{manifest}, tested => $tested,
+                        local_dylib_sha256 => local_dylib_sha256(),
+                    );
+                    $state->{message} = 'Removed h2macos.';
                 },
             );
         },

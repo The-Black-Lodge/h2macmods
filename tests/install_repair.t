@@ -186,4 +186,56 @@ ok(!eval {
     main::plan_library_change(action => 'repair', game => game_hash(), data_root => $data, tested => tested_data()); 1
 }, 'repair refuses an unknown .orig');
 
+# ---- Update keeps .orig ----
+write_file("$app/$ORIG", $original);
+write_file("$app/$LIB", $h2macos);
+my $h2macos2 = 'H2MACOS-BUILD-SECOND!!!';
+my $rel2 = {
+    version => '0.3.0', type => 'final', commit => 'c' x 40,
+    url => 'https://github.com/The-Black-Lodge/h2macos/releases/download/v0.3.0/h2macos.zip',
+    sha256 => 'e' x 64, size => '100',
+    dylib_sha256 => sha256_hex($h2macos2), min_h2macmods => '0.1.0',
+};
+my $tested2 = { %{ tested_data() }, releases => [release(), $rel2] };
+my $pkg2 = make_package("$home/pkg2");
+write_file("$pkg2/libsdkencryptedappticket.dylib", $h2macos2);
+write_file("$pkg2/NOTICE.txt", "Copyright notices for h2macos 0.3.0.\n");
+write_file("$pkg2/LGPL-SOURCE.txt", "Source: https://github.com/The-Black-Lodge/h2macos/releases/tag/v0.3.0\n");
+my $saved2 = main::save_h2macos_release($data, $rel2, $pkg2);
+$plan = main::plan_library_change(
+    action => 'update', game => game_hash(), data_root => $data,
+    tested => $tested2, new_dylib => $saved2->{dylib},
+);
+is((main::run_change($plan->{where}, %$plan))->{status}, 'complete', 'update completes');
+is(read_file("$app/$LIB"), $h2macos2, '...active is the newer h2macos');
+is(read_file("$app/$ORIG"), $original, '...and .orig stays');
+
+# Newer-only: select_h2macos_release refuses same or older
+ok(!eval { main::select_h2macos_release($tested2, '0.3.0', '0.1.0-dev'); 1 }, 'no update when already newest');
+
+# ---- Remove restores original ----
+$plan = main::plan_library_change(
+    action => 'remove', game => game_hash(), data_root => $data, tested => $tested2,
+);
+is((main::run_change($plan->{where}, %$plan))->{status}, 'complete', 'remove completes');
+is(read_file("$app/$LIB"), $original, '...active is the original');
+ok(!-e "$app/$ORIG", '...and .orig is removed');
+
+# ---- Steam restored original: remove only extra .orig ----
+write_file("$app/$LIB", $original);
+write_file("$app/$ORIG", $original);
+$plan = main::plan_library_change(
+    action => 'remove', game => game_hash(), data_root => $data, tested => $tested2,
+);
+like($plan->{text}, qr/Steam restored/, 'Steam-restored plan only clears .orig');
+is((main::run_change($plan->{where}, %$plan))->{status}, 'complete', '...and completes');
+is(read_file("$app/$LIB"), $original, '...keeps the restored original');
+ok(!-e "$app/$ORIG", '...and removes the extra .orig');
+
+# Unknown files: remove refuses
+write_file("$app/$LIB", 'mystery-bytes!!!!!!!!');
+ok(!eval {
+    main::plan_library_change(action => 'remove', game => game_hash(), data_root => $data, tested => $tested2); 1
+}, 'remove refuses an unknown active library');
+
 done_testing();
