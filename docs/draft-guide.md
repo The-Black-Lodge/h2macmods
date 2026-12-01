@@ -159,6 +159,17 @@ The app changes all the mods or puts all of them back. It does not change settin
 
 ## 5. Problems
 
+### Share logs
+
+1. Open **Troubleshooting**.
+2. Select **Share logs**.
+3. Select the logs that match the time of the problem. The newest `LogOutput.log` is selected first when it is present.
+4. Select **Share the selected logs**.
+5. Read the warning. You can open the logs, continue, or cancel.
+6. If you continue, the app opens Finder on the log or on a private zip of copies.
+
+The app does not edit, censor, or upload a log. Logs can contain your Mac user name and text from mods.
+
 ### The mod list does not open
 
 1. Check your internet connection.

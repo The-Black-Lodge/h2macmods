@@ -167,6 +167,8 @@ my %SCREENS = (
     document        => 'Mod text',
     save_backups    => 'Save backups',
     save_backup     => 'Save backup',
+    logs            => 'Share logs',
+    share_logs_warn => 'Share logs warning',
 );
 
 # The keyboard help for each kind of screen.
@@ -4506,6 +4508,239 @@ sub check_same_files {
     return 1;
 }
 
+
+# ---- Game and loader logs for sharing (LOG-01..05) ----
+
+my $LOG_SHARE_LIMIT = 10 * 1024 * 1024;    # adjustable soft limit for a share zip
+my $LOG_SHARE_KEEP_SECONDS = 24 * 3600;
+
+sub loader_logs_root {
+    my (%args) = @_;
+    return $args{loader_root} // $LOADER_ROOT;
+}
+
+sub probe_logs_root {
+    my (%args) = @_;
+    my $home = $args{home} // $ENV{HOME};
+    return "$home/Library/Logs/h2macos";
+}
+
+# True for recognized LogOutput backup names in the backup folder.
+sub is_logoutput_backup_name {
+    my ($name) = @_;
+    return is_text($name) && $name =~ /\A\d{2}-\d{2}-\d{4}-\d{2}-\d{2}-\d{2}(?:-\d+)?_LogOutput\.log\z/;
+}
+
+sub is_probe_log_name {
+    my ($name) = @_;
+    return is_text($name) && (
+        $name eq 'probe.log'
+        || $name =~ /\Aprobe-\d{8}-\d{6}-\d+\.log\z/
+    );
+}
+
+sub log_file_info {
+    my ($path, %meta) = @_;
+    my @info = lstat $path;
+    if (!@info) {
+        return { %meta, path => $path, status => 'missing', size => 0, mtime => 0 };
+    }
+    return { %meta, path => $path, status => 'link', size => 0, mtime => 0 } if -l _;
+    return { %meta, path => $path, status => 'missing', size => 0, mtime => 0 } unless -f _;
+    my $size = -s _ || 0;
+    return {
+        %meta, path => $path, status => $size ? 'ok' : 'empty',
+        size => $size, mtime => $info[9] || 0,
+    };
+}
+
+# Builds the shareable log list. Primary selection: newest LogOutput, lovely, five older mains, startup logs.
+sub list_shareable_logs {
+    my (%args) = @_;
+    my $loader = loader_logs_root(%args);
+    my $probe_root = probe_logs_root(%args);
+    my @items;
+
+    my $current = log_file_info("$loader/LogOutput.log", id => 'LogOutput.log', kind => 'main', primary => 1);
+    push @items, $current;
+
+    push @items, log_file_info("$loader/lovely.log", id => 'lovely.log', kind => 'lovely');
+
+    my $backup = "$loader/backup";
+    my @older;
+    if (-d $backup && !-l $backup) {
+        opendir my $dir, $backup or die "Cannot read $backup: $!\n";
+        for my $name (readdir $dir) {
+            next unless is_logoutput_backup_name($name);
+            my $info = log_file_info("$backup/$name", id => $name, kind => 'main_old');
+            push @older, $info if $info->{status} ne 'missing';
+        }
+        closedir $dir;
+    }
+    @older = sort { $b->{mtime} <=> $a->{mtime} || $b->{path} cmp $a->{path} } @older;
+    my $i = 0;
+    for my $info (@older) {
+        $info->{primary} = 1 if $i < 5;
+        $info->{extra} = 1 if $i >= 5;
+        push @items, $info;
+        $i++;
+    }
+
+    my @startup;
+    if (-d $probe_root && !-l $probe_root) {
+        opendir my $dir, $probe_root or die "Cannot read $probe_root: $!\n";
+        for my $name (readdir $dir) {
+            next unless is_probe_log_name($name);
+            # probe.log may be a link to the current start; still offer it as startup.
+            my $path = "$probe_root/$name";
+            my $info;
+            if ($name eq 'probe.log' && -l $path) {
+                my $target = readlink $path;
+                $info = log_file_info(
+                    (defined $target && $target !~ m{/} ? "$probe_root/$target" : $path),
+                    id => $name, kind => 'startup', primary => 1,
+                );
+                $info->{path} = $path;
+                $info->{link} = 1;
+            }
+            else {
+                $info = log_file_info($path, id => $name, kind => 'startup', primary => 1);
+            }
+            push @startup, $info;
+        }
+        closedir $dir;
+    }
+    # Prefer dated probe files; keep legacy probe.log.
+    @startup = sort {
+        ($a->{id} eq 'probe.log') cmp ($b->{id} eq 'probe.log')
+            || $b->{mtime} <=> $a->{mtime}
+            || $a->{id} cmp $b->{id}
+    } @startup;
+    push @items, @startup;
+
+    return \@items;
+}
+
+sub default_log_selection {
+    my ($logs) = @_;
+    my ($main) = grep { $_->{kind} eq 'main' && $_->{primary} && $_->{status} ne 'missing' } @$logs;
+    return $main ? [$main] : [];
+}
+
+sub log_share_temp_root {
+    my ($data_root) = @_;
+    private_folder($data_root);
+    return private_folder("$data_root/log-shares");
+}
+
+# Removes temporary share folders older than one day. Never touches original logs.
+sub clean_old_log_shares {
+    my ($data_root, $now) = @_;
+    $now //= time;
+    my $root = eval { log_share_temp_root($data_root) } or return 0;
+    opendir my $dir, $root or return 0;
+    my $removed = 0;
+    for my $name (readdir $dir) {
+        next if $name =~ /\A\.\.?\z/;
+        next unless $name =~ /\A\d+-\d+\z/;
+        my $path = "$root/$name";
+        next if -l $path;
+        next unless -d $path;
+        my @info = lstat $path or next;
+        next unless $now - ($info[9] || 0) > $LOG_SHARE_KEEP_SECONDS;
+        eval { remove_folder($data_root, $path); $removed++ };
+    }
+    closedir $dir;
+    return $removed;
+}
+
+# Copies selected logs for sharing. Returns { mode => finder|zip, path, warning, bytes }.
+sub prepare_log_share {
+    my (%args) = @_;
+    my ($data_root, $logs) = @args{qw(data_root logs)};
+    die "Select at least one log.\n" unless $logs && @$logs;
+    my $limit = $args{limit} // $LOG_SHARE_LIMIT;
+    my @warnings;
+    push @warnings, 'Close Hades II so the newest log lines are included.' if $args{game_open};
+    my $total = 0;
+    $total += $_->{size} || 0 for @$logs;
+    my $many = @$logs > 1 || $total > $limit;
+
+    if (!$many && @$logs == 1 && ($logs->[0]{status} eq 'ok' || $logs->[0]{status} eq 'empty')) {
+        my $path = $logs->[0]{path};
+        # Prefer opening the real file; if it is only reachable through a link name, open that path.
+        return {
+            mode => 'finder', path => $path, bytes => $logs->[0]{size} || 0,
+            warnings => \@warnings,
+        };
+    }
+
+    my $root = log_share_temp_root($data_root);
+    my $stamp = sprintf '%d-%d', $$, int(Time::HiRes::time() * 1000);
+    my $folder = "$root/$stamp";
+    mkdir $folder, 0700 or die "Cannot make a temporary log folder: $!\n";
+    my @copied;
+    for my $log (@$logs) {
+        next if $log->{status} eq 'missing';
+        my $from = $log->{path};
+        die "A selected log is a link that the app will not follow for copying: $log->{id}\n"
+            if -l $from && !($log->{link} && $log->{kind} eq 'startup');
+        my $src = $from;
+        if ($log->{link} && -l $from) {
+            my $target = readlink $from;
+            $src = "$from";
+            # Copy through the link name by reading the link target path if relative.
+            if (defined $target && $target !~ m{/}) {
+                $src = File::Basename::dirname($from) . "/$target";
+            }
+        }
+        die "A selected log is missing: $log->{id}\n" unless -f $src && !-l $src;
+        my $dest_name = $log->{id};
+        $dest_name =~ s{/}{_}g;
+        my $dest = "$folder/$dest_name";
+        open my $in, '<:raw', $src or die "Cannot read $log->{id}: $!\n";
+        open my $out, '>:raw', $dest or die "Cannot write a temporary log copy: $!\n";
+        my $sha = Digest::SHA->new(256);
+        my $size = 0;
+        while (1) {
+            my $n = sysread $in, my ($chunk), 1024 * 1024;
+            next if !defined $n && $!{EINTR};
+            die "Cannot read $log->{id}: $!\n" unless defined $n;
+            last if !$n;
+            $sha->add($chunk);
+            print {$out} $chunk;
+            $size += $n;
+        }
+        close $out;
+        close $in;
+        if ($args{game_open} || $args{allow_change}) {
+            push @warnings, "The newest lines in $log->{id} can be missing." unless grep { /newest lines/ } @warnings;
+        }
+        else {
+            my $again = hash_file($src, $size);
+            die "A log changed during the copy: $log->{id}. Close the game and try again.\n"
+                unless $again eq $sha->hexdigest;
+        }
+        push @copied, $dest_name;
+    }
+    die "No log files could be copied.\n" unless @copied;
+
+    # Private zip via ditto if available, else a folder the user can open.
+    my $zip = "$folder.zip";
+    my $ditto = $args{ditto} || '/usr/bin/ditto';
+    if (-x $ditto) {
+        system($ditto, '-c', '-k', '--sequesterRsrc', '--keepParent', $folder, $zip);
+        if ($? == 0 && -f $zip) {
+            my $bytes = -s $zip;
+            push @warnings, 'This zip is still large. Select fewer logs or ask for another way to send them.'
+                if $bytes > $limit;
+            return { mode => 'zip', path => $zip, folder => $folder, bytes => $bytes, warnings => \@warnings };
+        }
+    }
+    push @warnings, 'The app could not make a zip. Open the temporary folder instead.';
+    return { mode => 'folder', path => $folder, bytes => $total, warnings => \@warnings };
+}
+
 # ---- Save backups: no terminal code here ----
 
 my $SAVE_BACKUP_FORMAT = 1;
@@ -6460,8 +6695,9 @@ sub menu_items {
         $bytes += $_->{bytes} || 0 for @{ $listed->{copies} };
         my $count  = @{ $listed->{copies} };
         return ((map { $later->(@$_) } ['problems', 'See problems and changes that are not complete'],
-            ['logs', 'Share logs'], ['copy', 'Copy a troubleshooting line'],
+            ['copy', 'Copy a troubleshooting line'],
             ['compare', 'Compare a troubleshooting line']),
+            { id => 'logs', text => 'Share logs', run => sub { open_logs_screen($state) } },
             { id => 'backup', text => 'Back up saves', run => sub { ask_to_backup_saves($state) } },
             { id => 'save_backups', text => 'Open save backups', run => $go->('save_backups') },
             { id => 'steps', text => 'Read the steps for the Steam file check',
@@ -6557,6 +6793,12 @@ sub menu_items {
     }
     if ($name eq 'document') {
         return document_items($state);
+    }
+    if ($name eq 'logs') {
+        return logs_menu_items($state);
+    }
+    if ($name eq 'share_logs_warn') {
+        return share_logs_warn_items($state);
     }
     if ($name eq 'filters') {
         my $list_name = $screen->{list} || 'browse';
@@ -7661,8 +7903,122 @@ sub ask_to_repair_h2macos {
     );
 }
 
+
+sub open_logs_screen {
+    my ($state) = @_;
+    my $logs = eval {
+        list_shareable_logs(loader_root => $LOADER_ROOT, home => $ENV{HOME});
+    };
+    if (!$logs) {
+        $state->{message} = 'The app cannot list logs. ' . clean($@);
+        return;
+    }
+    my %selected = map { $_->{path} => 1 } @{ default_log_selection($logs) };
+    go_to($state, 'logs', logs => $logs, selected => \%selected, show_extra => 0);
+}
+
+sub logs_menu_items {
+    my ($state) = @_;
+    my $screen = screen($state);
+    my $logs = $screen->{logs} || [];
+    my $selected = $screen->{selected} ||= {};
+    my @items = (
+        { id => 'hint', text => 'Select logs that match the time of the problem. The newest LogOutput.log is selected first when it is present.' },
+        { id => 'share', text => 'Share the selected logs', run => sub {
+            my @chosen = grep { $selected->{ $_->{path} } } @$logs;
+            if (!@chosen) {
+                $state->{message} = 'Select at least one log.';
+                return;
+            }
+            go_to($state, 'share_logs_warn', chosen => \@chosen);
+        } },
+        { id => 'extra', text => ($screen->{show_extra} ? 'Hide older logs' : 'Show the remaining older logs'),
+            run => sub { $screen->{show_extra} = !$screen->{show_extra} } },
+    );
+    for my $log (@$logs) {
+        next if $log->{extra} && !$screen->{show_extra};
+        my $mark = $selected->{ $log->{path} } ? 'on' : 'off';
+        my $when = $log->{mtime} ? format_time($log->{mtime}) : 'unknown date';
+        my $size = format_size($log->{size} || 0);
+        my $status = $log->{status} eq 'ok' ? ''
+            : $log->{status} eq 'empty' ? ' (empty)'
+            : $log->{status} eq 'missing' ? ' (not found)'
+            : " ($log->{status})";
+        push @items, {
+            id => "log $log->{path}",
+            text => "$mark $log->{id}$status - $when, $size",
+            run => sub {
+                return if $log->{status} eq 'missing';
+                if ($selected->{ $log->{path} }) { delete $selected->{ $log->{path} } }
+                else { $selected->{ $log->{path} } = 1 }
+            },
+        };
+    }
+    return @items;
+}
+
+sub share_logs_warn_items {
+    my ($state) = @_;
+    my $chosen = screen($state)->{chosen} || [];
+    my @names = map { $_->{id} } @$chosen;
+    return (
+        { id => 'warn', text => 'These logs can contain your Mac user name and text from mods. Check them before you share, especially in a public Discord channel. The app does not edit, censor, or upload a log.' },
+        { id => 'list', text => 'Selected: ' . join(', ', @names) },
+        { id => 'open', text => 'Open logs', run => sub {
+            for my $log (@$chosen) {
+                next if $log->{status} eq 'missing';
+                system($COMMANDS{open}, '-R', $log->{path});
+            }
+            $state->{message} = 'Open the selected logs and check them before you continue.';
+        } },
+        { id => 'continue', text => 'Continue', run => sub { start_log_share($state, $chosen) } },
+        { id => 'cancel', text => 'Cancel', run => sub {
+            go_back($state);
+            $state->{message} = 'Canceled. The app did not share logs.';
+        } },
+    );
+}
+
+sub start_log_share {
+    my ($state, $chosen) = @_;
+    start_activity($state,
+        text => 'Preparing logs to share',
+        work => sub {
+            return prepare_log_share(
+                data_root => $state->{data_root},
+                logs => $chosen,
+                game_open => game_running() ? 1 : 0,
+                allow_change => game_running() ? 1 : 0,
+            );
+        },
+        done => sub {
+            my ($result) = @_;
+            my $path = $result->{path};
+            my $ok = eval {
+                if ($result->{mode} eq 'finder' && -f $path) {
+                    # Reveal a file in Finder.
+                    system($COMMANDS{open}, '-R', $path) == 0 or die "Cannot open Finder.\n";
+                }
+                else {
+                    open_path($result->{mode} eq 'zip' ? File::Basename::dirname($path) : $path);
+                }
+                1;
+            };
+            if ($ok) {
+                $state->{message} = join(' ', 'Ready to share.', @{ $result->{warnings} || [] });
+            }
+            else {
+                $state->{message} = clean($@) . " Path: $path";
+            }
+            go_back($state) while screen($state)->{name} =~ /^(?:share_logs_warn|logs)$/;
+        },
+        failed => sub { $state->{message} = clean($_[0]) },
+    );
+}
+
 # Asks to make a save backup from Landing or Troubleshooting.
 sub ask_to_backup_saves {
+
     my ($state, %opts) = @_;
     my $folders = find_save_folders(home => $ENV{HOME});
     if (!@$folders) {
@@ -8434,6 +8790,7 @@ sub main {
     $state->{first_start} = eval { first_start($DATA_ROOT) };
     $state->{message} = clean($@) if $@;
     clean_downloads($DATA_ROOT);
+    eval { clean_old_log_shares($DATA_ROOT) };
     check_change($state);
     check_mods($state);
 
