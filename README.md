@@ -6,6 +6,10 @@ h2macmods is a Terminal app for Mac. Use it to see the Hades II mods on [Thunder
 
 The app is one Perl script. It uses only the tools that macOS includes. You do not have to install other software.
 
+## Supported Macs
+
+The app and its installer support the Steam version of Hades II on an Apple silicon Mac with macOS 13.3 or later. The installer labels other macOS versions as not tested when the version is still new enough.
+
 ## Start the app
 
 To get the mod list, connect to the internet. Then open Terminal, go to the h2macmods folder, and run this command:
@@ -15,6 +19,10 @@ To get the mod list, connect to the internet. Then open Terminal, go to the h2ma
 ```
 
 The app opens immediately. Then it opens the saved mod list and checks for a new list in the background. A spinner shows that the app is working. You can close the app at any time. If the check fails, the app shows the cause and uses the last good list.
+
+## Installer
+
+`install-h2macmods` installs a checked app release at `~/.local/bin/h2macmods`. Read it before you run it. Run `./install-h2macmods --help` for offline help. It checks the Mac and macOS version before it changes any file. It checks the release SHA-256 that is built into the installer. It does not replace an unknown file or a link at that path. If `~/.local/bin` is not on PATH, it asks before it changes zsh or bash settings. It reads that answer from the Terminal, not from a `curl` pipe. If you refuse or it cannot ask, it still installs the app and shows the full path. The public install command is not in this README yet.
 
 | Key | Function |
 |---|---|

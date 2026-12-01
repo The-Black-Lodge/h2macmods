@@ -1,0 +1,242 @@
+# install-h2macmods: Mac checks, checksum, PATH ask, links, and offline help. No internet, game, or Steam.
+use strict;
+use warnings;
+use Test::More;
+use Cwd ();
+use Digest::SHA ();
+use File::Basename ();
+use SafeTest qw(setup make_command write_file read_file);
+
+my $root = setup();
+my $home = $ENV{HOME};
+my $repo = Cwd::realpath(File::Basename::dirname(__FILE__) . '/..');
+
+sub load_installer {
+    my (%commands) = @_;
+    package main;
+    my $loaded = do "$repo/install-h2macmods";
+    die $@ || "Can't load the installer: $!\n" unless $loaded;
+    no warnings 'once';
+    $main::COMMANDS{$_} = $commands{$_} for keys %commands;
+    $main::INSTALL_DIR  = "$home/.local/bin";
+    $main::INSTALL_PATH = "$home/.local/bin/h2macmods";
+    return 1;
+}
+
+# Minimal fake app that passes recognition.
+sub fake_app {
+    my ($path, $version) = @_;
+    $version ||= '0.1.0-test.1';
+    write_file($path, <<"APP");
+#!/usr/bin/perl
+# Manage Hades II mods on a Mac. Uses only what ships with macOS.
+use strict;
+our \$APP_VERSION = '$version';
+print "ok\\n";
+APP
+    chmod 0755, $path or die $!;
+    return Digest::SHA->new(256)->add(read_file($path))->hexdigest;
+}
+
+load_installer(
+    uname   => make_command('uname', 'print "arm64\\n";'),
+    sw_vers => make_command('sw_vers', 'print "14.5\\n";'),
+    zsh     => make_command('zsh', <<'CODE'),
+# login PATH check: argv is -l -c script
+if (@ARGV >= 2 && $ARGV[0] eq '-l' && $ARGV[1] eq '-c') {
+    my $script = $ARGV[2] || '';
+    if ($script =~ /PATH/) {
+        my $path = $ENV{H2_TEST_LOGIN_PATH} // '/usr/bin';
+        print "$path\n";
+        exit 0;
+    }
+    if ($script =~ /command -v/) {
+        print(($ENV{H2_TEST_WHICH} // '') . "\n");
+        exit 0;
+    }
+}
+exit 0;
+CODE
+    bash => make_command('bash', 'exit 0;'),
+);
+
+# ---- Mac check ----
+{
+    my ($ok, $msg) = main::check_mac();
+    ok($ok, 'Apple silicon with macOS 14.5 is accepted');
+    like($msg, qr/14\.5/, '...and names the version');
+    like($msg, qr/tested|not tested/, '...and labels the test status');
+}
+
+{
+    $main::COMMANDS{uname} = make_command('uname-x86', 'print "x86_64\\n";');
+    my ($ok, $msg) = main::check_mac();
+    ok(!$ok, 'Intel Mac is rejected');
+    like($msg, qr/Apple silicon/, '...with a clear reason');
+    $main::COMMANDS{uname} = make_command('uname', 'print "arm64\\n";');
+}
+
+{
+    $main::COMMANDS{sw_vers} = make_command('sw_old', 'print "13.2\\n";');
+    my ($ok, $msg) = main::check_mac();
+    ok(!$ok, 'macOS below 13.3 is rejected');
+    like($msg, qr/13\.3/, '...and names the minimum');
+    $main::COMMANDS{sw_vers} = make_command('sw_vers', 'print "13.3\\n";');
+    ($ok, $msg) = main::check_mac();
+    ok($ok, 'macOS 13.3 is accepted');
+}
+
+# ---- Recognition and checksum ----
+my $pkg = "$root/pkg-h2macmods";
+my $sha = fake_app($pkg);
+ok(main::is_h2macmods_app($pkg), 'recognizes a h2macmods app');
+write_file("$root/other", "#!/bin/sh\necho hi\n");
+ok(!main::is_h2macmods_app("$root/other"), 'rejects a different script');
+is(main::file_sha256($pkg), $sha, 'SHA-256 matches');
+
+# Bad checksum
+eval { main::install_app($pkg, '0' x 64); 1 };
+like($@, qr/does not match the checksum/, 'bad checksum stops before install');
+
+# ---- Install into temp home ----
+$ENV{H2_TEST_LOGIN_PATH} = '/usr/bin';
+my $dest = main::install_app($pkg, $sha);
+is($dest, "$home/.local/bin/h2macmods", 'installs under ~/.local/bin');
+ok(-f $dest && -x $dest, '...as a runnable file');
+ok(main::is_h2macmods_app($dest), '...that is still recognized');
+
+# Do not replace an unknown file
+write_file("$home/.local/bin/h2macmods", "not the app\n");
+eval { main::install_app($pkg, $sha); 1 };
+like($@, qr/different file|will not replace/i, 'does not replace an unknown file');
+fake_app("$home/.local/bin/h2macmods", '0.1.0-test.1');
+$dest = main::install_app($pkg, $sha);
+ok(main::is_h2macmods_app($dest), 'replaces a recognized previous app');
+
+# Link at destination
+unlink "$home/.local/bin/h2macmods";
+symlink "$pkg", "$home/.local/bin/h2macmods" or die $!;
+eval { main::install_app($pkg, $sha); 1 };
+like($@, qr/link/i, 'does not replace a link');
+unlink "$home/.local/bin/h2macmods";
+
+# ---- PATH already present ----
+$ENV{H2_TEST_LOGIN_PATH} = "$home/.local/bin:/usr/bin";
+my ($has, $state) = main::path_has_local_bin('zsh');
+ok($has, 'detects ~/.local/bin on PATH');
+is($state, 'present', '...as present');
+
+$ENV{H2_TEST_LOGIN_PATH} = '/usr/bin';
+($has, $state) = main::path_has_local_bin('zsh');
+ok(!$has, 'detects when ~/.local/bin is missing');
+
+# ---- Settings files ----
+{
+    local $ENV{SHELL} = '/bin/zsh';
+    delete $ENV{ZDOTDIR};
+    my ($file, $reason) = main::path_settings_file();
+    is($file, "$home/.zshrc", 'zsh uses .zshrc');
+}
+{
+    local $ENV{SHELL} = '/bin/zsh';
+    local $ENV{ZDOTDIR} = "$home/zdot";
+    mkdir "$home/zdot" or $!{EEXIST} or die $!;
+    my ($file) = main::path_settings_file();
+    is($file, "$home/zdot/.zshrc", 'zsh obeys ZDOTDIR');
+}
+{
+    local $ENV{SHELL} = '/bin/bash';
+    unlink "$home/.bash_profile", "$home/.bash_login", "$home/.profile";
+    my ($file) = main::path_settings_file();
+    is($file, "$home/.bash_profile", 'bash creates .bash_profile when none exist');
+    write_file("$home/.profile", "# profile\n");
+    ($file) = main::path_settings_file();
+    is($file, "$home/.profile", 'bash prefers an existing profile file');
+}
+{
+    local $ENV{SHELL} = '/usr/local/bin/fish';
+    my ($file, $reason) = main::path_settings_file();
+    ok(!$file, 'fish gets manual steps');
+    like($reason, qr/zsh and bash/, '...with a clear reason');
+}
+
+# ---- Ask PATH: yes, no, none ----
+fake_app("$home/.local/bin/h2macmods");
+{
+    local *STDERR;
+    open STDERR, '>', "$root/ask-err.txt" or die $!;
+    write_file("$root/tty-yes", "yes\n");
+    $ENV{H2_INSTALL_TTY} = "$root/tty-yes";
+    is(main::ask_path_change("$home/.zshrc", $main::PATH_LINE), 1, 'PATH answer yes');
+    write_file("$root/tty-no", "no\n");
+    $ENV{H2_INSTALL_TTY} = "$root/tty-no";
+    is(main::ask_path_change("$home/.zshrc", $main::PATH_LINE), 0, 'PATH answer no');
+    write_file("$root/tty-blank", "\n");
+    $ENV{H2_INSTALL_TTY} = "$root/tty-blank";
+    ok(!defined main::ask_path_change("$home/.zshrc", $main::PATH_LINE), 'blank PATH answer is no answer');
+}
+
+# Add line with backup; do not add twice
+unlink "$home/.zshrc" if -e "$home/.zshrc";
+write_file("$home/.zshrc", "export EDITOR=vim\n");
+is(main::add_path_line("$home/.zshrc"), 'added', 'adds the PATH line');
+like(read_file("$home/.zshrc"), qr/Added by the h2macmods installer/, '...with the label');
+like(read_file("$home/.zshrc.h2macmods-bak"), qr/EDITOR/, '...and keeps a backup');
+is(main::add_path_line("$home/.zshrc"), 'exists', 'does not add the line two times');
+
+# Linked settings file
+unlink "$home/.zshrc";
+write_file("$home/real-zshrc", "export EDITOR=vim\n");
+symlink "$home/real-zshrc", "$home/.zshrc" or die $!;
+eval { main::add_path_line("$home/.zshrc"); 1 };
+like($@, qr/link/i, 'does not change a linked settings file');
+
+# ---- Special characters in HOME ----
+{
+    my $special = "$root/home with " . '$pecial';
+    mkdir $special or $!{EEXIST} or die "mkdir $special: $!";
+    local $ENV{HOME} = $special;
+    $main::INSTALL_DIR  = "$special/.local/bin";
+    $main::INSTALL_PATH = "$special/.local/bin/h2macmods";
+    my $dest2 = main::install_app($pkg, $sha);
+    ok(-f $dest2, 'install works when HOME has special characters');
+}
+
+# ---- Offline help ----
+like(main::offline_help_text(), qr/App Management/, 'offline help has App Management');
+like(main::offline_help_text(), qr/Verify integrity/, 'offline help has Steam steps');
+like(main::offline_help_text(), qr/Possible malware, Paste blocked/, 'offline help has the first paste warning');
+like(main::offline_help_text(), qr/Malware Detected, Paste Blocked/, 'offline help has the second paste warning');
+like(main::offline_help_text(), qr/Do not bypass Malware Detected/, 'offline help never bypasses Malware Detected');
+like(main::offline_help_text(), qr/13\.3/, 'offline help names the minimum macOS');
+
+# ---- Full run with local file URL and PATH already set ----
+$main::COMMANDS{uname} = make_command('uname', 'print "arm64\\n";');
+$main::COMMANDS{sw_vers} = make_command('sw_vers', 'print "14.5\\n";');
+$ENV{HOME} = $home;
+$main::INSTALL_DIR  = "$home/.local/bin";
+$main::INSTALL_PATH = "$home/.local/bin/h2macmods";
+unlink "$home/.local/bin/h2macmods";
+$ENV{H2_TEST_LOGIN_PATH} = "$home/.local/bin:/usr/bin";
+my $code;
+{
+    local *STDOUT;
+    open STDOUT, '>', "$root/out.txt" or die $!;
+    $code = main::run_install(url => "file://$pkg", sha256 => $sha);
+}
+is($code, 0, 'full install succeeds with a local package');
+ok(-f "$home/.local/bin/h2macmods", '...and places the app');
+like(read_file("$root/out.txt"), qr/already on PATH/, '...and skips PATH when present');
+
+# Unsupported Mac makes no change
+unlink "$home/.local/bin/h2macmods";
+$main::COMMANDS{uname} = make_command('uname-bad', 'print "x86_64\\n";');
+{
+    local *STDOUT;
+    open STDOUT, '>', "$root/out2.txt" or die $!;
+    $code = main::run_install(url => "file://$pkg", sha256 => $sha);
+}
+is($code, 2, 'unsupported Mac exits before install');
+ok(!-e "$home/.local/bin/h2macmods", '...and does not create the app');
+
+done_testing();

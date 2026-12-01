@@ -1,0 +1,455 @@
+#!/usr/bin/perl
+# Install h2macmods on an Apple silicon Mac. Uses only what ships with macOS.
+#
+# Before you use this installer, make sure that you trust its source. A signature
+# cannot find a changed installer before the first installation.
+#
+# You can read this file before you run it. It checks the Mac first. It does not
+# change files before that check is complete.
+use strict;
+use warnings;
+
+BEGIN {
+    if (grep { defined $ENV{$_} } qw(PERL5LIB PERL5OPT)) {
+        delete @ENV{qw(PERL5LIB PERL5OPT)};
+        exec '/usr/bin/perl', $0, @ARGV or die "The installer cannot start again: $!\n";
+    }
+}
+
+use Cwd ();
+use Digest::SHA ();
+use File::Basename ();
+use File::Path ();
+use File::Temp ();
+use Time::HiRes ();
+
+# Filled by the release tool for a published installer. Tests can override with
+# H2_INSTALL_URL and H2_INSTALL_SHA256. An empty URL means the release is not set yet.
+our $RELEASE_URL    = $ENV{H2_INSTALL_URL} // '';
+our $RELEASE_SHA256 = $ENV{H2_INSTALL_SHA256} // '';
+
+our $APP_NAME     = 'h2macmods';
+our $INSTALL_DIR  = '';                          # set in main from HOME
+our $INSTALL_PATH = '';
+our $PATH_LINE_LABEL = '# Added by the h2macmods installer';
+our $PATH_LINE = 'export PATH="$HOME/.local/bin:$PATH"';
+our $MIN_MACOS = '13.3';
+our $PATH_CHECK_SECONDS = 8;
+
+our %COMMANDS = (
+    curl    => '/usr/bin/curl',
+    uname   => '/usr/bin/uname',
+    sw_vers => '/usr/bin/sw_vers',
+    sh      => '/bin/sh',
+    zsh     => '/bin/zsh',
+    bash    => '/bin/bash',
+    which   => '/usr/bin/which',
+);
+
+# ---- Machine checks ----
+
+sub run_command {
+    my ($name, @args) = @_;
+    my $bin = $COMMANDS{$name} || die "The installer does not know the command $name.\n";
+    open(my $pipe, '-|', $bin, @args) or die "Cannot run $name: $!\n";
+    local $/;
+    my $out = <$pipe>;
+    close $pipe;
+    my $code = $? >> 8;
+    return ($out, $code);
+}
+
+# Apple silicon and macOS 13.3 or later. Returns (ok, message).
+sub check_mac {
+    my ($uname_out, $uname_code) = run_command('uname', '-m');
+    chomp(my $arch = defined $uname_out ? $uname_out : '');
+    return (0, 'This installer supports only Apple silicon Macs (arm64).')
+        unless $uname_code == 0 && $arch eq 'arm64';
+
+    my ($ver_out, $ver_code) = run_command('sw_vers', '-productVersion');
+    chomp(my $version = defined $ver_out ? $ver_out : '');
+    return (0, 'The installer cannot read the macOS version.')
+        unless $ver_code == 0 && $version =~ /\A(\d+)\.(\d+)(?:\.(\d+))?\z/;
+    my ($maj, $min, $patch) = ($1, $2, $3 || 0);
+    my ($need_maj, $need_min) = split /\./, $MIN_MACOS;
+    my $ok = $maj > $need_maj || ($maj == $need_maj && $min >= $need_min);
+    return (0, "This installer needs macOS $MIN_MACOS or later. This Mac has macOS $version.")
+        unless $ok;
+    my $tested = macos_test_label($version);
+    return (1, "This Mac is Apple silicon with macOS $version ($tested).");
+}
+
+# GEN-01: list tested versions; others are "not tested".
+sub macos_test_label {
+    my ($version) = @_;
+    my %tested = map { $_ => 1 } qw(13.3 13.4 13.5 13.6 14.0 14.1 14.2 14.3 14.4 14.5 14.6 15.0 15.1 15.2);
+    my ($maj, $min) = $version =~ /\A(\d+)\.(\d+)/;
+    return 'tested' if $tested{"$maj.$min"} || $tested{$version};
+    return 'not tested';
+}
+
+# ---- App recognition and install ----
+
+sub is_h2macmods_app {
+    my ($path) = @_;
+    return 0 unless defined $path && -f $path && !-l $path;
+    open my $file, '<:raw', $path or return 0;
+    local $/;
+    my $data = <$file>;
+    close $file;
+    return 0 unless defined $data && length $data;
+    return $data =~ /\A#!\/usr\/bin\/perl\b/
+        && $data =~ /\bour \$APP_VERSION = /
+        && $data =~ /Manage Hades II mods on a Mac/;
+}
+
+sub file_sha256 {
+    my ($path) = @_;
+    open my $file, '<:raw', $path or die "Cannot read $path: $!\n";
+    my $sha = Digest::SHA->new(256);
+    my $buf;
+    while (read $file, $buf, 1024 * 1024) {
+        $sha->add($buf);
+    }
+    close $file;
+    return $sha->hexdigest;
+}
+
+sub download_release {
+    my ($url, $dest) = @_;
+    die "This installer has no release address yet. Use a release installer from Jowday.\n"
+        unless defined $url && length $url;
+    if ($url =~ m{\Afile://(.*)\z}s) {
+        my $src = $1;
+        open my $in, '<:raw', $src or die "Cannot read the local release: $!\n";
+        open my $out, '>:raw', $dest or die "Cannot write the download: $!\n";
+        my $buf;
+        print {$out} $buf while read $in, $buf, 1024 * 1024;
+        close $in;
+        close $out;
+        return;
+    }
+    die "The release address must use HTTPS.\n" unless $url =~ m{\Ahttps://}i;
+    my $curl = $COMMANDS{curl};
+    my @cmd = ($curl, '-fsSL', '--proto', '=https', '--proto-redir', '=https',
+        '-A', 'h2macmods-installer', '-o', $dest, $url);
+    system @cmd;
+    die "The download failed.\n" unless $? == 0 && -f $dest;
+}
+
+sub install_app {
+    my ($package, $sha256) = @_;
+    die "The release checksum is missing.\n" unless defined $sha256 && $sha256 =~ /\A[0-9a-f]{64}\z/;
+    my $got = file_sha256($package);
+    die "The downloaded app does not match the checksum in this installer.\n" unless $got eq $sha256;
+
+    die "The downloaded file is not a h2macmods app.\n" unless is_h2macmods_app($package);
+
+    my $dir = $INSTALL_DIR;
+    if (!-d $dir) {
+        die "Cannot make $dir: it is a link.\n" if -l $dir || -l File::Basename::dirname($dir);
+        File::Path::make_path($dir, { mode => 0755 });
+    }
+    die "Cannot install into $dir: it is a link.\n" if -l $dir;
+
+    my $dest = $INSTALL_PATH;
+    if (-e $dest || -l $dest) {
+        die "A link is at $dest. The installer will not replace it.\n" if -l $dest;
+        die "A different file is at $dest. The installer will not replace it.\n"
+            unless is_h2macmods_app($dest);
+    }
+
+    my $tmp = "$dest.installer-new-$$";
+    open my $in, '<:raw', $package or die "Cannot read the package: $!\n";
+    open my $out, '>:raw', $tmp or die "Cannot write a temporary app file: $!\n";
+    my $buf;
+    print {$out} $buf while read $in, $buf, 1024 * 1024;
+    close $in;
+    close $out;
+    chmod 0755, $tmp or die "Cannot make the app runnable: $!\n";
+    rename $tmp, $dest or die "Cannot place the app at $dest: $!\n";
+    return $dest;
+}
+
+# Returns other h2macmods paths that a login shell would find before the install path.
+sub earlier_copies {
+    my ($install_path) = @_;
+    my ($out, $code) = run_command('zsh', '-l', '-c', 'command -v h2macmods || true');
+    return () unless $code == 0;
+    chomp(my $found = $out // '');
+    return () unless length $found;
+    my $real_found = eval { Cwd::realpath($found) } || $found;
+    my $real_install = eval { Cwd::realpath($install_path) } || $install_path;
+    return () if $real_found eq $real_install;
+    return ($found);
+}
+
+# ---- PATH ----
+
+sub expand_home {
+    my ($path) = @_;
+    my $home = $ENV{HOME} // '';
+    $path =~ s/\A~/$home/;
+    return $path;
+}
+
+# Whether a login shell already has ~/.local/bin on PATH.
+sub path_has_local_bin {
+    my ($shell) = @_;
+    $shell = 'zsh' unless defined $shell && length $shell;
+    return (0, 'unknown shell') unless $COMMANDS{$shell};
+    my $local = expand_home('~/.local/bin');
+    my $out;
+    eval {
+        local $SIG{ALRM} = sub { die "timeout\n" };
+        alarm $PATH_CHECK_SECONDS;
+        my ($text, $code) = run_command($shell, '-l', '-c', q{printf '%s\n' "$PATH"});
+        alarm 0;
+        die "failed\n" unless $code == 0 && defined $text;
+        $out = $text;
+    };
+    if ($@) {
+        return (0, 'timeout') if $@ =~ /timeout/;
+        return (0, 'failed');
+    }
+    for my $part (split /:/, $out) {
+        chomp $part;
+        next unless length $part;
+        return (1, 'present') if $part eq $local || $part eq "$ENV{HOME}/.local/bin";
+        my $real = eval { Cwd::realpath($part) };
+        return (1, 'present') if defined $real && $real eq (eval { Cwd::realpath($local) } || $local);
+    }
+    return (0, 'missing');
+}
+
+# Settings file for PATH, or undef with a reason for manual steps.
+sub path_settings_file {
+    my $shell = $ENV{SHELL} // '';
+    if ($shell =~ m{/zsh\z}) {
+        my $zdot = $ENV{ZDOTDIR};
+        my $dir = defined $zdot && length $zdot ? expand_home($zdot) : $ENV{HOME};
+        return ("$dir/.zshrc", undef);
+    }
+    if ($shell =~ m{/bash\z}) {
+        for my $name (qw(.bash_profile .bash_login .profile)) {
+            my $path = "$ENV{HOME}/$name";
+            return ($path, undef) if -e $path || -l $path;
+        }
+        return ("$ENV{HOME}/.bash_profile", undef);
+    }
+    return (undef, 'This installer changes PATH only for zsh and bash. Add ~/.local/bin to PATH for your shell.');
+}
+
+sub settings_has_path_line {
+    my ($path) = @_;
+    return 0 unless -f $path && !-l $path;
+    open my $file, '<:raw', $path or return 0;
+    local $/;
+    my $data = <$file> // '';
+    close $file;
+    return index($data, $PATH_LINE_LABEL) >= 0 || $data =~ /\.local\/bin/;
+}
+
+# Ask on /dev/tty so curl|perl still works. Prompts go to STDERR. Returns 1, 0, or undef if no answer.
+sub ask_path_change {
+    my ($file, $line) = @_;
+    my $tty_path = $ENV{H2_INSTALL_TTY} // '/dev/tty';
+    open my $tty_in, '<', $tty_path or return undef;
+    print STDERR "\nThe app is at $INSTALL_PATH.\n";
+    print STDERR "To open it as h2macmods, the installer can add this line to $file:\n";
+    print STDERR "  $PATH_LINE_LABEL\n  $line\n";
+    print STDERR "Add this line? Type yes or no, and then push Enter: ";
+    my $answer = <$tty_in>;
+    close $tty_in;
+    return undef unless defined $answer;
+    $answer =~ s/^\s+|\s+$//g;
+    return 1 if $answer =~ /\Ayes\z/i;
+    return 0 if $answer =~ /\Ano\z/i;
+    return undef;
+}
+
+sub add_path_line {
+    my ($file) = @_;
+    die "The settings file is a link. Add this line yourself:\n$PATH_LINE_LABEL\n$PATH_LINE\n"
+        if -l $file;
+    if (-e $file && !-f $file) {
+        die "The settings path is not a regular file. Add this line yourself:\n$PATH_LINE_LABEL\n$PATH_LINE\n";
+    }
+    if (-f $file && settings_has_path_line($file)) {
+        return 'exists';
+    }
+    my $backup = "$file.h2macmods-bak";
+    if (-f $file) {
+        open my $in, '<:raw', $file or die "Cannot read $file: $!\n";
+        open my $out, '>:raw', $backup or die "Cannot write the settings backup: $!\n";
+        my $buf;
+        print {$out} $buf while read $in, $buf, 1024 * 1024;
+        close $in;
+        close $out;
+    }
+    open my $out, '>>:raw', $file or die "Cannot update $file: $!\n";
+    print {$out} "\n$PATH_LINE_LABEL\n$PATH_LINE\n";
+    close $out or die "Cannot update $file: $!\n";
+    return 'added';
+}
+
+# ---- Offline help (DOC-04) ----
+
+sub offline_help_text {
+    return <<'HELP';
+h2macmods offline help
+======================
+
+Supported Macs
+- Apple silicon (arm64)
+- macOS 13.3 or later
+- Steam version of Hades II
+- macOS versions that passed tests are labeled tested in the installer. Other versions are not tested.
+
+Install location
+- The app installs at ~/.local/bin/h2macmods
+- Open it with that full path, or open a new Terminal window and type h2macmods after PATH is set
+
+App Management
+- If macOS stops a library change: open System Settings, Privacy and Security, App Management
+- Permit only the app that runs h2macmods
+- Open that app again after you change the setting
+- An Operation not permitted error does not prove that App Management is the cause
+
+Steam file check
+1. Close Hades II
+2. Open Steam
+3. Open the properties of Hades II
+4. Select Installed Files
+5. Select Verify integrity of game files
+6. Wait until Steam finishes. Steam can remove h2macos during this check
+7. Return to h2macmods and check the game files again
+
+Paste warnings
+- If macOS shows Possible malware, Paste blocked for an install command from the official page, make sure that the command is from that page. Select Paste Anyway only if you trust the command.
+- If macOS shows Malware Detected, Paste Blocked, stop and report the problem. Do not bypass Malware Detected.
+
+Repair and removal
+- Use Setup in the app to repair or remove h2macos when those actions are available
+- Use the installer or the app to remove h2macmods in a later version. This installer only installs the app
+
+HELP
+}
+
+# ---- Main flow ----
+
+sub print_manual_path_steps {
+    my ($file) = @_;
+    print "The app is installed at $INSTALL_PATH\n";
+    print "Open it now with:\n  $INSTALL_PATH\n";
+    if ($file) {
+        print "To add it to PATH yourself, add these lines to $file:\n";
+    }
+    else {
+        print "To add it to PATH yourself, add these lines for your shell:\n";
+    }
+    print "  $PATH_LINE_LABEL\n  $PATH_LINE\n";
+    print "Then open a new Terminal window and type h2macmods.\n";
+}
+
+sub run_install {
+    my %opts = @_;
+    $INSTALL_DIR  = expand_home('~/.local/bin');
+    $INSTALL_PATH = "$INSTALL_DIR/$APP_NAME";
+
+    if (grep { $_ eq '--help' || $_ eq '-h' } @ARGV) {
+        print offline_help_text();
+        return 0;
+    }
+
+    print "h2macmods installer\n";
+    print "Before you use this installer, make sure that you trust its source.\n";
+
+    my ($mac_ok, $mac_msg) = check_mac();
+    print "$mac_msg\n";
+    return 2 unless $mac_ok;
+
+    my $url = $opts{url} // $RELEASE_URL;
+    my $sha = $opts{sha256} // $RELEASE_SHA256;
+    my $tmp_dir = File::Temp->newdir('h2macmods-install-XXXXXXXX', TMPDIR => 1);
+    my $package = "$tmp_dir/h2macmods";
+    download_release($url, $package);
+    my $dest = install_app($package, $sha);
+    print "Installed $APP_NAME at $dest\n";
+
+    my @earlier = earlier_copies($dest);
+    if (@earlier) {
+        print "Another copy would open first:\n";
+        print "  $_\n" for @earlier;
+        print "  $dest\n";
+        print "The installer did not remove any copy. Use the full path above to open this install.\n";
+    }
+
+    my ($has_path, $path_state) = path_has_local_bin();
+    if ($has_path) {
+        print "~/.local/bin is already on PATH. No shell settings changed.\n";
+        print "Open a new Terminal window and type h2macmods, or run:\n  $dest\n";
+        return 0;
+    }
+    if ($path_state eq 'timeout' || $path_state eq 'failed') {
+        print "The installer could not check PATH in time.\n";
+        my ($file) = path_settings_file();
+        print_manual_path_steps($file);
+        return 0;
+    }
+
+    my ($file, $reason) = path_settings_file();
+    if (!$file) {
+        print "$reason\n";
+        print_manual_path_steps(undef);
+        return 0;
+    }
+
+    my $answer = ask_path_change($file, $PATH_LINE);
+    if (!defined $answer) {
+        print "No PATH answer. The app is installed without a shell settings change.\n";
+        print_manual_path_steps($file);
+        return 0;
+    }
+    if (!$answer) {
+        print "PATH change skipped.\n";
+        print_manual_path_steps($file);
+        return 0;
+    }
+
+    my $result = eval { add_path_line($file) };
+    if ($@) {
+        print clean_error($@);
+        print_manual_path_steps($file);
+        return 0;
+    }
+    if ($result eq 'exists') {
+        print "The PATH line is already in $file.\n";
+    }
+    else {
+        print "Added the PATH line to $file. A backup is at $file.h2macmods-bak if the file existed.\n";
+    }
+    print "Open the app now with:\n  $dest\n";
+    print "Or open a new Terminal window and type h2macmods.\n";
+    return 0;
+}
+
+sub clean_error {
+    my ($text) = @_;
+    $text = '' unless defined $text;
+    $text =~ s/\s+\z//;
+    return "$text\n";
+}
+
+sub main {
+    my $code = eval { run_install() };
+    if ($@) {
+        print STDERR clean_error($@);
+        exit 1;
+    }
+    exit $code;
+}
+
+main() unless caller;
+
+1;

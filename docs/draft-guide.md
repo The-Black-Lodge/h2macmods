@@ -6,13 +6,21 @@ This draft applies to the app in this repository. It does not apply to a release
 
 ## 1. Before installation
 
-The installation text is not ready.
+You need an Apple silicon Mac with macOS 13.3 or later. You need the Steam version of Hades II. The public install command is not published yet.
 
 ## 2. Installation
 
 **Before you use the installer, make sure that you trust its source.** A signature cannot find a changed installer before the first installation. It also cannot stop bad code that the maintainer signs by mistake, or a stolen key.
 
-The installation text is not ready.
+1. Read the installer before you run it. Run `./install-h2macmods --help` for offline help.
+2. Run the release installer that Jowday supplies. It checks the Mac and macOS version first.
+3. It downloads a set app release and checks the SHA-256 in the installer.
+4. It installs the app at `~/.local/bin/h2macmods`. It does not replace an unknown file or a link.
+5. If `~/.local/bin` is not on PATH, it asks before it changes shell settings. The question uses the Terminal. It does not read the answer from a `curl` pipe.
+6. If you say no, or if it cannot ask, it still installs the app. It shows the full path and the manual PATH steps.
+7. Open the app with the full path, or open a new Terminal window and type `h2macmods` after PATH is set.
+
+If macOS shows **Possible malware, Paste blocked** for a command from the official page, make sure that the command is from that page. Select **Paste Anyway** only if you trust the command. If macOS shows **Malware Detected, Paste Blocked**, stop and report the problem. Do not bypass **Malware Detected**.
 
 ## 3. h2macos setup
 
