@@ -20,6 +20,10 @@ To get the mod list, connect to the internet. Then open Terminal, go to the h2ma
 
 The app opens immediately. Then it opens the saved mod list and checks for a new list in the background. A spinner shows that the app is working. You can close the app at any time. If the check fails, the app shows the cause and uses the last good list.
 
+## Compatibility scanner
+
+`scan-compatibility` checks a mod zip with the same content rules as the app. It needs no GitHub access. It never runs package files and never changes the public list. Results are Not tested, Does not work, or could_not_check. Use `--validate` to check a result file.
+
 ## Release tool
 
 `make-release` builds checked release files for a final or test version. It runs the automatic tests, sets the version, writes the app, installer, checksum, LICENSE, and signed release data, and scans for private paths. It can create a GitHub draft with `--draft`. It never publishes and never reads a private key unless you pass `--key`. Real release keys are not in this repository.

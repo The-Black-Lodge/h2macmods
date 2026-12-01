@@ -1,0 +1,198 @@
+#!/usr/bin/perl
+# Scan invented or downloaded mod packages with the same checks as the app.
+# Never runs package code. Needs no GitHub access. Does not change the public list.
+#
+# Usage:
+#   ./scan-compatibility path/to/mod.zip --mod Author-Name --version 1.0.0
+#   ./scan-compatibility --validate path/to/result.json
+use strict;
+use warnings;
+
+BEGIN {
+    if (grep { defined $ENV{$_} } qw(PERL5LIB PERL5OPT)) {
+        delete @ENV{qw(PERL5LIB PERL5OPT)};
+        exec '/usr/bin/perl', $0, @ARGV or die "The scanner cannot start again: $!\n";
+    }
+}
+
+use Cwd ();
+use File::Basename ();
+use JSON::PP ();
+use Time::HiRes ();
+
+my $REPO = Cwd::realpath(File::Basename::dirname(__FILE__));
+
+# Load app check helpers without starting the Terminal UI.
+{
+    package main;
+    no warnings 'redefine';
+    my $ok = do "$REPO/h2macmods";
+    die $@ || "Cannot load h2macmods: $!\n" unless $ok;
+}
+
+our %SCAN_LIMITS = (
+    size     => 64 * 1024 * 1024,       # download / zip size
+    unpacked => 256 * 1024 * 1024,      # sum of entry sizes
+    files    => 5_000,
+    seconds  => 120,
+);
+
+sub validate_scan_result {
+    my ($data) = @_;
+    die "The scan result is damaged.\n" unless ref $data eq 'HASH';
+    die "The scan result format is not supported.\n"
+        unless defined $data->{format} && $data->{format} =~ /\A[1-9][0-9]{0,8}\z/ && $data->{format} == 1;
+    die "The scan result list is missing.\n" unless ref $data->{results} eq 'ARRAY';
+    die "The scan result list is too large.\n" if @{ $data->{results} } > 10_000;
+    my %seen;
+    for my $row (@{ $data->{results} }) {
+        die "A scan result row is damaged.\n" unless ref $row eq 'HASH';
+        for my $key (qw(mod version status)) {
+            die "A scan result is missing $key.\n" unless defined $row->{$key} && !ref $row->{$key} && length $row->{$key};
+        }
+        die "A scan cannot report Works or Partly works.\n"
+            if $row->{status} =~ /\A(?:Works|Partly works)\z/;
+        die "A scan status is not allowed.\n"
+            unless $row->{status} =~ /\A(?:Not tested|Does not work|could_not_check)\z/;
+        die "Unsafe text in a mod name.\n" unless $row->{mod} =~ /\A[A-Za-z0-9_][A-Za-z0-9_.-]{0,200}\z/;
+        die "Unsafe text in a version.\n" unless $row->{version} =~ /\A[0-9A-Za-z][0-9A-Za-z._+-]{0,64}\z/;
+        my $key = "$row->{mod}\0$row->{version}";
+        die "Duplicate scan results for the same mod version.\n" if $seen{$key}++;
+        die "Problems must be a list.\n" if exists $row->{problems} && ref $row->{problems} ne 'ARRAY';
+        for my $p (@{ $row->{problems} || [] }) {
+            die "A problem entry is damaged.\n" unless ref $p eq 'HASH';
+            die "A problem needs a check id.\n" unless defined $p->{check} && $p->{check} =~ /\A[a-z0-9_]{1,64}\z/;
+            die "A problem reason is missing.\n" unless defined $p->{reason} && length $p->{reason} && length $p->{reason} <= 500;
+            die "Unsafe text in a problem reason.\n" if $p->{reason} =~ /[\x00-\x08\x0b\x0c\x0e-\x1f]/;
+        }
+        die "Extra top-level fields are not allowed in a row.\n"
+            if grep { !/^(?:mod|version|status|problems|error)\z/ } keys %$row;
+    }
+    return 1;
+}
+
+sub scan_result_for_error {
+    my ($mod, $version, $error) = @_;
+    return {
+        mod => $mod,
+        version => $version,
+        status => 'could_not_check',
+        problems => [],
+        error => substr($error // 'could not check', 0, 500),
+    };
+}
+
+sub scan_package_file {
+    my ($path, %opts) = @_;
+    my $mod = $opts{mod} or die "scan_package_file needs --mod.\n";
+    my $version = $opts{version} or die "scan_package_file needs --version.\n";
+    my $started = Time::HiRes::time();
+    die "The package is not there.\n" unless defined $path && -f $path && !-l $path;
+    my $size = -s $path;
+    die "The package is too large to check.\n" if $size > $SCAN_LIMITS{size};
+
+    my $zip = main::open_zip($path, $size);
+    die "The package has too many files to check.\n" if @{ $zip->{entries} } > $SCAN_LIMITS{files};
+    my $unpacked = 0;
+    $unpacked += $_->{size} || 0 for @{ $zip->{entries} };
+    die "The unpacked package is too large to check.\n" if $unpacked > $SCAN_LIMITS{unpacked};
+
+    my @problems;
+    for my $entry (@{ $zip->{entries} }) {
+        die "The scan took too long.\n" if Time::HiRes::time() - $started > $SCAN_LIMITS{seconds};
+        next if ($entry->{name} || '') =~ m{/\z};    # directory markers
+        my $bytes = '';
+        main::read_entry($zip, $entry, sub {
+            $bytes .= $_[0];
+            die "A file inside the package is too large to check.\n" if length($bytes) > 32 * 1024 * 1024;
+        });
+        my $examined = main::examine_mod_bytes($bytes, $entry->{name});
+        for my $item (@{ $examined->{does_not_work} || [] }) {
+            push @problems, { check => $item->{check}, reason => $item->{reason}, severity => 'does_not_work' };
+        }
+        for my $item (@{ $examined->{needs_review} || [] }) {
+            push @problems, { check => $item->{check}, reason => $item->{reason}, severity => 'needs_review' };
+        }
+    }
+
+    my $status = 'Not tested';
+    $status = 'Does not work' if grep { ($_->{severity} || '') eq 'does_not_work' } @problems;
+    return {
+        mod => $mod,
+        version => $version,
+        status => $status,
+        problems => \@problems,
+    };
+}
+
+sub build_scan_output {
+    my ($rows) = @_;
+    my %seen;
+    my @out;
+    for my $row (@$rows) {
+        my $key = "$row->{mod}\0$row->{version}";
+        next if $seen{$key}++;
+        push @out, $row;
+    }
+    my $data = {
+        format => 1,
+        scanner => 'h2macmods-scan-1',
+        results => \@out,
+    };
+    validate_scan_result($data);
+    return $data;
+}
+
+sub usage {
+    return <<'USAGE';
+scan-compatibility — local mod package checks (no GitHub, no list changes)
+
+  ./scan-compatibility ZIP --mod Author-Name --version 1.2.3
+  ./scan-compatibility --validate RESULT.json
+
+Writes one JSON object on stdout. Status is Not tested, Does not work, or
+could_not_check. Never Works or Partly works. Never runs package files.
+USAGE
+}
+
+sub main {
+    my @argv = @_;
+    return print usage() if !@argv || grep { $_ eq '--help' || $_ eq '-h' } @argv;
+    if ($argv[0] eq '--validate') {
+        my $path = $argv[1] or die usage();
+        open my $fh, '<:raw', $path or die "Cannot read $path: $!\n";
+        local $/;
+        my $json = <$fh>;
+        close $fh;
+        my $data = JSON::PP->new->utf8->decode($json);
+        validate_scan_result($data);
+        print "OK\n";
+        return 0;
+    }
+    my ($path, %opts);
+    while (@argv) {
+        my $arg = shift @argv;
+        if ($arg eq '--mod') { $opts{mod} = shift @argv }
+        elsif ($arg eq '--version') { $opts{version} = shift @argv }
+        elsif (!defined $path) { $path = $arg }
+        else { die "Unknown argument: $arg\n" }
+    }
+    my $row = eval { scan_package_file($path, %opts) };
+    if ($@) {
+        $row = scan_result_for_error($opts{mod} || 'unknown', $opts{version} || '0', clean_scan_error($@));
+    }
+    my $out = build_scan_output([$row]);
+    print JSON::PP->new->utf8->canonical->pretty->encode($out);
+    return 0;
+}
+
+sub clean_scan_error {
+    my ($text) = @_;
+    $text = '' unless defined $text;
+    $text =~ s/\s+\z//;
+    $text =~ s/\A.*?could not check[:\s]*//i;
+    return length $text ? $text : 'could not check';
+}
+
+main(@ARGV) unless caller;
+1;

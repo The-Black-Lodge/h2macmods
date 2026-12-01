@@ -20,6 +20,13 @@ You need an Apple silicon Mac with macOS 13.3 or later. You need the Steam versi
 6. If you say no, or if it cannot ask, it still installs the app. It shows the full path and the manual PATH steps.
 7. Open the app with the full path, or open a new Terminal window and type `h2macmods` after PATH is set.
 
+### Scan a package (maintainer)
+
+1. Download a package to a temporary folder. Treat it as untrusted.
+2. Run `./scan-compatibility path/to/mod.zip --mod Author-Name --version 1.2.3`.
+3. Read the JSON result. A problem is not a pass. The scanner never writes Works or Partly works.
+4. Do not publish package copies. The daily GitHub job stays off until Jowday approves it.
+
 ### Make a release (maintainer)
 
 1. Choose a final version such as `0.1.0`, or a test version such as `0.1.0-test.1`.
