@@ -159,6 +159,16 @@ The app changes all the mods or puts all of them back. It does not change settin
 
 ## 5. Problems
 
+### See problems and next steps
+
+1. Open **Troubleshooting** and select **See problems and changes that are not complete**, or select **Problems** on Landing.
+2. Read each problem, its effect, and the next step.
+3. Open Discord from that screen if you need help.
+
+Game file problems also appear on Landing and Setup. You can hide a warning only when it does not affect safety. The app checks again before a new attempt when a change was stuck.
+
+Without the internet, the app uses saved lists and shows their date. Push **r** or **Check for new lists** to try again. Safe actions such as save backups stay available.
+
 ### Copy a troubleshooting line
 
 1. Open **Troubleshooting**.

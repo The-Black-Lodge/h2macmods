@@ -175,6 +175,7 @@ my %SCREENS = (
     line_preview    => 'Troubleshooting line',
     compare_line    => 'Compare a line',
     line_compare    => 'Line comparison',
+    problems       => 'Problems',
 );
 
 # The keyboard help for each kind of screen.
@@ -3548,6 +3549,12 @@ sub start_game_file_check {
         done => sub {
             my ($result) = @_;
             $state->{game_check} = $result;
+            $state->{game_files} = {
+                status => $result->{status},
+                changed_count => @{ $result->{changed} || [] } + @{ $result->{missing} || [] },
+                checked => $result->{checked} || time,
+                size_only => $result->{size_only} ? 1 : 0,
+            };
             my $when = POSIX::strftime('%Y-%m-%d %H:%M UTC', gmtime($result->{checked} || time));
             if (($result->{status} || '') eq 'intact') {
                 $state->{message} = "The game files match the Steam manifest. Last full check: $when.";
@@ -4515,6 +4522,165 @@ sub check_same_files {
 }
 
 
+
+
+# ---- Visible problems (UI-05, UI-15) ----
+
+sub game_file_status {
+    my ($state) = @_;
+    return $state->{game_check} if $state->{game_check} && ref $state->{game_check} eq 'HASH';
+    return eval { last_game_check($state->{data_root}) };
+}
+
+# One game-file problem line with effect and next step, or undef if intact/absent.
+sub game_file_problem {
+    my ($state) = @_;
+    my $check = game_file_status($state) or return;
+    my $status = $check->{status} || '';
+    return if $status eq 'intact' || $status eq '';
+    my $when = $check->{checked} || $check->{time};
+    my $date = $when ? format_time($when) : 'unknown time';
+    if ($status eq 'changed') {
+        my $n = $check->{changed_count};
+        $n = @{ $check->{changed} || [] } + @{ $check->{missing} || [] } unless defined $n;
+        return {
+            id => 'game_files',
+            kind => 'game_files',
+            text => "Game files changed ($n). Last check: $date.",
+            effect => 'Mods, crashes, and saves can have problems.',
+            next => 'Open Setup and read the steps for the Steam file check. After Steam finishes, select that you are done, then check again.',
+            safety => 1,
+            dismissable => 0,
+            go => 'steam_steps',
+        };
+    }
+    return {
+        id => 'game_files',
+        kind => 'game_files',
+        text => "Game files: the app cannot tell if they are intact. Last check: $date.",
+        effect => 'Mods, crashes, and saves can have problems.',
+        next => 'Open Setup and read the steps for the Steam file check. Do not use a Steam link from this app.',
+        safety => 1,
+        dismissable => 0,
+        go => 'steam_steps',
+    };
+}
+
+# All current problems with effect and next step. Dismissed session warnings are omitted unless safety.
+sub collect_problems {
+    my ($state) = @_;
+    my $hidden = $state->{dismissed_problems} || {};
+    my @items;
+
+    if ($state->{change}) {
+        my $kind = $state->{change}{kind} || '';
+        push @items, {
+            id => 'change',
+            kind => 'change',
+            text => $state->{change}{text},
+            effect => 'Other mod changes wait until this is complete or undone.',
+            next => $kind eq 'stuck' ? 'Select Try to undo the earlier change again on Landing.'
+                : $kind eq 'game' ? 'Close Hades II. The app completes or undoes the change.'
+                : 'Wait for the app to finish, or open Activity.',
+            safety => 1,
+            dismissable => 0,
+            go => $kind eq 'stuck' ? 'landing' : 'activity',
+        };
+    }
+
+    if (my $gf = game_file_problem($state)) {
+        push @items, $gf;
+    }
+
+    if ($state->{mods_error}) {
+        push @items, {
+            id => 'mods_error',
+            kind => 'mods',
+            text => 'Problem: ' . $state->{mods_error},
+            effect => 'The app cannot see which mods are installed.',
+            next => 'Open Installed mods after the folder is available, or push r to check lists.',
+            safety => 1,
+            dismissable => 0,
+            go => 'installed',
+        };
+    }
+    if ($state->{records_error}) {
+        push @items, {
+            id => 'records_error',
+            kind => 'records',
+            text => 'Problem: ' . $state->{records_error},
+            effect => 'The app may not confirm mod versions.',
+            next => 'Open Troubleshooting if the problem continues. Safe read-only actions still work.',
+            safety => 1,
+            dismissable => 0,
+            go => 'troubleshooting',
+        };
+    }
+
+    my @broken = grep { status_problem($_) } values %{ $state->{mods} || {} };
+    if (@broken) {
+        push @items, {
+            id => 'broken_mods',
+            kind => 'mods',
+            text => count_mods(scalar @broken) . ' with folders that need attention.',
+            effect => 'Those mods cannot be enabled or disabled until the folders are fixed.',
+            next => 'Open Installed mods and select each mod that needs attention.',
+            safety => 1,
+            dismissable => 0,
+            go => 'installed',
+        };
+    }
+
+    my $libs = $state->{libraries} || {};
+    if (($libs->{state} || '') =~ /^(?:damaged|needs_repair|cannot_tell|wrong_version)$/) {
+        push @items, {
+            id => 'h2macos',
+            kind => 'h2macos',
+            text => 'h2macos: ' . describe_h2macos($state),
+            effect => 'Modded play can fail until h2macos is installed or repaired.',
+            next => 'Open Setup to examine the libraries, then install or repair h2macos.',
+            safety => 1,
+            dismissable => 0,
+            go => 'setup',
+        };
+    }
+
+    for my $name (qw(thunderstore compatibility)) {
+        my $info = $state->{info}{$name} || {};
+        next unless $info->{checked};
+        my $age = list_age($info, time);
+        next unless defined $age && $age >= ($LISTS{$name}{old} || 24 * 3600);
+        my $id = "stale_$name";
+        next if $hidden->{$id};
+        push @items, {
+            id => $id,
+            kind => 'lists',
+            text => ucfirst($LISTS{$name}{name}) . ' list is out of date.',
+            effect => 'The list may not include newer changes or problems.',
+            next => 'Push r to check for a new list. Safe actions still work offline with the saved list.',
+            safety => 0,
+            dismissable => 1,
+            go => 'landing',
+        };
+    }
+
+    return [ grep { !$_->{dismissable} || !$hidden->{$_->{id}} } @items ];
+}
+
+sub problem_summary_line {
+    my ($state) = @_;
+    my $problems = collect_problems($state);
+    return 'Problems: none found right now.' unless @$problems;
+    return 'Problems: ' . scalar(@$problems) . ' need attention. Open Troubleshooting for details.';
+}
+
+sub game_file_status_line {
+    my ($state) = @_;
+    my $gf = game_file_problem($state);
+    return 'Game files: not checked yet.' unless game_file_status($state);
+    return 'Game files: match the Steam manifest.' unless $gf;
+    return $gf->{text};
+}
 
 # ---- Troubleshooting line (LINE-01..08) ----
 
@@ -7094,7 +7260,6 @@ sub menu_items {
 
     if ($name eq 'landing') {
         my $count   = grep { $_->{installed} } @{ $state->{lists}{installed}{rows} };
-        my @broken  = grep { status_problem($_) } values %{ $state->{mods} };
         my $mods    = $state->{mods_error} ? ' (the app cannot check them)' : " ($count)";
         my $working = @{ $state->{tasks} };
         return (
@@ -7113,12 +7278,12 @@ sub menu_items {
             { id => 'backup', text => 'Back up saves', run => sub { ask_to_backup_saves($state) } },
             { id => 'save_backups', text => 'Open save backups', run => $go->('save_backups') },
             { id => 'game_status', text => 'Game: ' . describe_game($state) },
+            { id => 'game_files', text => game_file_status_line($state),
+                (game_file_problem($state) ? (run => sub { go_to($state, 'steam_steps') }) : ()) },
             { id => 'h2macos_status', text => 'h2macos: ' . describe_h2macos($state) },
             { id => 'update_status', text => 'Updates: not examined' },
-            { id => 'problems', text => $state->{mods_error} ? "Problem: $state->{mods_error}"
-                : $state->{records_error} ? 'Problem: ' . $state->{records_error}
-                : @broken ? 'Problem: ' . count_mods(scalar @broken) . ' with folders that need attention. Open Installed mods.'
-                : 'Problems: none found with the mod folders. Other items are not examined.' },
+            { id => 'problems', text => problem_summary_line($state),
+                run => sub { go_to($state, 'problems') } },
             (map { { id => "list $_", text => describe_list($state, $_, time) } } qw(thunderstore compatibility tested)),
             { id => 'refresh', text => 'Check for new lists', run => sub { refresh_lists($state) } },
             $link->('discord', 'Open Discord'),
@@ -7140,7 +7305,10 @@ sub menu_items {
                 ? { id => $id, text => $label, run => $run }
                 : { id => $id, text => $label, error => $info->{reason} || $NOT_READY };
         };
+        my $gf = game_file_problem($state);
         return game_items($state),
+            ($gf ? { id => 'game_files_warn', text => "$gf->{text} $gf->{effect}",
+                run => sub { go_to($state, 'steam_steps') } } : ()),
             $h2->('install', 'Install h2macos', sub { ask_to_install_h2macos($state) }),
             $h2->('update', 'Update h2macos', sub { ask_to_update_h2macos($state) }),
             $h2->('repair', 'Repair h2macos', sub { ask_to_repair_h2macos($state) }),
@@ -7181,7 +7349,11 @@ sub menu_items {
         my $bytes  = 0;
         $bytes += $_->{bytes} || 0 for @{ $listed->{copies} };
         my $count  = @{ $listed->{copies} };
-        return ((map { $later->(@$_) } ['problems', 'See problems and changes that are not complete']),
+        my $gf = game_file_problem($state);
+        return (
+            { id => 'problems', text => 'See problems and changes that are not complete',
+                run => sub { go_to($state, 'problems') } },
+            ($gf ? { id => 'game_files', text => $gf->{text}, run => sub { go_to($state, 'steam_steps') } } : ()),
             { id => 'compare', text => 'Compare a troubleshooting line',
                 run => sub { open_compare_line_menu($state) } },
             { id => 'copy', text => 'Copy a troubleshooting line',
@@ -7282,6 +7454,9 @@ sub menu_items {
     }
     if ($name eq 'document') {
         return document_items($state);
+    }
+    if ($name eq 'problems') {
+        return problems_menu_items($state);
     }
     if ($name eq 'line_preview') {
         return line_preview_items($state);
@@ -8403,6 +8578,47 @@ sub ask_to_repair_h2macos {
 
 
 
+
+
+sub problems_menu_items {
+    my ($state) = @_;
+    my $problems = collect_problems($state);
+    my @items;
+    if (!@$problems) {
+        push @items, { id => 'none', text => 'No problems need attention right now.' };
+    }
+    for my $problem (@$problems) {
+        push @items, {
+            id => "p $problem->{id}",
+            text => $problem->{text},
+            run => $problem->{go} ? sub {
+                return go_to($state, 'landing') if $problem->{go} eq 'landing';
+                go_to($state, $problem->{go});
+            } : undef,
+        };
+        push @items, { id => "e $problem->{id}", text => "Effect: $problem->{effect}" };
+        push @items, { id => "n $problem->{id}", text => "Next: $problem->{next}" };
+        if ($problem->{dismissable}) {
+            push @items, {
+                id => "hide $problem->{id}",
+                text => 'Hide this warning for this session',
+                run => sub {
+                    $state->{dismissed_problems}{ $problem->{id} } = 1;
+                    $state->{message} = 'The warning is hidden for this session. It did not affect safety.';
+                },
+            };
+        }
+    }
+    push @items, {
+        id => 'discord',
+        text => "Get help on Discord: $LINKS{discord}",
+        run => sub {
+            $state->{message} = eval { open_link($LINKS{discord}); 1 }
+                ? 'The app sent the link to your browser.' : clean($@);
+        },
+    };
+    return @items;
+}
 
 sub open_compare_line_menu {
     my ($state) = @_;

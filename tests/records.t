@@ -165,7 +165,8 @@ for my $test (
     is_deeply(record('A-On'), $before, '...and keeps its record');
     is(row('A-On')->{mark}, '!', '...and marks it');
     like(details('A-On'), qr/needs attention\. .*$text/, '...and says why');
-    like(join(' ', map { $_->{text} } main::menu_items({ %$state, screens => [{ name => 'landing' }] })), qr/Problem: 1 mod with folders/, '...on Landing too');
+    like(join(' ', map { $_->{text} } main::menu_items({ %$state, screens => [{ name => 'landing' }] })),
+        qr/Problems: \d+ need attention/, '...on Landing too');
     same_files("toggling $status", sub { main::toggle_selected($state) });
     like($state->{message}, qr/did not change this mod/, '...and the app never picks a copy');
     main::remove_folder($mods, "$mods/$_") for @made;
