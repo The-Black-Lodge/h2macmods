@@ -116,6 +116,15 @@ If macOS shows **Possible malware, Paste blocked** for a command from the offici
 4. With h2macos installed, the app sends `open "steam://run/1145350//--rom_enabled%20false/"`. Mods are off for this session. h2macos still loads.
 5. Without h2macos, the app uses the same command as a modded start.
 
+### After the start request
+
+1. The app says only that the request was sent. It shows a wait you can stop. Stopping does not cancel Steam.
+2. After one minute, it suggests checking Steam for a message, update, or sign-in.
+3. When the game opens, the app matches this start's process and log. An older log never proves the new start.
+4. Mod support is on or off only when the log state record says so. `rom: boot done` alone is not enough.
+5. If the wrong mod state appears, quit before you load a save. The app does not close the game.
+6. While the game is open, you can browse mods and share logs. Mod and h2macos changes wait until it closes.
+
 ## 4. h2macos setup
 
 ### Find Hades II

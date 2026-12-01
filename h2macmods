@@ -1288,6 +1288,15 @@ sub plan_start_game {
             warnings => [], command => undef,
         };
     }
+    if ($args{prior_request_open}) {
+        return {
+            mode => $mode, block => 1,
+            errors => [
+                'An earlier Steam start request may still be open. Close that Steam message before you send another request.',
+            ],
+            warnings => [], command => undef,
+        };
+    }
     if ($args{steam_busy}) {
         return {
             mode => $mode, block => 1, errors => [ $args{steam_busy} ],
@@ -1394,6 +1403,162 @@ sub plan_start_game {
         mode => $mode, block => 0, errors => \@errors, warnings => \@warnings,
         command => $command, h2macos => $h2macos, needs_h2macos => 0, alternatives => [],
         ok => 1,
+    };
+}
+
+# Parses LOG2-02-style state lines from a startup log. rom: boot done alone never means mods are on.
+sub read_start_state_from_text {
+    my ($text) = @_;
+    $text = '' unless defined $text;
+    my %state = (mod_state => 'unknown');
+    my $in = 0;
+    for my $line (split /\n/, $text) {
+        if ($line =~ /\Ah2macos-start-state:1\s*\z/) {
+            $in = 1;
+            next;
+        }
+        if ($in && $line =~ /\A(pid|start_time|h2macos_version|mod_state|path):\s*(.+?)\s*\z/) {
+            my ($key, $value) = ($1, $2);
+            if ($key eq 'pid' || $key eq 'start_time') {
+                $state{$key} = 0 + $value if $value =~ /\A\d+\z/;
+            }
+            elsif ($key eq 'mod_state') {
+                $state{mod_state} = $value if $value =~ /\A(?:unknown|on|off|failed)\z/;
+            }
+            else {
+                $state{$key} = $value;
+            }
+            next;
+        }
+        # Legacy lines: never treat boot done as proof. Off can be noted for old logs.
+        if ($line =~ /\Arom:\s*disabled by rom_enabled\b/i) {
+            $state{legacy_off} = 1;
+        }
+    }
+    if (($state{mod_state} || '') eq 'unknown' && $state{legacy_off}) {
+        $state{mod_state} = 'off';
+    }
+    return \%state;
+}
+
+sub read_start_state_file {
+    my ($path) = @_;
+    return unless defined $path && length $path && -f $path && !-l $path;
+    open my $fh, '<:raw', $path or die "Cannot read $path: $!\n";
+    my $bytes = do { local $/; <$fh> };
+    close $fh;
+    $bytes = '' unless defined $bytes;
+    die "The startup log is too large.\n" if length $bytes > 8 * 1024 * 1024;
+    return read_start_state_from_text($bytes);
+}
+
+# Matches a state record to the current process (START-09/10/11). Never uses an older log as proof.
+sub match_game_session {
+    my (%args) = @_;
+    my $state = $args{state};
+    my $process = $args{process} || {};
+    my $mode = $args{requested_mode} || '';
+    my $expected = $args{expected_path};
+
+    if ($expected && ($process->{path} || '') ne $expected) {
+        return {
+            status => 'cannot_confirm',
+            message => 'Cannot confirm that this is the checked copy of Hades II.',
+        };
+    }
+    if (!$state || !defined $state->{pid} || !defined $state->{start_time}) {
+        return _start_table_no_log($mode, $args{libraries});
+    }
+    if (($process->{pid} || 0) != ($state->{pid} || -1)
+        || ($process->{start_time} || 0) != ($state->{start_time} || -1)) {
+        return {
+            status => 'cannot_confirm',
+            message => 'Cannot confirm the result. The app did not use an older log.',
+        };
+    }
+    if ($expected && defined $state->{path} && length $state->{path} && $state->{path} ne $expected) {
+        return {
+            status => 'cannot_confirm',
+            message => 'Cannot confirm that this is the checked copy of Hades II.',
+        };
+    }
+
+    my $mod = $state->{mod_state} || 'unknown';
+    if ($mod eq 'on') {
+        return {
+            status => 'mismatch',
+            message => 'Mod support is on, but you chose an unmodded start. Quit before you load a save. The app did not close the game.',
+            mod_state => 'on',
+        } if $mode eq 'unmodded';
+        return { status => 'on', message => 'Mod support is on.', mod_state => 'on' };
+    }
+    if ($mod eq 'off') {
+        return {
+            status => 'mismatch',
+            message => 'Mods are off, but you chose a modded start. Quit before you load a save. h2macos stays loaded. The app did not close the game.',
+            mod_state => 'off',
+        } if $mode eq 'modded';
+        return {
+            status => 'off',
+            message => 'Mods are off. h2macos is still loaded and could still affect the game.',
+            mod_state => 'off',
+        };
+    }
+    if ($mod eq 'failed') {
+        return { status => 'failed', message => 'Mod support failed to start.', mod_state => 'failed' };
+    }
+    return {
+        status => 'cannot_confirm',
+        message => $mode eq 'unmodded'
+            ? 'Cannot confirm that mods are off.'
+            : 'Cannot confirm that mods are on.',
+        mod_state => 'unknown',
+    };
+}
+
+sub _start_table_no_log {
+    my ($mode, $libs) = @_;
+    if ($mode eq 'unmodded' && $libs
+        && ($libs->{state} || '') eq 'not_installed'
+        && (($libs->{active}{kind} || '') eq 'right_original')) {
+        return {
+            status => 'not_installed',
+            message => 'h2macos is not installed.',
+        };
+    }
+    return {
+        status => 'cannot_confirm',
+        message => $mode eq 'unmodded'
+            ? 'Cannot confirm that mods are off.'
+            : 'Cannot confirm that mods are on.',
+    };
+}
+
+# Notes a quick exit without calling it a crash (START-11).
+sub observe_game_session {
+    my (%args) = @_;
+    my $opened = $args{opened_at};
+    my $closed = $args{closed_at};
+    my $quick = defined $opened && defined $closed && $closed >= $opened && ($closed - $opened) <= 15;
+    return {
+        quick_exit => $quick ? 1 : 0,
+        message => $quick
+            ? 'Hades II closed soon after it opened. That alone is not evidence of a failure. You can open the logs.'
+            : ($args{process_seen} ? 'Hades II closed.' : ''),
+    };
+}
+
+# START-08 wait guidance after a Steam request was sent.
+sub plan_start_wait {
+    my (%args) = @_;
+    my $sent = $args{sent_at} || 0;
+    my $now = $args{now} // time;
+    return {
+        suggest_steam_check => ($now - $sent) >= 60 ? 1 : 0,
+        can_stop => 1,
+        message => ($now - $sent) >= 60
+            ? 'Still waiting. Check Steam for a message, update, or sign-in. Stopping this wait does not cancel Steam.'
+            : 'The start request was sent. Waiting for Hades II. Stopping this wait does not cancel Steam.',
     };
 }
 
@@ -9539,6 +9704,7 @@ sub menu_items {
             { id => 'activity', text => "Activity ($working in progress)", run => $go->('activity') },
             { id => 'backup', text => 'Back up saves', run => sub { ask_to_backup_saves($state) } },
             { id => 'save_backups', text => 'Open save backups', run => $go->('save_backups') },
+            (game_session_banner($state)),
             { id => 'game_status', text => 'Game: ' . describe_game($state) },
             { id => 'game_files', text => game_file_status_line($state),
                 (game_file_problem($state) ? (run => sub { go_to($state, 'steam_steps') }) : ()) },
@@ -11343,6 +11509,24 @@ sub ask_to_delete_save_backup {
 }
 
 # Shows everything that enabling or disabling a mod would change, and asks once.
+# UI-12 banner while the game is open (or a session result is known).
+sub game_session_banner {
+    my ($state) = @_;
+    my $open = eval { game_running() };
+    my $session = $state->{game_session} || {};
+    if ($open || $session->{open}) {
+        my $extra = $session->{message} ? " $session->{message}" : '';
+        return {
+            id => 'game_open',
+            text => "Hades II is open.$extra Changes to mods and h2macos wait until it closes.",
+        };
+    }
+    if ($session->{message} && $session->{closed}) {
+        return { id => 'game_session', text => $session->{message} };
+    }
+    return ();
+}
+
 sub ask_to_start_game {
     my ($state, $mode) = @_;
     ask($state,
@@ -11359,6 +11543,7 @@ sub ask_to_start_game {
                 after_update => $state->{suggest_backup_after_update},
                 game_files => game_file_problem($state) ? 1 : 0,
                 blocks_unmodded => $state->{blocks_unmodded},
+                prior_request_open => $state->{prior_steam_request} ? 1 : 0,
             );
             if ($plan->{block}) {
                 if ($plan->{needs_h2macos} && @{ $plan->{alternatives} || [] }) {
@@ -11409,10 +11594,127 @@ sub ask_to_start_game {
                 return;
             }
             eval { record_game_start($state->{data_root}, $mode) };
+            $state->{prior_steam_request} = 1;
             $state->{message} = 'The start request was sent to Steam. The app does not know if the game opened.';
+            start_follow_game_wait($state, mode => $mode, sent_at => time);
         },
         canceled => 'Canceled. The app did not send a start request.',
     );
+}
+
+# START-08/09 wait after a request. Stopping cancels only the wait, not Steam.
+sub start_follow_game_wait {
+    my ($state, %opts) = @_;
+    my $sent = $opts{sent_at} || time;
+    my $mode = $opts{mode} || 'modded';
+    start_activity($state,
+        text => 'Waiting for Hades II after the Steam request',
+        keep => 'You can stop this wait. That does not cancel Steam.',
+        work => sub {
+            my ($report) = @_;
+            my $opened_at;
+            for (1 .. 120) {
+                my $wait = plan_start_wait(sent_at => $sent, now => time);
+                $report->($wait->{message});
+                if (game_running()) {
+                    $opened_at = time unless defined $opened_at;
+                    return {
+                        opened => 1, opened_at => $opened_at, mode => $mode,
+                        wait => $wait,
+                    };
+                }
+                select undef, undef, undef, 0.25;
+            }
+            return {
+                opened => 0, mode => $mode,
+                wait => plan_start_wait(sent_at => $sent, now => time),
+            };
+        },
+        done => sub {
+            my ($result) = @_;
+            if ($result->{opened}) {
+                $state->{game_session} = {
+                    open => 1, mode => $mode, opened_at => $result->{opened_at},
+                    message => 'Cannot confirm mods yet. The app is matching this start log.',
+                };
+                $state->{message} = 'Hades II is open. ' . ($state->{game_session}{message} || '');
+                refresh_game_session($state);
+            }
+            else {
+                my $wait = $result->{wait} || plan_start_wait(sent_at => $sent, now => time);
+                $state->{message} = $wait->{message};
+            }
+        },
+        failed => sub { $state->{message} = clean($_[0]) },
+        canceled => sub {
+            $state->{message}
+                = 'Stopped waiting. The Steam request was not canceled. If the game opens later, the app can still check that start.';
+        },
+    );
+}
+
+# Updates game_session from the newest matching startup log when the game is open or just closed.
+sub refresh_game_session {
+    my ($state) = @_;
+    my $session = $state->{game_session} || {};
+    my $open = eval { game_running() };
+    if (!$open && $session->{open}) {
+        my $closed = observe_game_session(
+            opened_at => $session->{opened_at},
+            closed_at => time,
+            process_seen => 1,
+        );
+        $state->{game_session} = {
+            open => 0, closed => 1, message => $closed->{message},
+            mode => $session->{mode},
+        };
+        $state->{prior_steam_request} = 0;
+        return $state->{game_session};
+    }
+    return $session unless $open;
+
+    my $home = $ENV{HOME};
+    my $probe = probe_logs_root(home => $home);
+    my $log;
+    if (-d $probe && !-l $probe) {
+        my $best_mtime = 0;
+        opendir my $dir, $probe or return $session;
+        for my $name (grep { is_probe_log_name($_) } readdir $dir) {
+            next if $name eq 'probe.log';
+            my $path = "$probe/$name";
+            next unless -f $path && !-l $path;
+            my @st = stat $path or next;
+            if ($st[9] >= $best_mtime) {
+                $best_mtime = $st[9];
+                $log = $path;
+            }
+        }
+    }
+    my $parsed = $log ? eval { read_start_state_file($log) } : undef;
+    my $process = $state->{game_process};
+    if (!$process && $parsed && defined $parsed->{pid}) {
+        $process = {
+            pid => $parsed->{pid},
+            start_time => $parsed->{start_time},
+            path => $parsed->{path} || (($state->{game} || {})->{app} || ''),
+        };
+    }
+    my $match = match_game_session(
+        state => $parsed,
+        process => $process,
+        expected_path => ($state->{game} || {})->{app},
+        requested_mode => $session->{mode} || $state->{requested_start_mode} || '',
+        libraries => $state->{libraries},
+    );
+    $state->{game_session} = {
+        open => 1,
+        mode => $session->{mode},
+        opened_at => $session->{opened_at},
+        message => $match->{message},
+        status => $match->{status},
+        mod_state => $match->{mod_state},
+    };
+    return $state->{game_session};
 }
 
 sub ask_to_install_mod {
