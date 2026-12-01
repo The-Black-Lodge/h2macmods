@@ -63,9 +63,19 @@ The app uses the Steam depot and manifest IDs to identify the version. It shows 
 
 Open **Setup** and select **Check the game files**. The app reads the cached Steam manifest for the installed depot and manifest IDs. It does not use a different or newer cached file. It does not need the internet or a Steam sign-in.
 
-A full check compares every game file with its size and SHA-1. The result is **intact**, **changed**, or **cannot tell**. If the manifest is missing, damaged, encrypted, or for a different version, the result is cannot tell. Extra files, a `Mods/` folder, and `.orig.dylib` are not reasons to warn.
+A full check compares every game file with its size and SHA-1. The result is **intact**, **changed**, or **cannot tell**. If the manifest is missing, damaged, encrypted, or for a different version, the result is cannot tell. Extra files, a `Mods/` folder, and `.orig.dylib` are not reasons to warn. A known h2macos library with the right renamed original is an expected replacement, so that library alone does not make the result changed.
 
 Before a modded start, the app can check sizes only. A size check is never an intact result. If Steam is busy, or if the game opens or a file changes during the check, the app discards the result. The last full check date is saved for Setup.
+
+### Examine the game libraries
+
+Open **Setup** and select **Examine the game libraries**. The app identifies `libsdkencryptedappticket.dylib` and `libsdkencryptedappticket.orig.dylib` only. It does not change them.
+
+The right original comes from the Steam manifest for the installed depot and manifest IDs. If that file is not available, the app uses the signed list entry for the same IDs. If the sources disagree, or a file matches only one source, the result is **cannot tell**, and the app does not offer a change.
+
+A h2macos library is recognized only by a checksum from the signed list. An old manual installation can stay unknown if its checksum is not in that list. A developer can set `H2_LOCAL_DYLIB_SHA256` to one exact local build checksum. That setting does not skip the original check.
+
+The landing screen shows the short result: not examined, not installed, a version, needs repair, unknown files, or cannot tell.
 
 ## Read the list
 

@@ -77,6 +77,8 @@ our %LISTS = (
     tested => {
         name => 'list of tested game versions', max => 8 * 1024 * 1024, old => 7 * 24 * 3600, format => 1,
         numbered => 1, keep => 1,
+        read => sub { read_release_data($_[0], 'h2macos') },
+        # No url yet: connect the public address when the signed list is published.
     },
 );
 
@@ -1822,6 +1824,9 @@ my $GAME_ID    = '1145350';
 my $DEPOT_ID   = '1145355';                              # Steam's Mac files
 my $BUNDLE_ID  = 'com.supergiantgames.macos.hades2';
 my $MAX_VDF    = 1024 * 1024;
+# h2macos replaces this Steam library and keeps the original beside it.
+my $LIBRARY_REL      = 'Contents/Frameworks/libsdkencryptedappticket.dylib';
+my $LIBRARY_ORIG_REL = 'Contents/Frameworks/libsdkencryptedappticket.orig.dylib';
 
 # Reads Valve's KeyValues text. Returns a list of [key, value], where a value is text or another list. Names and
 # paths stay as bytes. It dies if it finds anything it doesn't know, such as an include, a condition or text
@@ -2435,6 +2440,20 @@ sub check_game_files {
         return { status => 'cannot tell', reason => $why, incomplete => 1, steam_busy => 1 };
     }
 
+    # GAME-07: a known h2macos library with the right .orig.dylib is an expected replacement, not a change.
+    if ($saw_change && grep { $_ eq $LIBRARY_REL } @changed) {
+        my $libs = eval {
+            examine_game_libraries(
+                app => $app, library => $library, depot => $depot, manifest => $manifest,
+                tested => $args{tested}, local_dylib_sha256 => $args{local_dylib_sha256},
+            );
+        };
+        if ($libs && ($libs->{state} || '') eq 'installed') {
+            @changed = grep { $_ ne $LIBRARY_REL } @changed;
+            $saw_change = @changed || @missing ? 1 : 0;
+        }
+    }
+
     my $status = @errors && !$saw_change ? 'cannot tell' : $saw_change ? 'changed' : @errors ? 'cannot tell' : 'intact';
     $status = 'changed' if $saw_change;
     $status = 'cannot tell' if @errors && !$saw_change;
@@ -2466,6 +2485,288 @@ sub last_game_check {
     return $record->{data};
 }
 
+# Optional developer setting: exactly one local dylib SHA-256. Invalid values are ignored.
+sub local_dylib_sha256 {
+    my ($explicit) = @_;
+    my $value = defined $explicit ? $explicit : $ENV{H2_LOCAL_DYLIB_SHA256};
+    return unless defined $value && $value =~ /\A[0-9a-f]{64}\z/;
+    return $value;
+}
+
+# Maps known h2macos dylib checksums to a version label. A local build is labeled only when it is not a release.
+sub known_dylib_versions {
+    my ($tested, $local) = @_;
+    my %map;
+    if ($tested && ref $tested->{releases} eq 'ARRAY') {
+        for my $release (@{ $tested->{releases} }) {
+            my $sha = $release->{dylib_sha256};
+            next unless is_text($sha) && $sha =~ /\A[0-9a-f]{64}\z/;
+            $map{$sha} = $release->{version} unless exists $map{$sha};
+        }
+    }
+    if (my $sha = local_dylib_sha256($local)) {
+        $map{$sha} = 'local build' unless exists $map{$sha};
+    }
+    return \%map;
+}
+
+# Expected right original for this depot and manifest. Prefers the Steam manifest; falls back to signed originals.
+# If both exist and disagree on size, returns cannot tell.
+sub expected_original_library {
+    my (%args) = @_;
+    my ($depot, $manifest, $library, $tested) = @args{qw(depot manifest library tested)};
+    my ($from_manifest, $from_list);
+
+    my $parsed = read_depot_manifest($depot, $manifest, $library);
+    if (($parsed->{status} || '') eq 'ok') {
+        my ($file) = grep { !$_->{directory} && $_->{path} eq $LIBRARY_REL } @{ $parsed->{files} || [] };
+        if ($file && defined $file->{hash} && length($file->{hash}) == 20) {
+            $from_manifest = { size => $file->{size} + 0, sha1 => $file->{hash} };
+        }
+    }
+
+    if ($tested && ref $tested->{originals} eq 'ARRAY') {
+        for my $orig (@{ $tested->{originals} }) {
+            next unless is_text($orig->{depot}) && is_text($orig->{manifest});
+            next unless "$orig->{depot}" eq "$depot" && "$orig->{manifest}" eq "$manifest";
+            next unless is_text($orig->{size}) && is_text($orig->{sha256}) && $orig->{sha256} =~ /\A[0-9a-f]{64}\z/;
+            $from_list = { size => $orig->{size} + 0, sha256 => $orig->{sha256} };
+            last;
+        }
+    }
+
+    return {
+        status => 'cannot tell', source => 'none',
+        reason => 'The app has no Steam manifest or signed original for this game library.',
+    } unless $from_manifest || $from_list;
+
+    if ($from_manifest && $from_list && $from_manifest->{size} != $from_list->{size}) {
+        return {
+            status => 'cannot tell', source => 'conflict',
+            reason => 'The Steam manifest and the signed list disagree about the original library.',
+        };
+    }
+
+    return {
+        status => 'ok',
+        size   => ($from_manifest || $from_list)->{size},
+        sha1   => $from_manifest ? $from_manifest->{sha1} : undef,
+        sha256 => $from_list ? $from_list->{sha256} : undef,
+        source => $from_manifest && $from_list ? 'both' : $from_manifest ? 'manifest' : 'originals',
+    };
+}
+
+# Reads one library file once. Returns size, SHA-1 digest, and SHA-256 hex. Does not follow links.
+sub hash_library_file {
+    my ($path) = @_;
+    my @before = lstat $path or die "Cannot read $path: $!\n";
+    die "The game library is a link: $path\n" if -l _;
+    die "The game library is not a file: $path\n" unless -f _;
+    sysopen my $in, $path, Fcntl::O_RDONLY() | Fcntl::O_NOFOLLOW() | Fcntl::O_NONBLOCK()
+        or die "Cannot open $path: $!\n";
+    binmode $in;
+    my $sha1   = Digest::SHA->new(1);
+    my $sha256 = Digest::SHA->new(256);
+    my $read   = 0;
+    while (1) {
+        my $count = sysread $in, my ($chunk), 1024 * 1024;
+        next if !defined $count && $!{EINTR};
+        die "Cannot read $path: $!\n" unless defined $count;
+        last if !$count;
+        $sha1->add($chunk);
+        $sha256->add($chunk);
+        $read += $count;
+    }
+    close $in;
+    my @after = lstat $path or die "Cannot read $path: $!\n";
+    die "$path changed during the check.\n"
+        unless $before[0] == $after[0] && $before[1] == $after[1] && $before[7] == $after[7]
+        && $before[9] == $after[9] && $before[10] == $after[10] && $read == $before[7];
+    return { size => $read, sha1 => $sha1->digest, sha256 => $sha256->hexdigest };
+}
+
+# Classifies one library path against the expected original and known h2macos checksums.
+sub classify_library_file {
+    my ($path, $expected, $known) = @_;
+    my @st = lstat $path;
+    if (!@st) {
+        return { kind => 'missing' } if $!{ENOENT};
+        return { kind => 'cannot_tell', reason => clean("Cannot read the game library: $!") };
+    }
+    return { kind => 'cannot_tell', reason => 'The game library is a link.' } if -l _;
+    return { kind => 'cannot_tell', reason => 'The game library is not a file.' } unless -f _;
+
+    my $hash = eval { hash_library_file($path) };
+    if ($@) {
+        my $error = clean($@);
+        return { kind => 'cannot_tell', reason => 'The game library changed during the check.' }
+            if $error =~ /changed during the check/;
+        return { kind => 'cannot_tell', reason => $error };
+    }
+
+    my $info = { size => $hash->{size}, sha256 => $hash->{sha256} };
+    if (($expected->{status} || '') eq 'ok') {
+        my $size_ok  = $hash->{size} == $expected->{size};
+        my $sha1_ok  = !defined $expected->{sha1} || $hash->{sha1} eq $expected->{sha1};
+        my $sha256_ok = !defined $expected->{sha256} || $hash->{sha256} eq $expected->{sha256};
+        if ($size_ok && $sha1_ok && $sha256_ok) {
+            return { %$info, kind => 'right_original' };
+        }
+    }
+    if (my $version = $known->{ $hash->{sha256} }) {
+        return { %$info, kind => 'known_h2macos', version => $version };
+    }
+    return { %$info, kind => 'unknown' };
+}
+
+# Identifies the active library and .orig.dylib. Does not change any file.
+# %args: app, library, depot, manifest, tested (optional), local_dylib_sha256 (optional)
+sub examine_game_libraries {
+    my (%args) = @_;
+    my ($app, $library, $depot, $manifest) = @args{qw(app library depot manifest)};
+    die "The library check needs the game location and version.\n"
+        unless defined $app && defined $library && defined $depot && defined $manifest;
+
+    my $fail = sub {
+        my ($reason, %extra) = @_;
+        return {
+            status => 'cannot tell', state => 'cannot_tell', can_change => 0, reason => $reason,
+            active => $extra{active} || { kind => 'cannot_tell' },
+            orig   => $extra{orig}   || { kind => 'cannot_tell' },
+            original_source => $extra{original_source} || 'none',
+            h2macos_version => undef,
+            %extra,
+        };
+    };
+
+    my $now = read_game($library);
+    return $fail->('Hades II is not in its Steam library now.') unless $now;
+    return $fail->('The location or version of Hades II changed.')
+        unless $now->{app} eq $app && $now->{depot} eq $depot && $now->{manifest} eq $manifest;
+    if (my $why = game_busy($now)) {
+        return $fail->($why, steam_busy => 1);
+    }
+    if (game_running()) {
+        return $fail->('Close Hades II before the app examines the game libraries.');
+    }
+
+    my $expected = expected_original_library(
+        depot => $depot, manifest => $manifest, library => $library, tested => $args{tested},
+    );
+    if (($expected->{status} || '') ne 'ok') {
+        return $fail->($expected->{reason}, original_source => $expected->{source} || 'none');
+    }
+
+    my $known  = known_dylib_versions($args{tested}, $args{local_dylib_sha256});
+    my $active = classify_library_file(game_file_path($app, $LIBRARY_REL), $expected, $known);
+    my $orig   = classify_library_file(game_file_path($app, $LIBRARY_ORIG_REL), $expected, $known);
+
+    if (game_running()) {
+        return $fail->('Hades II opened during the check. The app discarded the result.');
+    }
+    my $again = read_game($library);
+    return $fail->('The location or version of Hades II changed.')
+        unless $again && $again->{app} eq $app && $again->{depot} eq $depot && $again->{manifest} eq $manifest;
+    if (my $why = game_busy($again)) {
+        return $fail->($why, steam_busy => 1);
+    }
+
+    my $result = {
+        active => $active, orig => $orig, original_source => $expected->{source},
+        depot => "$depot", manifest => "$manifest", checked => time,
+    };
+
+    if ($active->{kind} eq 'missing') {
+        return {
+            %$result, status => 'changed', state => 'changed', can_change => 0,
+            h2macos_version => undef,
+            reason => 'The active game library is missing.',
+        };
+    }
+    if ($active->{kind} eq 'cannot_tell' || $orig->{kind} eq 'cannot_tell') {
+        return {
+            %$result, status => 'cannot tell', state => 'cannot_tell', can_change => 0,
+            h2macos_version => $active->{kind} eq 'known_h2macos' ? $active->{version} : undef,
+            reason => $active->{reason} || $orig->{reason} || 'The app cannot tell what the game libraries are.',
+        };
+    }
+    if ($active->{kind} eq 'right_original') {
+        return {
+            %$result, status => 'intact', state => 'not_installed', can_change => 1,
+            h2macos_version => undef,
+            reason => 'The active library is the right original. h2macos is not installed.',
+        };
+    }
+    if ($active->{kind} eq 'known_h2macos' && $orig->{kind} eq 'right_original') {
+        return {
+            %$result, status => 'intact', state => 'installed', can_change => 1,
+            h2macos_version => $active->{version},
+            reason => $active->{version} eq 'local build'
+                ? 'A local h2macos build is installed with the right original.'
+                : "h2macos $active->{version} is installed with the right original.",
+        };
+    }
+    if ($active->{kind} eq 'known_h2macos') {
+        return {
+            %$result, status => 'cannot tell', state => 'needs_repair', can_change => 0,
+            h2macos_version => $active->{version},
+            reason => 'h2macos is present, but the renamed original library is missing or not recognized. '
+                . 'The app did not change either file.',
+        };
+    }
+    return {
+        %$result, status => 'cannot tell', state => 'unknown', can_change => 0,
+        h2macos_version => undef,
+        reason => 'The app does not recognize the active game library. '
+            . 'An old manual installation can stay unknown if its checksum is not in the signed data. '
+            . 'The app did not change either file.',
+    };
+}
+
+# Short status text for the landing screen.
+sub describe_h2macos {
+    my ($state) = @_;
+    my $lib = $state->{libraries} or return 'not examined';
+    my $state_name = $lib->{state} || '';
+    return "version $lib->{h2macos_version} installed" if $state_name eq 'installed' && $lib->{h2macos_version};
+    return 'not installed' if $state_name eq 'not_installed';
+    return 'needs repair' if $state_name eq 'needs_repair';
+    return 'unknown files' if $state_name eq 'unknown';
+    return 'cannot tell' if ($lib->{status} || '') eq 'cannot tell' || $state_name eq 'cannot_tell';
+    return 'changed' if ($lib->{status} || '') eq 'changed';
+    return 'not examined';
+}
+
+# Examines the two library files as a background task. Read-only.
+sub start_library_examine {
+    my ($state, %options) = @_;
+    my $game = $state->{game} or do {
+        $state->{message} = 'Find Hades II before the app examines the game libraries.';
+        return;
+    };
+    start_activity($state,
+        text => $options{text} || 'The app is examining the game libraries',
+        work => sub {
+            return examine_game_libraries(
+                app => $game->{app}, library => $game->{library}, depot => $game->{depot},
+                manifest => $game->{manifest},
+                tested => ($state->{info}{tested} || {})->{data},
+                local_dylib_sha256 => local_dylib_sha256(),
+            );
+        },
+        done => sub {
+            my ($result) = @_;
+            $state->{libraries} = $result;
+            $state->{message} = clean($result->{reason} || describe_h2macos($state));
+            $options{done}->($result) if $options{done};
+        },
+        failed => sub {
+            $state->{message} = clean($_[0]);
+            $options{failed}->($_[0]) if $options{failed};
+        },
+    );
+}
+
 # Starts a full game file check as a background task. Used before install/repair, after updates, and from Setup.
 sub start_game_file_check {
     my ($state, %options) = @_;
@@ -2481,6 +2782,8 @@ sub start_game_file_check {
                 app => $game->{app}, library => $game->{library}, depot => $game->{depot},
                 manifest => $game->{manifest}, mode => $options{mode} || 'full',
                 data_root => $state->{data_root},
+                tested => ($state->{info}{tested} || {})->{data},
+                local_dylib_sha256 => local_dylib_sha256(),
                 report => sub { my ($done, $total) = @_; $report->($done, $total) if $total },
             );
         },
@@ -4100,11 +4403,16 @@ sub game_items {
     if ($last && $last->{time}) {
         $check_text .= '. Last full check: ' . POSIX::strftime('%Y-%m-%d %H:%M UTC', gmtime($last->{time}));
     }
+    my $lib_text = 'Examine the game libraries: ' . describe_h2macos($state);
     return (
         @items,
         { id => 'check', text => $check_text, run => sub {
             start_game_file_check($state) if $state->{game};
             $state->{message} = 'Find Hades II before the app checks the game files.' unless $state->{game};
+        } },
+        { id => 'libraries', text => $lib_text, run => sub {
+            start_library_examine($state) if $state->{game};
+            $state->{message} = 'Find Hades II before the app examines the game libraries.' unless $state->{game};
         } },
         { id => 'location', text => 'Enter the location of Hades II or its Steam library', run => sub { enter_game_location($state) } },
     );
@@ -4843,7 +5151,7 @@ sub menu_items {
             { id => 'activity', text => "Activity ($working in progress)", run => $go->('activity') },
             $later->('backup', 'Back up saves'),
             { id => 'game_status', text => 'Game: ' . describe_game($state) },
-            { id => 'h2macos_status', text => 'h2macos: not examined' },
+            { id => 'h2macos_status', text => 'h2macos: ' . describe_h2macos($state) },
             { id => 'update_status', text => 'Updates: not examined' },
             { id => 'problems', text => $state->{mods_error} ? "Problem: $state->{mods_error}"
                 : $state->{records_error} ? 'Problem: ' . $state->{records_error}

@@ -27,9 +27,18 @@ The app looks for the Steam version of Hades II when it starts.
 
 If the game is on a different drive, connect the drive. Then select **Find Hades II**. The app supports only the Steam version. It only reads the files when it looks for the game.
 
+### Examine the game libraries
+
+1. Close Hades II.
+2. Open **Setup**.
+3. Select **Examine the game libraries**.
+4. Read the result. The app does not change any file.
+
+The result is **intact** when the active library is the right original, or when a known h2macos version is present with the right renamed original. If a file is unknown, or the Steam manifest and the signed list disagree, the result is **cannot tell**. The app does not install, repair, or remove h2macos from an unclear state.
+
 ### Install h2macos
 
-The installation text is not ready.
+The installation text is not ready. Examine the game libraries first.
 
 ## 4. Operation
 
