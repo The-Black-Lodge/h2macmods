@@ -88,7 +88,7 @@ is($scanned->{status}, 'Does not work', '...and status Does not work');
 
 # Oversized package
 {
-    our %main::SCAN_LIMITS;
+    no warnings 'once';
     local $main::SCAN_LIMITS{size} = 10;
     ok(!eval { main::scan_package_file("$home/clean.zip", mod => 'Author-Mod', version => '1.0.0'); 1 },
         'size limit refuses large packages');
