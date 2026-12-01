@@ -176,6 +176,7 @@ my %SCREENS = (
     compare_line    => 'Compare a line',
     line_compare    => 'Line comparison',
     problems       => 'Problems',
+    remove_app     => 'Remove h2macmods',
 );
 
 # The keyboard help for each kind of screen.
@@ -4525,6 +4526,169 @@ sub check_same_files {
 
 
 
+
+# ---- Remove h2macmods (APP-12..14) ----
+
+my $H2MACMODS_BIN = "$ENV{HOME}/.local/bin/h2macmods";
+my $PATH_LINE_LABEL = '# Added by the h2macmods installer';
+my $PATH_LINE = 'export PATH="$HOME/.local/bin:$PATH"';
+
+sub h2macmods_install_path {
+    return $ENV{H2_INSTALL_PATH} || $H2MACMODS_BIN;
+}
+
+sub local_bin_has_other_files {
+    my ($dir) = @_;
+    $dir //= File::Basename::dirname(h2macmods_install_path());
+    return 0 unless -d $dir && !-l $dir;
+    opendir my $dh, $dir or return 0;
+    my @names = grep { !/\A\.\.?\z/ && $_ ne 'h2macmods' } readdir $dh;
+    closedir $dh;
+    return @names ? 1 : 0;
+}
+
+sub path_line_state {
+    my ($file) = @_;
+    return { status => 'missing' } unless defined $file && -f $file && !-l $file;
+    open my $fh, '<:raw', $file or return { status => 'unreadable', error => $! };
+    local $/;
+    my $data = <$fh>;
+    close $fh;
+    $data = '' unless defined $data;
+    return { status => 'absent' } unless index($data, $PATH_LINE_LABEL) >= 0;
+    if ($data =~ /\Q$PATH_LINE_LABEL\E\n\Q$PATH_LINE\E(?:\n|\z)/) {
+        return { status => 'exact', file => $file };
+    }
+    return { status => 'edited', file => $file };
+}
+
+sub find_path_settings_file {
+    for my $name (qw(.zshrc .zprofile .bashrc .bash_profile .profile)) {
+        my $path = "$ENV{HOME}/$name";
+        next unless -f $path && !-l $path;
+        my $state = path_line_state($path);
+        return ($path, $state) if $state->{status} eq 'exact' || $state->{status} eq 'edited';
+    }
+    return (undef, { status => 'absent' });
+}
+
+# Plans removal. %opts: remove_records, remove_path_line.
+sub plan_remove_h2macmods {
+    my (%opts) = @_;
+    die "Close Hades II before you remove h2macmods.\n" if game_running();
+    my $bin = h2macmods_install_path();
+    my @remove;
+    my @keep = (
+        'Hades II saves',
+        'Save backups under Application Support/h2macmods/save-backups',
+        'Installed mods and mod settings',
+        'h2macos and its notices, if installed',
+        'Saved mod copies',
+    );
+    push @keep, 'Mod records under Application Support/h2macmods' unless $opts{remove_records};
+
+    if (-l $bin) {
+        die "The install path is a link. The app did not remove it: $bin\n";
+    }
+    if (-f $bin) {
+        push @remove, { kind => 'app', path => $bin, text => "App file: $bin" };
+    }
+    elsif (-e $bin) {
+        die "The install path is not a regular file. The app did not remove it: $bin\n";
+    }
+    else {
+        push @keep, "No app file at $bin";
+    }
+
+    # Temporary download folders only under the private data root.
+    my $data = $opts{data_root} || "$ENV{HOME}/Library/Application Support/h2macmods";
+    my $downloads = "$data/downloads";
+    if (-d $downloads && !-l $downloads) {
+        push @remove, { kind => 'temp', path => $downloads, text => 'Temporary download folders' };
+    }
+    my $cache = $opts{cache_root} || "$ENV{HOME}/Library/Caches/h2macmods";
+    if (-d $cache && !-l $cache) {
+        push @remove, { kind => 'cache', path => $cache, text => 'Cache folder for saved lists' };
+    }
+    if ($opts{remove_records}) {
+        for my $name (qw(mods.json change.json game-check.json app.json)) {
+            my $path = "$data/$name";
+            push @remove, { kind => 'records', path => $path, text => "Record: $name" } if -f $path && !-l $path;
+        }
+    }
+
+    my ($settings, $path_state) = find_path_settings_file();
+    my $others = local_bin_has_other_files();
+    my $path_choice = $opts{remove_path_line} ? 1 : 0;
+    if ($path_state->{status} eq 'exact' && $path_choice) {
+        if ($others && !$opts{force_path_line}) {
+            push @keep, "PATH line in $settings (kept because ~/.local/bin has other files unless you force removal)";
+        }
+        else {
+            push @remove, { kind => 'path', path => $settings, text => "Unchanged PATH line in $settings" };
+        }
+    }
+    elsif ($path_state->{status} eq 'edited') {
+        push @keep, "Edited PATH line in $settings (not removed)";
+    }
+    elsif ($path_state->{status} eq 'exact' && !$path_choice) {
+        push @keep, "PATH line in $settings (kept unless you select its removal)";
+    }
+
+    push @keep, 'Never deletes saves or save backups';
+    return {
+        remove => \@remove,
+        keep => \@keep,
+        path_state => $path_state,
+        others_in_bin => $others ? 1 : 0,
+        settings => $settings,
+        bin => $bin,
+        data_root => $data,
+    };
+}
+
+sub remove_path_line_from_file {
+    my ($file) = @_;
+    my $state = path_line_state($file);
+    die "The PATH line was edited. The app did not change $file.\n" unless $state->{status} eq 'exact';
+    open my $fh, '<:raw', $file or die "Cannot read $file: $!\n";
+    local $/;
+    my $data = <$fh>;
+    close $fh;
+    $data =~ s/\n?\Q$PATH_LINE_LABEL\E\n\Q$PATH_LINE\E// or die "The PATH line is not in $file.\n";
+    my $tmp = "$file.h2macmods-remove-$$";
+    sysopen my $out, $tmp, Fcntl::O_WRONLY() | Fcntl::O_CREAT() | Fcntl::O_EXCL() | Fcntl::O_NOFOLLOW(), 0600
+        or die "Cannot update $file: $!\n";
+    binmode $out;
+    write_all($out, $data);
+    close $out or die "Cannot update $file: $!\n";
+    rename $tmp, $file or die "Cannot update $file: $!\n";
+    return 1;
+}
+
+sub remove_h2macmods {
+    my (%opts) = @_;
+    my $plan = plan_remove_h2macmods(%opts);
+    for my $item (@{ $plan->{remove} }) {
+        if ($item->{kind} eq 'app' || $item->{kind} eq 'records') {
+            die "Refusing to remove a link: $item->{path}\n" if -l $item->{path};
+            unlink $item->{path} or die "Cannot remove $item->{path}: $!\n" if -e $item->{path};
+        }
+        elsif ($item->{kind} eq 'temp') {
+            my $root = $opts{data_root} || $plan->{data_root};
+            remove_folder($root, $item->{path});
+        }
+        elsif ($item->{kind} eq 'cache') {
+            my $cache_parent = File::Basename::dirname($item->{path});
+            remove_folder($cache_parent, $item->{path});
+        }
+        elsif ($item->{kind} eq 'path') {
+            remove_path_line_from_file($item->{path});
+        }
+    }
+    return $plan;
+}
+
 # ---- Updates screen (UPD-01, UPD-02) ----
 
 # Builds the three update sections from saved lists and installed state. Does not delay Landing.
@@ -4763,6 +4927,100 @@ sub updates_menu_items {
     };
     $section->('Mods', \@mod_items);
     return @items;
+}
+
+
+sub ask_to_remove_h2macmods {
+    my ($state) = @_;
+    my $opts = {
+        data_root => $state->{data_root},
+        cache_root => $state->{cache_root},
+        remove_records => 0,
+        remove_path_line => 0,
+        force_path_line => 0,
+    };
+    go_to($state, 'remove_app', options => $opts);
+}
+
+sub remove_app_items {
+    my ($state) = @_;
+    my $screen = screen($state);
+    my $opts = $screen->{options} || {};
+    my $plan = eval {
+        plan_remove_h2macmods(
+            data_root => $opts->{data_root} || $state->{data_root},
+            cache_root => $opts->{cache_root} || $state->{cache_root},
+            remove_records => $opts->{remove_records},
+            remove_path_line => $opts->{remove_path_line},
+            force_path_line => $opts->{force_path_line},
+        );
+    };
+    if (!$plan) {
+        return { id => 'error', text => clean($@) };
+    }
+    my @items = (
+        { id => 'warn', text => 'If you also want to remove h2macos, remove h2macos first from Setup.' },
+        { id => 'records', text => ($opts->{remove_records} ? '[x]' : '[ ]')
+            . ' Also remove mod records',
+            run => sub { $opts->{remove_records} = !$opts->{remove_records} } },
+        { id => 'path', text => ($opts->{remove_path_line} ? '[x]' : '[ ]')
+            . ' Remove the unchanged PATH line from shell settings',
+            run => sub { $opts->{remove_path_line} = !$opts->{remove_path_line} } },
+    );
+    if ($plan->{others_in_bin} && $opts->{remove_path_line}) {
+        push @items, {
+            id => 'force_path',
+            text => ($opts->{force_path_line} ? '[x]' : '[ ]')
+                . ' Remove the PATH line even though ~/.local/bin has other files',
+            run => sub { $opts->{force_path_line} = !$opts->{force_path_line} },
+        };
+    }
+    push @items, { id => 'remove_header', text => 'Will remove:' };
+    push @items, { id => "rm $_->{text}", text => "  $_->{text}" } for @{ $plan->{remove} };
+    push @items, { id => 'rm none', text => '  (nothing yet)' } unless @{ $plan->{remove} };
+    push @items, { id => 'keep_header', text => 'Will keep:' };
+    push @items, { id => "keep $_", text => "  $_" } for @{ $plan->{keep} };
+    push @items, {
+        id => 'confirm',
+        text => 'Remove h2macmods',
+        run => sub { confirm_remove_h2macmods($state, $opts) },
+    };
+    return @items;
+}
+
+sub confirm_remove_h2macmods {
+    my ($state, $opts) = @_;
+    ask($state,
+        plan => sub {
+            die "Close Hades II before you remove h2macmods.\n" if game_running();
+            die "Finish or undo the earlier change before you remove h2macmods.\n" if $state->{change} || $state->{changing};
+            return plan_remove_h2macmods(%$opts);
+        },
+        question => sub {
+            my ($plan) = @_;
+            return {
+                title => 'Remove h2macmods?',
+                action => 'Remove',
+                text => [
+                    'The app will remove:',
+                    (map { "- $_->{text}" } @{ $plan->{remove} }),
+                    'The app will keep:',
+                    (map { "- $_" } @{ $plan->{keep} }),
+                    'Never deletes saves. Cancel is selected first.',
+                ],
+            };
+        },
+        run => sub {
+            my ($plan) = @_;
+            eval { remove_h2macmods(%$opts); 1 } or do {
+                $state->{message} = clean($@);
+                return;
+            };
+            $state->{message} = 'h2macmods was removed from this Mac. The app will close.';
+            request_quit($state);
+        },
+        canceled => 'Canceled. The app did not remove h2macmods.',
+    );
 }
 
 sub ask_to_update_one_mod {
@@ -7611,7 +7869,8 @@ sub menu_items {
             { id => 'steps', text => 'Read the steps for the Steam file check',
                 run => sub { go_to($state, 'steam_steps') } },
             $later->('restore', 'Restore the previous h2macmods version'),
-            $later->('uninstall', 'Remove h2macmods');
+            { id => 'uninstall', text => 'Remove h2macmods',
+                run => sub { ask_to_remove_h2macmods($state) } };
     }
     if ($name eq 'steam_steps') {
         my $n = 0;
@@ -7752,6 +8011,9 @@ sub menu_items {
     }
     if ($name eq 'problems') {
         return problems_menu_items($state);
+    }
+    if ($name eq 'remove_app') {
+        return remove_app_items($state);
     }
     if ($name eq 'line_preview') {
         return line_preview_items($state);

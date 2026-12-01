@@ -20,6 +20,16 @@ You need an Apple silicon Mac with macOS 13.3 or later. You need the Steam versi
 6. If you say no, or if it cannot ask, it still installs the app. It shows the full path and the manual PATH steps.
 7. Open the app with the full path, or open a new Terminal window and type `h2macmods` after PATH is set.
 
+### Remove h2macmods
+
+1. Close Hades II. Finish any change that is not complete.
+2. If you also want to remove h2macos, remove h2macos first.
+3. Open **Setup** and select **Remove h2macmods**, or run `./install-h2macmods --remove`.
+4. Read what will be removed and what will stay. Cancel is selected first.
+5. You can also remove mod records or an unchanged PATH line. Edited PATH lines stay. If `~/.local/bin` has other files, the PATH line stays unless you force its removal.
+
+The app never deletes saves or save backups during this removal.
+
 If macOS shows **Possible malware, Paste blocked** for a command from the official page, make sure that the command is from that page. Select **Paste Anyway** only if you trust the command. If macOS shows **Malware Detected, Paste Blocked**, stop and report the problem. Do not bypass **Malware Detected**.
 
 ## 3. h2macos setup

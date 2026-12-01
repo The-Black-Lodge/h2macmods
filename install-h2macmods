@@ -331,7 +331,9 @@ Paste warnings
 
 Repair and removal
 - Use Setup in the app to repair or remove h2macos when those actions are available
-- Use the installer or the app to remove h2macmods in a later version. This installer only installs the app
+- Run ./install-h2macmods --remove to remove the app file and an unchanged PATH line
+- Or use Setup > Remove h2macmods in the app
+- Removal keeps mods, saves, backups, and h2macos unless you choose otherwise in the app
 
 HELP
 }
@@ -352,6 +354,55 @@ sub print_manual_path_steps {
     print "Then open a new Terminal window and type h2macmods.\n";
 }
 
+sub run_remove {
+    $INSTALL_DIR  = expand_home('~/.local/bin');
+    $INSTALL_PATH = "$INSTALL_DIR/$APP_NAME";
+    print "h2macmods remover\n";
+    print "This removes the app file and can remove an unchanged PATH line.\n";
+    print "It keeps mods, saves, backups, and h2macos.\n";
+    if (-l $INSTALL_PATH) {
+        die "The install path is a link. The remover did not change it: $INSTALL_PATH\n";
+    }
+    if (-f $INSTALL_PATH) {
+        unlink $INSTALL_PATH or die "Cannot remove $INSTALL_PATH: $!\n";
+        print "Removed $INSTALL_PATH\n";
+    }
+    else {
+        print "No app file at $INSTALL_PATH\n";
+    }
+    my ($file) = path_settings_file();
+    if ($file && settings_has_path_line($file)) {
+        open my $fh, '<:raw', $file or die "Cannot read $file: $!\n";
+        local $/;
+        my $data = <$fh>;
+        close $fh;
+        if (defined $data && $data =~ /\Q$PATH_LINE_LABEL\E\n\Q$PATH_LINE\E(?:\n|\z)/) {
+            my $others = 0;
+            if (opendir my $dh, $INSTALL_DIR) {
+                $others = grep { !/\A\.\.?\z/ && $_ ne $APP_NAME } readdir $dh;
+                closedir $dh;
+            }
+            if ($others) {
+                print "Kept the PATH line in $file because $INSTALL_DIR has other files.\n";
+            }
+            else {
+                $data =~ s/\n?\Q$PATH_LINE_LABEL\E\n\Q$PATH_LINE\E//;
+                open my $out, '>', "$file.h2macmods-remove-tmp" or die "Cannot update $file: $!\n";
+                binmode $out;
+                print {$out} $data;
+                close $out or die "Cannot update $file: $!\n";
+                rename "$file.h2macmods-remove-tmp", $file or die "Cannot update $file: $!\n";
+                print "Removed the unchanged PATH line from $file\n";
+            }
+        }
+        else {
+            print "Kept shell settings in $file (PATH line missing or edited).\n";
+        }
+    }
+    print "Saves, mods, backups, and h2macos were not removed.\n";
+    return 0;
+}
+
 sub run_install {
     my %opts = @_;
     $INSTALL_DIR  = expand_home('~/.local/bin');
@@ -360,6 +411,9 @@ sub run_install {
     if (grep { $_ eq '--help' || $_ eq '-h' } @ARGV) {
         print offline_help_text();
         return 0;
+    }
+    if (grep { $_ eq '--remove' } @ARGV) {
+        return run_remove();
     }
 
     print "h2macmods installer\n";
