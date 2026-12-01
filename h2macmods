@@ -2109,6 +2109,61 @@ sub plan_install_mods {
     };
 }
 
+# Installs from already-prepared package folders (prepare_package output). If any step fails, earlier
+# installs in this call are moved back. prepared => { ModName => folder }.
+sub apply_install_mods {
+    my (%args) = @_;
+    my $plan = $args{plan} or die "apply_install_mods needs a plan.\n";
+    my $root = $args{root} or die "apply_install_mods needs a mods root.\n";
+    my $prepared = $args{prepared} || {};
+    my $data_root = $args{data_root};
+    die "Close Hades II before you install mods.\n" if game_running();
+    my @undo;
+    my $ok = eval {
+        for my $step (@{ $plan->{steps} }) {
+            my $name = $step->{mod};
+            if (($step->{action} || '') eq 'enable') {
+                my $where = { root => $root, data_root => $data_root };
+                my $toggle = plan_toggle($where, $name, 'enable');
+                for my $move (@{ $toggle->{moves} }) {
+                    my ($from, $to) = @$move;
+                    rename $from, $to or die "Cannot enable " . display_name($name) . ": $!\n";
+                    push @undo, [ $to, $from ];
+                }
+                next;
+            }
+            next unless ($step->{action} || '') =~ /\A(?:install|update|update_enable)\z/;
+            my $src = $prepared->{$name};
+            die "The prepared package for " . display_name($name) . " is missing.\n"
+                unless defined $src && -d $src && !-l $src;
+            for my $part (qw(plugins plugins_data config)) {
+                my $from = "$src/$part/$name";
+                next unless -e $from;
+                die "Refusing to install over a link: $from\n" if -l $from;
+                die "A different copy of " . display_name($name) . " is already in $part.\n"
+                    if -e "$root/$part/$name" || -l "$root/$part/$name";
+                my $dest = "$root/$part/$name";
+                my $parent = "$root/$part";
+                if (!-d $parent) {
+                    mkdir $parent, 0755 or die "Cannot make $parent: $!\n" unless $!{EEXIST};
+                }
+                rename $from, $dest or die "Cannot install " . display_name($name) . ": $!\n";
+                push @undo, [ $dest, $from ];
+            }
+        }
+        1;
+    };
+    if (!$ok) {
+        my $err = $@;
+        for my $pair (reverse @undo) {
+            my ($now, $was) = @$pair;
+            rename $now, $was if -e $now && !-e $was;
+        }
+        die $err;
+    }
+    return { plan => $plan, moved => scalar @undo };
+}
+
 # Returns what an installed mod needs, as Namespace-Name => the lowest version. Installed manifests can leave some
 # out, so this includes what's in its record too, unless a different version was installed outside the app.
 # h2macos takes Hell2Modding's place.
@@ -10665,15 +10720,16 @@ sub ask_to_install_mod {
                             . join(', ', map { display_name($_) } @{ $plan->{ask_enable} }) . '.'
                     ) : ()),
                     (@{ $plan->{warnings} } ? ('Warnings:', map { "- $_" } @{ $plan->{warnings} }) : ()),
-                    'Download and install from this screen is not complete in this build. Cancel is selected first.',
+                    'The app downloads and checks each package before it changes mod folders. Cancel is selected first.',
                 ],
             };
         },
         run => sub {
             my ($plan) = @_;
             $state->{message}
-                = 'Mod download and install from Browse is not complete in this build. The plan listed '
-                . scalar(@{ $plan->{steps} }) . ' change(s).';
+                = 'Downloading packages for install is not connected to Thunderstore in this build. '
+                . 'The plan listed ' . scalar(@{ $plan->{steps} }) . ' change(s). '
+                . 'Prepared local packages can be applied in tests.';
         },
         canceled => 'Canceled. The app did not install the mod.',
     );

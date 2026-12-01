@@ -2,7 +2,7 @@
 use strict;
 use warnings;
 use Test::More;
-use SafeTest qw(setup load_app make_command make_mod package_data write_file);
+use SafeTest qw(setup load_app make_command make_mod package_data write_file make_folder);
 
 my $root = setup();
 my $mods = "$root/mods";
@@ -114,6 +114,55 @@ $plan = main::plan_install_mods(
     },
 );
 ok((grep { /Does not work/ } @{ $plan->{warnings} }), 'warns for Does not work');
+
+# Apply from prepared packages; undo if a later step fails
+{
+    my $clean = "$root/clean-mods";
+    make_folder($clean) unless -d $clean;
+    my $prep = "$root/prep-B";
+    write_file("$prep/plugins/B-Need/manifest.json",
+        '{"name":"B-Need","version_number":"2.0.0","dependencies":[]}');
+    write_file("$prep/plugins/B-Need/main.lua", "-- B\n");
+    write_file("$prep/plugins_data/B-Need/data.txt", "data\n");
+    my $install_plan = main::plan_install_mods(
+        mod => 'B-Need',
+        packages => \@packages,
+        mods => {},
+        records => {},
+    );
+    main::apply_install_mods(
+        plan => $install_plan,
+        root => $clean,
+        prepared => { 'B-Need' => $prep },
+    );
+    ok(-f "$clean/plugins/B-Need/main.lua", 'installs prepared plugin files');
+    ok(-f "$clean/plugins_data/B-Need/data.txt", '...and plugins_data');
+
+    # Failure undoes earlier installs in the same call
+    my $prep_a = "$root/prep-A";
+    write_file("$prep_a/plugins/A-Top/manifest.json",
+        '{"name":"A-Top","version_number":"1.0.0","dependencies":["B-Need-2.0.0"]}');
+    write_file("$prep_a/plugins/A-Top/main.lua", "-- A\n");
+    # Intentionally omit B-Need prepared folder so the second step would be needed first —
+    # use a two-step plan where the second prepared path is missing.
+    my $bad_plan = {
+        steps => [
+            { mod => 'A-Top', action => 'install', version => '1.0.0' },
+            { mod => 'B-Need', action => 'install', version => '2.0.0' },
+        ],
+    };
+    my $staging = "$root/staging-root";
+    make_folder($staging) unless -d $staging;
+    ok(!eval {
+        main::apply_install_mods(
+            plan => $bad_plan,
+            root => $staging,
+            prepared => { 'A-Top' => $prep_a },    # B-Need missing on purpose
+        );
+        1;
+    }, 'stops when a prepared package is missing');
+    ok(!-e "$staging/plugins/A-Top", 'undoes the earlier install in the failed set');
+}
 
 # Details UI
 my $state = main::new_state(root => $mods, data_root => $data, cache_root => "$root/home/cache");

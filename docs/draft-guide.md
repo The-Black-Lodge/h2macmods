@@ -26,7 +26,7 @@ You need an Apple silicon Mac with macOS 13.3 or later. You need the Steam versi
 2. Select **Install this mod**. Cancel is selected first.
 3. Read the list of mods to install or enable, the total download size, and any warnings.
 4. Hell2Modding is never installed as a mod. A disabled needed mod is listed so you can confirm enabling it.
-5. Download and file changes from this plan are not complete in this build.
+5. Thunderstore download from Browse is not connected yet. A prepared package set can be applied as one change, with undo if a later step fails.
 
 ### Scan a package (maintainer)
 
