@@ -157,6 +157,7 @@ sub install_app {
         die "A link is at $dest. The installer will not replace it.\n" if -l $dest;
         die "A different file is at $dest. The installer will not replace it.\n"
             unless is_h2macmods_app($dest);
+        keep_previous_app($dest);
     }
 
     my $tmp = "$dest.installer-new-$$";
@@ -169,6 +170,69 @@ sub install_app {
     chmod 0755, $tmp or die "Cannot make the app runnable: $!\n";
     rename $tmp, $dest or die "Cannot place the app at $dest: $!\n";
     return $dest;
+}
+
+sub app_version_from_file {
+    my ($path) = @_;
+    open my $file, '<:raw', $path or return undef;
+    local $/;
+    my $data = <$file>;
+    close $file;
+    return undef unless defined $data;
+    return $1 if $data =~ /\bour \$APP_VERSION = '([^']+)'/;
+    return $1 if $data =~ /\bour \$APP_VERSION = "([^"]+)"/;
+    return undef;
+}
+
+# Keeps one checked previous copy next to the install path.
+sub keep_previous_app {
+    my ($current) = @_;
+    return unless is_h2macmods_app($current);
+    my $version = app_version_from_file($current);
+    die "Cannot read the version of the installed app.\n" unless defined $version;
+    my $sha = file_sha256($current);
+    my $prev = "$current.previous";
+    my $meta = "$prev.json";
+    my $tmp = "$prev.new-$$";
+    open my $in, '<:raw', $current or die "Cannot read $current: $!\n";
+    open my $out, '>:raw', $tmp or die "Cannot save the previous app: $!\n";
+    my $buf;
+    print {$out} $buf while read $in, $buf, 1024 * 1024;
+    close $in;
+    close $out or die "Cannot save the previous app: $!\n";
+    chmod 0755, $tmp or die "Cannot save the previous app: $!\n";
+    die "The previous app copy is not correct.\n" unless file_sha256($tmp) eq $sha;
+    rename $tmp, $prev or do { unlink $tmp; die "Cannot save the previous app: $!\n" };
+    my $json = <<JSON;
+{
+   "app_format" : 1,
+   "change_format" : 1,
+   "kind" : "h2macmods-previous",
+   "mods_format" : 1,
+   "sha256" : "$sha",
+   "version" : "$version"
+}
+JSON
+    open my $mf, '>:raw', "$meta.tmp-$$" or die "Cannot save previous-app metadata: $!\n";
+    print {$mf} $json;
+    close $mf or die "Cannot save previous-app metadata: $!\n";
+    rename "$meta.tmp-$$", $meta or die "Cannot save previous-app metadata: $!\n";
+    return 1;
+}
+
+sub read_previous_meta {
+    my ($path) = @_;
+    open my $file, '<:raw', $path or die "The previous-app metadata is missing.\n";
+    local $/;
+    my $bytes = <$file>;
+    close $file;
+    die "The previous-app metadata is not correct.\n"
+        unless defined $bytes && $bytes =~ /"kind"\s*:\s*"h2macmods-previous"/;
+    my ($version) = $bytes =~ /"version"\s*:\s*"([^"]+)"/;
+    my ($sha256) = $bytes =~ /"sha256"\s*:\s*"([0-9a-f]{64})"/;
+    die "The previous-app metadata is not correct.\n"
+        unless defined $version && defined $sha256;
+    return { version => $version, sha256 => $sha256 };
 }
 
 # Returns other h2macmods paths that a login shell would find before the install path.
@@ -329,8 +393,10 @@ Paste warnings
 - If macOS shows Possible malware, Paste blocked for an install command from the official page, make sure that the command is from that page. Select Paste Anyway only if you trust the command.
 - If macOS shows Malware Detected, Paste Blocked, stop and report the problem. Do not bypass Malware Detected.
 
-Repair and removal
+Repair, restore, and removal
 - Use Setup in the app to repair or remove h2macos when those actions are available
+- Run ./install-h2macmods --restore to restore the checked previous app version without the internet
+- Or use Setup > Restore the previous h2macmods version in the app
 - Run ./install-h2macmods --remove to remove the app file and an unchanged PATH line
 - Or use Setup > Remove h2macmods in the app
 - Removal keeps mods, saves, backups, and h2macos unless you choose otherwise in the app
@@ -354,6 +420,60 @@ sub print_manual_path_steps {
     print "Then open a new Terminal window and type h2macmods.\n";
 }
 
+sub run_restore {
+    $INSTALL_DIR  = expand_home('~/.local/bin');
+    $INSTALL_PATH = "$INSTALL_DIR/$APP_NAME";
+    print "h2macmods restore\n";
+    print "This replaces the app with the checked previous version.\n";
+    print "It keeps mods, settings, saves, backups, and h2macos.\n";
+    my $prev = "$INSTALL_PATH.previous";
+    my $meta_path = "$prev.json";
+    die "There is no previous h2macmods version to restore.\n" unless -f $prev || -f $meta_path;
+    die "The previous app path is a link. The installer did not use it.\n" if -l $prev;
+    die "The previous app is not a regular file.\n" unless -f $prev;
+    my $meta = read_previous_meta($meta_path);
+    die "The previous file is not a h2macmods app.\n" unless is_h2macmods_app($prev);
+    my $sha = file_sha256($prev);
+    die "The previous app file is not correct. The installer did not use it.\n"
+        unless $sha eq $meta->{sha256};
+    my $version = app_version_from_file($prev);
+    die "The previous app file is not correct. The installer did not use it.\n"
+        unless defined $version && $version eq $meta->{version};
+    die "The install path is a link. The installer did not change it.\n" if -l $INSTALL_PATH;
+    die "The install path is not a regular file.\n" unless -f $INSTALL_PATH;
+    my $skipped = app_version_from_file($INSTALL_PATH) // 'unknown';
+    my $tmp = "$INSTALL_PATH.restore-$$";
+    open my $in, '<:raw', $prev or die "Cannot read the previous app: $!\n";
+    open my $out, '>:raw', $tmp or die "Cannot restore the previous app: $!\n";
+    my $buf;
+    print {$out} $buf while read $in, $buf, 1024 * 1024;
+    close $in;
+    close $out or die "Cannot restore the previous app: $!\n";
+    chmod 0755, $tmp or die "Cannot restore the previous app: $!\n";
+    die "The restored copy is not correct. The current app was not changed.\n"
+        unless file_sha256($tmp) eq $sha;
+    rename $tmp, $INSTALL_PATH or do { unlink $tmp; die "Cannot restore the previous app: $!\n" };
+    unlink $prev;
+    unlink $meta_path;
+    my $data = expand_home('~/Library/Application Support/h2macmods');
+    if (-d $data && !-l $data) {
+        my $app_json = "$data/app.json";
+        # Best effort: leave a small marker file the app can merge on next start.
+        my $mark = "$data/skipped-version.txt";
+        if (!-l $mark) {
+            open my $mf, '>', $mark;
+            if ($mf) {
+                print {$mf} "$skipped\n";
+                close $mf;
+            }
+        }
+    }
+    print "Restored h2macmods $version at $INSTALL_PATH\n";
+    print "Stopped offering $skipped until you select it again.\n";
+    print "Mods, settings, saves, and h2macos were not changed.\n";
+    return 0;
+}
+
 sub run_remove {
     $INSTALL_DIR  = expand_home('~/.local/bin');
     $INSTALL_PATH = "$INSTALL_DIR/$APP_NAME";
@@ -369,6 +489,11 @@ sub run_remove {
     }
     else {
         print "No app file at $INSTALL_PATH\n";
+    }
+    for my $extra ("$INSTALL_PATH.previous", "$INSTALL_PATH.previous.json") {
+        next unless -f $extra && !-l $extra;
+        unlink $extra or die "Cannot remove $extra: $!\n";
+        print "Removed $extra\n";
     }
     my ($file) = path_settings_file();
     if ($file && settings_has_path_line($file)) {
@@ -414,6 +539,9 @@ sub run_install {
     }
     if (grep { $_ eq '--remove' } @ARGV) {
         return run_remove();
+    }
+    if (grep { $_ eq '--restore' } @ARGV) {
+        return run_restore();
     }
 
     print "h2macmods installer\n";

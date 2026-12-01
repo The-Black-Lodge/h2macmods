@@ -177,6 +177,7 @@ my %SCREENS = (
     line_compare    => 'Line comparison',
     problems       => 'Problems',
     remove_app     => 'Remove h2macmods',
+    restore_app    => 'Restore previous h2macmods',
 );
 
 # The keyboard help for each kind of screen.
@@ -1393,9 +1394,27 @@ sub write_all {
 sub first_start {
     my ($data_root) = @_;
     private_folder($data_root);
+    absorb_skipped_version_marker($data_root);
     return 0 if load_record($data_root, 'app', 1)->{status} ne 'missing';
     save_record($data_root, 'app', 1, { started => JSON::PP::true });
     return 1;
+}
+
+# The installer may leave skipped-version.txt after --restore. Merge it into app.json once.
+sub absorb_skipped_version_marker {
+    my ($data_root) = @_;
+    my $mark = "$data_root/skipped-version.txt";
+    return unless -f $mark && !-l $mark;
+    my $bytes = eval { read_private_file($mark) };
+    return unless defined $bytes;
+    chomp(my $version = $bytes);
+    $version =~ s/\A\s+|\s+\z//g;
+    return unless length $version && $version =~ /\A[0-9A-Za-z][0-9A-Za-z._+-]{0,64}\z/;
+    eval {
+        set_skipped_app_version($data_root, $version);
+        unlink $mark if -f $mark && !-l $mark;
+        1;
+    };
 }
 
 # ---- Signed release data: no terminal code here ----
@@ -4527,15 +4546,294 @@ sub check_same_files {
 
 
 
-# ---- Remove h2macmods (APP-12..14) ----
+# ---- Restore previous h2macmods (APP-09, APP-10) ----
 
 my $H2MACMODS_BIN = "$ENV{HOME}/.local/bin/h2macmods";
 my $PATH_LINE_LABEL = '# Added by the h2macmods installer';
 my $PATH_LINE = 'export PATH="$HOME/.local/bin:$PATH"';
+my $APP_RECORD_FORMAT = 1;
 
 sub h2macmods_install_path {
     return $ENV{H2_INSTALL_PATH} || $H2MACMODS_BIN;
 }
+
+sub previous_app_path {
+    my ($install) = @_;
+    $install //= h2macmods_install_path();
+    return "$install.previous";
+}
+
+sub previous_app_meta_path {
+    my ($install) = @_;
+    return previous_app_path($install) . '.json';
+}
+
+sub is_h2macmods_app_file {
+    my ($path) = @_;
+    return 0 unless defined $path && -f $path && !-l $path;
+    my $data = eval { read_private_file($path) };
+    return 0 unless defined $data && length $data;
+    return $data =~ /\A#!\/usr\/bin\/perl\b/
+        && $data =~ /\bour \$APP_VERSION = /
+        && $data =~ /Manage Hades II mods on a Mac/;
+}
+
+sub app_file_sha256 {
+    my ($path) = @_;
+    sysopen my $file, $path, Fcntl::O_RDONLY() | Fcntl::O_NOFOLLOW() or die "Cannot read $path: $!\n";
+    binmode $file;
+    die "Cannot read $path: it is not a file\n" unless -f $file;
+    my $sha = Digest::SHA->new(256);
+    my $buf = '';
+    while (1) {
+        my $n = sysread $file, $buf, 1024 * 1024;
+        next if !defined $n && $!{EINTR};
+        die "Cannot read $path: $!\n" unless defined $n;
+        last if !$n;
+        $sha->add($buf);
+    }
+    close $file;
+    return $sha->hexdigest;
+}
+
+sub app_file_version {
+    my ($path) = @_;
+    my $data = read_private_file($path);
+    die "Cannot read the app version from $path.\n" unless defined $data;
+    return $1 if $data =~ /\bour \$APP_VERSION = '([^']+)'/;
+    return $1 if $data =~ /\bour \$APP_VERSION = "([^"]+)"/;
+    die "Cannot read the app version from $path.\n";
+}
+
+sub write_previous_app_meta {
+    my ($path, $info) = @_;
+    my $record = {
+        kind => 'h2macmods-previous',
+        version => $info->{version},
+        sha256 => $info->{sha256},
+        mods_format => $info->{mods_format} || $MODS_FORMAT,
+        change_format => $info->{change_format} || $CHANGE_FORMAT,
+        app_format => $info->{app_format} || $APP_RECORD_FORMAT,
+    };
+    die "The previous-app metadata is not complete.\n"
+        unless $record->{version} && $record->{sha256} =~ /\A[0-9a-f]{64}\z/;
+    my $bytes = JSON::PP->new->utf8->canonical->pretty->encode($record);
+    my $parent = File::Basename::dirname($path);
+    my $tmp = sprintf '%s.new-%d-%d', $path, $$, int(Time::HiRes::time() * 1_000_000);
+    sysopen my $file, $tmp, Fcntl::O_WRONLY() | Fcntl::O_CREAT() | Fcntl::O_EXCL() | Fcntl::O_NOFOLLOW(), 0600
+        or die "Cannot save $path: $!\n";
+    binmode $file;
+    write_all($file, $bytes);
+    close $file or die "Cannot save $path: $!\n";
+    rename $tmp, $path or do { unlink $tmp; die "Cannot save $path: $!\n" };
+    return 1;
+}
+
+sub read_previous_app_meta {
+    my ($path) = @_;
+    my $bytes = eval { read_private_file($path) };
+    die "The previous-app metadata is missing.\n" unless defined $bytes;
+    my $record = eval { JSON::PP->new->utf8->decode($bytes) };
+    die "The previous-app metadata is not correct.\n"
+        unless ref $record eq 'HASH' && ($record->{kind} || '') eq 'h2macmods-previous'
+        && $record->{version} && ($record->{sha256} || '') =~ /\A[0-9a-f]{64}\z/
+        && !grep { !defined $record->{$_} || $record->{$_} !~ /^[1-9][0-9]{0,8}\z/ }
+            qw(mods_format change_format app_format);
+    return $record;
+}
+
+# Returns { version, sha256, path, mods_format, change_format, app_format }.
+sub read_previous_app {
+    my (%opts) = @_;
+    my $install = $opts{install_path} || h2macmods_install_path();
+    my $path = previous_app_path($install);
+    my $meta_path = previous_app_meta_path($install);
+    die "There is no previous h2macmods version to restore.\n" unless -e $path || -e $meta_path;
+    die "The previous app path is a link. The app did not use it: $path\n" if -l $path;
+    die "The previous app is not a regular file: $path\n" unless -f $path;
+    my $meta = read_previous_app_meta($meta_path);
+    die "The previous file is not a h2macmods app. The app did not use it.\n"
+        unless is_h2macmods_app_file($path);
+    my $sha = app_file_sha256($path);
+    die "The previous app file is not correct. The app did not use it.\n" unless $sha eq $meta->{sha256};
+    my $version = eval { app_file_version($path) };
+    die "The previous app file is not correct. The app did not use it.\n"
+        if $@ || !defined $version || $version ne $meta->{version};
+    return {
+        path => $path,
+        version => $meta->{version},
+        sha256 => $meta->{sha256},
+        mods_format => $meta->{mods_format},
+        change_format => $meta->{change_format},
+        app_format => $meta->{app_format},
+    };
+}
+
+# True when every known record is missing or readable by the previous formats.
+sub previous_can_use_data {
+    my ($info, $data_root) = @_;
+    return 0 unless $info && $data_root;
+    my %limits = (
+        mods => $info->{mods_format},
+        change => $info->{change_format},
+        app => $info->{app_format},
+    );
+    for my $name (sort keys %limits) {
+        my $status = load_record($data_root, $name, $limits{$name})->{status};
+        return 0 if $status eq 'too_new' || $status eq 'unreadable';
+    }
+    return 1;
+}
+
+# Keeps one checked previous copy next to the install path.
+sub save_previous_app {
+    my (%opts) = @_;
+    my $from = $opts{from} or die "save_previous_app needs a source file.\n";
+    my $install = $opts{install_path} || h2macmods_install_path();
+    die "The source app path is a link. The app did not save it.\n" if -l $from;
+    die "The source is not a h2macmods app.\n" unless is_h2macmods_app_file($from);
+    my $version = $opts{version} || app_file_version($from);
+    my $sha = app_file_sha256($from);
+    my $dest = previous_app_path($install);
+    my $meta = previous_app_meta_path($install);
+    my $parent = File::Basename::dirname($dest);
+    die "Cannot save the previous app: $parent is a link.\n" if -l $parent;
+    my $tmp = sprintf '%s.new-%d-%d', $dest, $$, int(Time::HiRes::time() * 1_000_000);
+    {
+        open my $in, '<:raw', $from or die "Cannot read $from: $!\n";
+        sysopen my $out, $tmp, Fcntl::O_WRONLY() | Fcntl::O_CREAT() | Fcntl::O_EXCL() | Fcntl::O_NOFOLLOW(), 0755
+            or die "Cannot save the previous app: $!\n";
+        binmode $out;
+        my $buf;
+        print {$out} $buf while read $in, $buf, 1024 * 1024;
+        close $in;
+        close $out or die "Cannot save the previous app: $!\n";
+    }
+    my $check = app_file_sha256($tmp);
+    if ($check ne $sha) {
+        unlink $tmp;
+        die "The previous app copy is not correct. The app did not keep it.\n";
+    }
+    rename $tmp, $dest or do { unlink $tmp; die "Cannot save the previous app: $!\n" };
+    chmod 0755, $dest;
+    eval {
+        write_previous_app_meta($meta, {
+            version => $version,
+            sha256 => $sha,
+            mods_format => $opts{mods_format} || $MODS_FORMAT,
+            change_format => $opts{change_format} || $CHANGE_FORMAT,
+            app_format => $opts{app_format} || $APP_RECORD_FORMAT,
+        });
+        1;
+    } or do {
+        my $err = $@;
+        unlink $dest;
+        die $err;
+    };
+    return read_previous_app(install_path => $install);
+}
+
+sub plan_restore_h2macmods {
+    my (%opts) = @_;
+    die "Close Hades II before you restore the previous h2macmods version.\n" if game_running();
+    my $install = $opts{install_path} || h2macmods_install_path();
+    my $data = $opts{data_root} || "$ENV{HOME}/Library/Application Support/h2macmods";
+    my $info = read_previous_app(install_path => $install);
+    die "The previous version cannot use the current app data. The app did not restore it.\n"
+        unless previous_can_use_data($info, $data);
+    die "The install path is a link. The app did not change it: $install\n" if -l $install;
+    die "The install path is not a regular file: $install\n" unless -f $install;
+    my $current = app_file_version($install);
+    return {
+        info => $info,
+        from_version => $info->{version},
+        to_skip => $current,
+        install_path => $install,
+        data_root => $data,
+        keep => [
+            'Installed mods and mod settings',
+            'Hades II saves and save backups',
+            'h2macos and its notices, if installed',
+            'Mod records and other app data',
+        ],
+        remove => [
+            "Replace $install with version $info->{version}",
+            "Stop offering version $current until you select it",
+        ],
+    };
+}
+
+sub set_skipped_app_version {
+    my ($data_root, $version) = @_;
+    private_folder($data_root);
+    my $loaded = load_record($data_root, 'app', $APP_RECORD_FORMAT);
+    my $data = ref $loaded->{data} eq 'HASH' ? { %{ $loaded->{data} } } : {};
+    if (defined $version && length $version) {
+        $data->{skipped_version} = $version;
+    }
+    else {
+        delete $data->{skipped_version};
+    }
+    $data->{started} = JSON::PP::true unless exists $data->{started};
+    save_record($data_root, 'app', $APP_RECORD_FORMAT, $data);
+    return $data->{skipped_version};
+}
+
+sub skipped_app_version {
+    my ($data_root) = @_;
+    my $loaded = load_record($data_root, 'app', $APP_RECORD_FORMAT);
+    return unless $loaded->{status} eq 'ok' || $loaded->{status} eq 'backup';
+    my $v = $loaded->{data}{skipped_version};
+    return defined $v && length $v ? $v : undef;
+}
+
+sub restore_h2macmods {
+    my (%opts) = @_;
+    my $plan = plan_restore_h2macmods(%opts);
+    my $install = $plan->{install_path};
+    my $info = $plan->{info};
+    my $tmp = sprintf '%s.restore-%d-%d', $install, $$, int(Time::HiRes::time() * 1_000_000);
+    {
+        open my $in, '<:raw', $info->{path} or die "Cannot read the previous app: $!\n";
+        sysopen my $out, $tmp, Fcntl::O_WRONLY() | Fcntl::O_CREAT() | Fcntl::O_EXCL() | Fcntl::O_NOFOLLOW(), 0755
+            or die "Cannot restore the previous app: $!\n";
+        binmode $out;
+        my $buf;
+        print {$out} $buf while read $in, $buf, 1024 * 1024;
+        close $in;
+        close $out or die "Cannot restore the previous app: $!\n";
+    }
+    my $sha = app_file_sha256($tmp);
+    if ($sha ne $info->{sha256}) {
+        unlink $tmp;
+        die "The restored copy is not correct. The current app was not changed.\n";
+    }
+    chmod 0755, $tmp;
+    rename $tmp, $install or do { unlink $tmp; die "Cannot restore the previous app: $!\n" };
+    unlink $info->{path};
+    unlink previous_app_meta_path($install);
+    set_skipped_app_version($plan->{data_root}, $plan->{to_skip});
+    return $plan;
+}
+
+# Like release_to_offer, but skips a restored-away version unless include_skipped is set.
+sub app_release_to_offer {
+    my ($data, $installed, $app_version, %opts) = @_;
+    my $skipped = $opts{skipped};
+    my $tests = release_type($app_version) eq 'test';
+    my @candidates = grep {
+        !exists $_->{bad}
+        && ($tests || $_->{type} eq 'final')
+        && (!defined $skipped || $opts{include_skipped} || $_->{version} ne $skipped)
+    } @{ $data->{releases} || [] };
+    my ($newest) = sort { compare_versions($b->{version}, $a->{version}) } @candidates;
+    return unless $newest;
+    return if defined $installed && compare_versions($newest->{version}, $installed) <= 0;
+    return $newest;
+}
+
+# ---- Remove h2macmods (APP-12..14) ----
+
 
 sub local_bin_has_other_files {
     my ($dir) = @_;
@@ -4598,6 +4896,14 @@ sub plan_remove_h2macmods {
     }
     else {
         push @keep, "No app file at $bin";
+    }
+    my $prev = previous_app_path($bin);
+    my $prev_meta = previous_app_meta_path($bin);
+    if (-f $prev && !-l $prev) {
+        push @remove, { kind => 'app', path => $prev, text => "Previous app copy: $prev" };
+    }
+    if (-f $prev_meta && !-l $prev_meta) {
+        push @remove, { kind => 'app', path => $prev_meta, text => "Previous app metadata: $prev_meta" };
     }
 
     # Temporary download folders only under the private data root.
@@ -4929,6 +5235,73 @@ sub updates_menu_items {
     return @items;
 }
 
+
+sub ask_to_restore_h2macmods {
+    my ($state) = @_;
+    go_to($state, 'restore_app', options => {
+        data_root => $state->{data_root},
+        install_path => h2macmods_install_path(),
+    });
+}
+
+sub restore_app_items {
+    my ($state) = @_;
+    my $screen = screen($state);
+    my $opts = $screen->{options} || {};
+    my $plan = eval {
+        plan_restore_h2macmods(
+            data_root => $opts->{data_root} || $state->{data_root},
+            install_path => $opts->{install_path} || h2macmods_install_path(),
+        );
+    };
+    if (!$plan) {
+        return { id => 'error', text => clean($@) };
+    }
+    return (
+        { id => 'from', text => "Restore version $plan->{from_version}" },
+        { id => 'skip', text => "Then stop offering $plan->{to_skip} until you select it" },
+        { id => 'keep_header', text => 'Will keep:' },
+        (map { { id => "keep $_", text => "  $_" } } @{ $plan->{keep} }),
+        { id => 'confirm', text => 'Restore the previous version',
+            run => sub { confirm_restore_h2macmods($state, $opts) } },
+    );
+}
+
+sub confirm_restore_h2macmods {
+    my ($state, $opts) = @_;
+    ask($state,
+        plan => sub {
+            die "Close Hades II before you restore the previous h2macmods version.\n" if game_running();
+            die "Finish or undo the earlier change before you restore h2macmods.\n"
+                if $state->{change} || $state->{changing};
+            return plan_restore_h2macmods(%$opts);
+        },
+        question => sub {
+            my ($plan) = @_;
+            return {
+                title => 'Restore the previous h2macmods version?',
+                action => 'Restore',
+                text => [
+                    "The app will replace the current file with version $plan->{from_version}.",
+                    "It will stop offering version $plan->{to_skip} until you select it.",
+                    'Mods, settings, saves, and h2macos stay as they are.',
+                    'Cancel is selected first.',
+                ],
+            };
+        },
+        run => sub {
+            my ($plan) = @_;
+            eval { restore_h2macmods(%$opts); 1 } or do {
+                $state->{message} = clean($@);
+                return;
+            };
+            $state->{message}
+                = "Restored h2macmods $plan->{from_version}. Open the app again to use that version.";
+            request_quit($state);
+        },
+        canceled => 'Canceled. The app did not restore the previous version.',
+    );
+}
 
 sub ask_to_remove_h2macmods {
     my ($state) = @_;
@@ -7868,7 +8241,11 @@ sub menu_items {
             $h2->('remove', 'Remove h2macos', sub { ask_to_remove_h2macos($state) }),
             { id => 'steps', text => 'Read the steps for the Steam file check',
                 run => sub { go_to($state, 'steam_steps') } },
-            $later->('restore', 'Restore the previous h2macmods version'),
+            (eval { read_previous_app(install_path => h2macmods_install_path()); 1 }
+                ? { id => 'restore', text => 'Restore the previous h2macmods version',
+                    run => sub { ask_to_restore_h2macmods($state) } }
+                : { id => 'restore', text => 'Restore the previous h2macmods version',
+                    error => 'There is no checked previous version to restore.' }),
             { id => 'uninstall', text => 'Remove h2macmods',
                 run => sub { ask_to_remove_h2macmods($state) } };
     }
@@ -8014,6 +8391,9 @@ sub menu_items {
     }
     if ($name eq 'remove_app') {
         return remove_app_items($state);
+    }
+    if ($name eq 'restore_app') {
+        return restore_app_items($state);
     }
     if ($name eq 'line_preview') {
         return line_preview_items($state);
