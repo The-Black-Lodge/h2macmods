@@ -157,8 +157,8 @@ for my $test (
 # ---- Older data ----
 {
     no warnings 'once';
-    $main::LISTS{app} = { name => 'release data', max => 8 * 1024 * 1024, old => 1, format => 1, numbered => 1, keep => 1,
-        read => sub { main::read_release_data($_[0], 'h2macmods') } };
+    # Speed up age checks in this section only.
+    $main::LISTS{app}{old} = 1;
 }
 my $state = main::new_state(data_root => $data, cache_root => "$home/cache");
 sub save { my ($list) = @_; my $bytes = signed($list); my (undef, $number) = main::read_release_data($bytes, 'h2macmods'); return eval { main::save_list($state, 'app', $bytes, $number, 5); 1 } ? 'saved' : $@ }
@@ -172,7 +172,6 @@ is($saved->{data}{releases}[0]{bad}, 'It can lose mods.', 'saved data loads');
     local @main::RELEASE_KEYS = ($public{backup});
     ok(!main::load_saved_list($state, 'app'), '...but its signature is checked each time');
 }
-delete $main::LISTS{app};
 
 # ---- Version order ----
 my @order = qw(0.0.1 0.1.0-1 0.1.0-2 0.1.0-11 0.1.0-dev 0.1.0-test 0.1.0-test.1 0.1.0-test.2 0.1.0-test.10 0.1.0-test.10.1 0.1.0-test.x

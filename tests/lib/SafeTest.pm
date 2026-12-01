@@ -87,11 +87,12 @@ sub load_app {
 
     no warnings 'once';
     for my $name (keys %main::COMMANDS) {
-        next if $name eq 'stty';
+        # stty only changes this test's terminal. perl runs package --self-check for app updates.
+        next if $name eq 'stty' || $name eq 'perl';
         $main::COMMANDS{$name} = $commands{$name}
             || SafeTest::make_command("no-$name", "print STDERR qq{The test has no $name\\n}; exit 99;");
     }
-    for my $name (grep { $_ ne 'stty' } keys %main::COMMANDS) {
+    for my $name (grep { $_ ne 'stty' && $_ ne 'perl' } keys %main::COMMANDS) {
         SafeTest::guard_path($main::COMMANDS{$name});
     }
     return 1;

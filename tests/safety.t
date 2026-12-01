@@ -61,9 +61,10 @@ $rest =~ s{exec '/usr/bin/perl', \$0, \@ARGV}{};
 $rest =~ s/no warnings 'exec';//g;    # this only turns off a message
 unlike($rest, qr{['"`/ ](?:/usr)?/s?bin/}, 'no other program paths in the app');
 unlike($rest, qr/(?:\bsystem|\bexec)\s*\(?\s*['"]|\bqx\b|`(?!\$COMMANDS)[^`\n]*`(?=[;,)])/, 'nothing runs a program by name');
-for my $name (grep { $_ ne 'stty' } keys %main::COMMANDS) {
+for my $name (grep { $_ ne 'stty' && $_ ne 'perl' } keys %main::COMMANDS) {
     like($main::COMMANDS{$name}, qr{^\Q$root\E/bin/}, "$name is a test version");
 }
+is($main::COMMANDS{perl}, '/usr/bin/perl', 'perl stays the system interpreter for self-check');
 ok(!eval { main::fetch_packages(); 1 }, 'a download fails unless the test has its own curl');
 
 done_testing();

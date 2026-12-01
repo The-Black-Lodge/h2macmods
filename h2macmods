@@ -80,6 +80,12 @@ our %LISTS = (
         read => sub { read_release_data($_[0], 'h2macos') },
         # No url yet: connect the public address when the signed list is published.
     },
+    app => {
+        name => 'h2macmods release data', max => 8 * 1024 * 1024, old => 7 * 24 * 3600, format => 1,
+        numbered => 1, keep => 1,
+        read => sub { read_release_data($_[0], 'h2macmods') },
+        # No url yet: connect the public address when the signed list is published.
+    },
 );
 
 # The lists to check before each action. The action stops if a "must" list can't be checked. It only needs a
@@ -107,6 +113,7 @@ our %COMMANDS = (
     sw_vers => '/usr/bin/sw_vers',
     xattr => '/usr/bin/xattr',
     codesign => '/usr/bin/codesign',
+    perl => '/usr/bin/perl',
 );
 
 # The table, left to right. Description (width 0) takes whatever space is left, or Name does if Description is
@@ -4995,6 +5002,136 @@ sub remove_h2macmods {
     return $plan;
 }
 
+# ---- Update h2macmods (APP-07, APP-08, APP-11) ----
+
+sub running_app_path {
+    my ($path) = @_;
+    $path //= $0;
+    my $real = eval { Cwd::realpath($path) };
+    return $real if defined $real && length $real;
+    return $path;
+}
+
+# Only the installed copy under ~/.local/bin (or H2_INSTALL_PATH) may replace itself.
+sub is_updatable_install {
+    my ($running) = @_;
+    $running //= running_app_path();
+    my $install = h2macmods_install_path();
+    my $real_run = eval { Cwd::realpath($running) } || $running;
+    my $real_install = eval { Cwd::realpath($install) } || $install;
+    return 0 unless -f $real_run && !-l $running;
+    return $real_run eq $real_install ? 1 : 0;
+}
+
+# Check mode: no mods, settings, or game changes. Returns 0 on success.
+sub run_self_check {
+    my ($path) = @_;
+    $path //= $0;
+    die "This file is not a h2macmods app.\n" unless is_h2macmods_app_file($path);
+    my $version = eval { app_file_version($path) };
+    die "Cannot read this app version for a self-check.\n" if $@ || !defined $version;
+    die "This app version is not correct.\n" unless parse_version($version) || $version =~ /-dev\z/;
+    return 0;
+}
+
+sub run_package_self_check {
+    my ($path) = @_;
+    die "The update is not a h2macmods app.\n" unless is_h2macmods_app_file($path);
+    my $pid = fork;
+    die "Cannot start the update check: $!\n" unless defined $pid;
+    if (!$pid) {
+        eval {
+            open STDIN, '<', '/dev/null';
+            open STDOUT, '>', '/dev/null';
+            open STDERR, '>', '/dev/null';
+            %ENV = (HOME => '/var/empty', PATH => '/usr/bin:/bin', H2_INSTALL_PATH => ($ENV{H2_INSTALL_PATH} // ''));
+            exec { $COMMANDS{perl} } $COMMANDS{perl}, $path, '--self-check';
+        };
+        POSIX::_exit(127);
+    }
+    while (waitpid($pid, 0) == -1) {
+        die "Cannot check the update: $!\n" unless $!{EINTR};
+    }
+    my $code = $? >> 8;
+    die "The update failed its check mode. The current app was not changed.\n" unless $? == 0 && $code == 0;
+    return 1;
+}
+
+sub plan_update_h2macmods {
+    my (%opts) = @_;
+    die "Close Hades II before you update h2macmods.\n" if game_running();
+    my $install = $opts{install_path} || h2macmods_install_path();
+    my $running = $opts{running_path} || running_app_path();
+    die "This copy of h2macmods is not the installed app at $install. "
+        . "Install or update with the installer, then open ~/.local/bin/h2macmods.\n"
+        unless is_updatable_install($running);
+    die "The install path is a link. The app did not change it: $install\n" if -l $install;
+    die "The install path is not a regular file: $install\n" unless -f $install;
+    my $release = $opts{release} or die "There is no h2macmods release to install.\n";
+    my $from = app_file_version($install);
+    die "The update is not newer than the installed app.\n"
+        unless compare_versions($release->{version}, $from) > 0;
+    return {
+        release => $release,
+        from_version => $from,
+        to_version => $release->{version},
+        install_path => $install,
+        data_root => $opts{data_root} || "$ENV{HOME}/Library/Application Support/h2macmods",
+        keep => [
+            'Installed mods and mod settings',
+            'Hades II saves and save backups',
+            'h2macos and its notices, if installed',
+            'One checked previous app copy for restore',
+        ],
+    };
+}
+
+# package_path supplies a checked local file (tests or a completed download).
+sub apply_update_h2macmods {
+    my (%opts) = @_;
+    my $plan = plan_update_h2macmods(%opts);
+    my $release = $plan->{release};
+    my $package = $opts{package_path};
+    die "The update package is missing.\n" unless defined $package && -f $package && !-l $package;
+    check_release_file($package, $release);
+    run_package_self_check($package);
+    my $install = $plan->{install_path};
+    save_previous_app(
+        from => $install,
+        install_path => $install,
+        version => $plan->{from_version},
+        mods_format => $MODS_FORMAT,
+        change_format => $CHANGE_FORMAT,
+        app_format => $APP_RECORD_FORMAT,
+    );
+    my $tmp = sprintf '%s.update-%d-%d', $install, $$, int(Time::HiRes::time() * 1_000_000);
+    {
+        open my $in, '<:raw', $package or die "Cannot read the update: $!\n";
+        sysopen my $out, $tmp, Fcntl::O_WRONLY() | Fcntl::O_CREAT() | Fcntl::O_EXCL() | Fcntl::O_NOFOLLOW(), 0755
+            or die "Cannot write the update. The current app was not changed: $!\n";
+        binmode $out;
+        my $buf;
+        print {$out} $buf while read $in, $buf, 1024 * 1024;
+        close $in;
+        close $out or do { unlink $tmp; die "Cannot write the update. The current app was not changed: $!\n" };
+    }
+    my $ok = eval {
+        check_release_file($tmp, $release);
+        chmod 0755, $tmp;
+        1;
+    };
+    if (!$ok) {
+        my $err = $@;
+        unlink $tmp;
+        die $err;
+    }
+    rename $tmp, $install or do {
+        unlink $tmp;
+        die "Cannot replace the app. The current app was not changed: $!\n";
+    };
+    return $plan;
+}
+
 # ---- Updates screen (UPD-01, UPD-02) ----
 
 # Builds the three update sections from saved lists and installed state. Does not delay Landing.
@@ -5004,6 +5141,10 @@ sub collect_updates {
     my $ts = $state->{info}{thunderstore} || {};
     my $tested = ($state->{info}{tested} || {})->{data};
     my $libs = $state->{libraries} || {};
+    my $app_list = ($state->{info}{app} || {})->{data};
+    my $running = $state->{running_path} || running_app_path();
+    my $updatable = is_updatable_install($running);
+    my $skipped = skipped_app_version($state->{data_root});
 
     my $app = {
         id => 'app',
@@ -5012,11 +5153,46 @@ sub collect_updates {
         current => $APP_VERSION,
         available => undef,
         status => 'current',
-        checked => $ts->{checked},
-        failed => $ts->{failed} ? 1 : 0,
+        checked => ($state->{info}{app} || {})->{checked},
+        failed => ($state->{info}{app} || {})->{failed} ? 1 : 0,
         link => $LINKS{repo},
-        note => 'h2macmods updates from a release are not available in this build.',
+        note => undef,
+        updatable => $updatable ? 1 : 0,
+        release => undef,
     };
+    my $bad_note;
+    if (my $problem = $app_list ? release_problem($app_list, $APP_VERSION) : undef) {
+        $bad_note = "This release has a known problem: $problem. Restore the previous version or install a correction.";
+        $app->{status} = 'bad';
+        $app->{note} = $bad_note;
+    }
+    if ($app_list) {
+        my $offer = eval {
+            app_release_to_offer($app_list, $APP_VERSION, $APP_VERSION,
+                skipped => $skipped, include_skipped => 0);
+        };
+        if ($offer) {
+            $app->{available} = $offer->{version};
+            $app->{release} = $offer;
+            if ($updatable) {
+                $app->{status} = 'update';
+                $app->{note} = $bad_note;
+            }
+            else {
+                $app->{status} = 'elsewhere';
+                $app->{note} = ($bad_note ? "$bad_note " : '')
+                    . 'An update is available, but this copy is not the installed app at ~/.local/bin/h2macmods. '
+                    . 'Use the installer or open that installed copy to update.';
+            }
+        }
+        elsif (($app->{status} || '') eq 'current') {
+            $app->{note} = 'h2macmods is current for the saved release list.';
+        }
+    }
+    else {
+        $app->{note} = 'There is no saved h2macmods release list yet.';
+        $app->{status} = 'unknown' if ($app->{status} || '') eq 'current';
+    }
 
     my $h2 = {
         id => 'h2macos',
@@ -5124,10 +5300,12 @@ sub updates_summary_line {
     $state->{updates} = $u;
     my $mods = grep { ($_->{update_status} || '') eq 'update' } @{ $u->{mods} || [] };
     my $h2 = ($u->{h2macos}{status} || '') eq 'update' ? 1 : 0;
-    my $failed = $u->{thunderstore_failed} || $u->{h2macos}{failed};
-    return 'Updates: the last list check failed. Open Updates for details.' if $failed && !$mods && !$h2;
-    return 'Updates: none found in the saved lists.' unless $mods || $h2;
+    my $app = ($u->{app}{status} || '') eq 'update' ? 1 : 0;
+    my $failed = $u->{thunderstore_failed} || $u->{h2macos}{failed} || $u->{app}{failed};
+    return 'Updates: the last list check failed. Open Updates for details.' if $failed && !$mods && !$h2 && !$app;
+    return 'Updates: none found in the saved lists.' unless $mods || $h2 || $app;
     my @parts;
+    push @parts, 'h2macmods' if $app;
     push @parts, "$h2 h2macos" if $h2;
     push @parts, count_mods($mods) if $mods;
     return 'Updates: ' . join(', ', @parts) . ' may be available. Open Updates.';
@@ -5151,15 +5329,23 @@ sub updates_menu_items {
 
     my $app = $u->{app};
     my $app_when = $app->{checked} ? format_time($app->{checked}) : 'not checked';
-    $section->('h2macmods', [
+    my @app_items = (
         { id => 'app_status', text => $app->{failed}
             ? "Last check failed at $app_when. A failed check does not mean there are no updates."
             : "Current version: $app->{current}. Last list check: $app_when." },
-        { id => 'app_note', text => $app->{note} },
-        { id => 'app_link', text => 'Open the h2macmods repository', run => sub {
-            $state->{message} = eval { open_link($LINKS{repo}); 1 } ? 'The app sent the link to your browser.' : clean($@);
-        } },
-    ]);
+    );
+    push @app_items, { id => 'app_note', text => $app->{note} } if $app->{note};
+    if (($app->{status} || '') eq 'update' && $app->{release}) {
+        push @app_items, {
+            id => 'app_update',
+            text => "Update h2macmods to $app->{available}",
+            run => sub { ask_to_update_h2macmods($state, $app->{release}) },
+        };
+    }
+    push @app_items, { id => 'app_link', text => 'Open the h2macmods repository', run => sub {
+        $state->{message} = eval { open_link($LINKS{repo}); 1 } ? 'The app sent the link to your browser.' : clean($@);
+    } };
+    $section->('h2macmods', \@app_items);
 
     my $h2 = $u->{h2macos};
     my $h2_when = $h2->{checked} ? format_time($h2->{checked}) : 'not checked';
@@ -5235,6 +5421,72 @@ sub updates_menu_items {
     return @items;
 }
 
+
+sub ask_to_update_h2macmods {
+    my ($state, $release, %opts) = @_;
+    $release ||= ($state->{updates} || collect_updates($state))->{app}{release};
+    ask($state,
+        plan => sub {
+            die "Close Hades II before you update h2macmods.\n" if game_running();
+            die "Finish or undo the earlier change before you update h2macmods.\n"
+                if $state->{change} || $state->{changing};
+            my $plan = plan_update_h2macmods(
+                release => $release,
+                install_path => h2macmods_install_path(),
+                running_path => $state->{running_path} || running_app_path(),
+                data_root => $state->{data_root},
+            );
+            $plan->{package_path} = $opts{package_path} if $opts{package_path};
+            return $plan;
+        },
+        question => sub {
+            my ($plan) = @_;
+            return {
+                title => 'Update h2macmods?',
+                action => 'Update',
+                text => [
+                    "Current version: $plan->{from_version}. New version: $plan->{to_version}.",
+                    'The app checks the download, runs a check mode that cannot change mods or settings, then replaces only ~/.local/bin/h2macmods.',
+                    'Cancel is selected first. The app never updates automatically.',
+                ],
+            };
+        },
+        run => sub {
+            my ($plan) = @_;
+            my $folder;
+            eval {
+                my $package = $plan->{package_path};
+                if (!$package) {
+                    die "There is no public h2macmods release address yet. The app did not download an update.\n"
+                        unless $plan->{release}{url} && $LISTS{app}{url};
+                    $folder = new_download_folder($state->{data_root});
+                    $package = "$folder/h2macmods";
+                    fetch_file($plan->{release}{url}, $package,
+                        what => 'the h2macmods update',
+                        max => $plan->{release}{size},
+                        seconds => 120);
+                }
+                apply_update_h2macmods(
+                    release => $plan->{release},
+                    package_path => $package,
+                    install_path => $plan->{install_path},
+                    running_path => $state->{running_path} || running_app_path(),
+                    data_root => $plan->{data_root},
+                );
+                1;
+            } or do {
+                my $err = clean($@);
+                eval { remove_download_folder($state->{data_root}, $folder) } if $folder;
+                $state->{message} = $err;
+                return;
+            };
+            eval { remove_download_folder($state->{data_root}, $folder) } if $folder;
+            $state->{message} = "Updated h2macmods to $plan->{to_version}. Open the app again to use it.";
+            request_quit($state);
+        },
+        canceled => 'Canceled. The app did not update h2macmods.',
+    );
+}
 
 sub ask_to_restore_h2macmods {
     my ($state) = @_;
@@ -8210,7 +8462,7 @@ sub menu_items {
             { id => 'update_status', text => updates_summary_line($state), run => \$go->('updates') },
             { id => 'problems', text => problem_summary_line($state),
                 run => sub { go_to($state, 'problems') } },
-            (map { { id => "list $_", text => describe_list($state, $_, time) } } qw(thunderstore compatibility tested)),
+            (map { { id => "list $_", text => describe_list($state, $_, time) } } qw(thunderstore compatibility tested app)),
             { id => 'refresh', text => 'Check for new lists', run => sub { refresh_lists($state) } },
             $link->('discord', 'Open Discord'),
             $link->('wiki', 'Open the wiki'),
@@ -10630,12 +10882,26 @@ sub run {
 }
 
 sub main {
+    if (@ARGV && $ARGV[0] eq '--self-check') {
+        my $version = eval {
+            run_self_check($0);
+            app_file_version($0);
+        };
+        if ($@) {
+            print STDERR clean($@), "\n";
+            exit 1;
+        }
+        print "h2macmods $version self-check ok\n";
+        exit 0;
+    }
+
     binmode STDOUT, ':encoding(UTF-8)';
     $| = 1;
     die "Run this app in a Terminal window.\n" unless -t STDIN && -t STDOUT;
 
     my $state = new_state(root => $MOD_ROOT, data_root => $DATA_ROOT, cache_root => $CACHE_ROOT, steam_root => $STEAM_ROOT,
-        other_root => uses_other_mod_root($MOD_ROOT, $LOADER_ROOT));
+        other_root => uses_other_mod_root($MOD_ROOT, $LOADER_ROOT),
+        running_path => running_app_path());
     $state->{first_start} = eval { first_start($DATA_ROOT) };
     $state->{message} = clean($@) if $@;
     clean_downloads($DATA_ROOT);

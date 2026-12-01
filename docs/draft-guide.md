@@ -20,6 +20,14 @@ You need an Apple silicon Mac with macOS 13.3 or later. You need the Steam versi
 6. If you say no, or if it cannot ask, it still installs the app. It shows the full path and the manual PATH steps.
 7. Open the app with the full path, or open a new Terminal window and type `h2macmods` after PATH is set.
 
+### Update h2macmods
+
+1. Close Hades II. Finish any change that is not complete.
+2. Open the installed app from `~/.local/bin/h2macmods` (not a copy from the repository).
+3. Open **Updates**. If a newer checked release is in the saved list, select **Update h2macmods**.
+4. Cancel is selected first. The app checks the download. It runs a check mode that cannot change mods or settings. It keeps one previous copy. Then it replaces only the installed file.
+5. Open the app again and confirm the new version. A failed update keeps the old app and user data.
+
 ### Restore the previous h2macmods version
 
 1. Close Hades II. Finish any change that is not complete.
