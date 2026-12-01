@@ -358,7 +358,7 @@ The tests take about one minute. The command fails if a test fails. To run only 
 
 The tests also examine the project text. They find long dashes, contractions, and long sentences. They also find broken links, incorrect commands, and missing warnings. They do not change the text. To add a necessary warning, edit `%warnings` in `tests/text.t`.
 
-The tests use only tools that macOS includes. Each test file uses a new temporary folder and invented mods. The tests do not use the internet, Steam, the game, or your mods and saves.
+The tests use only tools that macOS includes. Each test file uses a new temporary folder and invented mods. The tests do not use the internet, Steam, the game, or your mods and saves. See `tests/README.md` for the coverage map and known gaps.
 
 If the app must run a new program, add the program to `%COMMANDS`. The tests replace these programs with test versions, except for the program that controls Terminal.
 

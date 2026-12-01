@@ -5548,6 +5548,7 @@ sub read_save_backup {
         for my $rel (sort keys %{ $record->{files} }) {
             my $expect = $record->{files}{$rel};
             my $file = "$path/files/$rel";
+            utf8::encode($file) if utf8::is_utf8($file);
             die "The save backup is missing $rel.\n" unless -f $file && !-l $file;
             my $got = hash_file($file, -s $file);
             die "The save backup is damaged: $rel\n"
