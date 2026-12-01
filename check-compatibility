@@ -1,0 +1,88 @@
+#!/usr/bin/perl
+# Checks a compatibility list before a maintainer commits a change (COMP-07).
+# Usage:
+#   ./check-compatibility
+#   ./check-compatibility path/to/list.json
+#   ./check-compatibility path/to/list.json --previous path/to/old.json
+#   ./check-compatibility path/to/list.json --previous-number 3
+use strict;
+use warnings;
+
+BEGIN {
+    if (grep { defined $ENV{$_} } qw(PERL5LIB PERL5OPT)) {
+        delete @ENV{qw(PERL5LIB PERL5OPT)};
+        exec '/usr/bin/perl', $0, @ARGV or die "The check cannot start again: $!\n";
+    }
+}
+
+use Cwd ();
+use File::Basename ();
+use JSON::PP ();
+
+my $repo = Cwd::realpath(File::Basename::dirname($0));
+my $default = "$repo/data/compatibility.json";
+
+my ($path, $previous_path, $previous_number) = ($default, undef, undef);
+while (@ARGV) {
+    my $arg = shift @ARGV;
+    if ($arg eq '--previous') {
+        $previous_path = shift @ARGV or die "Usage: $0 [list.json] [--previous old.json] [--previous-number N]\n";
+    }
+    elsif ($arg eq '--previous-number') {
+        $previous_number = shift @ARGV;
+        die "The previous list number must be a whole number.\n"
+            unless defined $previous_number && $previous_number =~ /\A[0-9]+\z/;
+        $previous_number += 0;
+    }
+    elsif ($arg eq '--help' || $arg eq '-h') {
+        print "Usage: $0 [list.json] [--previous old.json] [--previous-number N]\n";
+        print "Checks format, entries, duplicates, links, and list number.\n";
+        exit 0;
+    }
+    elsif ($arg =~ /^-/) {
+        die "Unknown option: $arg\n";
+    }
+    else {
+        $path = $arg;
+    }
+}
+
+die "The compatibility list is missing: $path\n" unless -f $path && !-l $path;
+open my $file, '<:raw', $path or die "Cannot read $path: $!\n";
+local $/;
+my $bytes = <$file>;
+close $file;
+
+package main;
+my $loaded = do "$repo/h2macmods";
+die $@ || "Cannot load h2macmods: $!\n" unless $loaded;
+
+my ($data, $number, $date) = eval { read_compatibility($bytes) };
+die $@ if $@;
+
+if (defined $previous_path) {
+    die "The previous compatibility list is missing: $previous_path\n"
+        unless -f $previous_path && !-l $previous_path;
+    open my $old, '<:raw', $previous_path or die "Cannot read $previous_path: $!\n";
+    local $/;
+    my $old_bytes = <$old>;
+    close $old;
+    my (undef, $old_number) = eval { read_compatibility($old_bytes) };
+    die $@ if $@;
+    $previous_number = $old_number;
+}
+
+if (defined $previous_number) {
+    die "The compatibility list number must be higher than $previous_number.\n"
+        unless $number > $previous_number;
+}
+
+# The repository starter file must stay empty of invented results.
+if (Cwd::realpath($path) eq Cwd::realpath($default)) {
+    die "data/compatibility.json must not contain invented results.\n"
+        if @{ $data->{results} || [] };
+}
+
+print "Compatibility list number $number ($date) is valid. "
+    . scalar(@{ $data->{results} || [] }) . " results.\n";
+exit 0;

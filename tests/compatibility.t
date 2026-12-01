@@ -2,8 +2,10 @@
 use strict;
 use warnings;
 use Test::More;
+use Cwd ();
+use File::Basename ();
 use JSON::PP ();
-use SafeTest qw(setup load_app);
+use SafeTest qw(setup load_app write_file);
 
 my $root = setup();
 load_app();
@@ -201,4 +203,55 @@ is($other_auto->{status}, 'Does not work', 'an exception does not hide a differe
 ok(main::is_hell2modding('Hell2Modding-Hell2Modding'), 'detects Hell2Modding packages');
 ok(!main::is_hell2modding('Other-Mod'), '...and not other mods');
 
+
+# ---- Maintainer list check (COMP-07) ----
+{
+    my $script = Cwd::realpath(File::Basename::dirname(__FILE__) . '/../check-compatibility');
+    my $sample = Cwd::realpath(File::Basename::dirname(__FILE__) . '/../data/compatibility.json');
+    my $out = `$script \Q$sample\E 2>&1`;
+    is($? >> 8, 0, 'check-compatibility accepts the starter file');
+    like($out, qr/number 1/, '...and reports its number');
+
+    my $good = "$root/home/compat-good.json";
+    write_file($good, encode({ format => 1, number => 2, date => '2026-02-01', results => [entry()] }));
+    $out = `$script \Q$good\E --previous-number 1 2>&1`;
+    is($? >> 8, 0, 'accepts a higher list number');
+
+    $out = `$script \Q$good\E --previous-number 2 2>&1`;
+    isnt($? >> 8, 0, 'rejects an equal list number');
+    like($out, qr/higher/, '...with a clear reason');
+
+    my $dup = "$root/home/compat-dup.json";
+    write_file($dup, encode({ format => 1, number => 3, date => '2026-02-01', results => [entry(), entry()] }));
+    $out = `$script \Q$dup\E --previous-number 2 2>&1`;
+    isnt($? >> 8, 0, 'rejects duplicates');
+    like($out, qr/duplicate/, '...naming the problem');
+
+    my $bad_link = "$root/home/compat-link.json";
+    write_file($bad_link, encode({ format => 1, number => 3, date => '2026-02-01',
+        results => [entry(links => ['javascript:alert(1)'])] }));
+    $out = `$script \Q$bad_link\E --previous-number 2 2>&1`;
+    isnt($? >> 8, 0, 'rejects unsafe links');
+
+    my $bad_date = "$root/home/compat-date.json";
+    write_file($bad_date, encode({ format => 1, number => 3, date => '2026-02-01',
+        results => [entry(tested => '10/01/2026')] }));
+    $out = `$script \Q$bad_date\E --previous-number 2 2>&1`;
+    isnt($? >> 8, 0, 'rejects bad dates');
+
+    my $bad_exc = "$root/home/compat-exc.json";
+    write_file($bad_exc, encode({ format => 1, number => 3, date => '2026-02-01',
+        results => [entry(exceptions => [{ check => '', reason => 'x' }])] }));
+    $out = `$script \Q$bad_exc\E --previous-number 2 2>&1`;
+    isnt($? >> 8, 0, 'rejects bad exceptions');
+
+    my $old = "$root/home/compat-old.json";
+    write_file($old, encode({ format => 1, number => 4, date => '2026-01-01', results => [] }));
+    my $newer = "$root/home/compat-new.json";
+    write_file($newer, encode({ format => 1, number => 5, date => '2026-03-01', results => [] }));
+    $out = `$script \Q$newer\E --previous \Q$old\E 2>&1`;
+    is($? >> 8, 0, 'compares against a previous file');
+}
+
 done_testing();
+

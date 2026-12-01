@@ -193,7 +193,7 @@ Landing shows the date and time of the last good check. The mod list is out of d
 
 The app examines the full list before it saves it. If part of a list is damaged, the app does not use that list. You can enable and disable mods without a new list.
 
-The app can read a compatibility list of Mac test results. The sample list is in `data/compatibility.json`. The public download address is not connected at this time, so the app does not check for a new list yet. You can use a saved list offline. The list of tested game versions is not available at this time.
+The app can read a compatibility list of Mac test results. The sample list is in `data/compatibility.json`. Before you change that file, run `./check-compatibility`. For a replacement list, pass `--previous-number` or `--previous` so the list number must rise. The public download address is not connected at this time, so the app does not check for a new list yet. You can use a saved list offline. The list of tested game versions is not available at this time.
 
 ### Mac compatibility
 
