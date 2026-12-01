@@ -115,7 +115,11 @@ To close the app from a different screen, push Ctrl-C. The app asks you to confi
 3. Read the data for that mod. Missing data says **unknown**.
 4. Use a line to enable or disable the mod when that line is available.
 5. Use a line to open a page or the mod folder when that line is available.
-6. Push Esc or q to return to the same place in the list.
+6. To read an installed README or changelog, select that line.
+7. To load the latest README or changelog from Thunderstore, select that line. Confirm the first request. Cancel is selected first.
+8. Push Esc or q to return to the same place in the list.
+
+The app shows README and changelog text as plain text. It does not load images. It does not run content. A failed download does not hide the other details.
 
 ### Search and filter mods
 

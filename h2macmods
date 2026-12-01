@@ -164,6 +164,7 @@ my %SCREENS = (
     copy_details    => 'Saved copy',
     activity        => 'Activity',
     filters         => 'Search and filters',
+    document        => 'Mod text',
 );
 
 # The keyboard help for each kind of screen.
@@ -5259,6 +5260,8 @@ sub new_state {
         spin     => 0,
         message  => '',
         dialog   => undef,
+        docs     => {},      # README/changelog text kept only until the app closes
+        docs_notice => 0,    # first Thunderstore text request was confirmed
         %options,
     };
 }
@@ -5295,6 +5298,11 @@ sub go_to {
 sub go_back {
     my ($state) = @_;
     return 0 if @{ $state->{screens} } < 2;
+    my $leaving = $state->{screens}[-1];
+    if ($leaving->{name} eq 'document' && $leaving->{activity}) {
+        cancel_activity($state, $leaving->{activity})
+            if $leaving->{activity}{status} && $leaving->{activity}{status} =~ /^(?:working|waiting)$/;
+    }
     pop @{ $state->{screens} };
     return 1;
 }
@@ -6372,6 +6380,9 @@ sub menu_items {
         return map { my $entry = $_; { id => "task $entry->{id}", text => format_activity($entry),
             ($entry->{status} =~ /^(?:working|waiting)$/ ? (run => sub { cancel_activity($state, $entry) }) : ()) } } @{ $state->{activity} };
     }
+    if ($name eq 'document') {
+        return document_items($state);
+    }
     if ($name eq 'filters') {
         my $list_name = $screen->{list} || 'browse';
         my $list = $state->{lists}{$list_name} || $state->{lists}{browse};
@@ -6587,6 +6598,261 @@ sub detail_needs_items {
 }
 
 # Actions that do not change the mod yet stay available where safe.
+
+# ---- Mod README and changelog (VIEW-05, VIEW-06) ----
+
+my $MAX_MOD_DOC = 200_000;
+
+# Finds a README or changelog file in a mod folder. Prefer common names.
+sub find_mod_document {
+    my ($folder, $kind) = @_;
+    return unless defined $folder && -d $folder && !-l $folder;
+    my @names = $kind eq 'changelog'
+        ? qw(CHANGELOG.md CHANGELOG.txt CHANGELOG History.md HISTORY.md CHANGES.md changes.md)
+        : qw(README.md README.txt README Readme.md readme.md);
+    for my $name (@names) {
+        my $path = "$folder/$name";
+        next unless -f $path && !-l $path;
+        return $path;
+    }
+    opendir my $dir, $folder or return;
+    my @found = grep { !/^\./ && -f "$folder/$_" && !-l "$folder/$_" } readdir $dir;
+    closedir $dir;
+    for my $name (sort @found) {
+        return "$folder/$name" if $kind eq 'changelog' && $name =~ /\Achange?log/i;
+        return "$folder/$name" if $kind ne 'changelog' && $name =~ /\Areadme/i;
+    }
+    return;
+}
+
+# Reads a local document with a size limit. Returns (text, truncated).
+sub read_mod_document_file {
+    my ($path) = @_;
+    die "The file is not there.\n" unless defined $path && -f $path && !-l $path;
+    my $size = -s $path;
+    die "The app cannot read this file.\n" unless defined $size;
+    open my $file, '<:raw', $path or die "Cannot read the file: $!\n";
+    my $raw = '';
+    my $left = $MAX_MOD_DOC + 1;
+    while ($left > 0) {
+        my $n = read $file, my $part, $left > 65536 ? 65536 : $left;
+        last if !defined $n || !$n;
+        $raw .= $part;
+        $left -= $n;
+    }
+    close $file;
+    my $truncated = length($raw) > $MAX_MOD_DOC;
+    $raw = substr $raw, 0, $MAX_MOD_DOC if $truncated;
+    utf8::decode($raw);
+    return ($raw, $truncated);
+}
+
+# Safe plain text: headings, lists, links, image descriptions. No images or scripts.
+sub format_mod_document {
+    my ($text) = @_;
+    $text = '' unless defined $text;
+    $text =~ s/\r\n?/\n/g;
+    $text =~ s/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]//g;
+    my @out;
+    for my $line (split /\n/, $text, -1) {
+        $line =~ s/<script\b[^>]*>.*?<\/script>//gi;
+        $line =~ s/<[^>]+>//g;
+        $line =~ s/!\[([^\]]*)\]\(([^)]*)\)/'Image: ' . clean($1) . (length($2) ? ' (' . clean($2) . ')' : '')/ge;
+        $line =~ s/\[([^\]]+)\]\(([^)]+)\)/clean($1) . ' (' . clean($2) . ')'/ge;
+        $line =~ s/^#{1,6}\s+//;
+        $line =~ s/^[\*\-\+]\s+/- /;
+        $line =~ s/^\d+\.\s+/- /;
+        push @out, clean($line);
+    }
+    my $joined = join "\n", @out;
+    $joined =~ s/\n{3,}/\n\n/g;
+    return $joined;
+}
+
+sub doc_cache_key {
+    my ($mod, $kind, $source) = @_;
+    return join "\0", $mod, $kind, $source;
+}
+
+sub cached_mod_document {
+    my ($state, $mod, $kind, $source) = @_;
+    return $state->{docs}{ doc_cache_key($mod, $kind, $source) };
+}
+
+sub store_mod_document {
+    my ($state, $mod, $kind, $source, %info) = @_;
+    $state->{docs}{ doc_cache_key($mod, $kind, $source) } = { %info, mod => $mod, kind => $kind, source => $source };
+}
+
+# Opens the document screen. Closing it cancels an in-progress download for this page.
+sub open_mod_document {
+    my ($state, %info) = @_;
+    go_to($state, 'document', map { $_ => $info{$_} } qw(mod kind source version note truncated text error));
+}
+
+sub document_items {
+    my ($state) = @_;
+    my $screen = screen($state);
+    my $kind = $screen->{kind} || 'readme';
+    my $label = $kind eq 'changelog' ? 'changelog' : 'README';
+    my @items = (
+        { id => 'about', text => "Mod: $screen->{mod}. $label from "
+            . ($screen->{source} eq 'thunderstore' ? 'Thunderstore' : 'this Mac')
+            . (length($screen->{version} || '') ? " (version $screen->{version})" : '')
+            . '.' },
+    );
+    push @items, { id => 'note', text => $screen->{note} } if length($screen->{note} || '');
+    push @items, { id => 'error', text => $screen->{error} } if length($screen->{error} || '');
+    if (length($screen->{text} || '')) {
+        push @items, { id => 'truncated', text => 'This text is too large. The app shows only the first part.' }
+            if $screen->{truncated};
+        my $n = 0;
+        for my $line (split /\n/, $screen->{text}, -1) {
+            push @items, { id => 'line ' . ++$n, text => length $line ? $line : ' ' };
+            last if $n >= 2000;
+        }
+        push @items, { id => 'more', text => 'More lines are not shown here.' } if $n >= 2000;
+    }
+    elsif (!length($screen->{error} || '')) {
+        push @items, { id => 'empty', text => "This $label is empty." };
+    }
+    return @items;
+}
+
+sub show_local_mod_document {
+    my ($state, $row, $kind) = @_;
+    my $mod = $row->{package}{full_name};
+    my $folder = mod_folder_for($state, $mod, $row->{off});
+    my $path = find_mod_document($folder, $kind);
+    my $label = $kind eq 'changelog' ? 'changelog' : 'README';
+    unless ($path) {
+        open_mod_document($state, mod => $mod, kind => $kind, source => 'local',
+            version => (record_version($state->{records}{$mod}))[0],
+            error => "There is no $label file in the mod folder.",
+            note => 'Installed files can be different from the Thunderstore download.');
+        return;
+    }
+    my ($raw, $truncated) = eval { read_mod_document_file($path) };
+    if ($@) {
+        open_mod_document($state, mod => $mod, kind => $kind, source => 'local',
+            error => clean($@),
+            note => 'Installed files can be different from the Thunderstore download.');
+        return;
+    }
+    my $text = format_mod_document($raw);
+    my ($version) = record_version($state->{records}{$mod});
+    store_mod_document($state, $mod, $kind, 'local',
+        text => $text, version => $version, truncated => $truncated, path => $path);
+    open_mod_document($state, mod => $mod, kind => $kind, source => 'local', version => $version,
+        text => $text, truncated => $truncated,
+        note => 'This text is from the installed files on this Mac. It can be different from the Thunderstore download.');
+}
+
+# Thunderstore experimental package JSON. Tests can set H2_DOC_URL_TEMPLATE.
+sub thunderstore_doc_url {
+    my ($owner, $name) = @_;
+    my $template = $ENV{H2_DOC_URL_TEMPLATE} || 'https://thunderstore.io/api/experimental/package/%s/%s/';
+    return sprintf $template, $owner, $name;
+}
+
+sub parse_thunderstore_doc {
+    my ($bytes, $kind) = @_;
+    my $data = eval { JSON::PP->new->utf8->decode($bytes) };
+    die "The app cannot read the Thunderstore text.\n" unless ref $data eq 'HASH';
+    my $field = $kind eq 'changelog' ? 'changelog' : 'readme';
+    my $text = $data->{$field};
+    die "Thunderstore did not supply a $field for this mod.\n" unless defined $text && is_text($text);
+    my $version = '';
+    if (ref $data->{latest} eq 'HASH' && is_text($data->{latest}{version_number})) {
+        $version = $data->{latest}{version_number};
+    }
+    elsif (is_text($data->{version_number})) {
+        $version = $data->{version_number};
+    }
+    return ($text, $version);
+}
+
+sub start_thunderstore_document {
+    my ($state, $row, $kind) = @_;
+    my $mod = $row->{package}{full_name};
+    my $package = $row->{package} || {};
+    my ($owner, $name) = @$package{qw(owner name)};
+    die "The app does not know the Thunderstore name for this mod.\n"
+        unless is_text($owner) && is_text($name);
+    my $version = $row->{version} || 'unknown';
+    my $label = $kind eq 'changelog' ? 'changelog' : 'README';
+    my $run = sub {
+        my $cached = cached_mod_document($state, $mod, $kind, 'thunderstore');
+        if ($cached) {
+            open_mod_document($state, %$cached,
+                note => "Latest $label from Thunderstore for $mod version $cached->{version}.");
+            return;
+        }
+        my $url = thunderstore_doc_url($owner, $name);
+        open_mod_document($state, mod => $mod, kind => $kind, source => 'thunderstore', version => $version,
+            note => "Downloading the latest $label for $mod version $version from Thunderstore.");
+        my $entry = start_activity($state,
+            text => "Downloading the $label for $mod from Thunderstore",
+            work => sub {
+                my $bytes = fetch_text($url, what => "the $label", max => $MAX_MOD_DOC + 1024, seconds => 30);
+                my ($raw, $ver) = parse_thunderstore_doc($bytes, $kind);
+                my $truncated = length($raw) > $MAX_MOD_DOC;
+                $raw = substr $raw, 0, $MAX_MOD_DOC if $truncated;
+                return { text => format_mod_document($raw), version => $ver || $version, truncated => $truncated };
+            },
+            done => sub {
+                my ($result) = @_;
+                # Drop the result if the user closed the page.
+                return unless screen($state)->{name} eq 'document'
+                    && (screen($state)->{mod} || '') eq $mod
+                    && (screen($state)->{kind} || '') eq $kind;
+                store_mod_document($state, $mod, $kind, 'thunderstore', %$result);
+                @{ screen($state) }{qw(text version truncated error note activity)} = (
+                    $result->{text}, $result->{version}, $result->{truncated}, '',
+                    "Latest $label from Thunderstore for $mod version $result->{version}.", undef,
+                );
+            },
+            failed => sub {
+                my ($error) = @_;
+                return unless screen($state)->{name} eq 'document'
+                    && (screen($state)->{mod} || '') eq $mod;
+                @{ screen($state) }{qw(error note activity)} = (
+                    clean($error), 'Other mod details stay available.', undef,
+                );
+            },
+            canceled => sub {
+                return unless screen($state)->{name} eq 'document';
+                screen($state)->{note} = "Canceled. The app did not finish loading the $label.";
+                screen($state)->{activity} = undef;
+            },
+        );
+        screen($state)->{activity} = $entry;
+    };
+    if ($state->{docs_notice}) {
+        $run->();
+        return;
+    }
+    ask($state,
+        plan => sub { 1 },
+        question => sub {
+            return {
+                title => "Load $label from Thunderstore?",
+                action => 'Load',
+                text => [
+                    "Thunderstore will see that you asked for the $label of $mod version $version.",
+                    'The app does not save this text after it closes.',
+                    'Cancel is selected first.',
+                ],
+            };
+        },
+        run => sub {
+            $state->{docs_notice} = 1;
+            $run->();
+        },
+        canceled => "Canceled. The app did not load the $label.",
+    );
+}
+
 sub detail_action_items {
     my ($state, $row) = @_;
     my $mod = $row->{package}{full_name};
@@ -6646,6 +6912,33 @@ sub detail_action_items {
     }
     push @items, { id => 'copies', text => 'Open saved copies of this mod',
         run => sub { go_to($state, 'copies') } };
+
+    if ($row->{installed}) {
+        push @items, {
+            id => 'readme local', text => 'Open the installed README',
+            run => sub { show_local_mod_document($state, $row, 'readme') },
+        };
+        push @items, {
+            id => 'changelog local', text => 'Open the installed changelog',
+            run => sub { show_local_mod_document($state, $row, 'changelog') },
+        };
+    }
+    unless ($row->{local}) {
+        push @items, {
+            id => 'readme thunderstore', text => 'Load README from Thunderstore',
+            run => sub {
+                eval { start_thunderstore_document($state, $row, 'readme'); 1 }
+                    or $state->{message} = clean($@);
+            },
+        };
+        push @items, {
+            id => 'changelog thunderstore', text => 'Load changelog from Thunderstore',
+            run => sub {
+                eval { start_thunderstore_document($state, $row, 'changelog'); 1 }
+                    or $state->{message} = clean($@);
+            },
+        };
+    }
     return @items;
 }
 
