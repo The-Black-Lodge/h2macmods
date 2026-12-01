@@ -95,6 +95,10 @@ The app keeps a checked copy of the installed release, its notices, and the LGPL
 
 **Remove** replaces a known h2macos library with the right original. Mods, settings, saves, and backups stay. If Steam already restored the original, the app keeps it and can remove only a recognized extra `.orig.dylib` that has a checked backup. Unknown files are not removed.
 
+Setup shows a reason when an h2macos action is not available. Open **Read the steps for the Steam file check** for offline Steam menu steps. The app does not open a `steam://validate` link. After you select that Steam is done, the app checks the game files again and can offer repair if Steam removed h2macos.
+
+If macOS shows **Possible malware, Paste blocked** for an install command from the official page, make sure that the command is from that page. Select **Paste Anyway** only if you trust the command. If macOS shows **Malware Detected, Paste Blocked**, stop and report the problem. Do not bypass **Malware Detected**.
+
 ## Read the list
 
 The list shows installed mods first. A green name and a ✓ show that a mod is enabled. A dim name and a ○ show that a mod is disabled. A `!` shows that the folders of a mod need attention. A `-` shows that a mod was removed outside the app.

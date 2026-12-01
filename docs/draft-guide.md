@@ -73,6 +73,17 @@ The renamed original stays. Only the active h2macos library changes.
 
 Mods, settings, and saves stay. If Steam already restored the original library, the app can remove only the extra renamed copy.
 
+### Steam file check
+
+1. Open **Setup** or **Troubleshooting**.
+2. Select **Read the steps for the Steam file check**.
+3. Follow the Steam menu steps in the app. Do not use a Steam link from this app.
+4. When Steam finishes, select **Steam is done. Check the game files again**.
+
+Steam can remove h2macos during the check. After the new file check, the app can say that you need to install or repair h2macos.
+
+If macOS shows **Possible malware, Paste blocked** for a command from the official page, make sure that the command is from that page. Select **Paste Anyway** only if you trust the command. If macOS shows **Malware Detected, Paste Blocked**, stop and report the problem. Do not bypass **Malware Detected**.
+
 ## 4. Operation
 
 ### Move between screens

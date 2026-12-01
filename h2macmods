@@ -158,6 +158,7 @@ my %SCREENS = (
     details         => 'Mod details',
     updates         => 'Updates',
     setup           => 'Setup',
+    steam_steps     => 'Steam file check',
     troubleshooting => 'Troubleshooting',
     copies          => 'Saved mod copies',
     copy_details    => 'Saved copy',
@@ -2744,6 +2745,64 @@ sub describe_h2macos {
     return 'not examined';
 }
 
+# Offline Steam file check steps (GAME-10, DOC-04). Never includes steam://validate.
+sub steam_file_check_steps {
+    return (
+        'Close Hades II.',
+        'Open Steam.',
+        'Open the properties of Hades II.',
+        'Select Installed Files.',
+        'Select Verify integrity of game files.',
+        'Wait until Steam finishes. Steam can remove h2macos during this check.',
+        'Return to this app. Select that Steam is done, and then check the game files again.',
+    );
+}
+
+# Why each h2macos Setup action is available, or a short reason it is not.
+# Returns { install|update|repair|remove => { ok => 0|1, reason => ... } }.
+sub h2macos_setup_actions {
+    my ($state) = @_;
+    my $unavailable = sub {
+        my ($reason) = @_;
+        return { map { $_ => { ok => 0, reason => $reason } } qw(install update repair remove) };
+    };
+    return $unavailable->('Find Hades II first.') unless $state->{game};
+    my $libs = $state->{libraries};
+    return $unavailable->('Examine the game libraries first.') unless $libs;
+    my $state_name = $libs->{state} || '';
+    my %out = (
+        install => { ok => 0, reason => 'h2macos is already installed.' },
+        update  => { ok => 0, reason => 'Install h2macos before you update it.' },
+        repair  => { ok => 0, reason => 'h2macos does not need repair.' },
+        remove  => { ok => 0, reason => 'h2macos is not installed.' },
+    );
+    if ($state_name eq 'unknown' || ($state_name eq 'needs_repair' && !$libs->{can_change})
+        || $state_name eq 'cannot_tell') {
+        my $reason = $libs->{reason} || 'The game libraries are not clear. The app will not change them.';
+        return $unavailable->($reason);
+    }
+    if ($state_name eq 'not_installed') {
+        $out{install} = { ok => 1, reason => '' };
+        if (($libs->{orig}{kind} || '') eq 'right_original') {
+            $out{remove} = { ok => 1, reason => '' };    # clear extra .orig after Steam restore
+        }
+    }
+    elsif ($state_name eq 'installed') {
+        $out{update} = { ok => 1, reason => '' };
+        $out{remove} = { ok => 1, reason => '' };
+        $out{install}{reason} = 'h2macos is already installed.';
+    }
+    elsif ($state_name eq 'needs_repair' && $libs->{can_change}) {
+        $out{repair} = { ok => 1, reason => '' };
+        $out{remove}{reason} = 'Repair h2macos before you remove it.';
+        $out{install}{reason} = 'Repair h2macos before you install again.';
+    }
+    elsif (($libs->{status} || '') eq 'changed') {
+        return $unavailable->($libs->{reason} || 'The active library is missing.');
+    }
+    return \%out;
+}
+
 # Examines the two library files as a background task. Read-only.
 sub start_library_examine {
     my ($state, %options) = @_;
@@ -3302,15 +3361,32 @@ sub start_game_file_check {
             my $when = POSIX::strftime('%Y-%m-%d %H:%M UTC', gmtime($result->{checked} || time));
             if (($result->{status} || '') eq 'intact') {
                 $state->{message} = "The game files match the Steam manifest. Last full check: $when.";
+                # After a Steam check, h2macos may need repair if Steam restored the original.
+                if ($state->{after_steam_check}) {
+                    delete $state->{after_steam_check};
+                    start_library_examine($state, done => sub {
+                        my ($libs) = @_;
+                        if (($libs->{state} || '') eq 'needs_repair' && $libs->{can_change}) {
+                            $state->{message} = clean($state->{message} . ' h2macos needs repair. Open Setup to repair it.');
+                        }
+                        elsif (($libs->{state} || '') eq 'not_installed') {
+                            $state->{message} = clean($state->{message}
+                                . ' Steam may have removed h2macos. Open Setup to install it again.');
+                        }
+                    });
+                }
             }
             elsif (($result->{status} || '') eq 'changed') {
                 my $count = @{ $result->{changed} || [] } + @{ $result->{missing} || [] };
                 $state->{message} = "The game files changed ($count). Last full check: $when. "
-                    . 'Use Steam to verify integrity of game files, then check again.';
+                    . 'Possible causes include mods, a Steam update, or a partial download. '
+                    . 'Open Setup and read the steps for the Steam file check. '
+                    . 'Do not use a Steam link from this app. After Steam finishes, select that you are done, and then check again.';
             }
             else {
                 $state->{message} = 'The app cannot tell if the game files are intact. '
-                    . clean($result->{reason} || 'The check was not complete.');
+                    . clean($result->{reason} || 'The check was not complete.')
+                    . ' Open Setup and read the steps for the Steam file check.';
             }
             $options{done}->($result) if $options{done};
         },
@@ -5833,14 +5909,49 @@ sub menu_items {
         return map { $later->(@$_) } ['app', 'h2macmods updates'], ['loader', 'h2macos updates'], ['mods', 'Mod updates'];
     }
     if ($name eq 'setup') {
+        my $actions = h2macos_setup_actions($state);
+        my $h2 = sub {
+            my ($id, $label, $run) = @_;
+            my $info = $actions->{$id} || { ok => 0, reason => $NOT_READY };
+            return $info->{ok}
+                ? { id => $id, text => $label, run => $run }
+                : { id => $id, text => $label, error => $info->{reason} || $NOT_READY };
+        };
         return game_items($state),
-            { id => 'install', text => 'Install h2macos', run => sub { ask_to_install_h2macos($state) } },
-            { id => 'update', text => 'Update h2macos', run => sub { ask_to_update_h2macos($state) } },
-            { id => 'repair', text => 'Repair h2macos', run => sub { ask_to_repair_h2macos($state) } },
-            { id => 'remove', text => 'Remove h2macos', run => sub { ask_to_remove_h2macos($state) } },
-            $later->('steps', 'Read the steps for the Steam file check'),
+            $h2->('install', 'Install h2macos', sub { ask_to_install_h2macos($state) }),
+            $h2->('update', 'Update h2macos', sub { ask_to_update_h2macos($state) }),
+            $h2->('repair', 'Repair h2macos', sub { ask_to_repair_h2macos($state) }),
+            $h2->('remove', 'Remove h2macos', sub { ask_to_remove_h2macos($state) }),
+            { id => 'steps', text => 'Read the steps for the Steam file check',
+                run => sub { go_to($state, 'steam_steps') } },
             $later->('restore', 'Restore the previous h2macmods version'),
             $later->('uninstall', 'Remove h2macmods');
+    }
+    if ($name eq 'steam_steps') {
+        my $n = 0;
+        return (
+            (map { { id => 'step ' . ++$n, text => $_ } } steam_file_check_steps()),
+            { id => 'appmgmt', text =>
+                'If macOS stops a library change: open System Settings, Privacy and Security, App Management. '
+                . 'Permit only the app that runs h2macmods. Open that app again after you change the setting. '
+                . 'An Operation not permitted error does not prove that App Management is the cause.' },
+            { id => 'paste1', text =>
+                'If macOS shows Possible malware, Paste blocked for an install command from the official page, '
+                . 'make sure that the command is from that page. Select Paste Anyway only if you trust the command.' },
+            { id => 'paste2', text =>
+                'If macOS shows Malware Detected, Paste Blocked, stop and report the problem. '
+                . 'Do not bypass Malware Detected.' },
+            { id => 'done', text => 'Steam is done. Check the game files again', run => sub {
+                $state->{after_steam_check} = 1;
+                go_back($state);
+                if ($state->{game}) {
+                    start_game_file_check($state);
+                }
+                else {
+                    $state->{message} = 'Find Hades II before the app checks the game files.';
+                }
+            } },
+        );
     }
     if ($name eq 'troubleshooting') {
         my $listed = eval { list_mod_copies($state->{data_root}) } || { copies => [], damaged => [] };
@@ -5849,8 +5960,9 @@ sub menu_items {
         my $count  = @{ $listed->{copies} };
         return ((map { $later->(@$_) } ['problems', 'See problems and changes that are not complete'],
             ['logs', 'Share logs'], ['copy', 'Copy a troubleshooting line'],
-            ['compare', 'Compare a troubleshooting line'], ['backup', 'Back up saves'],
-            ['steps', 'Read the steps for the Steam file check']),
+            ['compare', 'Compare a troubleshooting line'], ['backup', 'Back up saves']),
+            { id => 'steps', text => 'Read the steps for the Steam file check',
+                run => sub { go_to($state, 'steam_steps') } },
             { id => 'copies', text => "Saved mod copies ($count, " . format_size($bytes) . ')',
                 run => sub { go_to($state, 'copies') } },
             { id => 'clear', text => 'Clear saved lists (' . format_size(saved_lists_size($state)) . ' in use)',
