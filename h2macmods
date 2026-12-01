@@ -102,6 +102,8 @@ our %COMMANDS = (
     plutil => '/usr/bin/plutil',
     ssh_keygen => '/usr/bin/ssh-keygen',
     stty  => '/bin/stty',
+    xattr => '/usr/bin/xattr',
+    codesign => '/usr/bin/codesign',
 );
 
 # The table, left to right. Description (width 0) takes whatever space is left, or Name does if Description is
@@ -2767,6 +2769,304 @@ sub start_library_examine {
     );
 }
 
+# ---- Change the two h2macos library files: still no terminal code here ----
+
+# Folder for checked right originals, one subfolder per depot and manifest.
+sub library_originals_folder {
+    my ($data_root, $depot, $manifest) = @_;
+    die "The original library folder needs the game version.\n"
+        unless is_text($depot) && is_text($manifest);
+    private_folder($data_root);
+    private_folder("$data_root/library-originals");
+    my $path = "$data_root/library-originals/$depot-$manifest";
+    private_folder($path);
+    return $path;
+}
+
+# Copies a library file to a new path and checks the copy. Does not follow links. Never replaces an existing file.
+sub copy_library_file {
+    my ($from, $to) = @_;
+    die "A library copy already exists: $to\n" if defined file_id($to);
+    my $hash = hash_library_file($from);
+    sysopen my $in, $from, Fcntl::O_RDONLY() | Fcntl::O_NOFOLLOW() | Fcntl::O_NONBLOCK()
+        or die "Cannot open $from: $!\n";
+    binmode $in;
+    sysopen my $out, $to, Fcntl::O_WRONLY() | Fcntl::O_CREAT() | Fcntl::O_EXCL() | Fcntl::O_NOFOLLOW(), 0644
+        or die "Cannot make $to: $!\n";
+    binmode $out;
+    my $written = 0;
+    while (1) {
+        my $count = sysread $in, my ($chunk), 1024 * 1024;
+        next if !defined $count && $!{EINTR};
+        die "Cannot read $from: $!\n" unless defined $count;
+        last if !$count;
+        my $off = 0;
+        while ($off < $count) {
+            my $n = syswrite $out, $chunk, $count - $off, $off;
+            next if !defined $n && $!{EINTR};
+            die "Cannot write $to: $!\n" unless defined $n && $n > 0;
+            $off += $n;
+        }
+        $written += $count;
+    }
+    close $in;
+    close $out or die "Cannot finish $to: $!\n";
+    my $again = hash_library_file($to);
+    if ($again->{size} != $hash->{size} || $again->{sha256} ne $hash->{sha256}) {
+        unlink $to;
+        die "The copy of the game library is not correct: $to\n";
+    }
+    return $again;
+}
+
+# Saves a checked right original for this game version. Never replaces an existing saved file.
+sub save_library_original {
+    my (%args) = @_;
+    my ($data_root, $depot, $manifest, $path) = @args{qw(data_root depot manifest path)};
+    my $hash = hash_library_file($path);
+    my $folder = library_originals_folder($data_root, $depot, $manifest);
+    my $dest = "$folder/$hash->{sha256}.dylib";
+    if (defined file_id($dest)) {
+        my $have = hash_library_file($dest);
+        die "A different original is already saved for this checksum.\n"
+            unless $have->{sha256} eq $hash->{sha256} && $have->{size} eq $hash->{size};
+        return $dest;
+    }
+    copy_library_file($path, $dest);
+    return $dest;
+}
+
+# Quarantine xattr value, or '' if none, or undef if it cannot be read. Never removes quarantine.
+sub library_quarantine {
+    my ($path) = @_;
+    my $pid = open my $xattr, '-|';
+    return unless defined $pid;
+    if (!$pid) {
+        open STDERR, '>', '/dev/null';
+        exec $COMMANDS{xattr}, '-p', 'com.apple.quarantine', $path or POSIX::_exit(127);
+    }
+    local $/;
+    my $value = <$xattr>;
+    close $xattr;
+    my $code = $? >> 8;
+    return '' if $code == 1;    # attribute missing
+    return unless $code == 0 && defined $value;
+    chomp $value;
+    return $value;
+}
+
+# codesign --verify result: ok, failed, or missing.
+sub library_signature_status {
+    my ($path) = @_;
+    my $pid = open my $codesign, '-|';
+    return 'missing' unless defined $pid;
+    if (!$pid) {
+        open STDERR, '>', '/dev/null';
+        exec $COMMANDS{codesign}, '--verify', '--verbose=2', $path or POSIX::_exit(127);
+    }
+    local $/;
+    <$codesign>;
+    close $codesign;
+    my $code = $? >> 8;
+    return 'ok' if $code == 0;
+    return 'failed';
+}
+
+# Post-change checks for both library files (LOAD-12). Dies if a check fails.
+sub verify_library_change {
+    my (%args) = @_;
+    my ($app, $library, $depot, $manifest, $tested, $expect_state) = @args{qw(
+        app library depot manifest tested expect_state
+    )};
+    my $ready = read_game($library) or die "Hades II is not in its Steam library now.\n";
+    die "The location or version of Hades II changed. Check it again.\n"
+        unless $ready->{app} eq $app && "$ready->{depot}" eq "$depot" && "$ready->{manifest}" eq "$manifest";
+    if (my $why = game_busy($ready)) { die "$why\n" }
+    stop_if_game_open();
+    my $active = game_file_path($app, $LIBRARY_REL);
+    my $orig   = game_file_path($app, $LIBRARY_ORIG_REL);
+    for my $path ($active, grep { -e $_ || -l $_ } $orig) {
+        die "The game library is a link: $path\n" if -l $path;
+        die "The game library is not a file: $path\n" unless -f $path;
+        my $sig = library_signature_status($path);
+        die "The signature of the game library is not correct: $path\n" if $sig eq 'failed';
+        die "The app cannot check the signature of $path.\n" if $sig eq 'missing';
+        # Quarantine is reported, never removed.
+        library_quarantine($path);
+    }
+    my $libs = examine_game_libraries(
+        app => $app, library => $library, depot => $depot, manifest => $manifest,
+        tested => $tested, local_dylib_sha256 => $args{local_dylib_sha256},
+    );
+    die clean($libs->{reason} || 'The game libraries are not in the expected state.') . "\n"
+        unless ($libs->{state} || '') eq $expect_state;
+    return $libs;
+}
+
+# Builds a plan to change only the two approved library files. %args:
+#   action => install | update | remove
+#   game, data_root, tested, new_dylib (path to checked h2macos file for install/update)
+#   local_dylib_sha256 => optional
+# Returns a plan for run_change, plus where => the lock/staging where-hash.
+# Does not change any file except copies into a new staging folder and LOAD-04 saves.
+sub plan_library_change {
+    my (%args) = @_;
+    my ($action, $game, $data_root, $tested, $new_dylib)
+        = @args{qw(action game data_root tested new_dylib)};
+    die "The library change action is not known.\n" unless ($action || '') =~ /\A(?:install|update|remove)\z/;
+    die "The library change needs the game location.\n" unless $game && $data_root;
+    my ($app, $library, $depot, $manifest) = @$game{qw(app library depot manifest)};
+    check_game_ready($game);
+
+    my $library_root = File::Basename::dirname(game_file_path($app, $LIBRARY_REL));
+    die "The Frameworks folder is missing.\n" unless -d $library_root && !-l $library_root;
+    my $where = {
+        data_root => $data_root, root => $library_root, library_root => $library_root,
+        wait => $args{wait},
+    };
+    my $exam = examine_game_libraries(
+        app => $app, library => $library, depot => $depot, manifest => $manifest,
+        tested => $tested, local_dylib_sha256 => $args{local_dylib_sha256},
+    );
+    die clean($exam->{reason} || 'The app cannot change these game libraries.') . "\n"
+        unless $exam->{can_change};
+
+    my $active = game_file_path($app, $LIBRARY_REL);
+    my $orig   = game_file_path($app, $LIBRARY_ORIG_REL);
+    my $staging = new_staging($where);
+    my (@moves, $space, $expect_state, $describe);
+
+    if ($action eq 'install') {
+        die "h2macos is already installed.\n" unless ($exam->{state} || '') eq 'not_installed';
+        die "The new h2macos library is missing.\n" unless defined $new_dylib && -f $new_dylib && !-l $new_dylib;
+        my $new_hash = hash_library_file($new_dylib);
+        my $known = known_dylib_versions($tested, $args{local_dylib_sha256});
+        die "The new file is not a known h2macos library.\n" unless $known->{ $new_hash->{sha256} };
+        save_library_original(data_root => $data_root, depot => $depot, manifest => $manifest, path => $active);
+        my $staged_new = "$staging/new.dylib";
+        my $staged_prev = "$staging/previous.dylib";
+        copy_library_file($new_dylib, $staged_new);
+        copy_library_file($active, $staged_prev);
+        if (($exam->{orig}{kind} || '') ne 'right_original') {
+            my $staged_orig = "$staging/orig.dylib";
+            copy_library_file($active, $staged_orig);
+            push @moves, [$staged_orig, $orig, hash_files({ item => $staged_orig })];
+        }
+        push @moves, {
+            type => 'replace', from => $staged_new, to => $active,
+            previous => file_id($active), previous_path => $staged_prev,
+            files => hash_files({ item => $staged_prev }),
+        };
+        $space = (-s $staged_new) + (-s $staged_prev) + 1024;
+        $expect_state = 'installed';
+        $describe = 'Install h2macos over the right original library';
+    }
+    elsif ($action eq 'update') {
+        die "h2macos is not installed.\n" unless ($exam->{state} || '') eq 'installed';
+        die "The new h2macos library is missing.\n" unless defined $new_dylib && -f $new_dylib && !-l $new_dylib;
+        my $new_hash = hash_library_file($new_dylib);
+        my $known = known_dylib_versions($tested, $args{local_dylib_sha256});
+        die "The new file is not a known h2macos library.\n" unless $known->{ $new_hash->{sha256} };
+        die "That h2macos library is already installed.\n" if ($exam->{active}{sha256} || '') eq $new_hash->{sha256};
+        my $staged_new = "$staging/new.dylib";
+        my $staged_prev = "$staging/previous.dylib";
+        copy_library_file($new_dylib, $staged_new);
+        copy_library_file($active, $staged_prev);
+        push @moves, {
+            type => 'replace', from => $staged_new, to => $active,
+            previous => file_id($active), previous_path => $staged_prev,
+            files => hash_files({ item => $staged_prev }),
+        };
+        $space = (-s $staged_new) + (-s $staged_prev) + 1024;
+        $expect_state = 'installed';
+        $describe = 'Update the installed h2macos library';
+    }
+    elsif ($action eq 'remove') {
+        die "h2macos is not installed.\n" unless ($exam->{state} || '') eq 'installed';
+        die "The renamed original is not the right original.\n"
+            unless ($exam->{orig}{kind} || '') eq 'right_original';
+        save_library_original(data_root => $data_root, depot => $depot, manifest => $manifest, path => $orig);
+        my $staged_new = "$staging/restore.dylib";
+        my $staged_prev = "$staging/previous.dylib";
+        copy_library_file($orig, $staged_new);
+        copy_library_file($active, $staged_prev);
+        push @moves, {
+            type => 'replace', from => $staged_new, to => $active,
+            previous => file_id($active), previous_path => $staged_prev,
+            files => hash_files({ item => $staged_prev }),
+        };
+        # Move the recognized .orig into staging for cleanup after a successful remove.
+        push @moves, [$orig, "$staging/old-orig.dylib", hash_files({ item => $orig })];
+        $space = (-s $staged_new) + (-s $staged_prev) + 1024;
+        $expect_state = 'not_installed';
+        $describe = 'Remove h2macos and restore the right original library';
+    }
+
+    my $pinned = {
+        depot => "$depot", manifest => "$manifest", app => $app, library => $library,
+        active_sha256 => hash_library_file($active)->{sha256},
+    };
+    return {
+        where   => $where,
+        staging => $staging,
+        moves   => \@moves,
+        records => {},
+        space   => $space,
+        text    => $describe,
+        check   => sub {
+            check_game_ready($game);
+            my $now = examine_game_libraries(
+                app => $app, library => $library, depot => $depot, manifest => $manifest,
+                tested => $tested, local_dylib_sha256 => $args{local_dylib_sha256},
+            );
+            die "The game libraries changed. Make a new plan.\n"
+                unless ($now->{active}{sha256} || '') eq $pinned->{active_sha256};
+            my $again = read_game($library);
+            die "Steam updated the game, or the version changed. The app did not change the new files. Make a new plan.\n"
+                unless $again && $again->{app} eq $app && "$again->{depot}" eq $pinned->{depot}
+                && "$again->{manifest}" eq $pinned->{manifest};
+        },
+        verify => sub {
+            my $libs = verify_library_change(
+                app => $app, library => $library, depot => $depot, manifest => $manifest,
+                tested => $tested, expect_state => $expect_state,
+                local_dylib_sha256 => $args{local_dylib_sha256},
+            );
+            return $libs;
+        },
+        expect_state => $expect_state,
+        exam => $exam,
+    };
+}
+
+# Recovers an interrupted library change. If Steam changed the game version, stops without touching new files.
+sub recover_library_change {
+    my ($where, $game, $retry) = @_;
+    my $change = eval { open_change($where->{data_root}) };
+    return if !$change && !$@;
+    die $@ if $@;
+    return unless $change;
+    if ($game) {
+        my $again = eval { read_game($game->{library}) };
+        if (!$again || $again->{app} ne $game->{app}
+            || "$again->{depot}" ne "$game->{depot}" || "$again->{manifest}" ne "$game->{manifest}") {
+            eval {
+                save_change($where->{data_root}, {
+                    %$change, state => 'stuck',
+                    problem => 'Steam updated the game, or the version changed. '
+                        . "The app did not change the new files. Make a new plan.\n",
+                }) for 1, 2;
+            };
+            return {
+                status => 'unfinished',
+                message => 'Steam updated the game, or the version changed. The app did not change the new files. Make a new plan.',
+                kept => [],
+            };
+        }
+    }
+    return recover_change($where, $retry);
+}
+
 # Starts a full game file check as a background task. Used before install/repair, after updates, and from Setup.
 sub start_game_file_check {
     my ($state, %options) = @_;
@@ -3918,6 +4218,11 @@ sub finish_change {
         for my $step (grep { $_->{type} eq 'move' && inside($_->{$end}, $change->{staging}) } @{ $change->{steps} }) {
             push @kept, $step->{$end} if !discard($change->{staging}, $step->{$end}, $step->{files});
         }
+        for my $step (grep { $_->{type} eq 'replace' } @{ $change->{steps} }) {
+            my $path = $status eq 'complete' ? $step->{previous_path} : $step->{from};
+            push @kept, $path if $path && inside($path, $change->{staging})
+                && !discard($change->{staging}, $path, $step->{files});
+        }
         # Staging can be next to the mods, not only under the private data folder.
         remove_empty_folders(File::Basename::dirname($change->{staging}), $change->{staging});
         save_change($data_root, { state => 'none' });
@@ -3957,11 +4262,30 @@ sub put_records {
     die "The app cannot save the mod records.\n" if $json->encode($now) ne $json->encode(\%records);
 }
 
+# Private staging top for library changes, on the same disk as Frameworks.
+sub library_staging_top {
+    my ($data_root, $library_root) = @_;
+    private_folder($data_root);
+    my $real = Cwd::realpath($library_root);
+    my $disk = defined $real ? (stat $real)[0] : undef;
+    die "Cannot open the Frameworks folder: $library_root\n" unless defined $disk;
+    for my $path ("$data_root/library-staging", File::Basename::dirname($real) . '/.h2macmods-lib-staging') {
+        my $parent = File::Basename::dirname($path);
+        my $parent_disk = (stat $parent)[0];
+        next unless defined $parent_disk && $parent_disk == $disk;
+        private_folder($path);
+        return $path if (stat $path)[0] == $disk;
+    }
+    die "The app cannot prepare library files on the same disk as the game.\n";
+}
+
 # Checks that a change's staging folder is private, and one that staging_folder could have made. It can be missing
 # only if $can_be_gone is set.
 sub check_staging {
     my ($where, $path, $can_be_gone) = @_;
-    my $top = staging_folder($where->{data_root}, $where->{root});
+    my $top = $where->{library_root}
+        ? library_staging_top($where->{data_root}, $where->{library_root})
+        : staging_folder($where->{data_root}, $where->{root});
     die "The staging folder is not correct.\n"
         unless is_text($path) && index($path, "$top/") == 0 && substr($path, length "$top/") =~ /\A[0-9]+-[0-9]+\z/;
     my @info = lstat $path;
@@ -3974,7 +4298,10 @@ sub check_staging {
 # Makes a new staging folder for one change.
 sub new_staging {
     my ($where) = @_;
-    my $path = sprintf '%s/%d-%d', staging_folder($where->{data_root}, $where->{root}), $$, int(Time::HiRes::time() * 1_000_000);
+    my $top = $where->{library_root}
+        ? library_staging_top($where->{data_root}, $where->{library_root})
+        : staging_folder($where->{data_root}, $where->{root});
+    my $path = sprintf '%s/%d-%d', $top, $$, int(Time::HiRes::time() * 1_000_000);
     mkdir $path, 0700 or die "Cannot make $path: $!\n";
     return $path;
 }
@@ -3992,35 +4319,82 @@ sub file_id {
     return sprintf '%s:%o', $info[1], $info[2] & 0170000;
 }
 
+# Allowed tops for a change: the mod/library root, staging, and (for libraries) Frameworks.
+sub change_tops {
+    my ($where, $staging) = @_;
+    my @tops = ($where->{root}, $staging);
+    push @tops, $where->{library_root} if $where->{library_root} && $where->{library_root} ne $where->{root};
+    return @tops;
+}
+
 # Turns the moves into steps, with the folders they need, and checks that every one can work. Nothing changes.
+# A move is [from, to, files] or a hash: { type => move|replace, from, to, files?, previous?, previous_path? }.
 sub plan_steps {
     my ($where, $staging, $moves) = @_;
     my $root = $where->{root};
     my $disk = (stat $root)[0];
+    my @tops = change_tops($where, $staging);
     my (@steps, %moved, %filled, %made, %ids);
     die "There is nothing to change.\n" unless $moves && @$moves;
-    for my $move (@$moves) {
-        my ($from, $to, $files) = @$move;
-        for my $path ($from, $to) {
-            my ($top) = grep { inside($path, $_) } $root, $staging;
-            die "A file is not in a safe location: $path\n" unless defined $top;
-            my @parts = split m{/}, substr($path, length "$top/"), -1;
-            die "A file is not in a safe location: $path\n" if grep { $_ eq '' || $_ eq '.' || $_ eq '..' } @parts;
-            # A link in the middle of a path could lead somewhere else.
-            my $at = $top;
-            for my $part (@parts[0 .. $#parts - 1]) {
-                $at .= "/$part";
-                next if $made{$at};
-                if (!lstat $at) {
-                    die "Cannot check $at: $!\n" unless $!{ENOENT};
-                    die "This file is not there: $path\n" if $path eq $from;
-                    push @steps, { type => 'folder', path => $at };
-                    $made{$at} = 1;
-                    next;
-                }
-                die "This is not a folder: $at\n" unless -d _;
-                die "A folder changed location in this plan: $at\n" if $moved{$at};
+
+    my $ensure_path = sub {
+        my ($path, $is_from) = @_;
+        my ($top) = grep { inside($path, $_) } @tops;
+        die "A file is not in a safe location: $path\n" unless defined $top;
+        my @parts = split m{/}, substr($path, length "$top/"), -1;
+        die "A file is not in a safe location: $path\n" if grep { $_ eq '' || $_ eq '.' || $_ eq '..' } @parts;
+        my $at = $top;
+        for my $part (@parts[0 .. $#parts - 1]) {
+            $at .= "/$part";
+            next if $made{$at};
+            if (!lstat $at) {
+                die "Cannot check $at: $!\n" unless $!{ENOENT};
+                die "This file is not there: $path\n" if $is_from;
+                push @steps, { type => 'folder', path => $at };
+                $made{$at} = 1;
+                next;
             }
+            die "This is not a folder: $at\n" unless -d _;
+            die "A folder changed location in this plan: $at\n" if $moved{$at};
+        }
+    };
+
+    for my $move (@$moves) {
+        my ($type, $from, $to, $files, $previous, $previous_path) = ('move');
+        if (ref $move eq 'HASH') {
+            ($type, $from, $to, $files, $previous, $previous_path)
+                = @$move{qw(type from to files previous previous_path)};
+            $type ||= 'move';
+        }
+        else {
+            ($from, $to, $files) = @$move;
+        }
+        die "A change step is not correct.\n" unless ($type eq 'move' || $type eq 'replace') && is_text($from) && is_text($to);
+        $ensure_path->($from, 1);
+        $ensure_path->($to, 0);
+        if ($type eq 'replace') {
+            die "A replace step needs the previous file in staging.\n"
+                unless is_text($previous_path) && is_text($previous);
+            $ensure_path->($previous_path, 1);
+            my $new_id = file_id($from);
+            my $old_id = file_id($to);
+            my $copy_id = file_id($previous_path);
+            die "This file is not there: $from\n" if !defined $new_id || $moved{$from} || $filled{$from};
+            die "This file is not there: $to\n" if !defined $old_id;
+            die "The previous copy is not there: $previous_path\n" unless defined $copy_id;
+            die "The active library changed before the replace step.\n" if $old_id ne $previous;
+            die "This file is in the plan more than one time: $from\n" if $ids{$new_id}++;
+            (my $parent = $to) =~ s{/[^/]+\z}{};
+            $parent =~ s{/[^/]+\z}{} until -e $parent;
+            die "These locations are not on the same disk: $from and $to\n"
+                if (lstat $from)[0] != $disk || (stat $parent)[0] != $disk || (lstat $previous_path)[0] != $disk;
+            ($moved{$from}, $filled{$to}) = (1, 1);
+            push @steps, {
+                type => 'replace', from => $from, to => $to, id => $new_id,
+                previous => $previous, previous_path => $previous_path, previous_copy => $copy_id,
+                files => $files,
+            };
+            next;
         }
         my $id = file_id($from);
         die "This file is not there: $from\n" if !defined $id || $moved{$from} || $filled{$from};
@@ -4035,10 +4409,25 @@ sub plan_steps {
     return \@steps;
 }
 
+sub rename_failure {
+    my ($from, $err) = @_;
+    my $message = "Cannot move $from: $err\n";
+    if ($err =~ /(?:Permission denied|Operation not permitted)/i) {
+        $message .= 'macOS may have stopped the change. If App Management is on, permit only the app that runs '
+            . "h2macmods. You may need to open that app again after you change the setting. "
+            . "An Operation not permitted error does not prove that App Management is the cause.\n";
+    }
+    return $message;
+}
+
 sub do_step {
     my ($step) = @_;
     if ($step->{type} eq 'folder') {
         mkdir $step->{path}, 0755 or die "Cannot make $step->{path}: $!\n";
+        return;
+    }
+    if ($step->{type} eq 'replace') {
+        replace_item(@$step{qw(from to id previous)});
         return;
     }
     move_item(@$step{qw(from to id)});
@@ -4049,8 +4438,17 @@ sub move_item {
     my ($from, $to, $id) = @_;
     die "This file changed, and the app did not move it: $from\n" if (file_id($from) || '') ne $id;
     die "A file is already there, and the app did not replace it: $to\n" if defined file_id($to);
-    rename $from, $to or die "Cannot move $from: $!\n";
+    rename $from, $to or die rename_failure($from, $!);
     die "The app cannot confirm that this file moved: $to\n" if (file_id($to) || '') ne $id;
+}
+
+# Replaces the active library in one rename so the game is never without a library file.
+sub replace_item {
+    my ($from, $to, $new_id, $old_id) = @_;
+    die "This file changed, and the app did not move it: $from\n" if (file_id($from) || '') ne $new_id;
+    die "The active library changed, and the app did not replace it: $to\n" if (file_id($to) || '') ne $old_id;
+    rename $from, $to or die rename_failure($from, $!);
+    die "The app cannot confirm that this file moved: $to\n" if (file_id($to) || '') ne $new_id;
 }
 
 # Undoes one step, if it was done. It dies with { stuck => reason } if that isn't safe.
@@ -4059,6 +4457,32 @@ sub undo_step {
     if ($step->{type} eq 'folder') {
         # If there's something in it, keep it.
         rmdir $step->{path} if -d $step->{path} && !-l $step->{path};
+        return;
+    }
+    if ($step->{type} eq 'replace') {
+        my ($from, $to, $new_id, $old_id, $previous_path, $copy_id)
+            = @$step{qw(from to id previous previous_path previous_copy)};
+        my $at_to   = file_id($to);
+        my $at_from = file_id($from);
+        my $at_prev = file_id($previous_path);
+        # Already undone: active has the previous content identity, or the backup copy is still aside unused.
+        return if (defined $at_to && $at_to eq $copy_id)
+            || ((defined $at_to && $at_to eq $old_id) && (defined $at_prev && $at_prev eq $copy_id)
+                && (!defined $at_from || $at_from ne $new_id));
+        die { stuck => "The previous library copy is missing at $previous_path. The app kept all the files.\n" }
+            unless defined $at_prev && $at_prev eq $copy_id;
+        die { stuck => "Something is in the way: $from. The app kept all the files.\n" }
+            if defined $at_from && $at_from ne $new_id;
+        if (defined $at_to && $at_to eq $new_id) {
+            # Move the new file back to staging, then put the previous active file back.
+            if (!defined $at_from) {
+                rename $to, $from or die { stuck => rename_failure($to, $!) };
+            }
+            die { stuck => "Something is in the way of the previous library: $to\n" } if defined file_id($to);
+            rename $previous_path, $to or die { stuck => rename_failure($previous_path, $!) };
+            die { stuck => "The app cannot put the previous library back at $to.\n" }
+                if (file_id($to) || '') ne $copy_id;
+        }
         return;
     }
     my ($from, $to, $id) = @$step{qw(from to id)};
@@ -4073,7 +4497,20 @@ sub undo_step {
 # Checks that every item is in its place.
 sub check_steps {
     my ($steps, $end) = @_;
-    for my $step (grep { $_->{type} eq 'move' } @$steps) {
+    for my $step (grep { $_->{type} eq 'move' || $_->{type} eq 'replace' } @$steps) {
+        if ($step->{type} eq 'replace') {
+            if ($end eq 'to') {
+                die "This file is not in the correct location: $step->{to}\n"
+                    if (file_id($step->{to}) || '') ne $step->{id};
+            }
+            else {
+                # Never replaced: still the original active id. After undo: the staging copy.
+                my $at = file_id($step->{to}) || '';
+                die "This file is not in the correct location: $step->{to}\n"
+                    unless $at eq $step->{previous} || $at eq $step->{previous_copy};
+            }
+            next;
+        }
         die "This file is not in the correct location: $step->{$end}\n" if (file_id($step->{$end}) || '') ne $step->{id};
     }
 }

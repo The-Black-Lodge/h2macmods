@@ -77,6 +77,12 @@ A h2macos library is recognized only by a checksum from the signed list. An old 
 
 The landing screen shows the short result: not examined, not installed, a version, needs repair, unknown files, or cannot tell.
 
+### Change the game libraries
+
+The app can change only the two approved library files. It records each step before it runs. It copies a new file into `Frameworks` under a temporary name, checks it, and uses Perl `rename` so the active library is never missing. It saves each right original under the app data folder for that exact game version and never replaces a saved original.
+
+If a step fails or the app stops, it undoes safe changes. If Steam updated the game, the app does not change the new files and asks for a new plan. If macOS stops a change, the app undoes what it can and explains the step. An Operation not permitted error does not prove that App Management is the cause. After a complete change, the app checks both library files, their signatures, quarantine status, and the game version before it shows the new h2macos state. Install, update, and remove actions that use this system are not finished in the interface yet.
+
 ## Read the list
 
 The list shows installed mods first. A green name and a ✓ show that a mod is enabled. A dim name and a ○ show that a mod is disabled. A `!` shows that the folders of a mod need attention. A `-` shows that a mod was removed outside the app.

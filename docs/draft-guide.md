@@ -38,7 +38,7 @@ The result is **intact** when the active library is the right original, or when 
 
 ### Install h2macos
 
-The installation text is not ready. Examine the game libraries first.
+The installation text is not ready. Examine the game libraries first. When installation is available, the app shows each file change with Cancel selected.
 
 ## 4. Operation
 
