@@ -28,6 +28,15 @@ You need an Apple silicon Mac with macOS 13.3 or later. You need the Steam versi
 4. Hell2Modding is never installed as a mod. A disabled needed mod is listed so you can confirm enabling it.
 5. Thunderstore download from Browse is not connected yet. A prepared package set can be applied as one change, with undo if a later step fails.
 
+### Update an installed mod
+
+1. Close Hades II. Finish any change that is not complete.
+2. Open **Installed mods**, select a mod, then **Update this mod**.
+3. Read the current and new versions. The mod stays enabled or disabled. Settings in `config/` stay in place.
+4. If Thunderstore still lists the old version, you can also download it for comparison. It is not installed. If the old version is missing, the app says so and does not guess.
+5. Read which downloads Thunderstore will see. Cancel is selected first on the confirmation.
+6. Thunderstore download for update is not connected yet. A prepared package set can be applied as one change. Changed files can be saved when records exist. Undo runs if a later step fails.
+
 ### Scan a package (maintainer)
 
 1. Download a package to a temporary folder. Treat it as untrusted.

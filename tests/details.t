@@ -67,7 +67,7 @@ ok(item('version 2.0.0'), 'lists the latest version row');
 like(text_for('need Hell2Modding-Hell2Modding'), qr/Provided by h2macos/, 'Hell2Modding is labeled');
 like(text_for('need C-Need'), qr/missing/, 'missing dependency is marked');
 ok(item('toggle') && item('toggle')->{run}, 'enabled mod can be disabled');
-ok(item('update')->{error}, 'update shows unavailable with a reason');
+ok(item('update')->{run}, 'update opens the update flow');
 ok(item('remove')->{error}, 'remove shows unavailable with a reason');
 like(text_for('page'), qr/thunderstore\.io/, 'shows the package page address');
 like(text_for('website'), qr/example\.com/, 'shows the website address');

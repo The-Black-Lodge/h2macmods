@@ -185,6 +185,7 @@ my %SCREENS = (
     problems       => 'Problems',
     remove_app     => 'Remove h2macmods',
     restore_app    => 'Restore previous h2macmods',
+    update_mod     => 'Update this mod',
 );
 
 # The keyboard help for each kind of screen.
@@ -2149,6 +2150,191 @@ sub apply_install_mods {
                 }
                 rename $from, $dest or die "Cannot install " . display_name($name) . ": $!\n";
                 push @undo, [ $dest, $from ];
+            }
+        }
+        1;
+    };
+    if (!$ok) {
+        my $err = $@;
+        for my $pair (reverse @undo) {
+            my ($now, $was) = @$pair;
+            rename $now, $was if -e $now && !-e $was;
+        }
+        die $err;
+    }
+    return { plan => $plan, moved => scalar @undo };
+}
+
+# Plans an update for an installed mod (MOD-08 update parts + MOD-10). Reuses needed-mod rules from
+# plan_install_mods. Keeps enabled/disabled in the plan. offer_old is true only when Thunderstore still lists the
+# installed version for optional comparison download.
+sub plan_update_mod {
+    my (%args) = @_;
+    die "Close Hades II before you update mods.\n" if game_running();
+    my $mod = $args{mod} or die "plan_update_mod needs a mod.\n";
+    die "Hell2Modding is provided by h2macos. It is not updated as a mod.\n" if is_hell2modding($mod);
+    my $installed = $args{mods} || {};
+    my $status = $installed->{$mod};
+    die display_name($mod) . " is not installed.\n" unless $status;
+    die display_name($mod) . " needs attention before an update. " . status_problem($status) . "\n"
+        if status_problem($status);
+    my $packages = $args{packages} || [];
+    my ($pkg) = grep { ref $_ eq 'HASH' && ($_->{full_name} || '') eq $mod } @$packages;
+    die "A mod that is not on Thunderstore cannot be updated.\n" unless $pkg;
+    my $records = $args{records} || {};
+    my ($from_version) = record_version($records->{$mod});
+    $from_version = '' unless defined $from_version;
+    my $latest = $pkg->{versions} && $pkg->{versions}[0];
+    die "The Thunderstore entry for " . display_name($mod) . " has no version.\n" unless $latest;
+    my $to_version = $latest->{version_number};
+
+    my $install = plan_install_mods(
+        mod => $mod,
+        packages => $packages,
+        mods => $installed,
+        records => $records,
+        compatibility => $args{compatibility},
+    );
+
+    my $offer_old = 0;
+    my @notes;
+    if (length $from_version) {
+        for my $ver (@{ $pkg->{versions} || [] }) {
+            next unless ref $ver eq 'HASH' && ($ver->{version_number} || '') eq $from_version;
+            $offer_old = 1;
+            last;
+        }
+        if (!$offer_old) {
+            push @notes, "The old version ($from_version) is not on Thunderstore, so the app cannot download it for comparison.";
+        }
+    }
+    else {
+        push @notes, 'The installed version is not confirmed, so the app will not treat any Thunderstore version as a match for the old files.';
+    }
+
+    my $download_old = $args{download_old} ? 1 : 0;
+    $download_old = 0 unless $offer_old;
+    my @sees = ("$mod version $to_version");
+    push @sees, "$mod version $from_version (for comparison only)" if $download_old && length $from_version;
+    for my $step (@{ $install->{steps} }) {
+        next if $step->{mod} eq $mod;
+        next unless ($step->{action} || '') =~ /install|update/;
+        push @sees, "$step->{mod} version $step->{version}";
+    }
+
+    return {
+        mod => $mod,
+        from_version => $from_version,
+        to_version => $to_version,
+        enabled => ($status eq 'off' ? 0 : 1),
+        status => $status,
+        offer_old => $offer_old,
+        download_old => $download_old,
+        notes => \@notes,
+        thunderstore_sees => \@sees,
+        steps => $install->{steps},
+        order => $install->{order},
+        bytes => $install->{bytes} + ($download_old
+            ? do {
+                my ($old) = grep { ($_->{version_number} || '') eq $from_version } @{ $pkg->{versions} || [] };
+                0 + (($old && ($old->{file_size} || $old->{downloads})) || 0);
+            }
+            : 0),
+        warnings => $install->{warnings},
+        ask_enable => $install->{ask_enable},
+        keep => $install->{keep},
+    };
+}
+
+# Applies an update from prepared package folders. Existing plugin folders move aside first so a failure can undo.
+# Config folders stay in place. Disabled mods stay under disabled/. prepared => { ModName => folder }.
+sub apply_update_mod {
+    my (%args) = @_;
+    my $plan = $args{plan} or die "apply_update_mod needs a plan.\n";
+    my $root = $args{root} or die "apply_update_mod needs a mods root.\n";
+    my $prepared = $args{prepared} || {};
+    my $data_root = $args{data_root};
+    die "Close Hades II before you update mods.\n" if game_running();
+
+    if (($args{save_copy} // 1) && $data_root) {
+        my $mod = $plan->{mod};
+        my $status = $plan->{enabled} ? 'on' : 'off';
+        my %paths = mod_paths($root, $mod, $status);
+        if (%paths) {
+            my $files = hash_files(\%paths);
+            my $record = ($args{records} || {})->{$mod} || { source => 'existing', files => {} };
+            my $comparison = compare_files($record, $files);
+            my $copy_plan = plan_mod_copies(
+                action => 'update',
+                comparison => $comparison,
+                mod => $mod,
+                version => $plan->{from_version} || 'unknown',
+                to_version => $plan->{to_version} || '',
+                new_files => $args{new_files},
+            );
+            save_mod_copy($data_root, $copy_plan, \%paths, $files) if @{ $copy_plan->{save} || [] };
+        }
+    }
+
+    my @undo;
+    my $ok = eval {
+        for my $step (@{ $plan->{steps} }) {
+            my $name = $step->{mod};
+            if (($step->{action} || '') eq 'enable') {
+                my $where = { root => $root, data_root => $data_root };
+                my $toggle = plan_toggle($where, $name, 'enable');
+                for my $move (@{ $toggle->{moves} }) {
+                    my ($from, $to) = @$move;
+                    my $parent = File::Basename::dirname($to);
+                    if (!-d $parent) {
+                        mkdir $parent, 0755 or die "Cannot make $parent: $!\n" unless $!{EEXIST};
+                    }
+                    rename $from, $to or die "Cannot enable " . display_name($name) . ": $!\n";
+                    push @undo, [ $to, $from ];
+                }
+                next;
+            }
+            next unless ($step->{action} || '') =~ /\A(?:install|update|update_enable)\z/;
+            my $src = $prepared->{$name};
+            die "The prepared package for " . display_name($name) . " is missing.\n"
+                unless defined $src && -d $src && !-l $src;
+
+            my $status = ($name eq $plan->{mod})
+                ? ($plan->{enabled} ? 'on' : 'off')
+                : (($args{mods} || {})->{$name} || 'on');
+            # New needed mods install enabled. Updates of the primary mod keep its state.
+            $status = 'on' if ($step->{action} || '') eq 'install';
+            my $base = $status eq 'off' ? "$root/disabled" : $root;
+
+            for my $part (qw(plugins plugins_data)) {
+                my $from = "$src/$part/$name";
+                next unless -e $from;
+                die "Refusing to install over a link: $from\n" if -l $from;
+                my $dest = "$base/$part/$name";
+                my $parent = "$base/$part";
+                if (!-d $parent) {
+                    mkdir $parent, 0755 or die "Cannot make $parent: $!\n" unless $!{EEXIST};
+                }
+                if (-e $dest || -l $dest) {
+                    die "Refusing to replace a link: $dest\n" if -l $dest;
+                    my $aside = "$src/.aside-$part-$name";
+                    die "Aside path already exists: $aside\n" if -e $aside || -l $aside;
+                    rename $dest, $aside or die "Cannot move aside " . display_name($name) . ": $!\n";
+                    push @undo, [ $aside, $dest ];
+                }
+                rename $from, $dest or die "Cannot update " . display_name($name) . ": $!\n";
+                push @undo, [ $dest, $from ];
+            }
+            # Settings stay. Do not move package config over an existing config folder.
+            my $cfg_from = "$src/config/$name";
+            my $cfg_dest = "$base/config/$name";
+            if (-e $cfg_from && !-l $cfg_from && !-e $cfg_dest && !-l $cfg_dest) {
+                my $parent = "$base/config";
+                if (!-d $parent) {
+                    mkdir $parent, 0755 or die "Cannot make $parent: $!\n" unless $!{EEXIST};
+                }
+                rename $cfg_from, $cfg_dest or die "Cannot install config for " . display_name($name) . ": $!\n";
+                push @undo, [ $cfg_dest, $cfg_from ];
             }
         }
         1;
@@ -9091,6 +9277,9 @@ sub menu_items {
     if ($name eq 'restore_app') {
         return restore_app_items($state);
     }
+    if ($name eq 'update_mod') {
+        return update_mod_items($state);
+    }
     if ($name eq 'line_preview') {
         return line_preview_items($state);
     }
@@ -9600,7 +9789,11 @@ sub detail_action_items {
             text => $row->{off} ? 'Enable this mod' : 'Disable this mod',
             run  => sub { ask_to_toggle($state, $mod, $row->{off} ? 'enable' : 'disable') },
         };
-        push @items, { id => 'update', text => 'Update this mod', error => $NOT_READY };
+        push @items, {
+            id => 'update',
+            text => 'Update this mod',
+            run => sub { open_update_mod($state, $mod) },
+        };
         push @items, { id => 'remove', text => 'Remove this mod', error => $NOT_READY };
     }
     else {
@@ -10732,6 +10925,129 @@ sub ask_to_install_mod {
                 . 'Prepared local packages can be applied in tests.';
         },
         canceled => 'Canceled. The app did not install the mod.',
+    );
+}
+
+# Opens the update screen for an installed mod (Installed mods → details → Update).
+sub open_update_mod {
+    my ($state, $mod) = @_;
+    go_to($state, 'update_mod', options => {
+        mod => $mod,
+        download_old => 0,
+    });
+}
+
+sub update_mod_items {
+    my ($state) = @_;
+    my $screen = screen($state);
+    my $opts = $screen->{options} || {};
+    my $mod = $opts->{mod} or return { id => 'error', text => 'No mod was selected for update.' };
+    my @packages = map { $_->{package} } grep { $_->{package} && !$_->{local} } @{ $state->{all} || [] };
+    my $plan = eval {
+        plan_update_mod(
+            mod => $mod,
+            packages => \@packages,
+            mods => $state->{mods} || {},
+            records => $state->{records} || {},
+            compatibility => ($state->{info}{compatibility} || {})->{data},
+            download_old => $opts->{download_old},
+        );
+    };
+    if (!$plan) {
+        return { id => 'error', text => clean($@) };
+    }
+    my @items = (
+        { id => 'versions', text => "Current: "
+            . ($plan->{from_version} || 'unknown')
+            . '. New: '
+            . ($plan->{to_version} || 'unknown')
+            . '.' },
+        { id => 'state', text => $plan->{enabled}
+            ? 'This mod stays enabled after the update. Settings in config/ stay in place.'
+            : 'This mod stays disabled after the update. Settings in config/ stay in place.' },
+    );
+    if ($plan->{offer_old}) {
+        push @items, {
+            id => 'compare',
+            text => ($opts->{download_old} ? '[x]' : '[ ]')
+                . ' Also download the old version for comparison (not installed)',
+            run => sub { $opts->{download_old} = !$opts->{download_old} },
+        };
+    }
+    push @items, { id => "note $_", text => $_ } for @{ $plan->{notes} || [] };
+    push @items, { id => 'sees_header', text => 'Thunderstore will see downloads of:' };
+    push @items, { id => "sees $_", text => "  $_" } for @{ $plan->{thunderstore_sees} || [] };
+    if (@{ $plan->{steps} || [] }) {
+        push @items, { id => 'steps_header', text => 'The app will change:' };
+        push @items, {
+            id => "step $_->{mod}",
+            text => "  $_->{label}: $_->{action} $_->{version}",
+        } for @{ $plan->{steps} };
+    }
+    push @items, { id => "warn $_", text => "Warning: $_" } for @{ $plan->{warnings} || [] };
+    push @items, {
+        id => 'confirm',
+        text => 'Update this mod',
+        run => sub { ask_to_update_mod($state, $opts) },
+    };
+    return @items;
+}
+
+sub ask_to_update_mod {
+    my ($state, $opts) = @_;
+    my $mod = $opts->{mod};
+    ask($state,
+        plan => sub {
+            die "Close Hades II before you update mods.\n" if game_running();
+            die "Finish or undo the earlier change before you update mods.\n"
+                if $state->{change} || $state->{changing};
+            my @packages = map { $_->{package} } grep { $_->{package} && !$_->{local} } @{ $state->{all} || [] };
+            return plan_update_mod(
+                mod => $mod,
+                packages => \@packages,
+                mods => $state->{mods} || {},
+                records => $state->{records} || {},
+                compatibility => ($state->{info}{compatibility} || {})->{data},
+                download_old => $opts->{download_old},
+            );
+        },
+        question => sub {
+            my ($plan) = @_;
+            my $mb = sprintf '%.1f', ($plan->{bytes} || 0) / (1024 * 1024);
+            return {
+                title => 'Update ' . display_name($mod) . '?',
+                action => 'Update',
+                text => [
+                    "Current version: "
+                        . ($plan->{from_version} || 'unknown')
+                        . ". New version: "
+                        . ($plan->{to_version} || 'unknown')
+                        . '.',
+                    $plan->{enabled}
+                        ? 'The mod stays enabled. Settings stay in place.'
+                        : 'The mod stays disabled. Settings stay in place.',
+                    'Thunderstore will see downloads of:',
+                    (map { "- $_" } @{ $plan->{thunderstore_sees} || [] }),
+                    "Total download size: about $mb MiB (from the package list).",
+                    (@{ $plan->{ask_enable} } ? (
+                        'These disabled mods would be enabled: '
+                            . join(', ', map { display_name($_) } @{ $plan->{ask_enable} }) . '.'
+                    ) : ()),
+                    (@{ $plan->{notes} } ? (@{ $plan->{notes} }) : ()),
+                    (@{ $plan->{warnings} } ? ('Warnings:', map { "- $_" } @{ $plan->{warnings} }) : ()),
+                    'Changed and added files are saved before the change when a prepared update runs.',
+                    'Cancel is selected first.',
+                ],
+            };
+        },
+        run => sub {
+            my ($plan) = @_;
+            $state->{message}
+                = 'Downloading packages for update is not connected to Thunderstore in this build. '
+                . 'The plan listed ' . scalar(@{ $plan->{steps} }) . ' change(s). '
+                . 'Prepared local packages can be applied in tests.';
+        },
+        canceled => 'Canceled. The app did not update the mod.',
     );
 }
 
