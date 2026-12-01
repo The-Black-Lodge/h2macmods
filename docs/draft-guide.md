@@ -72,6 +72,16 @@ If there is a saved list, the app uses it. Landing shows the date and time of th
 
 If the app cannot find the age of a list, check the clock on your Mac. Then push r.
 
+### Check the game files
+
+1. Close Hades II.
+2. Open **Setup** and select **Check the game files**.
+3. Wait until the check is complete. The app shows progress when it knows the total.
+
+**Intact** means the files match the Steam manifest for this version. **Changed** means some files do not match. **Cannot tell** means the app could not complete a reliable check. A size-only check is never intact.
+
+If files changed, use Steam: right-click the game > **Properties…** > **Installed Files** > **Verify integrity of game files**. When Steam is done, run the check in the app again.
+
 ### The app does not change a mod
 
 If Hades II is open, close it. Then try again.

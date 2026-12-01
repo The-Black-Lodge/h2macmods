@@ -13,6 +13,7 @@ BEGIN {
 
 use Compress::Raw::Zlib ();
 use Cwd ();
+use Digest::CRC ();
 use Digest::SHA ();
 use Fcntl ();
 use File::Basename ();
@@ -2005,6 +2006,456 @@ sub game_busy {
     return;
 }
 
+# ---- Game file checks: no terminal code here ----
+
+# Steam depot manifests (unofficial format). Markers from SteamKit; Valve can change them at any time.
+my $MANIFEST_PAYLOAD   = 0x71F617D0;
+my $MANIFEST_METADATA  = 0x1F4812BE;
+my $MANIFEST_SIGNATURE = 0x1B81B817;
+my $MANIFEST_END       = 0x32C415AB;
+my $MANIFEST_OLD       = 0x16349781;
+my $MAX_DEPOT_MANIFEST = 32 * 1024 * 1024;
+my $FLAG_USER_CONFIG   = 1;
+my $FLAG_VERSIONED_CFG = 2;
+my $FLAG_DIRECTORY     = 64;
+my $FLAG_SYMLINK       = 512;
+my $ZERO_SHA1          = "\0" x 20;
+
+# Path to the cached manifest for these exact IDs. Never pick a different or newer file.
+sub depot_manifest_path {
+    my ($depot, $manifest, $library) = @_;
+    die "The depot or manifest ID is not clear.\n"
+        unless is_text($depot) && $depot =~ /\A[1-9][0-9]{0,11}\z/
+        && is_text($manifest) && $manifest =~ /\A[1-9][0-9]{0,19}\z/;
+    my $name = $depot . '_' . $manifest . '.manifest';
+    for my $folder (grep { defined && length } "$STEAM_ROOT/depotcache", (defined $library ? "$library/depotcache" : ())) {
+        my $path = "$folder/$name";
+        return $path if -f $path && !-l $path;
+    }
+    return "$STEAM_ROOT/depotcache/$name";
+}
+
+# Reads a little-endian unsigned 32-bit value, or dies.
+sub read_u32 {
+    my ($bytes, $pos) = @_;
+    die "The Steam manifest is incomplete.\n" if $$pos + 4 > length $bytes;
+    my $value = unpack 'V', substr $bytes, $$pos, 4;
+    $$pos += 4;
+    return $value;
+}
+
+# Reads a protobuf varint from $bytes at $$pos.
+sub read_varint {
+    my ($bytes, $pos) = @_;
+    my ($value, $shift) = (0, 0);
+    while (1) {
+        die "The Steam manifest is incomplete.\n" if $$pos >= length $bytes;
+        my $byte = ord substr $bytes, $$pos, 1;
+        $$pos++;
+        $value |= ($byte & 0x7f) << $shift;
+        return $value unless $byte & 0x80;
+        $shift += 7;
+        die "The Steam manifest is damaged.\n" if $shift > 63;
+    }
+}
+
+# Reads one protobuf field. Returns (field_number, wire_type, value). Value is an integer or a byte string.
+sub read_protobuf_field {
+    my ($bytes, $pos) = @_;
+    my $tag = read_varint($bytes, $pos);
+    my ($field, $wire) = ($tag >> 3, $tag & 7);
+    if ($wire == 0) { return ($field, $wire, read_varint($bytes, $pos)) }
+    if ($wire == 2) {
+        my $len = read_varint($bytes, $pos);
+        die "The Steam manifest is incomplete.\n" if $$pos + $len > length $bytes;
+        my $data = substr $bytes, $$pos, $len;
+        $$pos += $len;
+        return ($field, $wire, $data);
+    }
+    if ($wire == 5) {
+        die "The Steam manifest is incomplete.\n" if $$pos + 4 > length $bytes;
+        my $value = unpack 'V', substr $bytes, $$pos, 4;
+        $$pos += 4;
+        return ($field, $wire, $value);
+    }
+    if ($wire == 1) {
+        die "The Steam manifest is incomplete.\n" if $$pos + 8 > length $bytes;
+        my $value = unpack 'Q<', substr $bytes, $$pos, 8;
+        $$pos += 8;
+        return ($field, $wire, $value);
+    }
+    die "The Steam manifest uses a format that the app cannot read.\n";
+}
+
+# CRC-32 of the payload length (little-endian) followed by the payload. Matches SteamKit's clear CRC.
+sub manifest_payload_crc {
+    my ($payload) = @_;
+    my $crc = Digest::CRC->new(type => 'crc32');
+    $crc->add(pack 'V', length $payload);
+    $crc->add($payload);
+    return $crc->digest;
+}
+
+# Parses one FileMapping protobuf message into a hash, or dies.
+sub read_manifest_file {
+    my ($bytes) = @_;
+    my ($pos, %file) = (0, chunks => 0);
+    while ($pos < length $bytes) {
+        my ($field, $wire, $value) = read_protobuf_field($bytes, \$pos);
+        if    ($field == 1 && $wire == 2) { $file{path} = $value }
+        elsif ($field == 2 && $wire == 0) { $file{size} = $value }
+        elsif ($field == 3 && $wire == 0) { $file{flags} = $value }
+        elsif ($field == 4 && $wire == 2) { $file{name_hash} = $value }
+        elsif ($field == 5 && $wire == 2) { $file{hash} = $value }
+        elsif ($field == 6 && $wire == 2) { $file{chunks}++ }
+        elsif ($field == 7 && $wire == 2) { $file{link} = $value }
+        # Skip unknown fields that we already consumed.
+    }
+    return \%file;
+}
+
+# Reads the cached Steam depot manifest for these exact IDs. Returns a hash of files and metadata, or a result
+# of "cannot tell" when the format is unknown, damaged, encrypted, or for the wrong version.
+# Never uses a different or newer cached file as a substitute.
+sub read_depot_manifest {
+    my ($depot, $manifest, $library) = @_;
+    my $path = depot_manifest_path($depot, $manifest, $library);
+    my @info = lstat $path or do {
+        return { status => 'cannot tell', reason => 'The Steam manifest for this game version is not available.' }
+            if $!{ENOENT};
+        return { status => 'cannot tell', reason => "Cannot read the Steam manifest: $!" };
+    };
+    return { status => 'cannot tell', reason => 'The Steam manifest is not a file.' } unless -f _;
+    return { status => 'cannot tell', reason => 'The Steam manifest is too large.' } if $info[7] > $MAX_DEPOT_MANIFEST;
+    open my $handle, '<:raw', $path or return { status => 'cannot tell', reason => "Cannot open the Steam manifest: $!" };
+    my $got = read $handle, my ($bytes), $MAX_DEPOT_MANIFEST + 1;
+    close $handle;
+    return { status => 'cannot tell', reason => "Cannot read the Steam manifest: $!" } unless defined $got;
+    return { status => 'cannot tell', reason => 'The Steam manifest is too large.' } if $got > $MAX_DEPOT_MANIFEST;
+
+    my $pos = 0;
+    my $first = eval { read_u32($bytes, \$pos) };
+    return { status => 'cannot tell', reason => 'The Steam manifest is incomplete.' } unless defined $first;
+    return { status => 'cannot tell', reason => 'The Steam manifest uses an older format that the app cannot read.' }
+        if $first == $MANIFEST_OLD;
+    return { status => 'cannot tell', reason => 'The Steam manifest uses a format that the app cannot read.' }
+        unless $first == $MANIFEST_PAYLOAD;
+
+    my $payload_len = eval { read_u32($bytes, \$pos) };
+    return { status => 'cannot tell', reason => 'The Steam manifest is incomplete.' } unless defined $payload_len;
+    return { status => 'cannot tell', reason => 'The Steam manifest is damaged.' }
+        if $payload_len < 1 || $pos + $payload_len > length $bytes;
+    my $payload = substr $bytes, $pos, $payload_len;
+    $pos += $payload_len;
+
+    my ($meta_bytes, $saw_signature);
+    while ($pos < length $bytes) {
+        my $magic = eval { read_u32($bytes, \$pos) };
+        return { status => 'cannot tell', reason => 'The Steam manifest is incomplete.' } unless defined $magic;
+        last if $magic == $MANIFEST_END;
+        my $len = eval { read_u32($bytes, \$pos) };
+        return { status => 'cannot tell', reason => 'The Steam manifest is incomplete.' } unless defined $len;
+        return { status => 'cannot tell', reason => 'The Steam manifest is damaged.' }
+            if $len < 0 || $pos + $len > length $bytes;
+        if ($magic == $MANIFEST_METADATA) {
+            $meta_bytes = substr $bytes, $pos, $len;
+        }
+        elsif ($magic == $MANIFEST_SIGNATURE) {
+            $saw_signature = 1;
+        }
+        else {
+            return { status => 'cannot tell', reason => 'The Steam manifest uses a format that the app cannot read.' };
+        }
+        $pos += $len;
+    }
+    return { status => 'cannot tell', reason => 'The Steam manifest is incomplete.' }
+        unless defined $meta_bytes && $saw_signature && $pos == length $bytes;
+
+    my ($meta_pos, %meta) = (0);
+    while ($meta_pos < length $meta_bytes) {
+        my ($field, $wire, $value) = eval { read_protobuf_field($meta_bytes, \$meta_pos) };
+        return { status => 'cannot tell', reason => clean($@) || 'The Steam manifest is damaged.' } unless defined $field;
+        next unless $wire == 0;
+        $meta{depot}     = $value if $field == 1;
+        $meta{manifest}  = $value if $field == 2;
+        $meta{created}   = $value if $field == 3;
+        $meta{encrypted} = $value if $field == 4;
+        $meta{size}      = $value if $field == 5;
+        $meta{crc_clear} = $value if $field == 9;
+    }
+    return { status => 'cannot tell', reason => 'The Steam manifest is for a different game version.' }
+        unless defined $meta{depot} && defined $meta{manifest}
+        && "$meta{depot}" eq "$depot" && "$meta{manifest}" eq "$manifest";
+    return { status => 'cannot tell', reason => 'The Steam manifest has encrypted file names.' } if $meta{encrypted};
+    return { status => 'cannot tell', reason => 'The Steam manifest is damaged.' }
+        unless defined $meta{crc_clear} && $meta{crc_clear} == manifest_payload_crc($payload);
+
+    my ($pay_pos, @files, %seen) = (0);
+    while ($pay_pos < length $payload) {
+        my ($field, $wire, $value) = eval { read_protobuf_field($payload, \$pay_pos) };
+        return { status => 'cannot tell', reason => clean($@) || 'The Steam manifest is damaged.' } unless defined $field;
+        next unless $field == 1 && $wire == 2;
+        my $file = eval { read_manifest_file($value) };
+        return { status => 'cannot tell', reason => clean($@) || 'The Steam manifest is damaged.' } unless $file;
+        my $raw = $file->{path};
+        return { status => 'cannot tell', reason => 'The Steam manifest has a damaged file path.' }
+            unless is_text($raw) && length $raw && $raw !~ /\0/ && $raw !~ m{(?:\A|[/\\])\.\.(?:[/\\]|\z)}
+            && $raw !~ m{\A[/\\]} && length($raw) <= 900;
+        (my $path_name = $raw) =~ tr{\\}{/};
+        return { status => 'cannot tell', reason => 'The Steam manifest has a duplicate file path.' } if $seen{$path_name}++;
+        my $flags = $file->{flags} || 0;
+        my $hash  = $file->{hash};
+        return { status => 'cannot tell', reason => 'The Steam manifest has a damaged file hash.' }
+            unless !defined $hash || length($hash) == 20;
+        push @files, {
+            path => $path_name, size => $file->{size} || 0, flags => $flags,
+            hash => $hash, link => $file->{link}, directory => ($flags & $FLAG_DIRECTORY) ? 1 : 0,
+            user_config => ($flags & ($FLAG_USER_CONFIG | $FLAG_VERSIONED_CFG)) ? 1 : 0,
+            symlink => ($flags & $FLAG_SYMLINK) ? 1 : 0,
+        };
+    }
+    return {
+        status => 'ok', depot => "$depot", manifest => "$manifest", path => $path,
+        files => \@files, size => $meta{size}, created => $meta{created},
+    };
+}
+
+# Joins the game app folder with a manifest path that uses /.
+sub game_file_path {
+    my ($app, $relative) = @_;
+    return "$app/$relative";
+}
+
+# Whether this path is ignored as a leftover (not a reason to warn).
+sub ignore_extra_game_path {
+    my ($relative) = @_;
+    return 1 if $relative =~ m{(?:\A|/)(?:Mods|modimporter)(?:/|\z)}i;
+    return 1 if $relative =~ m{(?:\A|/)\.DS_Store\z};
+    return 1 if $relative =~ m{\.orig\.dylib\z};
+    return 0;
+}
+
+# Hashes one file with SHA-1 without following links. Dies if the file changes during the read.
+sub hash_game_file {
+    my ($path, $size) = @_;
+    my @before = lstat $path or die "Cannot read $path: $!\n";
+    die "The game file is a link: $path\n" if -l _;
+    die "The game file is not a file: $path\n" unless -f _;
+    sysopen my $in, $path, Fcntl::O_RDONLY() | Fcntl::O_NOFOLLOW() | Fcntl::O_NONBLOCK() or die "Cannot open $path: $!\n";
+    binmode $in;
+    my $sha = Digest::SHA->new(1);
+    my $read = 0;
+    while (1) {
+        my $count = sysread $in, my ($chunk), 1024 * 1024;
+        next if !defined $count && $!{EINTR};
+        die "Cannot read $path: $!\n" unless defined $count;
+        last if !$count;
+        $sha->add($chunk);
+        $read += $count;
+    }
+    close $in;
+    my @after = lstat $path or die "Cannot read $path: $!\n";
+    die "$path changed during the check.\n"
+        unless $before[0] == $after[0] && $before[1] == $after[1] && $before[7] == $after[7]
+        && $before[9] == $after[9] && $before[10] == $after[10] && $read == $before[7];
+    die "$path changed during the check.\n" if defined $size && $read != $size;
+    return $sha->digest;
+}
+
+# Checks the installed game files against a parsed depot manifest.
+# %args:
+#   app, library, depot, manifest => from read_game
+#   mode     => full (size and SHA-1) or sizes (size only)
+#   report   => optional progress sub ($done, $total)
+#   data_root => where to save the last full check, optional
+# Returns { status => intact|changed|cannot tell, ... }. Discard the result if the game opens or Steam becomes busy.
+sub check_game_files {
+    my (%args) = @_;
+    my $mode = $args{mode} || 'full';
+    die "The game file check mode is not known.\n" unless $mode eq 'full' || $mode eq 'sizes';
+    my ($app, $library, $depot, $manifest) = @args{qw(app library depot manifest)};
+    die "The game file check needs the game location and version.\n"
+        unless defined $app && defined $library && defined $depot && defined $manifest;
+
+    my $now = read_game($library);
+    return { status => 'cannot tell', reason => 'Hades II is not in its Steam library now.', incomplete => 1 } unless $now;
+    return { status => 'cannot tell', reason => 'The location or version of Hades II changed.', incomplete => 1 }
+        unless $now->{app} eq $app && $now->{depot} eq $depot && $now->{manifest} eq $manifest;
+    if (my $why = game_busy($now)) {
+        return { status => 'cannot tell', reason => $why, incomplete => 1, steam_busy => 1 };
+    }
+    if (game_running()) {
+        return { status => 'cannot tell', reason => 'Close Hades II before the app checks the game files.', incomplete => 1 };
+    }
+
+    my $parsed = read_depot_manifest($depot, $manifest, $library);
+    return { status => 'cannot tell', reason => $parsed->{reason}, incomplete => 1 } unless ($parsed->{status} || '') eq 'ok';
+
+    my @expected = grep { !$_->{directory} } @{ $parsed->{files} };
+    my $total = scalar @expected;
+    my $done = 0;
+    my $report = $args{report} || sub { };
+    $report->(0, $total);
+
+    my (@changed, @missing, @errors);
+    my $saw_change = 0;
+    for my $file (@expected) {
+        if (game_running()) {
+            return { status => 'cannot tell', reason => 'Hades II opened during the check. The app discarded the result.',
+                incomplete => 1 };
+        }
+        my $path = game_file_path($app, $file->{path});
+        my @st = lstat $path;
+        if (!@st) {
+            if ($!{ENOENT}) {
+                unless ($file->{user_config}) {
+                    push @missing, $file->{path};
+                    $saw_change = 1;
+                }
+            }
+            else {
+                push @errors, clean("Cannot read $file->{path}: $!");
+            }
+            $report->(++$done, $total);
+            next;
+        }
+        if (-l _) {
+            push @changed, $file->{path} unless $file->{symlink};
+            $saw_change = 1 unless $file->{symlink};
+            $report->(++$done, $total);
+            next;
+        }
+        unless (-f _) {
+            push @changed, $file->{path};
+            $saw_change = 1;
+            $report->(++$done, $total);
+            next;
+        }
+        if ($file->{user_config}) {
+            $report->(++$done, $total);
+            next;
+        }
+        my $size = $st[7];
+        my $expect = $file->{size} || 0;
+        # Empty file with an all-zero hash: only the size must be zero.
+        my $zero_empty = $expect == 0 && defined $file->{hash} && $file->{hash} eq $ZERO_SHA1;
+        if ($size != $expect) {
+            push @changed, $file->{path};
+            $saw_change = 1;
+            $report->(++$done, $total);
+            next;
+        }
+        if ($mode eq 'full' && !$zero_empty) {
+            if (!defined $file->{hash} || length $file->{hash} != 20) {
+                push @errors, "The Steam manifest has no hash for $file->{path}.";
+                $report->(++$done, $total);
+                next;
+            }
+            my $hash = eval { hash_game_file($path, $expect) };
+            if ($@) {
+                my $error = clean($@);
+                if ($error =~ /changed during the check/) {
+                    return { status => 'cannot tell', reason => 'A game file changed during the check. The app discarded the result.',
+                        incomplete => 1 };
+                }
+                push @errors, $error;
+                $report->(++$done, $total);
+                next;
+            }
+            if ($hash ne $file->{hash}) {
+                push @changed, $file->{path};
+                $saw_change = 1;
+            }
+        }
+        $report->(++$done, $total);
+    }
+
+    # Check Steam and the game again before accepting the result.
+    if (game_running()) {
+        return { status => 'cannot tell', reason => 'Hades II opened during the check. The app discarded the result.',
+            incomplete => 1 };
+    }
+    my $again = read_game($library);
+    return { status => 'cannot tell', reason => 'The location or version of Hades II changed.', incomplete => 1 }
+        unless $again && $again->{app} eq $app && $again->{depot} eq $depot && $again->{manifest} eq $manifest;
+    if (my $why = game_busy($again)) {
+        return { status => 'cannot tell', reason => $why, incomplete => 1, steam_busy => 1 };
+    }
+
+    my $status = @errors && !$saw_change ? 'cannot tell' : $saw_change ? 'changed' : @errors ? 'cannot tell' : 'intact';
+    $status = 'changed' if $saw_change;
+    $status = 'cannot tell' if @errors && !$saw_change;
+    my $result = {
+        status => $status, mode => $mode, depot => "$depot", manifest => "$manifest",
+        checked => time, changed => \@changed, missing => \@missing, errors => \@errors,
+        files => $total, incomplete => (@errors ? 1 : 0),
+        reason => $status eq 'intact' ? ''
+            : $status eq 'changed' ? 'Some game files do not match the Steam manifest.'
+            : join(' ', @errors[0 .. ($#errors > 2 ? 2 : $#errors)]),
+    };
+    if ($mode eq 'full' && $args{data_root} && $status ne 'cannot tell') {
+        eval {
+            save_record($args{data_root}, 'game-check', 1, {
+                time => $result->{checked}, status => $status, mode => $mode,
+                depot => "$depot", manifest => "$manifest",
+                changed => scalar @changed, missing => scalar @missing,
+            });
+        };
+    }
+    return $result;
+}
+
+# The saved result of the last completed full check, or undef.
+sub last_game_check {
+    my ($data_root) = @_;
+    my $record = load_record($data_root, 'game-check', 1);
+    return unless $record->{status} =~ /^(?:ok|backup)$/ && ref $record->{data} eq 'HASH';
+    return $record->{data};
+}
+
+# Starts a full game file check as a background task. Used before install/repair, after updates, and from Setup.
+sub start_game_file_check {
+    my ($state, %options) = @_;
+    my $game = $state->{game} or do {
+        $state->{message} = 'Find Hades II before the app checks the game files.';
+        return;
+    };
+    start_activity($state,
+        text => $options{text} || 'The app is checking the Hades II files',
+        work => sub {
+            my ($report) = @_;
+            return check_game_files(
+                app => $game->{app}, library => $game->{library}, depot => $game->{depot},
+                manifest => $game->{manifest}, mode => $options{mode} || 'full',
+                data_root => $state->{data_root},
+                report => sub { my ($done, $total) = @_; $report->($done, $total) if $total },
+            );
+        },
+        done => sub {
+            my ($result) = @_;
+            $state->{game_check} = $result;
+            my $when = POSIX::strftime('%Y-%m-%d %H:%M UTC', gmtime($result->{checked} || time));
+            if (($result->{status} || '') eq 'intact') {
+                $state->{message} = "The game files match the Steam manifest. Last full check: $when.";
+            }
+            elsif (($result->{status} || '') eq 'changed') {
+                my $count = @{ $result->{changed} || [] } + @{ $result->{missing} || [] };
+                $state->{message} = "The game files changed ($count). Last full check: $when. "
+                    . 'Use Steam to verify integrity of game files, then check again.';
+            }
+            else {
+                $state->{message} = 'The app cannot tell if the game files are intact. '
+                    . clean($result->{reason} || 'The check was not complete.');
+            }
+            $options{done}->($result) if $options{done};
+        },
+        failed => sub {
+            $state->{message} = clean($_[0]);
+            $options{failed}->($_[0]) if $options{failed};
+        },
+    );
+}
+
 # ---- Mod packages: no terminal code here ----
 
 # Packages are zip files, and nothing in them can be trusted. prepare_package checks every part of the zip, and
@@ -3591,7 +4042,19 @@ sub game_items {
         push @items, { id => 'missing ' . ++$number, text => 'This Steam library is not available: ' . display_name($_) } for @{ $found->{unavailable} };
         push @items, { id => 'problem ' . ++$number, text => "Problem: $_" } for @{ $found->{problems} };
     }
-    return (@items, { id => 'location', text => 'Enter the location of Hades II or its Steam library', run => sub { enter_game_location($state) } });
+    my $last = eval { last_game_check($state->{data_root}) };
+    my $check_text = 'Check the game files';
+    if ($last && $last->{time}) {
+        $check_text .= '. Last full check: ' . POSIX::strftime('%Y-%m-%d %H:%M UTC', gmtime($last->{time}));
+    }
+    return (
+        @items,
+        { id => 'check', text => $check_text, run => sub {
+            start_game_file_check($state) if $state->{game};
+            $state->{message} = 'Find Hades II before the app checks the game files.' unless $state->{game};
+        } },
+        { id => 'location', text => 'Enter the location of Hades II or its Steam library', run => sub { enter_game_location($state) } },
+    );
 }
 
 # Opens the saved lists, then checks for new ones. The user can keep using the app.
@@ -4348,7 +4811,7 @@ sub menu_items {
     if ($name eq 'setup') {
         return game_items($state), map { $later->(@$_) } ['install', 'Install h2macos'],
             ['update', 'Update h2macos'], ['repair', 'Repair h2macos'], ['remove', 'Remove h2macos'],
-            ['check', 'Check the game files'], ['steps', 'Read the steps for the Steam file check'],
+            ['steps', 'Read the steps for the Steam file check'],
             ['restore', 'Restore the previous h2macmods version'], ['uninstall', 'Remove h2macmods'];
     }
     if ($name eq 'troubleshooting') {

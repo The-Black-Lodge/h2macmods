@@ -59,6 +59,14 @@ If the app does not find the game, you can enter the location of `Hades II.app`,
 
 The app uses the Steam depot and manifest IDs to identify the version. It shows the Steam build and game version only for information. If Steam is busy or the app cannot read the Steam data, the game is not ready for changes. At this time, the app does not change the game.
 
+### Check the game files
+
+Open **Setup** and select **Check the game files**. The app reads the cached Steam manifest for the installed depot and manifest IDs. It does not use a different or newer cached file. It does not need the internet or a Steam sign-in.
+
+A full check compares every game file with its size and SHA-1. The result is **intact**, **changed**, or **cannot tell**. If the manifest is missing, damaged, encrypted, or for a different version, the result is cannot tell. Extra files, a `Mods/` folder, and `.orig.dylib` are not reasons to warn.
+
+Before a modded start, the app can check sizes only. A size check is never an intact result. If Steam is busy, or if the game opens or a file changes during the check, the app discards the result. The last full check date is saved for Setup.
+
 ## Read the list
 
 The list shows installed mods first. A green name and a ✓ show that a mod is enabled. A dim name and a ○ show that a mod is disabled. A `!` shows that the folders of a mod need attention. A `-` shows that a mod was removed outside the app.
