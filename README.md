@@ -48,6 +48,7 @@ The first screen is Landing. From there, you can go to these screens:
 
 - **Installed mods** shows all your installed mods, with or without Thunderstore data. It also shows mods that were removed outside the app.
 - **Browse mods** shows all mods that the app does not hide.
+- **Mod details** shows name, author, description, categories, labels, versions, status on this Mac, Mac compatibility, and the mods that this mod needs. You can enable or disable an installed mod, open its Thunderstore page or website, and open its folder. Install, update, and remove stay unavailable until those functions are ready.
 - **Setup** finds Hades II. Its other functions are not available at this time.
 - **Updates** shows functions that are not available at this time.
 - **Troubleshooting** lets you open saved mod copies and clear saved lists. Its other functions are not available at this time.

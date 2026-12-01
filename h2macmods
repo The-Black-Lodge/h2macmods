@@ -6460,30 +6460,256 @@ sub format_activity {
     return "$words{ $entry->{status} }: $entry->{text}" . (defined $entry->{error} && length $entry->{error} ? ". $entry->{error}" : '');
 }
 
+# Thunderstore package page for a mod. Only http(s) when opened.
+sub package_page_url {
+    my ($package) = @_;
+    return '' unless $package && $package->{owner} && $package->{name};
+    my ($owner, $name) = map { clean($_) } @$package{qw(owner name)};
+    return '' unless length $owner && length $name;
+    return "https://thunderstore.io/c/hades-ii/p/$owner/$name/";
+}
+
+sub package_website_url {
+    my ($package) = @_;
+    my $latest = $package && ref $package->{versions} eq 'ARRAY' ? $package->{versions}[0] : undef;
+    my $url = $latest && is_text($latest->{website_url}) ? clean($latest->{website_url}) : '';
+    return $url =~ m{\Ahttps?://[!-~]+\z}i ? $url : '';
+}
+
+# Safe one-line labels for details (VIEW-06 rules for short fields).
+sub detail_label {
+    my ($text) = @_;
+    return clean($text);
+}
+
+sub detail_categories_text {
+    my ($package) = @_;
+    my @cats = package_categories($package);
+    return join(', ', @cats);
+}
+
+sub detail_labels_text {
+    my ($package) = @_;
+    my @labels;
+    push @labels, 'deprecated' if $package && $package->{is_deprecated};
+    push @labels, 'NSFW' if $package && $package->{has_nsfw_content};
+    return @labels ? join(', ', @labels) : 'none';
+}
+
+# Version lines for the details view. Latest can be installed; older ones are information only.
+sub detail_version_items {
+    my ($row) = @_;
+    my $package = $row->{package} || {};
+    my @versions = ref $package->{versions} eq 'ARRAY' ? @{ $package->{versions} } : ();
+    return { id => 'versions_none', text => 'Versions: unknown' } unless @versions;
+    my @items;
+    my $n = 0;
+    for my $ver (@versions) {
+        $n++;
+        last if $n > 20;
+        my $number = detail_label($ver->{version_number} || 'unknown');
+        my $date = detail_label($ver->{date_created} || $ver->{date_updated} || 'unknown');
+        my $size = defined $ver->{file_size} && $ver->{file_size} =~ /\A[0-9]+\z/
+            ? format_size($ver->{file_size}) : 'unknown size';
+        my $downloads = defined $ver->{downloads} ? format_number($ver->{downloads}) : 'unknown';
+        my $tag = $n == 1 ? ' (latest)' : '';
+        push @items, { id => "version $number", text => "Version $number$tag: $date, $size, $downloads downloads" };
+    }
+    push @items, { id => 'versions_more', text => 'More versions are not shown here.' } if @versions > 20;
+    return @items;
+}
+
+# Compatibility summary for details. Missing list or data is unknown, not an error that hides the page.
+sub detail_compatibility_items {
+    my ($state, $row) = @_;
+    my $mod = $row->{package}{full_name};
+    my $info = $state->{info}{compatibility} || {};
+    my $list = $info->{data};
+    return (
+        { id => 'compat', text => 'Mac compatibility: unknown. The compatibility list is not available.' },
+        { id => 'compat_note', text => 'If this mod was not downloaded with the app, its files were not checked on this Mac.' },
+    ) unless $list && length($row->{version} || '');
+    my $compat = eval {
+        compatibility_status(
+            mod => $mod, version => $row->{version}, list => $list,
+            h2macos => ($state->{libraries} || {})->{h2macos_version},
+            game => $state->{game} ? { depot => $state->{game}{depot}, manifest => $state->{game}{manifest} } : undef,
+        );
+    };
+    if (!$compat) {
+        return { id => 'compat', text => 'Mac compatibility: unknown. ' . clean($@ || 'The app could not read the result.') };
+    }
+    my @items = (
+        { id => 'compat', text => 'Mac compatibility: ' . detail_label($compat->{status})
+            . ($compat->{needs_review} ? ' (Needs review)' : '') },
+    );
+    push @items, { id => 'compat_reason', text => 'Reason: ' . detail_label($compat->{reason}) }
+        if length($compat->{reason} || '');
+    push @items, { id => 'compat_list', text => describe_list($state, 'compatibility', time) };
+    push @items, { id => 'compat_files', text =>
+        'If this mod was not downloaded with the app, its files were not checked on this Mac.' };
+    return @items;
+}
+
+# Needs of the latest package version, with installed status when known.
+sub detail_needs_items {
+    my ($state, $row) = @_;
+    my $package = $row->{package} || {};
+    my $latest = ref $package->{versions} eq 'ARRAY' ? $package->{versions}[0] : undef;
+    my @deps = $latest && ref $latest->{dependencies} eq 'ARRAY' ? @{ $latest->{dependencies} } : ();
+    return { id => 'needs_none', text => 'Mods this version needs: none listed' } unless @deps;
+    my @items = { id => 'needs_header', text => 'Mods the latest version needs:' };
+    for my $dep (@deps) {
+        next unless is_text($dep);
+        my $name = clean($dep);
+        if (is_hell2modding($name)) {
+            my $libs = $state->{libraries} || {};
+            my $ok = ($libs->{state} || '') eq 'installed';
+            push @items, {
+                id   => "need $name",
+                text => "$name: Provided by h2macos" . ($ok ? ' (installed)' : '. Open Setup to install or repair h2macos.'),
+                ($ok ? () : (run => sub { go_to($state, 'setup') })),
+            };
+            next;
+        }
+        my $status = $state->{mods}{$name};
+        my $label = !$status ? 'missing'
+            : status_problem($status) ? 'needs attention'
+            : $status eq 'off' ? 'disabled'
+            : 'installed';
+        push @items, {
+            id   => "need $name",
+            text => "$name: $label",
+            run  => sub { go_to($state, 'details', mod => $name) },
+        };
+    }
+    return @items;
+}
+
+# Actions that do not change the mod yet stay available where safe.
+sub detail_action_items {
+    my ($state, $row) = @_;
+    my $mod = $row->{package}{full_name};
+    my @items;
+    if (is_hell2modding($mod) || ($row->{package} && $row->{package}{is_deprecated} && !$row->{installed})) {
+        # Hell2Modding and separate apps: no install as a mod. Deprecated not installed can still show Install with warning later.
+    }
+    if (is_hell2modding($mod)) {
+        push @items, { id => 'install', text => 'Install this mod',
+            error => 'Hell2Modding is provided by h2macos. It is not installed as a mod.' };
+        return @items;
+    }
+
+    my $problem = status_problem($row->{status});
+    if ($problem) {
+        push @items, { id => 'problem', text => "This mod needs attention. $problem" };
+        push @items, { id => 'toggle', text => 'Enable or disable this mod', error => $problem };
+    }
+    elsif ($row->{installed}) {
+        push @items, {
+            id   => 'toggle',
+            text => $row->{off} ? 'Enable this mod' : 'Disable this mod',
+            run  => sub { ask_to_toggle($state, $mod, $row->{off} ? 'enable' : 'disable') },
+        };
+        push @items, { id => 'update', text => 'Update this mod', error => $NOT_READY };
+        push @items, { id => 'remove', text => 'Remove this mod', error => $NOT_READY };
+    }
+    else {
+        my $warn = ($row->{package} && $row->{package}{is_deprecated})
+            ? 'This mod is deprecated. Installation is not available at this time.'
+            : $NOT_READY;
+        push @items, { id => 'install', text => 'Install this mod', error => $warn };
+    }
+
+    my $page = package_page_url($row->{package});
+    push @items, $page ? {
+        id => 'page', text => "Open the Thunderstore page: $page", run => sub {
+            $state->{message} = eval { open_link($page); 1 } ? 'The app sent the link to your browser.' : clean($@);
+        }
+    } : { id => 'page', text => 'Open the Thunderstore page', error => 'The package page is unknown.' };
+
+    my $site = package_website_url($row->{package});
+    push @items, {
+        id => 'website', text => $site ? "Open the mod website: $site" : 'Open the mod website',
+        ($site ? (run => sub {
+            $state->{message} = eval { open_link($site); 1 } ? 'The app sent the link to your browser.' : clean($@);
+        }) : (error => 'This mod has no safe website link.')),
+    };
+
+    if ($row->{installed} && !$problem) {
+        my $folder = mod_folder_for($state, $mod, $row->{off});
+        push @items, $folder ? {
+            id => 'folder', text => "Open the mod folder: $folder", run => sub {
+                $state->{message} = eval { open_path($folder); 1 } ? 'The folder is open.' : clean($@);
+            }
+        } : { id => 'folder', text => 'Open the mod folder', error => 'The mod folder is not clear.' };
+    }
+    push @items, { id => 'copies', text => 'Open saved copies of this mod',
+        run => sub { go_to($state, 'copies') } };
+    return @items;
+}
+
+sub mod_folder_for {
+    my ($state, $mod, $off) = @_;
+    my $root = $state->{root} or return;
+    my $base = $off ? "$root/disabled/plugins/$mod" : "$root/plugins/$mod";
+    return $base if -d $base && !-l $base;
+    my $other = $off ? "$root/plugins/$mod" : "$root/disabled/plugins/$mod";
+    return $other if -d $other && !-l $other;
+    return;
+}
+
 sub detail_items {
     my ($state) = @_;
     my $mod = screen($state)->{mod};
     my $row = current_row($state) or return { id => 'missing', text => "There is no data for $mod now." };
-    return (
-        { id => 'name', text => "Name: $row->{name}" },
-        { id => 'author', text => "Author: $row->{author}" },
-        ($row->{local} ? () : (
-            { id => 'version', text => "Latest version: $row->{version}" },
-            { id => 'description', text => "Description: $row->{description}" },
-        )),
+    my $package = $row->{package} || {};
+    my $unknown = sub { my ($label, $value) = @_; return length($value // '') ? $value : 'unknown' };
+
+    my @basic = (
+        { id => 'name', text => 'Name: ' . detail_label($row->{name} || $unknown->('name')) },
+        { id => 'author', text => 'Author: ' . detail_label($row->{author} || 'unknown') },
+        { id => 'description', text => 'Description: '
+            . detail_label(length($row->{description} // '') ? $row->{description} : 'unknown') },
+    );
+    unless ($row->{local}) {
+        push @basic, (
+            { id => 'categories', text => 'Categories: ' . detail_categories_text($package) },
+            { id => 'labels', text => 'Labels: ' . detail_labels_text($package) },
+            { id => 'downloads', text => 'Downloads (all versions): ' . format_number($row->{downloads} || 0) },
+            { id => 'rating', text => 'Rating: ' . ($row->{rating} || 0) },
+            { id => 'updated', text => 'Last updated: ' . detail_label($row->{updated} || 'unknown') },
+            { id => 'latest', text => 'Latest version: ' . detail_label($row->{version} || 'unknown') },
+        );
+    }
+    else {
+        push @basic, { id => 'local', text => 'This mod is not on the saved Thunderstore list. Missing data is unknown.' };
+    }
+
+    my @on_mac = (
         { id => 'status', text => 'On this Mac: ' . ($state->{mods_error} || describe_mod($state, $row)) },
-        ($row->{installed} ? (
+    );
+    if ($row->{installed}) {
+        push @on_mac, (
             { id => 'installed_version', text => 'Installed version: ' . describe_version($state, $row) },
             { id => 'checked', text => 'Mod files: ' . describe_check($state, $row) },
             { id => 'check', text => 'Check the files of this mod', run => sub {
                 my $failed = sub { $state->{message} = clean($_[0]) };
-                check_mod_files($state, $mod, sub { $state->{message} = 'The file check is complete. Open the mod details to see the result.' }, $failed);
+                check_mod_files($state, $mod, sub {
+                    $state->{message} = 'The file check is complete. Open the mod details to see the result.';
+                }, $failed);
             } },
-        ) : ()),
+        );
+    }
+
+    return (
+        @basic,
+        detail_version_items($row),
+        @on_mac,
+        detail_compatibility_items($state, $row),
+        detail_needs_items($state, $row),
         { id => 'list', text => describe_list($state, 'thunderstore', time) },
-        $row->{installed}
-            ? { id => 'toggle', text => $row->{off} ? 'Enable this mod' : 'Disable this mod', run => sub { toggle_selected($state) } }
-            : { id => 'install', text => 'Install this mod', error => $NOT_READY },
+        detail_action_items($state, $row),
     );
 }
 

@@ -108,6 +108,15 @@ The app can copy the full Hades II save folder into a private backup folder. Clo
 
 To close the app from a different screen, push Ctrl-C. The app asks you to confirm.
 
+### Read mod details
+
+1. Open **Installed mods** or **Browse mods**.
+2. Select a mod, and then push Enter.
+3. Read the data for that mod. Missing data says **unknown**.
+4. Use a line to enable or disable the mod when that line is available.
+5. Use a line to open a page or the mod folder when that line is available.
+6. Push Esc or q to return to the same place in the list.
+
 ### Search and filter mods
 
 1. Open **Installed mods** or **Browse mods**.
