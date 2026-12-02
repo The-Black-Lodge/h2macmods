@@ -116,6 +116,7 @@ our %COMMANDS = (
     ssh_keygen => '/usr/bin/ssh-keygen',
     stty  => '/bin/stty',
     sw_vers => '/usr/bin/sw_vers',
+    defaults => '/usr/bin/defaults',
     xattr => '/usr/bin/xattr',
     codesign => '/usr/bin/codesign',
     perl => '/usr/bin/perl',
@@ -144,11 +145,11 @@ my @HIDE_ORDER = (
 # Tab goes through these in order, starting with the first. Installed mods always come first, and ties are
 # sorted by name, then author. column is the key of the column to highlight, and compare compares two rows.
 my @SORTS = (
-    { title => 'Name',             column => 'name',      compare => sub { 0 } },
-    { title => 'Author',           column => 'author',    compare => sub { $_[0]{author_key} cmp $_[1]{author_key} } },
-    { title => 'Recently updated', column => 'updated',   compare => sub { $_[1]{updated} cmp $_[0]{updated} } },
-    { title => 'Most downloaded',  column => 'downloads', compare => sub { $_[1]{downloads} <=> $_[0]{downloads} } },
-    { title => 'Top rated',        column => 'rating',    compare => sub { $_[1]{rating} <=> $_[0]{rating} } },
+    { title => 'sort.name',       column => 'name',      compare => sub { 0 } },
+    { title => 'sort.author',     column => 'author',    compare => sub { $_[0]{author_key} cmp $_[1]{author_key} } },
+    { title => 'sort.updated',    column => 'updated',   compare => sub { $_[1]{updated} cmp $_[0]{updated} } },
+    { title => 'sort.downloads',  column => 'downloads', compare => sub { $_[1]{downloads} <=> $_[0]{downloads} } },
+    { title => 'sort.rating',     column => 'rating',    compare => sub { $_[1]{rating} <=> $_[0]{rating} } },
 );
 
 # Terminal color codes. These are the standard colors, so they follow the Terminal theme.
@@ -174,73 +175,48 @@ my %COLORS = (
 );
 
 my %SCREENS = (
-    landing         => 'h2macmods',
-    mods            => 'Mods',
-    help            => 'Help',
-    advanced        => 'Advanced',
-    installed       => 'Installed mods',
-    browse          => 'Browse mods',
-    details         => 'Mod details',
-    updates         => 'Updates',
-    setup           => 'Setup',
-    steam_steps     => 'Steam file check',
-    troubleshooting => 'Troubleshooting',
-    copies          => 'Saved mod copies',
-    copy_details    => 'Saved copy',
-    activity        => 'Activity',
-    filters         => 'Search and filters',
-    document        => 'Mod text',
-    save_backups    => 'Save backups',
-    save_backup     => 'Save backup',
-    logs            => 'Share logs',
-    share_logs_warn => 'Share logs warning',
-    line_preview    => 'Troubleshooting line',
-    compare_line    => 'Compare a line',
-    line_compare    => 'Line comparison',
-    problems       => 'Problems',
-    remove_app     => 'Remove h2macmods',
-    restore_app    => 'Restore previous h2macmods',
-    update_mod     => 'Update this mod',
-    delete_settings => 'Delete mod settings',
+    landing         => 'screen.landing',
+    mods            => 'screen.mods',
+    help            => 'screen.help',
+    advanced        => 'screen.advanced',
+    installed       => 'screen.installed',
+    browse          => 'screen.browse',
+    details         => 'screen.details',
+    updates         => 'screen.updates',
+    setup           => 'screen.setup',
+    steam_steps     => 'screen.steam_steps',
+    troubleshooting => 'screen.troubleshooting',
+    copies          => 'screen.copies',
+    copy_details    => 'screen.copy_details',
+    activity        => 'screen.activity',
+    filters         => 'screen.filters',
+    document        => 'screen.document',
+    save_backups    => 'screen.save_backups',
+    save_backup     => 'screen.save_backup',
+    logs            => 'screen.logs',
+    share_logs_warn => 'screen.share_logs_warn',
+    line_preview    => 'screen.line_preview',
+    compare_line    => 'screen.compare_line',
+    line_compare    => 'screen.line_compare',
+    problems        => 'screen.problems',
+    remove_app      => 'screen.remove_app',
+    restore_app     => 'screen.restore_app',
+    update_mod      => 'screen.update_mod',
+    delete_settings => 'screen.delete_settings',
 );
 
-# The keyboard help for each kind of screen.
-my @HELP_ALL = (
-    ['a',          'Open Activity'],
-    ['r',          'Check for new lists'],
-    ['?',          'Open or close this help'],
-    ['Esc or q',   'Go back. On the first screen, Esc or q closes the app.'],
-    ['Ctrl-C',     'Ask to close the app'],
-);
+# Help lines are keys in the language file. The same key can be on more than one screen.
+my @HELP_ALL = qw(help.activity help.lists help.help help.back help.interrupt);
 my %HELP = (
-    list => [
-        ['Up / Down',           'Select the previous or next mod'],
-        ['Page Up / Page Down', 'Move one page'],
-        ['Home / End',          'Select the first or last mod'],
-        ['Enter',               'Open the details of the selected mod'],
-        ['Space',               'Enable or disable the selected mod'],
-        ['Tab',                 'Change the sort order'],
-        ['/',                   'Search this list'],
-        ['f',                   'Open search and filters'],
-        @HELP_ALL,
-    ],
-    menu => [
-        ['Up / Down',           'Select the previous or next line'],
-        ['Page Up / Page Down', 'Move one page'],
-        ['Home / End',          'Select the first or last line'],
-        ['Enter',               'Use the selected line'],
-        @HELP_ALL,
-    ],
-    dialog => [
-        ['Left / Right or Tab', 'Select a button'],
-        ['Enter',               'Use the selected button'],
-        ['Up / Down',           'Move through the text'],
-        ['Page Up / Page Down', 'Move one page'],
-        ['Home / End',          'Go to the start or end'],
-        ['Esc or q',            'Cancel'],
-        ['?',                   'Open or close this help. Cancel is then selected.'],
-        ['Ctrl-C',              'Ask to close the app'],
-    ],
+    list => [qw(
+        help.list.up help.list.page help.list.home help.list.enter help.list.space
+        help.list.tab help.list.search help.list.filters
+    ), @HELP_ALL],
+    menu => [qw(help.menu.up help.menu.page help.menu.home help.menu.enter), @HELP_ALL],
+    dialog => [qw(
+        help.dialog.move help.dialog.enter help.dialog.down help.dialog.page
+        help.dialog.end help.dialog.cancel help.dialog.help help.dialog.interrupt
+    )],
 );
 
 # To confirm a change, Enter or a click must come at least this many seconds after the last input. Keys repeat
@@ -9027,7 +9003,99 @@ sub game_running {
     return $code == 0;
 }
 
-sub count_mods { return $_[0] == 1 ? '1 mod' : "$_[0] mods" }
+# The language files sit in the same folder as this script. English is required.
+# Another language replaces only the keys it has. A bad other file does not stop the app.
+our $PHRASES_LOADED = 0;
+our (%PHRASE_EN, %PHRASE_NOW);
+
+sub app_script_path {
+    for my $key (keys %INC) {
+        next unless $key =~ m{(?:^|/)h2macmods\z};
+        return $INC{$key} if defined $INC{$key} && $INC{$key} ne '';
+    }
+    return running_app_path();
+}
+
+sub phrase_folder {
+    return $ENV{H2_LANGUAGE_DIR} if defined $ENV{H2_LANGUAGE_DIR} && $ENV{H2_LANGUAGE_DIR} ne '';
+    return File::Basename::dirname(app_script_path());
+}
+
+# The first macOS language, or en when the setting cannot be read.
+sub system_language {
+    return $ENV{H2_LANGUAGE} if exists $ENV{H2_LANGUAGE};
+    my $bin = $COMMANDS{defaults} or return 'en';
+    return 'en' if !-x $bin || -l $bin;
+    open my $pipe, '-|', $bin, 'read', '-g', 'AppleLanguages' or return 'en';
+    local $/;
+    my $out = <$pipe> // '';
+    close $pipe;
+    return 'en' if $?;
+    my ($first) = $out =~ /"([^"]+)"/;
+    return defined $first ? $first : 'en';
+}
+
+sub language_code {
+    my ($raw) = @_;
+    $raw = system_language() if !defined $raw;
+    $raw = lc $raw;
+    $raw =~ s/[_-].*//;
+    return $raw =~ /\A[a-z]{2}\z/ ? $raw : 'en';
+}
+
+# Reads one language file. A required file stops the app. Any other file is skipped.
+sub read_phrase_file {
+    my ($path, $required) = @_;
+    my $stop = sub { die "$_[0]\n" if $required; return };
+    my @st = lstat $path;
+    return $stop->('The English language file is missing.') if !@st;
+    return $stop->('The English language file is a link. The app did not read it.') if -l _;
+    return $stop->('The English language file is not a file.') if !-f _;
+    return $stop->('The English language file is empty.') if $st[7] == 0;
+    return $stop->('The English language file is too large.') if $st[7] > 1_000_000;
+    open my $fh, '<:raw', $path or return $stop->('The app cannot read the English language file.');
+    local $/;
+    my $bytes = <$fh>;
+    close $fh;
+    my $data = eval { JSON::PP->new->utf8->decode($bytes) };
+    return $stop->('The English language file is damaged.') if !$data || ref $data ne 'HASH';
+    for my $value (values %$data) {
+        my $ok = !ref $value || (ref $value eq 'HASH' && !ref $value->{one} && !ref $value->{other}
+            && defined $value->{one} && defined $value->{other});
+        return $stop->('The English language file is damaged.') if !$ok;
+    }
+    return $data;
+}
+
+sub load_phrases {
+    my ($force) = @_;
+    return if $PHRASES_LOADED && !$force;
+    my $folder = phrase_folder();
+    my $english = read_phrase_file("$folder/localization.en.json", 1);
+    my $code = language_code();
+    my $other = $code eq 'en' ? undef : read_phrase_file("$folder/localization.$code.json", 0);
+    %PHRASE_EN = %$english;
+    %PHRASE_NOW = $other ? (%PHRASE_EN, %$other) : %PHRASE_EN;
+    $PHRASES_LOADED = 1;
+}
+
+# One piece of app text. A count uses "one" or "other". {name} takes a value.
+sub phrase {
+    my ($key, %value) = @_;
+    load_phrases() unless $PHRASES_LOADED;
+    my $entry = exists $PHRASE_NOW{$key} ? $PHRASE_NOW{$key} : $PHRASE_EN{$key};
+    die "The English language file has no text for $key.\n" if !defined $entry;
+    if (ref $entry eq 'HASH') {
+        die "The language text for $key needs a count.\n" if !exists $value{count};
+        $entry = ($value{count} // 0) == 1 ? $entry->{one} : $entry->{other};
+    }
+    $entry =~ s/\{([A-Za-z0-9_]+)\}/
+        exists $value{$1} ? $value{$1} : die "The language text has no value for {$1}.\n"
+    /ge;
+    return $entry;
+}
+
+sub count_mods { return phrase('mods.count', count => $_[0]) }
 
 # ---- State ----
 
@@ -10291,9 +10359,9 @@ sub home_items {
     return (
         @$change_items,
         @starts,
-        { id => 'mods', text => 'Browse and manage mods', run => $go->('mods') },
-        $open->('discord', 'Discord'),
-        $open->('repo', 'GitHub'),
+        { id => 'mods', text => phrase('home.mods'), run => $go->('mods') },
+        $open->('discord', phrase('home.discord')),
+        $open->('repo', phrase('home.github')),
     );
 }
 
@@ -12201,7 +12269,7 @@ sub landing_start_items {
         next if !$plan || $plan->{block};
         push @items, {
             id   => $mode,
-            text => $mode eq 'modded' ? 'Start modded' : 'Start unmodded',
+            text => $mode eq 'modded' ? phrase('home.modded') : phrase('home.unmodded'),
             run  => sub { ask_to_start_game($state, $mode) },
         };
     }
@@ -12985,7 +13053,7 @@ sub handle_help {
     my ($state, $action, $page) = @_;
     if (!$state->{help}) {
         my $screen = $state->{dialog} ? 'dialog' : current_list($state) ? 'list' : 'menu';
-        $state->{help} = { title => 'Keyboard help', top => 0, text => [map { "$_->[0]: $_->[1]" } @{ $HELP{$screen} }] };
+        $state->{help} = { title => phrase('help.title'), top => 0, text => [map { phrase($_) } @{ $HELP{$screen} }] };
     }
     elsif ($action =~ /^(?:help|escape|quit|enter)$/) {
         $state->{help} = undef;
@@ -13517,8 +13585,8 @@ sub render_menu {
     keep_selected_visible($screen, $at, $page, scalar @items);
     my $top    = $screen->{top};
     my $other = $state->{other_root} ? 'h2macos does not use this mod folder' : '';
-    my $title = $SCREENS{ $screen->{name} };
-    $title = 'Set up h2macos' if $screen->{name} eq 'landing' && $state->{first_start};
+    my $title = phrase($SCREENS{ $screen->{name} });
+    $title = phrase('screen.setup_h2macos') if $screen->{name} eq 'landing' && $state->{first_start};
     my @lines = (paint('title', fit($title, $width)), paint('message', fit($other, $width)));
     for my $number ($top .. $top + $page - 1) {
         my $line = $number < @items ? $items[$number] : undef;
@@ -13552,7 +13620,7 @@ sub render_list {
         . (!defined $age ? ' (age not known)' : $age >= $LISTS{thunderstore}{old} ? ' (out of date)' : '');
     my $layout = [lay_out($width, $sort->{column})];
     my @lines = (
-        paint('title', fit("$other$SCREENS{$name} | Sort: $sort->{title} | Filters: $filters | " . @$rows . " shown ($installed)$hidden$checked", $width)),
+        paint('title', fit("$other" . phrase($SCREENS{$name}) . ' | Sort: ' . phrase($sort->{title}) . " | Filters: $filters | " . @$rows . " shown ($installed)$hidden$checked", $width)),
         format_headings($layout, $width, $sort->{column}),
     );
     for my $i ($list->{top} .. $list->{top} + $page - 1) {
@@ -14183,6 +14251,7 @@ sub main {
     binmode STDOUT, ':encoding(UTF-8)';
     $| = 1;
     die "Run this app in a Terminal window.\n" unless -t STDIN && -t STDOUT;
+    load_phrases();
 
     my $state = new_state(root => $MOD_ROOT, data_root => $DATA_ROOT, cache_root => $CACHE_ROOT, steam_root => $STEAM_ROOT,
         other_root => uses_other_mod_root($MOD_ROOT, $LOADER_ROOT),

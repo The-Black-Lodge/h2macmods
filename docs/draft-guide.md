@@ -24,6 +24,8 @@ Do not edit the public wiki until Jowday approves it (SHIP-07).
 
 You need an Apple silicon Mac with macOS 13.3 or later. You need the Steam version of Hades II. The public install command is not published yet.
 
+The app reads English from `localization.en.json` in the same folder as the script. To add a language, add `localization.<code>.json` in that folder. Use the same keys. A missing key uses the English text. The app chooses the language from the macOS language setting.
+
 ## 2. Installation
 
 **Before you use the installer, make sure that you trust its source.** A signature cannot find a changed installer before the first installation. It also cannot stop bad code that the maintainer signs by mistake, or a stolen key.

@@ -6,6 +6,10 @@ h2macmods is a Terminal app for Mac. Use it to browse [Thunderstore](https://thu
 
 The app is one Perl script. It uses only the tools that macOS includes. You do not have to install other software.
 
+## Language
+
+The app reads `localization.en.json` from the same folder as the script. That file holds the English text. Add `localization.<code>.json` for another language. The app uses the first language in the macOS language setting. A missing string uses the English text. A missing or damaged English file stops the app before it changes any data.
+
 **User summary:** supported on Apple silicon, macOS 13.3 or later, Steam Hades II. Install from a checked `install-h2macmods` release when Jowday publishes one. The public install command is not in this README yet (SHIP-04 / SHIP-07). Update and remove from **Setup** or the installer. Privacy: the app does not send your installed mod list. License: [MIT](LICENSE). Links: [Discord](https://discord.gg/KuMbyrN), [wiki](https://sgg-modding.github.io/Hades2ModWiki/), [repository](https://github.com/The-Black-Lodge/h2macmods). Full draft steps: [docs/draft-guide.md](docs/draft-guide.md).
 
 ## Supported Macs

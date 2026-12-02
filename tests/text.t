@@ -4,6 +4,7 @@ use warnings;
 use utf8;
 use Test::More;
 use Encode ();
+use JSON::PP ();
 use SafeTest qw(setup write_file read_file);
 use TextCheck qw(check_markdown check_code);
 
@@ -73,6 +74,18 @@ for my $path ('README.md', 'SECURITY.md', 'CLAUDE.md', 'CONTEXT.md', map { s{^\Q
 for my $path (qw(h2macmods run-tests)) {
     my @problems = check_code(Encode::decode('UTF-8', read_file("$repo/$path"), Encode::FB_CROAK()));
     is_deeply(\@problems, [], $path) or diag(join "\n", map { "$path:$_" } @problems);
+}
+{
+    my $phrases = JSON::PP->new->utf8->decode(read_file("$repo/localization.en.json"));
+    my @problems;
+    for my $key (sort keys %$phrases) {
+        my $value = $phrases->{$key};
+        my @texts = ref $value eq 'HASH' ? @{$value}{qw(one other)} : ($value);
+        for my $text (@texts) {
+            push @problems, map { "$key: $_" } check_markdown($text);
+        }
+    }
+    is_deeply(\@problems, [], 'localization.en.json') or diag(join "\n", @problems);
 }
 
 done_testing();

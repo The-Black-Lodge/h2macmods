@@ -87,6 +87,7 @@ Decisions: [app updates](https://github.com/The-Black-Lodge/h2macmods/issues/10)
 - **APP-12:** Let users remove h2macmods from the app or the installer. Show all changes and select Cancel first. Do not remove it while the game is open or changes are not complete.
 - **APP-13:** Remove the app, its previous version, temporary files, and the unchanged `PATH` line that the installer added. Do not restore the full settings backup. If `~/.local/bin` has other files, keep the line unless the user selects its removal.
 - **APP-14:** Keep mods, mod settings, saves, backups, saved copies, and h2macos. Keep mod records unless the user selects their removal. Keep the h2macos notices and the necessary original files if h2macos stays. Offer h2macos, mod, and setting removal as separate choices.
+- **APP-15:** Read app text from `localization.en.json` in the same folder as the script. Use the macOS language when `localization.<code>.json` exists. A missing key uses English. Stop before any data change when the English file is missing, empty, damaged, or a link. Do not follow a link. A bad file for another language does not stop the app. A count uses `one` and `other`. A value uses `{name}`.
 
   Never delete saves. Use SET-01 through SET-03 for settings. Tell users to remove h2macos first if they want to remove both.
 
