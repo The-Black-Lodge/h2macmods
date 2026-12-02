@@ -75,6 +75,24 @@ sub resize {
 
 sub press { my ($app, $keys) = @_; syswrite $app->{pty}, $keys }
 
+# The column and row of a dialog button, from the last screen the app drew.
+sub button_click {
+    my ($out, $label) = @_;
+    my $text = $out;
+    # Each positioned write starts a new line. Color codes take no columns.
+    $text =~ s/\e\[(\d+);(\d+)H/\n$1;$2|/g;
+    $text =~ s/\e\[[0-9;]*m//g;
+    utf8::decode($text);
+    while ($text =~ /^(\d+);(\d+)\|(.*)$/mg) {
+        my ($row, $column, $line) = ($1, $2, $3);
+        my $at = index($line, $label);
+        next if $at < 0;
+        my $x = $column + $at + int(length($label) / 2);
+        return sprintf "\e[<0;%d;%dM", $x, $row;
+    }
+    return;
+}
+
 # Reads any remaining screen output so a large dialog cannot fill the pty and stall the app.
 sub drain {
     my ($app, $seconds) = @_;
@@ -103,18 +121,21 @@ sub finish {
     return -1;
 }
 
-# Goes from the first screen to the full mod list.
+# Goes from Home to Mods, then to Browse. Browse has the full list.
 sub open_browse {
     my ($app) = @_;
-    wait_for($app, qr/Installed mods \(2\)/) or return;    # the list has arrived
-    # It's after the two start options and Installed mods, and after Set up h2macos the first time.
-    press($app, "\e[B" x ($app->{first} ? 4 : 3) . "\r");
+    wait_for($app, qr/manage mods/) or return;
+    press($app, "\r");
+    wait_for($app, qr/Installed mods \(2\)/) or return;
+    press($app, "\e[B\r");
     return wait_for($app, qr/1\/3/);
 }
 
 File::Path::make_path("$root/home/Library/Application Support", "$root/home/Library/Caches");
+# These checks use the full Landing. Mark setup complete so the first-run menu does not hide Browse.
+main::private_folder("$root/home/Library/Application Support/h2macmods");
+main::set_setup_complete("$root/home/Library/Application Support/h2macmods", 1);
 my $app = start(24, 100);
-$app->{first} = 1;
 ok(open_browse($app), 'the first screen opens, then the list');
 isnt(settings($app->{pty}), $app->{before}, 'the app changes the terminal settings');
 press($app, "\e[B");
@@ -124,7 +145,7 @@ ok(wait_for($app, qr/Sort: Author/), 'Tab changes the sort');
 press($app, "\e[F");
 ok(wait_for($app, qr/3\/3/), 'End selects the last mod');
 press($app, 'q');
-ok(wait_for($app, qr/Start modded/), 'q goes back to the first screen');
+ok(wait_for($app, qr/Installed mods/), 'q goes back to Mods');
 press($app, "\e");
 select undef, undef, undef, 0.6;
 is(waitpid($app->{pid}, POSIX::WNOHANG()), 0, "Esc doesn't close the app there");
@@ -142,22 +163,23 @@ press($app, " \r");
 ok(wait_for($app, qr/Canceled\. The app did not disable any mods/), 'Cancel is selected first, and Space does nothing');
 is(main::inspect_mods("$root/mods")->{'A-First'}, 'on', '...so the mod is still on');
 press($app, "\cC\e[C\r");
-ok(wait_for($app, qr/Close h2macmods\?.*>\[ Cancel \]</s), 'Ctrl-C asks first, and ignores keys sent with it');
+ok(wait_for($app, qr/Close h2macmods\?.*\xe2\x86\x92 Cancel/s), 'Ctrl-C asks first, and ignores keys sent with it');
 press($app, "\cC");
 select undef, undef, undef, 0.4;
 is(waitpid($app->{pid}, POSIX::WNOHANG()), 0, "another Ctrl-C doesn't confirm it");
 press($app, "\e[C");
-wait_for($app, qr/>\[ Close \]</);
+wait_for($app, qr/\xe2\x86\x92 Close/);
 select undef, undef, undef, 0.5;
 press($app, "\r");
 is(finish($app), 0, 'the app closes when this is confirmed');
 is(settings($app->{pty}), $app->{before}, '...and puts back the terminal settings');
 
 $app = start(6, 30);
-ok(wait_for($app, qr/Start modded/), 'a small window still opens');
+ok(wait_for($app, qr/h2macmods|manage mods/), 'a small window still opens');
 select undef, undef, undef, 0.7;
-# Start modded, Start unmodded, Installed mods, then Browse.
-press($app, "\e[B" x 3 . "\r");
+press($app, "\r");
+ok(wait_for($app, qr/Installed mods/), '...and opens Mods');
+press($app, "\e[B\r");
 ok(wait_for($app, qr/1\/3/), '...and can go to the list');
 press($app, ' ');
 ok(wait_for($app, qr/Make the window larger/), 'a window too small for the question hides it');
@@ -167,13 +189,13 @@ press($app, "\r");
 select undef, undef, undef, 0.4;
 is(main::inspect_mods("$root/mods")->{'A-First'}, 'on', '...and nothing can be confirmed');
 resize($app, 24, 100);
-ok(wait_for($app, qr/>\[ Cancel \]</), 'a larger window shows it again, with Cancel selected');
+ok(wait_for($app, qr/\xe2\x86\x92 Cancel/), 'a larger window shows it again, with Cancel selected');
 press($app, "\e[C");
-ok(wait_for($app, qr/>\[ Disable \]</), 'Right selects the other button');
+ok(wait_for($app, qr/\xe2\x86\x92 Disable/), 'Right selects the other button');
 resize($app, 4, 15);
 ok(wait_for($app, qr/q: quit/), 'a very small window still says how to quit');
 resize($app, 24, 100);
-ok(wait_for($app, qr/>\[ Cancel \]</), '...and Cancel is selected when it is larger');
+ok(wait_for($app, qr/\xe2\x86\x92 Cancel/), '...and Cancel is selected when it is larger');
 
 # Pasted text and keys that come too quickly.
 press($app, "\e[200~\e[C\r\e[201~");
@@ -187,22 +209,24 @@ select undef, undef, undef, 0.4;
 is(main::inspect_mods("$root/mods")->{'A-First'}, 'on', 'pasted text does nothing, even in parts');
 $app->{out} = '';
 press($app, "\e[C\r\r\r");
-ok(wait_for($app, qr/>\[ Disable \]</), 'keys sent together can select a button');
+ok(wait_for($app, qr/\xe2\x86\x92 Disable/), 'keys sent together can select a button');
 select undef, undef, undef, 0.1;
 press($app, "\r") , select(undef, undef, undef, 0.05) for 1 .. 5;
 is(main::inspect_mods("$root/mods")->{'A-First'}, 'on', '...but Enter does nothing if it is sent or repeated quickly');
 press($app, '?');
 ok(wait_for($app, qr/Keyboard help.*Use the selected button/s), '? opens help for the question');
 press($app, '?');
-ok(wait_for($app, qr/Disable A-First.*>\[ Cancel \]</s), '...then goes back to it with Cancel selected');
+ok(wait_for($app, qr/Disable A-First.*\xe2\x86\x92 Cancel/s), '...then goes back to it with Cancel selected');
 press($app, "\e[C");
-ok(wait_for($app, qr/>\[ Disable \]</), 'select Disable again');
+ok(wait_for($app, qr/\xe2\x86\x92 Disable/), 'select Disable again');
 select undef, undef, undef, 0.5;
 press($app, "\r");
 ok(wait_for($app, qr/Disabled A-First/), 'Enter on its own, after a wait, confirms');
 is(main::inspect_mods("$root/mods")->{'B-Second'}, 'off', '...and makes the whole change');
 press($app, 'q');
-wait_for($app, qr/Start modded/);
+wait_for($app, qr/Installed mods/);
+press($app, 'q');
+wait_for($app, qr/Mods/);
 press($app, 'q');
 is(finish($app), 0, 'a small window closes normally');
 is(settings($app->{pty}), $app->{before}, '...and puts back the terminal settings');
@@ -214,11 +238,87 @@ is(settings($app->{pty}), $app->{before}, '...and puts back the terminal setting
     ok(wait_for($app, qr/checking for a new mod list/), 'the app opens while the list loads');
     ok(wait_for($app, qr{[-/\\|] The app is (?:checking|opening)}), '...and shows that it is working');
     my $began = time;
-    press($app, "\e");
     press($app, 'q');
     is(finish($app), 0, 'q works while the list loads');
     cmp_ok(time - $began, '<', 5, '...right away');
     is(settings($app->{pty}), $app->{before}, '...and puts back the terminal settings');
+}
+
+# Mouse clicks, the wheel, and Esc. The reports are the sequences a terminal sends for SGR mouse mode.
+$app = start(24, 100);
+ok(open_browse($app), 'the list is open for a click');
+press($app, "\e[<0;8;4M");
+my $details = wait_for($app, qr/Name: Second/);
+ok($details, 'a click on a mod row opens the details of that mod');
+like($details, qr/Mod details/, '...on the details screen');
+press($app, 'qqqq');
+is(finish($app), 0, 'the click test closes');
+
+$app = start(6, 100);
+my $short = open_browse($app);
+ok($short, 'a short list opens');
+unlike($short, qr/Third/, 'the last mod starts off the page');
+press($app, "\e[<65;1;1M");
+my $scrolled = wait_for($app, qr/Third/);
+ok($scrolled, 'the wheel scrolls the visible rows');
+like($scrolled, qr/1\/3/, '...and the selected row stays selected');
+press($app, 'q');
+press($app, 'q');
+press($app, 'q');
+is(finish($app), 0, 'the scroll test closes');
+
+$app = start(24, 100);
+open_browse($app);
+my $before = main::inspect_mods("$root/mods")->{'A-First'};
+press($app, ' ');
+my $asked = wait_for($app, qr/\xe2\x86\x92 Cancel/);
+ok($asked, 'Cancel is selected first');
+my $plain = $asked =~ s/\e\[[0-9;]*m//gr;
+utf8::decode($plain);
+my ($word) = $plain =~ /\x{2502} {3}(Enable|Disable) /;
+my $click = $word && button_click($asked, "\x{2502}   $word");
+ok($click, 'the Confirm button has a position');
+press($app, "$click$click");
+select undef, undef, undef, 0.6;
+is(main::inspect_mods("$root/mods")->{'A-First'}, $before, 'two fast clicks do not confirm');
+select undef, undef, undef, 0.5;
+press($app, $click);
+ok(wait_for($app, qr/(?:Enabled|Disabled) A-First/), 'one click after a wait confirms once');
+isnt(main::inspect_mods("$root/mods")->{'A-First'}, $before, '...and the mod changes one time');
+press($app, 'q');
+press($app, 'q');
+press($app, 'q');
+is(finish($app), 0, 'the confirm click test closes');
+
+$app = start(24, 100);
+open_browse($app);
+press($app, '/');
+ok(wait_for($app, qr/Text:/), 'search opens a text field');
+press($app, 'q');
+ok(wait_for($app, qr/Text: q/), 'q types the letter q');
+$app->{out} = '';
+press($app, "\e");
+my $closed = wait_for($app, qr/Esc or q: back/);
+ok($closed, 'Esc closes the text field');
+unlike($closed, qr/Text:/, 'Esc does not type a letter');
+press($app, 'q');
+press($app, 'q');
+press($app, 'q');
+is(finish($app), 0, 'the text field test closes');
+
+$app = start(24, 100);
+ok(wait_for($app, qr/Esc or q: quit/), 'Home shows that Esc quits');
+press($app, "\e");
+is(finish($app), 0, 'Esc on Home quits, the same as q');
+like($app->{out}, qr/\e\[\?1003l\e\[\?1006l\e\[\?1000l/, 'the app turns mouse reporting off when it closes');
+
+{
+    local $main::MOUSE_REPORTING = 0;
+    my $buffer = "\e[<0;4;3Mq";
+    my @events = main::drain_buffer(\$buffer);
+    is($main::MOUSE_REPORTING, 0, 'mouse reporting is off');
+    is($buffer, '', 'a click is consumed when mouse reporting is off');
+    is_deeply(\@events, ['q'], 'a click after mouse reporting is off does nothing');
 }
 
 # Start the real script, not just its functions. Without a terminal it must stop before it does anything, and

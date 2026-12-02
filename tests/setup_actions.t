@@ -25,7 +25,7 @@ like($need_game->{install}{reason}, qr/Find Hades II/, '...with a find-game reas
 
 my $need_exam = actions();
 ok(!$need_exam->{install}{ok}, 'without an examine result, install is unavailable');
-like($need_exam->{install}{reason}, qr/Examine/, '...with an examine reason');
+like($need_exam->{install}{reason}, qr/Scan/, '...with a scan reason');
 
 my $not_installed = actions(libraries => {
     state => 'not_installed', can_change => 1, status => 'intact', orig => { kind => 'missing' },
@@ -76,5 +76,32 @@ like($shown, qr/Paste Anyway/, '...and the Possible malware Paste Anyway warning
 unlike($shown, qr/steam:\/\//i, '...still without a steam:// link');
 my ($done) = grep { $_->{id} eq 'done' } main::menu_items($state);
 ok($done && $done->{run}, 'steam steps have a Steam is done action');
+like($done->{text}, qr/Scan the game files/, '...and asks to scan again');
+
+# ---- Setup game lines: location before scan ----
+main::go_to($state, 'setup');
+my @setup_ids = map { $_->{id} } main::menu_items($state);
+ok((grep { $_ eq 'scan' } @setup_ids), 'Setup has one Scan the game files action');
+ok(!(grep { $_ eq 'check' || $_ eq 'libraries' } @setup_ids), '...and no separate check or examine lines');
+my ($scan) = grep { $_->{id} eq 'scan' } main::menu_items($state);
+ok($scan->{error}, 'Scan waits until Hades II is found');
+$state->{game} = {
+    app => '/tmp/Hades II.app', library => '/tmp', depot => '1', manifest => '2',
+    version => '1', build => '1', flags => '4', id => '1:1',
+};
+@setup_ids = map { $_->{id} } main::menu_items($state);
+ok((grep { $_ eq 'game' } @setup_ids), 'found game shows a location line');
+my ($game_line) = grep { $_->{id} eq 'game' } main::menu_items($state);
+like($game_line->{text}, qr/^\[ok\] Hades II:/, '...with an [ok] mark');
+($scan) = grep { $_->{id} eq 'scan' } main::menu_items($state);
+ok($scan->{run} && !$scan->{error}, 'Scan is available after the game is found');
+my ($game_at) = grep { $setup_ids[$_] eq 'game' } 0 .. $#setup_ids;
+my ($scan_at) = grep { $setup_ids[$_] eq 'scan' } 0 .. $#setup_ids;
+ok($game_at < $scan_at, 'Hades II location comes before Scan');
+$scan->{run}->();
+ok($state->{dialog}, 'Scan asks before it reads files');
+is($state->{dialog}{choice}, 'cancel', '...with Cancel selected');
+is($state->{dialog}{action}, 'Scan', '...and Scan as the action');
+like(join("\n", @{ $state->{dialog}{text} }), qr/will not change any file/i, '...and says it will not change files');
 
 done_testing();

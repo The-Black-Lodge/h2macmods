@@ -143,7 +143,7 @@ is_deeply(record('C-New'), { %$new, removed => 'outside' }, 'a removed mod keeps
 is(row('C-New')->{status}, 'removed', '...and is shown as removed');
 ok(!row('C-New')->{installed} && row('C-New')->{mark} eq '-', '...not as installed');
 main::handle_action({ %$state, screens => [{ name => 'landing' }, { name => 'installed' }] }, 'toggle', 20);
-like(join(' ', map { $_->{text} } main::menu_items({ %$state, screens => [{ name => 'landing' }] })), qr/Installed mods \(2\)/, '...and not counted');
+like(join(' ', map { $_->{text} } main::menu_items({ %$state, screens => [{ name => 'mods' }] })), qr/Installed mods \(2\)/, '...and not counted');
 rename "$root/home/plugins-C", "$mods/plugins/C-New" or die $!;
 rename "$root/home/data-C", "$mods/plugins_data/C-New" or die $!;
 check();
@@ -165,8 +165,7 @@ for my $test (
     is_deeply(record('A-On'), $before, '...and keeps its record');
     is(row('A-On')->{mark}, '!', '...and marks it');
     like(details('A-On'), qr/needs attention\. .*$text/, '...and says why');
-    like(join(' ', map { $_->{text} } main::menu_items({ %$state, screens => [{ name => 'landing' }] })),
-        qr/Problems: \d+ need attention/, '...on Landing too');
+    like(main::problem_summary_line($state), qr/Problems: \d+ need attention/, 'the problem summary names the count');
     same_files("toggling $status", sub { main::toggle_selected($state) });
     like($state->{message}, qr/did not change this mod/, '...and the app never picks a copy');
     main::remove_folder($mods, "$mods/$_") for @made;

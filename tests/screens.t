@@ -19,16 +19,29 @@ sub name { return main::screen($state)->{name} }
 sub shown { my ($width, $height) = @_; local $ENV{NO_COLOR} = 1; return join("\n", main::render_screen($state, $width || 100, $height || 30)) =~ s/\e\[[\d;]*m//gr }
 
 # Selects a line by its id, using only movement keys.
+# On Home, Right moves across a row. Down moves to the next row.
 sub select_item {
     my ($id) = @_;
     press('top');
-    for (0 .. 200) {
-        my $screen = main::screen($state);
-        my @lines  = main::menu_lines($state, 80);
-        return 1 if $lines[main::menu_position($screen, @lines)]{item}{id} eq $id;
+    my %tried_right;
+    for (0 .. 300) {
+        my $here = current_id();
+        return 1 if $here eq $id;
+        if (!$tried_right{$here}) {
+            $tried_right{$here} = 1;
+            press('right');
+            next if current_id() ne $here;
+        }
+        my $before = current_id();
         press('down');
+        return 0 if current_id() eq $before;
     }
     return 0;
+}
+sub current_id {
+    my $screen = main::screen($state);
+    my @lines = main::menu_lines($state, $state->{width} || 80);
+    return $lines[main::menu_position($screen, @lines)]{item}{id};
 }
 sub choose { my ($id) = @_; return select_item($id) && do { press('enter'); 1 } }
 sub ids { return map { $_->{id} } main::menu_items($state) }
@@ -46,26 +59,42 @@ sub set_packages {
 # ---- Every route ----
 $state = main::new_state(root => $mods, data_root => "$root/home/data", cache_root => "$root/home/cache");
 is(name(), 'landing', 'the app opens on Landing, before there is a mod list');
+sub open_area {
+    my ($to) = @_;
+    $state->{screens} = [{ name => 'landing' }];
+    if ($to eq 'installed' || $to eq 'browse') {
+        return choose('mods') && choose($to);
+    }
+    if ($to eq 'updates' || $to eq 'activity') {
+        main::go_to($state, $to);
+        return name() eq $to;
+    }
+    main::go_to($state, 'advanced');
+    return choose($to);
+}
 for my $to (qw(installed browse updates setup troubleshooting activity)) {
-    ok(choose($to), "Landing has $to");
+    ok(open_area($to), "can open $to");
     is(name(), $to, '...which opens it');
     like(shown(), qr/a: Activity/, '...with a way to open Activity');
-    press('escape');
-    is(name(), 'landing', '...and Esc goes back');
-    choose($to);
+    press('escape') while name() ne 'landing';
+    is(name(), 'landing', '...and Esc goes back to Home');
+    open_area($to);
     press('quit');
-    is(name(), 'landing', '...and so does q');
-    choose($to);
+    my $back = $to eq 'installed' || $to eq 'browse' ? 'mods'
+        : $to eq 'setup' || $to eq 'troubleshooting' ? 'advanced'
+        : 'landing';
+    is(name(), $back, '...and q goes back one screen');
+    press('escape') while name() ne 'landing';
+    open_area($to);
     press('activity');
     is(name(), 'activity', '...and Activity opens from there');
     press('activity');
-    press('escape') for 1 .. ($to eq 'activity' ? 1 : 2);
-    is(name(), 'landing', '...only once, then back goes the same way');
+    press('escape') while name() ne 'landing';
+    is(name(), 'landing', '...and back returns to Home');
 }
-press('escape') for 1 .. 3;
-ok(!$state->{quit}, 'Esc never quits from Landing');
-press('quit');
-ok($state->{quit}, '...but q does');
+ok(!$state->{quit}, 'Home is still open');
+press('escape');
+ok($state->{quit}, 'Esc quits from Home, the same as q');
 
 # ---- Unavailable functions and the first start ----
 $state = main::new_state(root => $mods, data_root => "$root/home/data", cache_root => "$root/home/cache");
@@ -79,16 +108,42 @@ for my $screen (qw(landing updates setup troubleshooting)) {
     }
 }
 $state = main::new_state(root => $mods, data_root => "$root/home/data", cache_root => "$root/home/cache", first_start => 1);
-is((ids())[0], 'first', 'the first time, Set up h2macos comes first');
-press('enter');
-is(name(), 'setup', '...and opens Setup');
+is_deeply([ids()], [qw(game_status why find location help)], 'before setup, Landing shows the find step and Help');
+like((grep { $_->{id} eq 'why' } main::menu_items($state))[0]{text}, qr/needs the Hades II location/, '...and says why');
+like(shown(), qr/Set up h2macos/, '...and the title says this is setup');
+$state->{game} = { app => '/tmp/Hades II.app', version => '1', build => '1', flags => '4' };
+is_deeply([ids()], [qw(game_status game why scan help)], 'when the game is found, the next step is the scan');
+like((grep { $_->{id} eq 'why' } main::menu_items($state))[0]{text}, qr/read the game files before it can install/, '...and says the scan is for install');
+ok(main::offer_setup_scan($state), 'a found game asks to scan immediately');
+is($state->{dialog}{choice}, 'cancel', '...with Cancel selected');
+is($state->{dialog}{action}, 'Scan', '...and Scan as the action');
+like(join("\n", @{ $state->{dialog}{text} }), qr{\A/tmp/Hades II\.app\n}, '...and the question starts with that location');
+$state->{dialog} = undef;
+ok(!main::offer_setup_scan($state), 'Cancel does not ask again during this open');
+delete $state->{game};
+$state->{scan_offered} = 0;
+press('top');
+ok(choose('help'), 'Help is on the first-run screen');
+is(name(), 'help', '...and opens Help');
+ok((grep { $_ eq 'discord' } ids()), '...with Discord');
 press('escape');
-choose('browse');
-is(name(), 'browse', '...but it can be skipped');
+is(name(), 'landing', '...and Esc returns');
+ok(!select_item('browse'), '...and Browse is not on Landing yet');
 
 my $data = "$root/home/data";
-ok(main::first_start($data), 'the first start is recorded');
-ok(!main::first_start($data), '...so the next one is not the first');
+ok(main::first_start($data), 'setup is not complete on the first open');
+ok(main::first_start($data), '...and Set up h2macos stays after another open');
+ok(main::set_setup_complete($data, 1), 'setup can be marked complete');
+ok(!main::first_start($data), '...and then the prompt stops');
+ok(!main::set_setup_complete($data, 0), 'setup can be cleared again');
+ok(main::first_start($data), '...and the prompt returns');
+$state = main::new_state(root => $mods, data_root => $data, cache_root => "$root/home/cache", first_start => 1);
+main::update_setup_prompt($state, { state => 'installed' });
+ok(!$state->{first_start}, 'an installed library clears the prompt in the session');
+ok(!main::first_start($data), '...and records setup complete');
+main::update_setup_prompt($state, { state => 'not_installed' });
+ok($state->{first_start}, 'removing h2macos brings the prompt back');
+ok(main::first_start($data), '...and clears setup complete');
 write_file("$data/app.json", 'damaged');
 my $before = tree($data);
 ok(!main::first_start($data), 'a damaged record is not a first start');
@@ -96,18 +151,127 @@ is_deeply(tree($data), $before, '...and is not changed');
 
 # ---- Author and links ----
 $state = main::new_state(root => $mods, data_root => "$root/home/data", cache_root => "$root/home/cache");
+$state->{width} = 100;
+my @home = main::render_screen($state, 100, 30);
+is(main::landing_default_id(
+    { item => { id => 'recover' }, part => 0 },
+    { item => { id => 'modded' }, part => 0 },
+    { item => { id => 'unmodded' }, part => 0 },
+    { item => { id => 'mods' }, part => 0 },
+), 'modded', 'Home marks Start modded when it is shown');
+like($home[0], qr/\e\[92m/, 'the Home mark is light green');
+like($home[0], qr/\e\[38;5;215m\x{250C}\x{2500}\x{2510}/, 'the 2 in the Home mark is light orange');
+like($home[0], qr/\x{2510}\e\[0m\z/, 'the Home mark stays at the top right');
+ok((grep { (my $plain = $_) =~ s/\e\[[\d;]*m//g; $plain =~ /\x{2502}/ && $plain =~ /\x{2192}/ && /\e\[97m/ && /\e\[92m/ } @home),
+    'the selected button text is white and its border stays light green');
+my @bare = map { s/\e\[[\d;]*m//gr } @home;
+my ($box) = grep { /\A *\x{250C}\x{2500}+\x{2510}/ } @bare;
+like($box, qr/\A *\x{250C}/, 'a Home button uses the question border');
+my ($lead) = $box =~ /\A( *)/;
+my ($trail) = $box =~ /( *)\z/;
+ok(abs(length($lead) - length($trail)) <= 1, 'the Home button is centered');
+ok((grep { /\x{2502} \x{2192} Browse and manage mods/ } @bare), 'the selected button leaves a space before the right arrow');
+my $strip = sub { $_[0] =~ s/\e\[[\d;]*m//gr };
+like($home[-5], qr/\e\[92m/, 'the line above Discord and GitHub is light green');
+like($strip->($home[-5]), qr/\A\x{2500}+\z/, 'that line crosses the whole window');
+like($home[-4], qr/\e\[92m {2}Discord/, 'Discord and GitHub text is light green');
+like($strip->($home[-4]), qr/\A {2}Discord {4}GitHub/, 'Discord and GitHub sit at the bottom left');
+like($strip->($home[-3]), qr/\A\x{2500}+\z/, 'a line crosses below Discord and GitHub');
+like($home[-3], qr/\e\[92m/, 'the line below Discord and GitHub is light green');
+is(current_id(), 'mods', 'Home starts on Browse when the starts are hidden');
+press('down');
+is(current_id(), 'discord', 'Down moves from Browse to Discord');
+press('right');
+is(current_id(), 'repo', 'Right moves from Discord to GitHub');
+press('up');
+is(current_id(), 'mods', 'Up returns to Browse');
+press('down');
+is(current_id(), 'repo', 'Down keeps the column and lands on GitHub');
+{
+    my $libs = {
+        status => 'intact', state => 'installed', can_change => 1,
+        h2macos_version => '0.1.0',
+        active => { kind => 'known_h2macos', version => '0.1.0' },
+        orig => { kind => 'right_original' },
+    };
+    my $waiting = main::new_state(root => $mods, data_root => "$root/home/data", cache_root => "$root/home/cache");
+    $waiting->{width} = 100;
+    main::render_screen($waiting, 100, 30);
+    is(main::screen($waiting)->{item}, 'mods', 'Home waits on Browse until a start is allowed');
+    $waiting->{libraries} = $libs;
+    main::render_screen($waiting, 100, 30);
+    is(main::screen($waiting)->{item}, 'modded', 'Home marks Start modded when that start becomes allowed');
+    my $held = main::new_state(root => $mods, data_root => "$root/home/data", cache_root => "$root/home/cache");
+    $held->{width} = 100;
+    main::render_screen($held, 100, 30);
+    main::handle_action($held, 'down', 20);
+    $held->{libraries} = { %$libs };
+    main::render_screen($held, 100, 30);
+    is(main::screen($held)->{item}, 'discord', 'a chosen Home line stays put when Start modded appears');
+}
+my $top = qr/\A *\x{250C}\x{2500}+\x{2510}/;
+my @wide_raw = main::render_screen($state, 80, 30);
+ok((grep { (my $plain = $_) =~ s/\e\[[\d;]*m//g; $plain =~ /\A *\x{250C}\x{2500}+\x{2510}/ && /\e\[92m/ && !/\e\[1;92m/ } @wide_raw),
+    'an unselected button keeps a light green border');
+ok((grep { (my $plain = $_) =~ s/\e\[[\d;]*m//g; $plain =~ /\x{2502}/ && $plain !~ /\x{2192}/ } @wide_raw),
+    'an unselected button leaves the arrow slot empty');
+my @narrow = grep { /$top/ } map { s/\e\[[\d;]*m//gr } main::render_screen($state, 20, 30);
+is(scalar(grep { /$top/ } map { s/\e\[[\d;]*m//gr } @wide_raw), 1, 'Home shows the Browse button on its own row');
+is(scalar @narrow, 0, 'a narrow window keeps a long label as text');
+my $narrow_text = join "\n", map { s/\e\[[\d;]*m//gr } main::render_screen($state, 20, 30);
+like($narrow_text, qr/Browse and manage/, 'a narrow window shows the full Browse label');
+$state->{width} = 80;
+main::render_screen($state, 80, 30);
+my @menu = main::menu_lines($state, 80);
+my ($hit) = grep { $menu[$_->{index}]{item}{id} eq 'discord' } @{ main::screen($state)->{hits} };
+ok($hit, 'Discord has a click area');
+main::handle_mouse($state, { kind => 'hover', x => $hit->{x1}, y => $hit->{y1} }, 80, 30);
+is(main::screen($state)->{hover}, $hit->{index}, 'the pointer can rest on Discord');
+my ($hovered) = grep { /\e\[97m {2}Discord/ } main::render_screen($state, 80, 30);
+ok($hovered, 'Discord text turns white under the pointer');
+main::handle_mouse($state, { kind => 'click', x => int(($hit->{x1} + $hit->{x2}) / 2), y => $hit->{y1} }, 80, 30);
+ok($state->{dialog}, 'a click on Discord asks before opening');
+is($state->{dialog}{choice}, 'cancel', '...and Cancel is selected first');
+press('escape');
+ok(!$state->{dialog}, 'Esc closes the question');
+
+main::go_to($state, 'help');
+is(name(), 'help', 'Help still opens');
 my $landing = shown();
 like($landing, qr/Created by Jowday/, 'shows the author');
 like($landing, qr{https://github\.com/The-Black-Lodge/h2macmods}, '...and the address of the repository');
 ok(!-e "$root/home/opened", 'drawing the screen opens no links');
-choose($_) for qw(discord wiki repo);
-is(read_file("$root/home/opened"), join('', map { "$_\n" } 'https://discord.gg/KuMbyrN',
-    'https://sgg-modding.github.io/Hades2ModWiki/', 'https://github.com/The-Black-Lodge/h2macmods'), 'each link opens only its own page');
+sub confirm_open {
+    ok($state->{dialog}, 'a link asks before opening');
+    is($state->{dialog}{choice}, 'cancel', '...and Cancel is selected first');
+    is($state->{dialog}{action}, 'Open', '...with Open as the action');
+    is($state->{dialog}{title}, 'Open browser?', '...with the Open browser header');
+    like(join("\n", @{ $state->{dialog}{text} }), qr{\Ahttps?://}, '...and shows only the address');
+    $state->{dialog}{choice} = 'confirm';
+    $state->{deliberate} = 1;
+    press('enter');
+}
+choose('discord');
+ok(!-e "$root/home/opened", 'Enter on a link does not open until confirmed');
+confirm_open();
+my @expected = (
+    'https://discord.gg/KuMbyrN',
+    'https://sgg-modding.github.io/Hades2ModWiki/',
+    'https://github.com/The-Black-Lodge/h2macmods',
+);
+is(read_file("$root/home/opened"), "$expected[0]\n", 'Discord opens only after Open');
+for my $id (qw(wiki repo)) {
+    choose($id);
+    confirm_open();
+}
+is(read_file("$root/home/opened"), join('', map { "$_\n" } @expected), 'each link opens only its own page');
 write_file("$root/home/fail", '');
 choose('wiki');
+confirm_open();
 like($state->{message}, qr/Cannot open/, 'a link that does not open says so');
 for my $bad ('file:///etc/hosts', 'steam://run/1145350', 'javascript:x', "https://a b", "https://a\nb", '-a Calculator', '', 'xhttps://a') {
     ok(!eval { main::open_link($bad); 1 } && $@ =~ /only http/, 'does not open: ' . ($bad =~ s/\n/ /gr));
+    ok(!eval { main::ask_to_open_link($state, $bad); 1 } && $@ =~ /only http/, 'does not ask for: ' . ($bad =~ s/\n/ /gr));
 }
 
 # ---- Each list keeps its place ----
@@ -116,6 +280,7 @@ $state = main::new_state(root => $mods, data_root => "$root/home/data", cache_ro
 set_packages(qw(A-One B-Two C-Three D-Four E-Five));
 my ($installed, $browse) = @{ $state->{lists} }{qw(installed browse)};
 is(@{ $installed->{rows} } . ' ' . @{ $browse->{rows} }, '3 5', 'Installed shows only installed mods');
+choose('mods');
 choose('installed');
 press(qw(down down));
 press('escape');

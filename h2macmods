@@ -152,22 +152,32 @@ my @SORTS = (
 );
 
 # Terminal color codes. These are the standard colors, so they follow the Terminal theme.
+# Light orange is one code. The Home mark, question titles, status text, and the sorted heading use it.
+my $LIGHT_ORANGE = '38;5;215';
 my %COLORS = (
     title     => '1;35',    # bold magenta
     heading   => '1',       # bold
-    sorted    => '30;43',   # black on yellow: the sorted column's heading
+    sorted    => $LIGHT_ORANGE, # light orange: the sorted column's heading
     installed => '1;32',    # bold green: the check mark and names of installed mods
     disabled  => '2',       # dim: the circle and names of disabled mods
     name      => '1',
     author    => '36',      # cyan
-    version   => '33',      # yellow
+    version   => '33',      # yellow: version numbers
     help      => '2',       # dim
-    message   => '1;33',    # bold yellow: the dialog's title, and messages that replace the help line
+    message   => $LIGHT_ORANGE, # light orange: a question title, and messages that replace the help line
     selected  => '7',       # swaps the text and background colors
+    logo      => '92',         # light green: the Home mark. It follows the Terminal theme.
+    logo_two  => $LIGHT_ORANGE, # light orange: the 2 in the Home mark
+    button    => '92',      # light green: button borders
+    label     => '92',      # light green: button text
+    label_on  => '97',      # white: button text when highlighted
 );
 
 my %SCREENS = (
     landing         => 'h2macmods',
+    mods            => 'Mods',
+    help            => 'Help',
+    advanced        => 'Advanced',
     installed       => 'Installed mods',
     browse          => 'Browse mods',
     details         => 'Mod details',
@@ -199,7 +209,7 @@ my @HELP_ALL = (
     ['a',          'Open Activity'],
     ['r',          'Check for new lists'],
     ['?',          'Open or close this help'],
-    ['Esc or q',   'Go back. On the first screen, only q closes the app.'],
+    ['Esc or q',   'Go back. On the first screen, Esc or q closes the app.'],
     ['Ctrl-C',     'Ask to close the app'],
 );
 my %HELP = (
@@ -233,8 +243,8 @@ my %HELP = (
     ],
 );
 
-# To confirm a change, Enter must be pushed at least this many seconds after the last key. Keys repeat faster
-# than this when they're held down, and so does pasted text.
+# To confirm a change, Enter or a click must come at least this many seconds after the last input. Keys repeat
+# faster than this when they're held down, and so does pasted text. Clicks that arrive together do too.
 my $CONFIRM_WAIT = 0.2;
 
 my %KEYS = (
@@ -1222,12 +1232,35 @@ sub task_percent {
 
 # ---- Links: no terminal code here ----
 
-# Opens a web page in the user's browser. Only call this when the user chooses the link.
+# Opens a web page in the user's browser. Only call this when the user confirms the link.
 sub open_link {
     my ($address) = @_;
     die "The app can open only http and https links.\n" unless $address =~ m{\Ahttps?://[!-~]+\z}i;
     system($COMMANDS{open}, $address) == 0 or die "Cannot open $address\n";
     return 1;
+}
+
+# Asks before open_link. Cancel is selected first. The dialog shows the exact address.
+sub ask_to_open_link {
+    my ($state, $address) = @_;
+    die "The app can open only http and https links.\n" unless defined $address && $address =~ m{\Ahttps?://[!-~]+\z}i;
+    ask($state,
+        plan     => sub { return $address },
+        question => sub {
+            my ($url) = @_;
+            return {
+                title  => 'Open browser?',
+                action => 'Open',
+                text   => [$url],
+            };
+        },
+        run => sub {
+            my ($url) = @_;
+            $state->{message} = eval { open_link($url); 1 }
+                ? 'The app sent the link to your browser.' : clean($@);
+        },
+        canceled => '',
+    );
 }
 
 # Opens a folder in Finder. The path must already be checked by the caller.
@@ -1732,15 +1765,57 @@ sub write_all {
     }
 }
 
-# Opens the app's folder, and returns whether this is the first time the app has started. If the record can't
-# be read, it isn't changed, and this doesn't count as the first time.
+# Opens the app's folder. Returns whether Landing should show Set up h2macos.
+# The prompt stays until setup_complete is recorded. Opening the app or skipping Setup does not complete it.
+# If the record is damaged, this does not change it and does not show the prompt.
 sub first_start {
     my ($data_root) = @_;
     private_folder($data_root);
     absorb_skipped_version_marker($data_root);
-    return 0 if load_record($data_root, 'app', 1)->{status} ne 'missing';
-    save_record($data_root, 'app', 1, { started => JSON::PP::true });
+    my $loaded = load_record($data_root, 'app', 1);
+    if ($loaded->{status} eq 'missing') {
+        save_record($data_root, 'app', 1, { started => JSON::PP::true });
+        return 1;
+    }
+    return 0 if $loaded->{status} ne 'ok' && $loaded->{status} ne 'backup';
+    my $data = $loaded->{data};
+    return 0 if ref $data eq 'HASH' && $data->{setup_complete};
     return 1;
+}
+
+# Records or clears setup_complete in app.json. Keeps other app fields.
+sub set_setup_complete {
+    my ($data_root, $complete) = @_;
+    private_folder($data_root);
+    my $loaded = load_record($data_root, 'app', 1);
+    return 0 if $loaded->{status} ne 'ok' && $loaded->{status} ne 'backup' && $loaded->{status} ne 'missing';
+    my $data = ref $loaded->{data} eq 'HASH' ? { %{ $loaded->{data} } } : {};
+    if ($complete) {
+        $data->{setup_complete} = JSON::PP::true;
+    }
+    else {
+        delete $data->{setup_complete};
+    }
+    $data->{started} = JSON::PP::true unless exists $data->{started};
+    save_record($data_root, 'app', 1, $data);
+    return $complete ? 1 : 0;
+}
+
+# Updates the Set up h2macos prompt from the last library result.
+# Installed completes setup. Not installed brings the prompt back. Other states leave the saved flag alone.
+sub update_setup_prompt {
+    my ($state, $libraries) = @_;
+    $libraries ||= $state->{libraries};
+    return unless $state && $state->{data_root} && $libraries;
+    my $name = $libraries->{state} || '';
+    if ($name eq 'installed') {
+        eval { set_setup_complete($state->{data_root}, 1) };
+        $state->{first_start} = 0;
+    }
+    elsif ($name eq 'not_installed') {
+        eval { set_setup_complete($state->{data_root}, 0) };
+        $state->{first_start} = 1;
+    }
 }
 
 # The installer may leave skipped-version.txt after --restore. Merge it into app.json once.
@@ -2409,11 +2484,16 @@ sub plan_install_mods {
         my $latest = $pkg->{versions}[0];
         my $size = 0 + ($latest->{file_size} || $latest->{downloads} || 0);    # tests may set file_size
         $size = 1 if $info->{action} =~ /install|update/ && $size <= 0;
+        my $listed = $latest->{file_size};
+        my $zip_size = is_text($listed) || !ref $listed ? $listed : 0;
+        $zip_size = ($zip_size || '') =~ /\A[1-9][0-9]*\z/ ? 0 + $zip_size : 0;
         push @steps, {
             mod => $name,
             action => $info->{action},
             version => $info->{version},
             size => $info->{action} =~ /install|update/ ? $size : 0,
+            zip_size => $info->{action} =~ /install|update/ ? $zip_size : 0,
+            download_url => is_text($latest->{download_url}) ? $latest->{download_url} : '',
             label => display_name($name),
         };
         $bytes += $size if $info->{action} =~ /install|update/;
@@ -2500,6 +2580,156 @@ sub apply_install_mods {
     return { plan => $plan, moved => scalar @undo };
 }
 
+# A zip name the app can save. The mod and version come from the package list, not from a file path.
+sub package_zip_name {
+    my ($mod, $version) = @_;
+    die "The mod name is not safe.\n" unless $mod =~ /\A[A-Za-z0-9_]+-[A-Za-z0-9_]+\z/;
+    die "The package version is not safe.\n"
+        unless is_text($version) && $version =~ /\A[0-9A-Za-z][0-9A-Za-z._+-]*\z/;
+    return "$mod-$version.zip";
+}
+
+# Thunderstore package addresses only. A normal run uses this. Tests do not.
+sub thunderstore_package_url {
+    my ($url) = @_;
+    die "The package has no Thunderstore download address.\n"
+        unless is_text($url)
+        && $url =~ m{\Ahttps://(?:[A-Za-z0-9-]+\.)*thunderstore\.io(?::[0-9]+)?/[!-~]*\z};
+    return $url;
+}
+
+# A real folder of zip files. Tests pass this. A normal run leaves it unset.
+sub package_fixture_dir {
+    my ($path) = @_;
+    return unless defined $path && is_text($path) && length $path;
+    die "The local package folder must be a real folder.\n"
+        unless $path =~ m{\A/} && !-l $path && -d $path;
+    return $path;
+}
+
+# Copies one file the app made or a test supplied. It does not follow a link.
+sub copy_private_bytes {
+    my ($from, $to) = @_;
+    die "The package file is missing.\n" if !-f $from || -l $from;
+    sysopen my $in, $from, Fcntl::O_RDONLY() | Fcntl::O_NOFOLLOW() | Fcntl::O_NONBLOCK()
+        or die "Cannot read the package file: $!\n";
+    binmode $in;
+    sysopen my $out, $to, Fcntl::O_WRONLY() | Fcntl::O_CREAT() | Fcntl::O_EXCL() | Fcntl::O_NOFOLLOW(), 0600
+        or die "Cannot save the package file: $!\n";
+    binmode $out;
+    my $ok = eval {
+        while (1) {
+            my $count = sysread $in, my $part, 65536;
+            next if !defined $count && $!{EINTR};
+            die "Cannot read the package file: $!\n" unless defined $count;
+            last unless $count;
+            write_all($out, $part);
+        }
+        close $out or die "Cannot save the package file: $!\n";
+        1;
+    };
+    if (!$ok) {
+        my $error = $@;
+        unlink $to;
+        die $error;
+    }
+}
+
+# Puts one package zip in $folder. A fixture copies a local file and does not use the network.
+# Otherwise the address must be a Thunderstore HTTPS address.
+sub take_package_zip {
+    my (%args) = @_;
+    my $name = package_zip_name($args{mod}, $args{version});
+    my $dest = "$args{folder}/$name";
+    die "The package list has no file size for " . display_name($args{mod}) . ".\n"
+        unless $args{zip_size} && $args{zip_size} =~ /\A[1-9][0-9]*\z/;
+    my $fixture = package_fixture_dir($args{fixture});
+    if ($fixture) {
+        copy_private_bytes("$fixture/$name", $dest);
+    }
+    else {
+        fetch_file(
+            thunderstore_package_url($args{url}),
+            $dest,
+            what     => 'the package',
+            max      => 2 * 1024 * 1024 * 1024,
+            seconds  => 600,
+            size     => 0 + $args{zip_size},
+            report   => $args{report},
+        );
+    }
+    my @info = lstat $dest or die "The package file is missing.\n";
+    die "The package file is not a file.\n" if -l _ || !-f _;
+    die "The package size does not match the list.\n" if $info[7] != $args{zip_size};
+    return ($dest, $info[7]);
+}
+
+# Downloads every package in a plan, checks each zip, then installs. Dependencies are included.
+# An optional old version is saved for comparison and is not installed.
+# $args{fixture} is a test folder. Leave it unset to download from Thunderstore.
+sub install_downloaded_packages {
+    my (%args) = @_;
+    my $state = $args{state} or die "install_downloaded_packages needs the app state.\n";
+    my $plan  = $args{plan}  or die "install_downloaded_packages needs a plan.\n";
+    my $report = $args{report} || sub { };
+    die "Close Hades II before you install mods.\n" if game_running();
+    die "Finish or undo the earlier change before you install mods.\n" if $state->{change} || $state->{changing};
+    my $fixture = defined $args{fixture} ? $args{fixture} : $state->{package_fixture};
+    my $lock = lock_changes($state->{data_root}, 10);
+    my $folder = new_download_folder($state->{data_root});
+    my $saved_old = '';
+    my $ok = eval {
+        my %prepared;
+        my @need = grep { ($_->{action} || '') =~ /\A(?:install|update|update_enable)\z/ } @{ $plan->{steps} || [] };
+        my $index = 0;
+        for my $step (@need) {
+            $index++;
+            $report->($index - 1, scalar @need || 1);
+            my ($zip, $size) = take_package_zip(
+                mod => $step->{mod}, version => $step->{version}, url => $step->{download_url},
+                zip_size => $step->{zip_size}, folder => $folder, fixture => $fixture, report => $report,
+            );
+            my $out = "$folder/prepared-$step->{mod}";
+            prepare_package($zip, $size, $step->{mod}, $out, $report);
+            $prepared{ $step->{mod} } = $out;
+        }
+        if ($plan->{download_old} && ref $plan->{old_package} eq 'HASH') {
+            my $old = $plan->{old_package};
+            my ($zip) = take_package_zip(
+                mod => $old->{mod}, version => $old->{version}, url => $old->{download_url},
+                zip_size => $old->{zip_size}, folder => $folder, fixture => $fixture,
+            );
+            my $keep = "$state->{data_root}/comparisons";
+            private_folder($keep);
+            my $name = package_zip_name($old->{mod}, $old->{version});
+            my $kept = "$keep/$name";
+            unlink $kept if -f $kept && !-l $kept;
+            copy_private_bytes($zip, $kept);
+            $saved_old = $kept;
+        }
+        my $updates = grep { ($_->{action} || '') =~ /update/ } @{ $plan->{steps} || [] };
+        if ($updates) {
+            apply_update_mod(
+                plan => $plan, root => $state->{root}, prepared => \%prepared,
+                data_root => $state->{data_root}, records => $state->{records}, mods => $state->{mods},
+            );
+        }
+        else {
+            apply_install_mods(
+                plan => $plan, root => $state->{root}, prepared => \%prepared, data_root => $state->{data_root},
+            );
+        }
+        1;
+    };
+    my $error = $@;
+    my $cleaned = eval { remove_download_folder($state->{data_root}, $folder); 1 };
+    my $clean_error = $@;
+    undef $lock;
+    die $error if !$ok;
+    die "The mods are in place, but the app could not delete the download folder. $clean_error" if !$cleaned;
+    return { saved_old => $saved_old };
+}
+
 # Plans an update for an installed mod (MOD-08 update parts + MOD-10). Reuses needed-mod rules from
 # plan_install_mods. Keeps enabled/disabled in the plan. offer_old is true only when Thunderstore still lists the
 # installed version for optional comparison download.
@@ -2556,6 +2786,18 @@ sub plan_update_mod {
         next unless ($step->{action} || '') =~ /install|update/;
         push @sees, "$step->{mod} version $step->{version}";
     }
+    my $old_package;
+    if ($download_old && length $from_version) {
+        my ($old) = grep { ref $_ eq 'HASH' && ($_->{version_number} || '') eq $from_version } @{ $pkg->{versions} || [] };
+        my $listed = $old && $old->{file_size};
+        my $zip_size = defined $listed && !ref $listed && $listed =~ /\A[1-9][0-9]*\z/ ? 0 + $listed : 0;
+        $old_package = {
+            mod => $mod,
+            version => $from_version,
+            download_url => $old && is_text($old->{download_url}) ? $old->{download_url} : '',
+            zip_size => $zip_size,
+        };
+    }
 
     return {
         mod => $mod,
@@ -2565,6 +2807,7 @@ sub plan_update_mod {
         status => $status,
         offer_old => $offer_old,
         download_old => $download_old,
+        old_package => $old_package,
         notes => \@notes,
         thunderstore_sees => \@sees,
         steps => $install->{steps},
@@ -3481,10 +3724,26 @@ sub read_depot_manifest {
     };
 }
 
-# Joins the game app folder with a manifest path that uses /.
+# Steam depot paths are relative to the install folder. Real manifests use Hades II.app/... .
+# Callers and tests may also pass a path already relative to the .app (Contents/...).
+# Returns the path relative to Hades II.app, or undef when the file is outside the app.
+sub path_in_game_app {
+    my ($relative) = @_;
+    return unless defined $relative;
+    (my $path = $relative) =~ tr{\\}{/};
+    return $1 if $path =~ m{\AHades II\.app/(.*)\z}s;
+    return $path if $path =~ m{\AContents/};
+    return;
+}
+
+# Joins the game app folder with a depot or under-app relative path.
 sub game_file_path {
     my ($app, $relative) = @_;
-    return "$app/$relative";
+    (my $path = $relative) =~ tr{\\}{/};
+    my $under = path_in_game_app($path);
+    return "$app/$under" if defined $under;
+    # Sibling of the .app inside the Steam install folder.
+    return File::Basename::dirname($app) . "/$path";
 }
 
 # Whether this path is ignored as a leftover (not a reason to warn).
@@ -3529,6 +3788,8 @@ sub hash_game_file {
 #   mode     => full (size and SHA-1) or sizes (size only)
 #   report   => optional progress sub ($done, $total)
 #   data_root => where to save the last full check, optional
+# A later full check reuses a saved SHA-1 when the size and file identity still match.
+# The first full check reads every file. A size check does not use or update those saved hashes.
 # Returns { status => intact|changed|cannot tell, ... }. Discard the result if the game opens or Steam becomes busy.
 sub check_game_files {
     my (%args) = @_;
@@ -3560,6 +3821,17 @@ sub check_game_files {
 
     my (@changed, @missing, @errors);
     my $saw_change = 0;
+    my ($hashed, $reused) = (0, 0);
+    my (%fresh, $saved_hashes);
+    if ($mode eq 'full' && $args{data_root}) {
+        my $loaded = eval { load_record($args{data_root}, 'game-file-hashes', 1) };
+        my $data = $loaded && $loaded->{data};
+        $saved_hashes = $data->{files}
+            if $loaded && $loaded->{status} =~ /^(?:ok|backup)$/ && ref $data eq 'HASH'
+            && ref $data->{files} eq 'HASH'
+            && ($data->{depot} || '') eq "$depot" && ($data->{manifest} || '') eq "$manifest";
+    }
+    $saved_hashes ||= {};
     for my $file (@expected) {
         if (game_running()) {
             return { status => 'cannot tell', reason => 'Hades II opened during the check. The app discarded the result.',
@@ -3612,8 +3884,27 @@ sub check_game_files {
                 $report->(++$done, $total);
                 next;
             }
-            my $hash = eval { hash_game_file($path, $expect) };
-            if ($@) {
+            my $mark = {
+                dev => "$st[0]", ino => "$st[1]", size => "$st[7]", mtime => "$st[9]", ctime => "$st[10]",
+            };
+            my $prior = $saved_hashes->{ $file->{path} };
+            my $same = ref $prior eq 'HASH'
+                && ($prior->{sha1} || '') =~ /\A[0-9a-f]{40}\z/
+                && ($prior->{dev} || '') eq $mark->{dev}
+                && ($prior->{ino} || '') eq $mark->{ino}
+                && ($prior->{size} || '') eq $mark->{size}
+                && ($prior->{mtime} || '') eq $mark->{mtime}
+                && ($prior->{ctime} || '') eq $mark->{ctime};
+            my $hash;
+            if ($same) {
+                $hash = pack 'H*', $prior->{sha1};
+                $fresh{ $file->{path} } = { %$mark, sha1 => $prior->{sha1} };
+                $reused++;
+            }
+            else {
+                $hash = eval { hash_game_file($path, $expect) };
+            }
+            if (!$same && $@) {
                 my $error = clean($@);
                 if ($error =~ /changed during the check/) {
                     return { status => 'cannot tell', reason => 'A game file changed during the check. The app discarded the result.',
@@ -3622,6 +3913,10 @@ sub check_game_files {
                 push @errors, $error;
                 $report->(++$done, $total);
                 next;
+            }
+            if (!$same) {
+                $hashed++;
+                $fresh{ $file->{path} } = { %$mark, sha1 => unpack('H*', $hash) };
             }
             if ($hash ne $file->{hash}) {
                 push @changed, $file->{path};
@@ -3644,7 +3939,12 @@ sub check_game_files {
     }
 
     # GAME-07: a known h2macos library with the right .orig.dylib is an expected replacement, not a change.
-    if ($saw_change && grep { $_ eq $LIBRARY_REL } @changed) {
+    my $is_active_library = sub {
+        my ($path) = @_;
+        my $under = path_in_game_app($path);
+        return defined $under && $under eq $LIBRARY_REL;
+    };
+    if ($saw_change && grep { $is_active_library->($_) } @changed) {
         my $libs = eval {
             examine_game_libraries(
                 app => $app, library => $library, depot => $depot, manifest => $manifest,
@@ -3652,7 +3952,7 @@ sub check_game_files {
             );
         };
         if ($libs && ($libs->{state} || '') eq 'installed') {
-            @changed = grep { $_ ne $LIBRARY_REL } @changed;
+            @changed = grep { !$is_active_library->($_) } @changed;
             $saw_change = @changed || @missing ? 1 : 0;
         }
     }
@@ -3663,7 +3963,7 @@ sub check_game_files {
     my $result = {
         status => $status, mode => $mode, depot => "$depot", manifest => "$manifest",
         checked => time, changed => \@changed, missing => \@missing, errors => \@errors,
-        files => $total, incomplete => (@errors ? 1 : 0),
+        files => $total, hashed => $hashed, reused => $reused, incomplete => (@errors ? 1 : 0),
         reason => $status eq 'intact' ? ''
             : $status eq 'changed' ? 'Some game files do not match the Steam manifest.'
             : join(' ', @errors[0 .. ($#errors > 2 ? 2 : $#errors)]),
@@ -3674,6 +3974,9 @@ sub check_game_files {
                 time => $result->{checked}, status => $status, mode => $mode,
                 depot => "$depot", manifest => "$manifest",
                 changed => scalar @changed, missing => scalar @missing,
+            });
+            save_record($args{data_root}, 'game-file-hashes', 1, {
+                depot => "$depot", manifest => "$manifest", files => \%fresh,
             });
         };
     }
@@ -3692,7 +3995,8 @@ sub last_game_check {
 sub local_dylib_sha256 {
     my ($explicit) = @_;
     my $value = defined $explicit ? $explicit : $ENV{H2_LOCAL_DYLIB_SHA256};
-    return unless defined $value && $value =~ /\A[0-9a-f]{64}\z/;
+    # Always one value. An empty list would shift the next name and value in a list of arguments.
+    return undef unless defined $value && $value =~ /\A[0-9a-f]{64}\z/;
     return $value;
 }
 
@@ -3722,7 +4026,11 @@ sub expected_original_library {
 
     my $parsed = read_depot_manifest($depot, $manifest, $library);
     if (($parsed->{status} || '') eq 'ok') {
-        my ($file) = grep { !$_->{directory} && $_->{path} eq $LIBRARY_REL } @{ $parsed->{files} || [] };
+        my ($file) = grep {
+            !$_->{directory}
+            && defined path_in_game_app($_->{path})
+            && path_in_game_app($_->{path}) eq $LIBRARY_REL
+        } @{ $parsed->{files} || [] };
         if ($file && defined $file->{hash} && length($file->{hash}) == 20) {
             $from_manifest = { size => $file->{size} + 0, sha1 => $file->{hash} };
         }
@@ -3934,6 +4242,7 @@ sub examine_game_libraries {
 # Short status text for the landing screen.
 sub describe_h2macos {
     my ($state) = @_;
+    return 'the app is checking it' if $state->{examining};
     my $lib = $state->{libraries} or return 'not examined';
     my $state_name = $lib->{state} || '';
     return "version $lib->{h2macos_version} installed" if $state_name eq 'installed' && $lib->{h2macos_version};
@@ -3968,7 +4277,7 @@ sub h2macos_setup_actions {
     };
     return $unavailable->('Find Hades II first.') unless $state->{game};
     my $libs = $state->{libraries};
-    return $unavailable->('Examine the game libraries first.') unless $libs;
+    return $unavailable->('Scan the game files first.') unless $libs;
     my $state_name = $libs->{state} || '';
     my %out = (
         install => { ok => 0, reason => 'h2macos is already installed.' },
@@ -4004,14 +4313,15 @@ sub h2macos_setup_actions {
 }
 
 # Examines the two library files as a background task. Read-only.
+# After setup, find and choose start this so Home can show a start. The first-run screen does not.
+# A caller that must check again, such as after Steam, passes force => 1. Returns true when a check starts.
 sub start_library_examine {
     my ($state, %options) = @_;
-    my $game = $state->{game} or do {
-        $state->{message} = 'Find Hades II before the app examines the game libraries.';
-        return;
-    };
+    my $game = $state->{game} or return 0;
+    return 0 if !$options{force} && ($state->{examining} || $state->{libraries} || $state->{first_start});
+    $state->{examining} = 1;
     start_activity($state,
-        text => $options{text} || 'The app is examining the game libraries',
+        text => $options{text} || 'The app is checking the h2macos library',
         work => sub {
             return examine_game_libraries(
                 app => $game->{app}, library => $game->{library}, depot => $game->{depot},
@@ -4022,15 +4332,23 @@ sub start_library_examine {
         },
         done => sub {
             my ($result) = @_;
+            $state->{examining} = 0;
+            return unless $state->{game}
+                && ($state->{game}{app} || '') eq ($game->{app} || '')
+                && "$state->{game}{manifest}" eq "$game->{manifest}";
             $state->{libraries} = $result;
+            update_setup_prompt($state, $result);
             $state->{message} = clean($result->{reason} || describe_h2macos($state));
             $options{done}->($result) if $options{done};
         },
         failed => sub {
+            $state->{examining} = 0;
             $state->{message} = clean($_[0]);
             $options{failed}->($_[0]) if $options{failed};
         },
+        canceled => sub { $state->{examining} = 0 },
     );
+    return 1;
 }
 
 # ---- Change the two h2macos library files: still no terminal code here ----
@@ -4197,7 +4515,9 @@ sub plan_library_change {
 
     my $active = game_file_path($app, $LIBRARY_REL);
     my $orig   = game_file_path($app, $LIBRARY_ORIG_REL);
-    my $staging = new_staging($where);
+    # A preview checks everything and returns plain data. It makes no folder and copies no file.
+    my $preview = $args{preview};
+    my $staging = $preview ? undef : new_staging($where);
     my (@moves, $space, $expect_state, $describe);
 
     if ($action eq 'install') {
@@ -4206,22 +4526,24 @@ sub plan_library_change {
         my $new_hash = hash_library_file($new_dylib);
         my $known = known_dylib_versions($tested, $args{local_dylib_sha256});
         die "The new file is not a known h2macos library.\n" unless $known->{ $new_hash->{sha256} };
-        save_library_original(data_root => $data_root, depot => $depot, manifest => $manifest, path => $active);
-        my $staged_new = "$staging/new.dylib";
-        my $staged_prev = "$staging/previous.dylib";
-        copy_library_file($new_dylib, $staged_new);
-        copy_library_file($active, $staged_prev);
-        if (($exam->{orig}{kind} || '') ne 'right_original') {
-            my $staged_orig = "$staging/orig.dylib";
-            copy_library_file($active, $staged_orig);
-            push @moves, [$staged_orig, $orig, hash_files({ item => $staged_orig })];
+        if (!$preview) {
+            save_library_original(data_root => $data_root, depot => $depot, manifest => $manifest, path => $active);
+            my $staged_new = "$staging/new.dylib";
+            my $staged_prev = "$staging/previous.dylib";
+            copy_library_file($new_dylib, $staged_new);
+            copy_library_file($active, $staged_prev);
+            if (($exam->{orig}{kind} || '') ne 'right_original') {
+                my $staged_orig = "$staging/orig.dylib";
+                copy_library_file($active, $staged_orig);
+                push @moves, [$staged_orig, $orig, hash_files({ item => $staged_orig })];
+            }
+            push @moves, {
+                type => 'replace', from => $staged_new, to => $active,
+                previous => file_id($active), previous_path => $staged_prev,
+                files => hash_files({ item => $staged_prev }),
+            };
+            $space = (-s $staged_new) + (-s $staged_prev) + 1024;
         }
-        push @moves, {
-            type => 'replace', from => $staged_new, to => $active,
-            previous => file_id($active), previous_path => $staged_prev,
-            files => hash_files({ item => $staged_prev }),
-        };
-        $space = (-s $staged_new) + (-s $staged_prev) + 1024;
         $expect_state = 'installed';
         $describe = 'Install h2macos over the right original library';
     }
@@ -4232,16 +4554,18 @@ sub plan_library_change {
         my $known = known_dylib_versions($tested, $args{local_dylib_sha256});
         die "The new file is not a known h2macos library.\n" unless $known->{ $new_hash->{sha256} };
         die "That h2macos library is already installed.\n" if ($exam->{active}{sha256} || '') eq $new_hash->{sha256};
-        my $staged_new = "$staging/new.dylib";
-        my $staged_prev = "$staging/previous.dylib";
-        copy_library_file($new_dylib, $staged_new);
-        copy_library_file($active, $staged_prev);
-        push @moves, {
-            type => 'replace', from => $staged_new, to => $active,
-            previous => file_id($active), previous_path => $staged_prev,
-            files => hash_files({ item => $staged_prev }),
-        };
-        $space = (-s $staged_new) + (-s $staged_prev) + 1024;
+        if (!$preview) {
+            my $staged_new = "$staging/new.dylib";
+            my $staged_prev = "$staging/previous.dylib";
+            copy_library_file($new_dylib, $staged_new);
+            copy_library_file($active, $staged_prev);
+            push @moves, {
+                type => 'replace', from => $staged_new, to => $active,
+                previous => file_id($active), previous_path => $staged_prev,
+                files => hash_files({ item => $staged_prev }),
+            };
+            $space = (-s $staged_new) + (-s $staged_prev) + 1024;
+        }
         $expect_state = 'installed';
         $describe = 'Update the installed h2macos library';
     }
@@ -4250,9 +4574,11 @@ sub plan_library_change {
             && ($exam->{active}{kind} || '') eq 'right_original'
             && ($exam->{orig}{kind} || '') eq 'right_original') {
             # Steam already restored the original. Remove only a recognized .orig with a checked backup.
-            save_library_original(data_root => $data_root, depot => $depot, manifest => $manifest, path => $orig);
-            push @moves, [$orig, "$staging/old-orig.dylib", hash_files({ item => $orig })];
-            $space = (-s $orig) + 1024;
+            if (!$preview) {
+                save_library_original(data_root => $data_root, depot => $depot, manifest => $manifest, path => $orig);
+                push @moves, [$orig, "$staging/old-orig.dylib", hash_files({ item => $orig })];
+                $space = (-s $orig) + 1024;
+            }
             $expect_state = 'not_installed';
             $describe = 'Remove the extra renamed original after Steam restored the library';
         }
@@ -4260,19 +4586,21 @@ sub plan_library_change {
             die "h2macos is not installed.\n" unless ($exam->{state} || '') eq 'installed';
             die "The renamed original is not the right original.\n"
                 unless ($exam->{orig}{kind} || '') eq 'right_original';
-            save_library_original(data_root => $data_root, depot => $depot, manifest => $manifest, path => $orig);
-            my $staged_new = "$staging/restore.dylib";
-            my $staged_prev = "$staging/previous.dylib";
-            copy_library_file($orig, $staged_new);
-            copy_library_file($active, $staged_prev);
-            push @moves, {
-                type => 'replace', from => $staged_new, to => $active,
-                previous => file_id($active), previous_path => $staged_prev,
-                files => hash_files({ item => $staged_prev }),
-            };
-            # Move the recognized .orig into staging for cleanup after a successful remove.
-            push @moves, [$orig, "$staging/old-orig.dylib", hash_files({ item => $orig })];
-            $space = (-s $staged_new) + (-s $staged_prev) + 1024;
+            if (!$preview) {
+                save_library_original(data_root => $data_root, depot => $depot, manifest => $manifest, path => $orig);
+                my $staged_new = "$staging/restore.dylib";
+                my $staged_prev = "$staging/previous.dylib";
+                copy_library_file($orig, $staged_new);
+                copy_library_file($active, $staged_prev);
+                push @moves, {
+                    type => 'replace', from => $staged_new, to => $active,
+                    previous => file_id($active), previous_path => $staged_prev,
+                    files => hash_files({ item => $staged_prev }),
+                };
+                # Move the recognized .orig into staging for cleanup after a successful remove.
+                push @moves, [$orig, "$staging/old-orig.dylib", hash_files({ item => $orig })];
+                $space = (-s $staged_new) + (-s $staged_prev) + 1024;
+            }
             $expect_state = 'not_installed';
             $describe = 'Remove h2macos and restore the right original library';
         }
@@ -4302,25 +4630,29 @@ sub plan_library_change {
             unless ($expected->{status} || '') eq 'ok'
             && $check_orig->{size} == $expected->{size}
             && (!defined $expected->{sha256} || $check_orig->{sha256} eq $expected->{sha256});
-        my $staged_orig = "$staging/orig.dylib";
-        copy_library_file($saved_orig, $staged_orig);
-        push @moves, [$staged_orig, $orig, hash_files({ item => $staged_orig })];
+        my $staged_orig = $preview ? undef : "$staging/orig.dylib";
+        if (!$preview) {
+            copy_library_file($saved_orig, $staged_orig);
+            push @moves, [$staged_orig, $orig, hash_files({ item => $staged_orig })];
+        }
         if (defined $new_dylib) {
             my $new_hash = hash_library_file($new_dylib);
             my $known = known_dylib_versions($tested, $args{local_dylib_sha256});
             die "The new file is not a known h2macos library.\n" unless $known->{ $new_hash->{sha256} };
-            my $staged_new = "$staging/new.dylib";
-            my $staged_prev = "$staging/previous.dylib";
-            copy_library_file($new_dylib, $staged_new);
-            copy_library_file($active, $staged_prev);
-            push @moves, {
-                type => 'replace', from => $staged_new, to => $active,
-                previous => file_id($active), previous_path => $staged_prev,
-                files => hash_files({ item => $staged_prev }),
-            };
-            $space = (-s $staged_new) + (-s $staged_prev) + (-s $staged_orig) + 1024;
+            if (!$preview) {
+                my $staged_new = "$staging/new.dylib";
+                my $staged_prev = "$staging/previous.dylib";
+                copy_library_file($new_dylib, $staged_new);
+                copy_library_file($active, $staged_prev);
+                push @moves, {
+                    type => 'replace', from => $staged_new, to => $active,
+                    previous => file_id($active), previous_path => $staged_prev,
+                    files => hash_files({ item => $staged_prev }),
+                };
+                $space = (-s $staged_new) + (-s $staged_prev) + (-s $staged_orig) + 1024;
+            }
         }
-        else {
+        elsif (!$preview) {
             $space = (-s $staged_orig) + 1024;
         }
         $expect_state = 'installed';
@@ -4331,6 +4663,10 @@ sub plan_library_change {
         depot => "$depot", manifest => "$manifest", app => $app, library => $library,
         active_sha256 => hash_library_file($active)->{sha256},
     };
+    return {
+        action => $action, text => $describe, expect_state => $expect_state,
+        active_sha256 => $pinned->{active_sha256}, state => $exam->{state},
+    } if $preview;
     return {
         where   => $where,
         staging => $staging,
@@ -4570,7 +4906,7 @@ sub start_game_file_check {
                 # After a Steam check, h2macos may need repair if Steam restored the original.
                 if ($state->{after_steam_check}) {
                     delete $state->{after_steam_check};
-                    start_library_examine($state, done => sub {
+                    start_library_examine($state, force => 1, done => sub {
                         my ($libs) = @_;
                         if (($libs->{state} || '') eq 'needs_repair' && $libs->{can_change}) {
                             $state->{message} = clean($state->{message} . ' h2macos needs repair. Open Setup to repair it.');
@@ -6596,9 +6932,8 @@ sub updates_menu_items {
             run => sub { ask_to_update_h2macmods($state, $app->{release}) },
         };
     }
-    push @app_items, { id => 'app_link', text => 'Open the h2macmods repository', run => sub {
-        $state->{message} = eval { open_link($LINKS{repo}); 1 } ? 'The app sent the link to your browser.' : clean($@);
-    } };
+    push @app_items, { id => 'app_link', text => 'Open the h2macmods repository',
+        run => sub { ask_to_open_link($state, $LINKS{repo}) } };
     $section->('h2macmods', \@app_items);
 
     my $h2 = $u->{h2macos};
@@ -6653,9 +6988,7 @@ sub updates_menu_items {
             push @mod_items, {
                 id => "link $mod->{id}",
                 text => "  More data: $url",
-                run => sub {
-                    $state->{message} = eval { open_link($url); 1 } ? 'The app sent the link to your browser.' : clean($@);
-                },
+                run => sub { ask_to_open_link($state, $url) },
             };
         }
         push @mod_items, {
@@ -8872,6 +9205,7 @@ sub find_game {
             my ($same) = grep { defined $chosen && $_->{library} eq $chosen } @{ $found->{games} };
             # If the user's copy is gone, or there's more than one, ask instead of choosing.
             $state->{game} = $same ? $same : !defined $chosen && @{ $found->{games} } == 1 && !@{ $found->{unavailable} } && !@{ $found->{problems} } ? $found->{games}[0] : undef;
+            start_library_examine($state);
         },
         failed   => sub { $state->{finding} = 0; $state->{message} = clean($_[0]) },
         canceled => sub { $state->{finding} = 0 },
@@ -8887,6 +9221,7 @@ sub choose_game {
     };
     $state->{message} = $saved ? 'The app will use this copy of Hades II.' : clean("The app will use this copy until it closes. $@");
     $state->{game}    = $game;
+    start_library_examine($state);
 }
 
 # Lets the user enter a location. It's checked in the background, the same way as the others.
@@ -8917,39 +9252,238 @@ sub describe_game {
     return 'not found. Open Setup to enter its location.';
 }
 
-# The lines in Setup for finding and choosing the game.
+# Short Setup line for the combined file and library scan.
+sub describe_game_scan {
+    my ($state) = @_;
+    my $libs = $state->{libraries};
+    my $check = $state->{game_check};
+    my $last = eval { last_game_check($state->{data_root}) };
+    if ($libs && $check && ($check->{status} || '') eq 'intact'
+        && ($libs->{state} || '') =~ /^(?:installed|not_installed)$/) {
+        return '[ok] Scan the game files: ' . describe_h2macos($state);
+    }
+    if ($libs || $check || ($last && $last->{time})) {
+        my @parts = ('Scan the game files again');
+        push @parts, 'h2macos: ' . describe_h2macos($state) if $libs;
+        if ($check && $check->{checked}) {
+            push @parts, 'last file check: '
+                . POSIX::strftime('%Y-%m-%d %H:%M UTC', gmtime($check->{checked}));
+        }
+        elsif ($last && $last->{time}) {
+            push @parts, 'last file check: '
+                . POSIX::strftime('%Y-%m-%d %H:%M UTC', gmtime($last->{time}));
+        }
+        return join('. ', @parts);
+    }
+    return 'Scan the game files';
+}
+
+# Asks before reading the game files. Cancel is selected first. On confirm, starts the scan.
+sub ask_to_scan_game {
+    my ($state) = @_;
+    my $game = $state->{game} or do {
+        $state->{message} = 'Find Hades II before the app scans the game files.';
+        return;
+    };
+    ask($state,
+        plan => sub {
+            my $now = $state->{game} or die "Find Hades II before the app scans the game files.\n";
+            return {
+                app => $now->{app},
+                depot => $now->{depot},
+                manifest => $now->{manifest},
+            };
+        },
+        question => sub {
+            my ($plan) = @_;
+            return {
+                title  => 'Scan the game files?',
+                action => 'Scan',
+                text   => [
+                    display_name($plan->{app}),
+                    'The app will read the files in this location.',
+                    'It will not change any file.',
+                ],
+            };
+        },
+        run => sub { start_game_scan($state) },
+        canceled => 'Canceled. The app did not scan the game files.',
+    );
+}
+
+# During setup, a found game asks to scan once. Cancel stays selected. A later Scan line can ask again.
+sub offer_setup_scan {
+    my ($state) = @_;
+    return 0 if $state->{scan_offered} || !$state->{first_start};
+    return 0 if !$state->{game} || $state->{libraries};
+    return 0 if $state->{dialog} || $state->{field} || $state->{help};
+    return 0 if screen($state)->{name} ne 'landing';
+    $state->{scan_offered} = 1;
+    ask_to_scan_game($state);
+    return $state->{dialog} ? 1 : 0;
+}
+
+# One background scan: library identify, then full file check. Shows progress for the file check.
+sub start_game_scan {
+    my ($state, %options) = @_;
+    my $game = $state->{game} or do {
+        $state->{message} = 'Find Hades II before the app scans the game files.';
+        return;
+    };
+    start_activity($state,
+        text => $options{text} || 'The app is scanning the Hades II files',
+        work => sub {
+            my ($report) = @_;
+            my $tested = ($state->{info}{tested} || {})->{data};
+            my $libs = examine_game_libraries(
+                app => $game->{app}, library => $game->{library}, depot => $game->{depot},
+                manifest => $game->{manifest}, tested => $tested,
+                local_dylib_sha256 => local_dylib_sha256(),
+            );
+            my $check = check_game_files(
+                app => $game->{app}, library => $game->{library}, depot => $game->{depot},
+                manifest => $game->{manifest}, mode => $options{mode} || 'full',
+                data_root => $state->{data_root}, tested => $tested,
+                local_dylib_sha256 => local_dylib_sha256(),
+                report => sub { my ($done, $total) = @_; $report->($done, $total) if $total },
+            );
+            return { libraries => $libs, check => $check };
+        },
+        done => sub {
+            my ($result) = @_;
+            my $libs = $result->{libraries};
+            my $check = $result->{check};
+            $state->{libraries} = $libs;
+            update_setup_prompt($state, $libs);
+            $state->{game_check} = $check;
+            $state->{game_files} = {
+                status => $check->{status},
+                changed_count => @{ $check->{changed} || [] } + @{ $check->{missing} || [] },
+                checked => $check->{checked} || time,
+                size_only => $check->{size_only} ? 1 : 0,
+            };
+            my $when = POSIX::strftime('%Y-%m-%d %H:%M UTC', gmtime($check->{checked} || time));
+            my $lib_line = clean($libs->{reason} || describe_h2macos($state));
+            if (($check->{status} || '') eq 'intact') {
+                $state->{message} = "Scan complete. $lib_line The game files match the Steam manifest ($when).";
+                if ($state->{after_steam_check}) {
+                    delete $state->{after_steam_check};
+                    if (($libs->{state} || '') eq 'needs_repair' && $libs->{can_change}) {
+                        $state->{message} = clean($state->{message} . ' h2macos needs repair.');
+                    }
+                    elsif (($libs->{state} || '') eq 'not_installed') {
+                        $state->{message} = clean($state->{message}
+                            . ' Steam may have removed h2macos. Install it again if you need mods.');
+                    }
+                }
+            }
+            elsif (($check->{status} || '') eq 'changed') {
+                my $count = @{ $check->{changed} || [] } + @{ $check->{missing} || [] };
+                $state->{message} = "Scan complete. $lib_line The game files changed ($count). Last check: $when. "
+                    . 'Open the Steam file check steps if you need Steam to restore files.';
+            }
+            else {
+                $state->{message} = "Scan complete. $lib_line "
+                    . clean($check->{reason} || 'The app cannot tell if the game files are intact.');
+            }
+            $options{done}->($result) if $options{done};
+        },
+        failed => sub {
+            $state->{message} = clean($_[0]);
+            $options{failed}->($_[0]) if $options{failed};
+        },
+    );
+}
+
+# The lines in Setup for finding the game, then one scan. Location comes before the scan.
 sub game_items {
     my ($state) = @_;
     my ($game, $found) = @$state{qw(game found)};
-    my @items = ({ id => 'find', text => 'Find Hades II: ' . describe_game($state), run => sub { find_game($state) } });
-    push @items, { id => 'game', text => "In use: " . display_name($game->{app}) . ". Depot $game->{depot}, manifest $game->{manifest}" } if $game;
+    my @items;
+    if ($game) {
+        push @items, {
+            id   => 'game',
+            text => '[ok] Hades II: ' . display_name($game->{app}),
+        };
+        push @items, {
+            id   => 'game_detail',
+            text => '  Version ' . ($game->{version} || game_version($game))
+                . ". Steam build $game->{build}. " . (game_busy($game) || 'Steam is ready.'),
+        };
+        push @items, {
+            id   => 'find',
+            text => 'Find Hades II again',
+            run  => sub { find_game($state) },
+        };
+    }
+    else {
+        push @items, {
+            id   => 'find',
+            text => 'Find Hades II: ' . describe_game($state),
+            run  => sub { find_game($state) },
+        };
+    }
     for my $copy ($found ? grep { !$game || $_->{id} ne $game->{id} } @{ $found->{games} } : ()) {
-        push @items, { id => "copy $copy->{id}", text => 'Use this copy: ' . display_name($copy->{app}) . " ($copy->{version})",
-            run => sub { choose_game($state, $copy) } };
+        push @items, {
+            id   => "copy $copy->{id}",
+            text => 'Use this copy: ' . display_name($copy->{app}) . " ($copy->{version})",
+            run  => sub { choose_game($state, $copy) },
+        };
     }
     if ($found) {
         my $number = 0;
-        push @items, { id => 'missing ' . ++$number, text => 'This Steam library is not available: ' . display_name($_) } for @{ $found->{unavailable} };
+        push @items, { id => 'missing ' . ++$number, text => 'This Steam library is not available: ' . display_name($_) }
+            for @{ $found->{unavailable} };
         push @items, { id => 'problem ' . ++$number, text => "Problem: $_" } for @{ $found->{problems} };
     }
-    my $last = eval { last_game_check($state->{data_root}) };
-    my $check_text = 'Check the game files';
-    if ($last && $last->{time}) {
-        $check_text .= '. Last full check: ' . POSIX::strftime('%Y-%m-%d %H:%M UTC', gmtime($last->{time}));
+    push @items, {
+        id   => 'location',
+        text => 'Enter the location of Hades II or its Steam library',
+        run  => sub { enter_game_location($state) },
+    };
+    if ($game) {
+        push @items, {
+            id   => 'scan',
+            text => describe_game_scan($state),
+            run  => sub { ask_to_scan_game($state) },
+        };
     }
-    my $lib_text = 'Examine the game libraries: ' . describe_h2macos($state);
-    return (
-        @items,
-        { id => 'check', text => $check_text, run => sub {
-            start_game_file_check($state) if $state->{game};
-            $state->{message} = 'Find Hades II before the app checks the game files.' unless $state->{game};
-        } },
-        { id => 'libraries', text => $lib_text, run => sub {
-            start_library_examine($state) if $state->{game};
-            $state->{message} = 'Find Hades II before the app examines the game libraries.' unless $state->{game};
-        } },
-        { id => 'location', text => 'Enter the location of Hades II or its Steam library', run => sub { enter_game_location($state) } },
-    );
+    else {
+        push @items, {
+            id    => 'scan',
+            text  => 'Scan the game files',
+            error => 'Find Hades II first.',
+        };
+    }
+    return @items;
+}
+
+# A signed file the maintainer can place before the public h2macos list has an address.
+# The signature is still checked. A published list address replaces this file.
+sub local_h2macos_fixture_path {
+    my ($data_root) = @_;
+    return "$data_root/local-fixture/h2macos.signed";
+}
+
+sub load_local_h2macos_fixture {
+    my ($state) = @_;
+    return if $LISTS{tested}{url};
+    my $path = local_h2macos_fixture_path($state->{data_root});
+    return unless -f $path && !-l $path;
+    my $bytes = eval { read_private_file($path) };
+    if (!defined $bytes) {
+        $state->{message} = clean($@) if $@;
+        return;
+    }
+    my ($data, $number, $date) = eval { read_release_data($bytes, 'h2macos') };
+    if ($@) {
+        $state->{message} = clean("The local h2macos fixture was not used. $@");
+        return;
+    }
+    use_list($state, 'tested', {
+        data => $data, number => $number, date => $date,
+        checked => time, source => 'local fixture',
+    });
 }
 
 # Opens the saved lists, then checks for new ones. The user can keep using the app.
@@ -9682,6 +10216,87 @@ sub order_rows {
 #   run   => what Enter does, or
 #   error => why it can't be used
 # A line with neither is only information.
+# First-run Landing: one next step, then Help. q still quits.
+sub first_run_items {
+    my ($state, $change_items, $go) = @_;
+    my ($game, $found) = @$state{qw(game found)};
+    my @items = (@$change_items, { id => 'game_status', text => 'Game: ' . describe_game($state) });
+    if ($game) {
+        push @items, { id => 'game', text => '[ok] Hades II: ' . display_name($game->{app}) };
+    }
+    if (!$game) {
+        push @items, { id => 'why', text => 'The app needs the Hades II location before setup can continue.' };
+        push @items, {
+            id => 'find', text => 'Find Hades II',
+            run => sub { find_game($state) },
+        };
+        for my $copy ($found ? @{ $found->{games} } : ()) {
+            push @items, {
+                id => "copy $copy->{id}",
+                text => 'Use this copy: ' . display_name($copy->{app}),
+                run => sub { choose_game($state, $copy) },
+            };
+        }
+        push @items, {
+            id => 'location',
+            text => 'Enter the location of Hades II or its Steam library',
+            run => sub { enter_game_location($state) },
+        };
+    }
+    elsif (!$state->{libraries}) {
+        push @items, { id => 'why', text => 'The app must read the game files before it can install h2macos.' };
+        push @items, {
+            id => 'scan', text => 'Scan the game files',
+            run => sub { ask_to_scan_game($state) },
+        };
+    }
+    else {
+        my $actions = h2macos_setup_actions($state);
+        if ($actions->{install}{ok}) {
+            push @items, { id => 'why', text => 'The game files are ready. The next step is to install h2macos.' };
+            push @items, {
+                id => 'install', text => 'Install h2macos',
+                run => sub { ask_to_install_h2macos($state) },
+            };
+        }
+        elsif ($actions->{repair}{ok}) {
+            push @items, { id => 'why', text => 'h2macos needs a repair before setup can continue.' };
+            push @items, {
+                id => 'repair', text => 'Repair h2macos',
+                run => sub { ask_to_repair_h2macos($state) },
+            };
+        }
+        else {
+            push @items, { id => 'why', text => 'The next step is to install h2macos.' };
+            push @items, {
+                id => 'install', text => 'Install h2macos',
+                error => $actions->{install}{reason} || 'Install h2macos is not available.',
+            };
+        }
+    }
+    push @items, { id => 'help', text => 'Help', run => $go->('help') };
+    return @items;
+}
+
+# Home after setup. Start modded only when that start is allowed.
+# A change that is not finished stays first. The other lines are not on Home.
+sub home_items {
+    my ($state, $change_items, $go) = @_;
+    # Both starts, modded first. landing_start_items only lists a start that is allowed.
+    my @starts = landing_start_items($state);
+    my $open = sub {
+        my ($id, $text) = @_;
+        return { id => $id, text => $text, run => sub { ask_to_open_link($state, $LINKS{$id}) } };
+    };
+    return (
+        @$change_items,
+        @starts,
+        { id => 'mods', text => 'Browse and manage mods', run => $go->('mods') },
+        $open->('discord', 'Discord'),
+        $open->('repo', 'GitHub'),
+    );
+}
+
 sub menu_items {
     my ($state) = @_;
     my $screen = screen($state);
@@ -9689,46 +10304,49 @@ sub menu_items {
     my $go     = sub { my ($to) = @_; return sub { go_to($state, $to) } };
     my $link   = sub {
         my ($id, $text) = @_;
-        return { id => $id, text => "$text: $LINKS{$id}", run => sub {
-            $state->{message} = eval { open_link($LINKS{$id}); 1 } ? 'The app sent the link to your browser.' : clean($@);
-        } };
+        return { id => $id, text => "$text: $LINKS{$id}",
+            run => sub { ask_to_open_link($state, $LINKS{$id}) } };
     };
     my $later = sub { my ($id, $text) = @_; return { id => $id, text => $text, error => $NOT_READY } };
 
     if ($name eq 'landing') {
-        my $count   = grep { $_->{installed} } @{ $state->{lists}{installed}{rows} };
-        my $mods    = $state->{mods_error} ? ' (the app cannot check them)' : " ($count)";
-        my $working = @{ $state->{tasks} };
-        return (
+        my @change_items = (
             ($state->{change} ? { id => 'change', text => $state->{change}{text} . ($state->{changing} ? '. The app is working.' : '') } : ()),
             ($state->{change} && $state->{change}{kind} eq 'stuck'
                 ? { id => 'recover', text => 'Try to undo the earlier change again', run => sub { start_recovery($state, 1) } } : ()),
-            ($state->{first_start} ? { id => 'first', text => 'Set up h2macos', run => $go->('setup') } : ()),
-            { id => 'modded', text => 'Start modded', run => sub { ask_to_start_game($state, 'modded') } },
-            { id => 'unmodded', text => 'Start unmodded', run => sub { ask_to_start_game($state, 'unmodded') } },
+        );
+        # Until setup is complete, Landing shows only the next setup step.
+        if ($state->{first_start}) {
+            return first_run_items($state, \@change_items, $go);
+        }
+        return home_items($state, \@change_items, $go);
+    }
+    if ($name eq 'mods') {
+        my $count = grep { $_->{installed} } @{ $state->{lists}{installed}{rows} };
+        my $mods = $state->{mods_error} ? ' (the app cannot check them)' : " ($count)";
+        return (
             { id => 'installed', text => "Installed mods$mods", run => $go->('installed') },
             { id => 'browse', text => 'Browse mods', run => $go->('browse') },
-            { id => 'updates', text => 'Updates', run => $go->('updates') },
-            { id => 'setup', text => 'Setup', run => $go->('setup') },
-            { id => 'troubleshooting', text => 'Troubleshooting', run => $go->('troubleshooting') },
-            { id => 'activity', text => "Activity ($working in progress)", run => $go->('activity') },
-            { id => 'backup', text => 'Back up saves', run => sub { ask_to_backup_saves($state) } },
-            { id => 'save_backups', text => 'Open save backups', run => $go->('save_backups') },
-            (game_session_banner($state)),
-            { id => 'game_status', text => 'Game: ' . describe_game($state) },
-            { id => 'game_files', text => game_file_status_line($state),
-                (game_file_problem($state) ? (run => sub { go_to($state, 'steam_steps') }) : ()) },
-            { id => 'h2macos_status', text => 'h2macos: ' . describe_h2macos($state) },
-            { id => 'update_status', text => updates_summary_line($state), run => \$go->('updates') },
-            { id => 'problems', text => problem_summary_line($state),
-                run => sub { go_to($state, 'problems') } },
-            (map { { id => "list $_", text => describe_list($state, $_, time) } } qw(thunderstore compatibility tested app)),
-            { id => 'refresh', text => 'Check for new lists', run => sub { refresh_lists($state) } },
+        );
+    }
+    if ($name eq 'help') {
+        return (
             $link->('discord', 'Open Discord'),
             $link->('wiki', 'Open the wiki'),
             $link->('repo', 'Open the h2macmods repository'),
             { id => 'author', text => "Created by $AUTHOR" },
             { id => 'version', text => "h2macmods $APP_VERSION" . (release_type($APP_VERSION) eq 'test' ? ' (TEST BUILD)' : '') },
+        );
+    }
+    if ($name eq 'advanced') {
+        my $working = @{ $state->{tasks} };
+        return (
+            { id => 'setup', text => 'Setup', run => $go->('setup') },
+            { id => 'troubleshooting', text => 'Troubleshooting', run => $go->('troubleshooting') },
+            { id => 'backup', text => 'Back up saves', run => sub { ask_to_backup_saves($state) } },
+            { id => 'save_backups', text => 'Open save backups', run => $go->('save_backups') },
+            { id => 'activity', text => "Activity ($working in progress)", run => $go->('activity') },
+            { id => 'refresh', text => 'Check for new lists', run => sub { refresh_lists($state) } },
         );
     }
     if ($name eq 'updates') {
@@ -9775,14 +10393,14 @@ sub menu_items {
             { id => 'paste2', text =>
                 'If macOS shows Malware Detected, Paste Blocked, stop and report the problem. '
                 . 'Do not bypass Malware Detected.' },
-            { id => 'done', text => 'Steam is done. Check the game files again', run => sub {
+            { id => 'done', text => 'Steam is done. Scan the game files again', run => sub {
                 $state->{after_steam_check} = 1;
                 go_back($state);
                 if ($state->{game}) {
-                    start_game_file_check($state);
+                    start_game_scan($state);
                 }
                 else {
-                    $state->{message} = 'Find Hades II before the app checks the game files.';
+                    $state->{message} = 'Find Hades II before the app scans the game files.';
                 }
             } },
         );
@@ -10450,17 +11068,15 @@ sub detail_action_items {
 
     my $page = package_page_url($row->{package});
     push @items, $page ? {
-        id => 'page', text => "Open the Thunderstore page: $page", run => sub {
-            $state->{message} = eval { open_link($page); 1 } ? 'The app sent the link to your browser.' : clean($@);
-        }
+        id => 'page', text => "Open the Thunderstore page: $page",
+        run => sub { ask_to_open_link($state, $page) },
     } : { id => 'page', text => 'Open the Thunderstore page', error => 'The package page is unknown.' };
 
     my $site = package_website_url($row->{package});
     push @items, {
         id => 'website', text => $site ? "Open the mod website: $site" : 'Open the mod website',
-        ($site ? (run => sub {
-            $state->{message} = eval { open_link($site); 1 } ? 'The app sent the link to your browser.' : clean($@);
-        }) : (error => 'This mod has no safe website link.')),
+        ($site ? (run => sub { ask_to_open_link($state, $site) })
+            : (error => 'This mod has no safe website link.')),
     };
 
     if ($row->{installed} && !$problem) {
@@ -10598,12 +11214,18 @@ sub handle_menu {
     my $at     = menu_position($screen, @lines);
     my $item   = $lines[$at]{item};
     if ($action eq 'enter') {
+        # A chosen line stays chosen. The automatic Home mark can still move before that.
+        delete $screen->{landing_auto} if landing_board($state);
         # If the selected line isn't there now, the user hasn't chosen the one that took its place.
         my $moved = defined $screen->{item} && $screen->{item} ne $item->{id};
         @$screen{qw(item part at)} = ($item->{id}, $lines[$at]{part}, $at);
         if    ($moved)         { $state->{message} = 'The list changed. Make your selection again.' }
         elsif ($item->{run})   { $item->{run}->() }
         elsif ($item->{error}) { $state->{message} = $item->{error} }
+        return;
+    }
+    if (landing_board($state)) {
+        landing_move($state, \@lines, $at, $action);
         return;
     }
     $at = move($at, $action, $page, $#lines);
@@ -10672,7 +11294,7 @@ sub ask_to_quit {
 sub handle_action {
     my ($state, $action, $page) = @_;
     if ($state->{too_small}) {
-        request_quit($state) if $action eq 'quit';
+        request_quit($state) if $action eq 'quit' || $action eq 'escape';
         return;
     }
     $state->{message} = '';
@@ -10685,7 +11307,7 @@ sub handle_action {
         return;
     }
     if ($action eq 'quit' || $action eq 'escape') {
-        go_back($state) or $action eq 'quit' and request_quit($state);
+        go_back($state) or request_quit($state);
         return;
     }
     if ($action eq 'activity') {
@@ -10772,7 +11394,7 @@ sub ask_to_install_h2macos {
             my $plan = plan_library_change(
                 action => 'install', game => $game, data_root => $state->{data_root},
                 tested => $tested, new_dylib => $checked->{dylib},
-                local_dylib_sha256 => local_dylib_sha256(),
+                local_dylib_sha256 => local_dylib_sha256(), preview => 1,
             );
             $plan->{release} = $release;
             $plan->{package} = $package;
@@ -10818,6 +11440,7 @@ sub ask_to_install_h2macos {
                         manifest => $game->{manifest}, tested => $tested,
                         local_dylib_sha256 => local_dylib_sha256(),
                     );
+                    update_setup_prompt($state);
                     $state->{message} = 'Installed h2macos ' . $plan->{release}{version} . '.';
                 },
             );
@@ -10866,7 +11489,7 @@ sub ask_to_update_h2macos {
             my $plan = plan_library_change(
                 action => 'update', game => $game, data_root => $state->{data_root},
                 tested => $tested, new_dylib => $checked->{dylib},
-                local_dylib_sha256 => local_dylib_sha256(),
+                local_dylib_sha256 => local_dylib_sha256(), preview => 1,
             );
             $plan->{release} = $release;
             $plan->{package} = $args{package};
@@ -10911,6 +11534,7 @@ sub ask_to_update_h2macos {
                         manifest => $game->{manifest}, tested => $tested,
                         local_dylib_sha256 => local_dylib_sha256(),
                     );
+                    update_setup_prompt($state);
                     $state->{message} = 'Updated h2macos to ' . $plan->{release}{version} . '.';
                 },
             );
@@ -10931,7 +11555,7 @@ sub ask_to_remove_h2macos {
             die "$state->{change}{text}\n" if $state->{change} && $state->{change}{kind} =~ /^(?:stuck|error)$/;
             my $plan = plan_library_change(
                 action => 'remove', game => $game, data_root => $state->{data_root},
-                tested => $tested, local_dylib_sha256 => local_dylib_sha256(),
+                tested => $tested, local_dylib_sha256 => local_dylib_sha256(), preview => 1,
             );
             $plan->{warnings} = [ game_file_install_warnings($args{game_check} || $state->{game_check}) ];
             return $plan;
@@ -10958,7 +11582,13 @@ sub ask_to_remove_h2macos {
             my ($plan) = @_;
             start_change($state,
                 text => $plan->{text} || 'Remove h2macos',
-                plan => sub { return %$plan },
+                plan => sub {
+                    my $next = plan_library_change(
+                        action => 'remove', game => $game, data_root => $state->{data_root},
+                        tested => $tested, local_dylib_sha256 => local_dylib_sha256(),
+                    );
+                    return %$next;
+                },
                 done => sub {
                     my ($result) = @_;
                     return if $result->{status} ne 'complete';
@@ -10967,6 +11597,7 @@ sub ask_to_remove_h2macos {
                         manifest => $game->{manifest}, tested => $tested,
                         local_dylib_sha256 => local_dylib_sha256(),
                     );
+                    update_setup_prompt($state);
                     $state->{message} = 'Removed h2macos.';
                 },
             );
@@ -11006,10 +11637,10 @@ sub ask_to_repair_h2macos {
             my $plan = plan_library_change(
                 action => 'repair', game => $game, data_root => $state->{data_root},
                 tested => $tested, new_dylib => $new_dylib,
-                local_dylib_sha256 => local_dylib_sha256(),
+                local_dylib_sha256 => local_dylib_sha256(), preview => 1,
             );
             $plan->{warnings} = [ game_file_install_warnings($args{game_check} || $state->{game_check}) ];
-            $plan->{exam} = $exam;
+            $plan->{new_dylib} = $new_dylib;
             return $plan;
         },
         question => sub {
@@ -11031,7 +11662,14 @@ sub ask_to_repair_h2macos {
             my ($plan) = @_;
             start_change($state,
                 text => $plan->{text} || 'Repair h2macos',
-                plan => sub { return %$plan },
+                plan => sub {
+                    my $next = plan_library_change(
+                        action => 'repair', game => $game, data_root => $state->{data_root},
+                        tested => $tested, new_dylib => $plan->{new_dylib},
+                        local_dylib_sha256 => local_dylib_sha256(),
+                    );
+                    return %$next;
+                },
                 done => sub {
                     my ($result) = @_;
                     return if $result->{status} ne 'complete';
@@ -11040,6 +11678,7 @@ sub ask_to_repair_h2macos {
                         manifest => $game->{manifest}, tested => $tested,
                         local_dylib_sha256 => local_dylib_sha256(),
                     );
+                    update_setup_prompt($state);
                     $state->{message} = 'Repaired h2macos.';
                 },
             );
@@ -11083,10 +11722,7 @@ sub problems_menu_items {
     push @items, {
         id => 'discord',
         text => "Get help on Discord: $LINKS{discord}",
-        run => sub {
-            $state->{message} = eval { open_link($LINKS{discord}); 1 }
-                ? 'The app sent the link to your browser.' : clean($@);
-        },
+        run => sub { ask_to_open_link($state, $LINKS{discord}) },
     };
     return @items;
 }
@@ -11537,24 +12173,46 @@ sub game_session_banner {
     return ();
 }
 
+# Current start plan for Landing. Same inputs as ask_to_start_game.
+sub current_start_plan {
+    my ($state, $mode) = @_;
+    my $busy = $state->{game} ? eval { game_busy($state->{game}) } : undef;
+    return plan_start_game(
+        mode => $mode,
+        libraries => $state->{libraries},
+        data_root => $state->{data_root},
+        steam_busy => $busy,
+        change_open => ($state->{change} || $state->{changing}) ? 1 : 0,
+        version_status => $state->{start_version_status},
+        version_detail => $state->{start_version_detail},
+        after_update => $state->{suggest_backup_after_update},
+        game_files => game_file_problem($state) ? 1 : 0,
+        blocks_unmodded => $state->{blocks_unmodded},
+        prior_request_open => $state->{prior_steam_request} ? 1 : 0,
+    );
+}
+
+# Landing start lines. Omit a mode when the app would block it.
+sub landing_start_items {
+    my ($state) = @_;
+    my @items;
+    for my $mode (qw(modded unmodded)) {
+        my $plan = eval { current_start_plan($state, $mode) };
+        next if !$plan || $plan->{block};
+        push @items, {
+            id   => $mode,
+            text => $mode eq 'modded' ? 'Start modded' : 'Start unmodded',
+            run  => sub { ask_to_start_game($state, $mode) },
+        };
+    }
+    return @items;
+}
+
 sub ask_to_start_game {
     my ($state, $mode) = @_;
     ask($state,
         plan => sub {
-            my $busy = $state->{game} ? eval { game_busy($state->{game}) } : undef;
-            my $plan = plan_start_game(
-                mode => $mode,
-                libraries => $state->{libraries},
-                data_root => $state->{data_root},
-                steam_busy => $busy,
-                change_open => ($state->{change} || $state->{changing}) ? 1 : 0,
-                version_status => $state->{start_version_status},
-                version_detail => $state->{start_version_detail},
-                after_update => $state->{suggest_backup_after_update},
-                game_files => game_file_problem($state) ? 1 : 0,
-                blocks_unmodded => $state->{blocks_unmodded},
-                prior_request_open => $state->{prior_steam_request} ? 1 : 0,
-            );
+            my $plan = current_start_plan($state, $mode);
             if ($plan->{block}) {
                 if ($plan->{needs_h2macos} && @{ $plan->{alternatives} || [] }) {
                     # Keep the plan so the confirm text can list alternatives; run will not start.
@@ -11764,10 +12422,20 @@ sub ask_to_install_mod {
         },
         run => sub {
             my ($plan) = @_;
-            $state->{message}
-                = 'Downloading packages for install is not connected to Thunderstore in this build. '
-                . 'The plan listed ' . scalar(@{ $plan->{steps} }) . ' change(s). '
-                . 'Prepared local packages can be applied in tests.';
+            start_activity($state,
+                text => 'The app is downloading and installing the mod',
+                work => sub {
+                    my ($report) = @_;
+                    return install_downloaded_packages(state => $state, plan => $plan, report => $report);
+                },
+                done => sub {
+                    check_mods($state);
+                    $state->{message} = $state->{mods_error}
+                        ? $state->{mods_error}
+                        : 'Installed the mod and the mods it needs.';
+                },
+                failed => sub { $state->{message} = clean($_[0]); },
+            );
         },
         canceled => 'Canceled. The app did not install the mod.',
     );
@@ -12107,10 +12775,22 @@ sub ask_to_update_mod {
         },
         run => sub {
             my ($plan) = @_;
-            $state->{message}
-                = 'Downloading packages for update is not connected to Thunderstore in this build. '
-                . 'The plan listed ' . scalar(@{ $plan->{steps} }) . ' change(s). '
-                . 'Prepared local packages can be applied in tests.';
+            start_activity($state,
+                text => 'The app is downloading and updating the mod',
+                work => sub {
+                    my ($report) = @_;
+                    return install_downloaded_packages(state => $state, plan => $plan, report => $report);
+                },
+                done => sub {
+                    my ($result) = @_;
+                    check_mods($state);
+                    my $saved = $result && $result->{saved_old} ? ' The old version is saved for comparison. It is not installed.' : '';
+                    $state->{message} = $state->{mods_error}
+                        ? $state->{mods_error}
+                        : "Updated the mod. Settings stayed in place.$saved";
+                },
+                failed => sub { $state->{message} = clean($_[0]); },
+            );
         },
         canceled => 'Canceled. The app did not update the mod.',
     );
@@ -12240,7 +12920,7 @@ sub handle_dialog {
         return;
     }
     else {
-        scroll($dialog, $action, dialog_rows($page));
+        scroll($dialog, $action, dialog_rows($page, 3));
     }
 }
 
@@ -12252,10 +12932,14 @@ sub cancel_dialog {
     check_dialog($state) if $state->{dialog};
 }
 
-# How many lines of text fit in a box. The rest of it takes 4 lines, and it doesn't cover the help line.
+# How many lines of text fit in a box. $button_lines is 3 for a question and 1 for help.
+# The borders and the range line take 3 more lines. The box stays inside the window.
 sub dialog_rows {
-    my ($page) = @_;
-    return $page > 2 ? $page - 1 : 1;
+    my ($page, $button_lines) = @_;
+    $button_lines = 1 if !$button_lines;
+    my $height = $page > 1 ? $page + 4 : 5;
+    my $room = $height - 3 - $button_lines;
+    return $room > 0 ? $room : 1;
 }
 
 # Scrolling past the end is corrected when the text is drawn, because its length depends on the width.
@@ -12299,18 +12983,50 @@ sub fit_screen {
     my $dialog = $state->{dialog} or return;
     $dialog->{choice} = 'cancel' if $resized;
     my $was_hidden = $dialog->{hidden};
-    $dialog->{hidden} = $width < 40 || $width < 22 + text_width($dialog->{action}) || $height < 9;
+    $dialog->{hidden} = $width < 40 || $width < dialog_button_width($dialog->{action}) + 4 || $height < 9;
     check_dialog($state) if $was_hidden && !$dialog->{hidden};
 }
 
 # Returns the first line to show, scrolling just enough to keep the selected one on screen.
 sub scroll_top {
     my ($top, $selected, $page, $count) = @_;
-    my $max_top = $count - $page;
-    $max_top = 0 if $max_top < 0;
+    my $max_top = view_limit($page, $count);
     $top = $selected             if $selected < $top;
     $top = $selected - $page + 1 if $selected >= $top + $page;
     return $top > $max_top ? $max_top : $top;
+}
+
+# The highest first line that still fills the page.
+sub view_limit {
+    my ($page, $count) = @_;
+    my $max = $count - $page;
+    return $max > 0 ? $max : 0;
+}
+
+# Keeps the selected line on screen when the selection or the page changes. A wheel scroll sets top on its
+# own, and this leaves that top in place until the selection changes.
+sub keep_selected_visible {
+    my ($box, $selected, $page, $count) = @_;
+    my $key = join ',', $selected, $page, $count;
+    if (($box->{shown_for} // '') ne $key) {
+        $box->{top} = scroll_top($box->{top} || 0, $selected, $page, $count);
+        $box->{shown_for} = $key;
+    }
+    else {
+        my $max = view_limit($page, $count);
+        my $top = $box->{top} || 0;
+        $top = 0 if $top < 0;
+        $box->{top} = $top > $max ? $max : $top;
+    }
+}
+
+# Moves the visible rows by one. The selected row stays selected.
+sub scroll_view {
+    my ($box, $action, $page, $count) = @_;
+    my $top = ($box->{top} || 0) + ($action eq 'up' ? -1 : 1);
+    my $max = view_limit($page, $count);
+    $top = 0 if $top < 0;
+    $box->{top} = $top > $max ? $max : $top;
 }
 
 # ---- Drawing ----
@@ -12339,25 +13055,446 @@ sub render_footer {
     return (
         paint('message', fit(length $status ? $status : $task ? format_task($task, $state->{spin}) : '', $width)),
         paint('help', fit(
-              $state->{help}   ? 'Up/Down: scroll  Esc: close'
-            : $state->{dialog} ? 'Left/Right: select  Enter: confirm  Up/Down: scroll  Esc: cancel  ?: help'
+              $state->{help}   ? 'Up/Down: scroll  Esc or q: close'
+            : $state->{dialog} ? 'Left/Right: select  Enter: confirm  Up/Down: scroll  Esc or q: cancel  ?: help'
             : $state->{field}  ? 'Type the text  Enter or Esc: close'
-            : $list ? "${place}a: Activity  ?: help  q: back  Enter: details  Space: enable/disable  Tab: sort  /: search  f: filters"
-            : 'a: Activity  r: check lists  ?: help  ' . ($first ? 'q: quit' : 'q: back') . '  Up/Down: move  Enter: select',
+            : landing_board($state) ? "\x{2191}\x{2193}\x{2190}\x{2192}: move  Enter: select  Esc or q: quit  ?: help"
+            : $list ? "${place}a: Activity  ?: help  Esc or q: back  Enter: details  Space: enable/disable  Tab: sort  /: search  f: filters"
+            : 'a: Activity  r: check lists  ?: help  ' . ($first ? 'Esc or q: quit' : 'Esc or q: back') . '  Up/Down: move  Enter: select',
             $width)),
     );
+}
+
+# Home after setup. The mark stays at the top right. The buttons are centered.
+sub landing_board {
+    my ($state) = @_;
+    my $screen = eval { screen($state) } or return 0;
+    return $screen->{name} eq 'landing' && !$state->{first_start};
+}
+
+# The Home mark. Three rows, drawn with the same line characters as a question box.
+my @LOGO = (
+    "\x{2577} \x{2577}\x{250C}\x{2500}\x{2510}\x{250C}\x{252C}\x{2510}\x{250C}\x{2500}\x{2510}\x{250C}\x{2500}\x{2574}\x{250C}\x{252C}\x{2510}\x{250C}\x{2500}\x{2510}\x{2576}\x{252C}\x{2510}\x{250C}\x{2500}\x{2510}",
+    "\x{251C}\x{2500}\x{2524}\x{250C}\x{2500}\x{2518}\x{2502}\x{2502}\x{2502}\x{251C}\x{2500}\x{2524}\x{2502}  \x{2502}\x{2502}\x{2502}\x{2502} \x{2502} \x{2502}\x{2502}\x{2514}\x{2500}\x{2510}",
+    "\x{2575} \x{2575}\x{2514}\x{2500}\x{2574}\x{2575} \x{2575}\x{2575} \x{2575}\x{2514}\x{2500}\x{2574}\x{2575} \x{2575}\x{2514}\x{2500}\x{2518}\x{2576}\x{2534}\x{2518}\x{2514}\x{2500}\x{2518}",
+);
+
+# Groups that share a row when the window is wide enough. Each group is centered.
+# Discord and GitHub are not buttons. They stay on the bottom left.
+my @LANDING_GROUPS = (
+    [qw(modded unmodded)],
+    [qw(mods)],
+);
+my @LANDING_LINKS = qw(discord repo);
+
+# Puts the mark on the right. A narrow window keeps the right side of the mark.
+# The 2 is light orange. The rest of the mark stays light green.
+sub logo_line {
+    my ($text, $width) = @_;
+    return '' if $width < 1;
+    my @chars = $text =~ /\X/g;
+    my @two = (0) x @chars;
+    if ($text eq 'h2macmods') {
+        $two[$_] = 1 for grep { ($chars[$_] || '') eq '2' } 0 .. $#chars;
+    }
+    else {
+        # The 2 is the second letter, columns 3 through 5.
+        $two[$_] = 1 for grep { $_ <= $#chars } 3, 4, 5;
+    }
+    while (@chars && text_width(join '', @chars) > $width) {
+        shift @chars;
+        shift @two;
+    }
+    my $art = '';
+    my $i = 0;
+    while ($i <= $#chars) {
+        my $on = $two[$i] ? 1 : 0;
+        my $run = '';
+        while ($i <= $#chars && (($two[$i] ? 1 : 0) == $on)) {
+            $run .= $chars[$i++];
+        }
+        $art .= paint($on ? 'logo_two' : 'logo', $run);
+    }
+    my $used = 0;
+    $used += text_width($_) for @chars;
+    my $pad = $width - $used;
+    return (' ' x ($pad > 0 ? $pad : 0)) . $art;
+}
+
+# Light green for a Home border. Button text is light green, and white when highlighted.
+# With NO_COLOR, only the highlighted button stays marked.
+sub paint_edge {
+    my ($text) = @_;
+    return '' if !defined $text || $text eq '';
+    return $text if $ENV{NO_COLOR};
+    return paint('button', $text);
+}
+
+sub paint_label {
+    my ($text, $on) = @_;
+    return '' if !defined $text || $text eq '';
+    return paint('selected', $text) if $on && $ENV{NO_COLOR};
+    return paint($on ? 'label_on' : 'label', $text);
+}
+
+# $row is 0, 1, or 2. Borders stay light green. The label is white when the button is highlighted.
+sub paint_box_line {
+    my ($line, $row, $on) = @_;
+    return paint('selected', $line) if $on && $ENV{NO_COLOR};
+    return paint_edge($line) if $row != 1;
+    my @chars = $line =~ /\X/g;
+    return $line if @chars < 2;
+    my $text = join('', @chars[1 .. $#chars - 1]);
+    return paint_edge($chars[0]) . paint_label($text, $on) . paint_edge($chars[-1]);
+}
+
+# The first Home button to mark when the screen has no selection yet.
+sub landing_default_id {
+    my (@items) = @_;
+    for my $id (qw(modded unmodded mods)) {
+        return $id if grep { $_->{item}{id} eq $id && !$_->{part} } @items;
+    }
+    return @items ? $items[0]{item}{id} : undef;
+}
+
+# One button, with the same border as a question. A space comes first, then a right arrow when
+# this button is selected, and spaces when it is not. $inner is the label width.
+sub button_mark {
+    my ($selected) = @_;
+    return $selected ? "\x{2192} " : '  ';
+}
+
+sub button_box {
+    my ($text, $inner, $selected) = @_;
+    $inner = 1 if $inner < 1;
+    my $body = ' ' . button_mark($selected) . fit($text, $inner);
+    my $bar  = "\x{2500}" x (text_width($body) + 1);
+    return (
+        "\x{250C}$bar\x{2510}",
+        "\x{2502}$body \x{2502}",
+        "\x{2514}$bar\x{2518}",
+    );
+}
+
+# Rows of Home, in menu order. A button pair shares a row when both boxes fit.
+# A label that does not fit in a box stays a text line, so none of the words are lost.
+# Each row is { indices => [...], button => 1 or 0, inner => width }.
+sub landing_rows {
+    my ($lines, $width) = @_;
+    my $max_inner = $width > 6 ? $width - 6 : 1;
+    my %group_of;
+    for my $group (@LANDING_GROUPS) {
+        $group_of{$_} = $group for @$group;
+    }
+    my @first;
+    for my $i (0 .. $#$lines) {
+        next if $lines->[$i]{part};
+        push @first, { id => $lines->[$i]{item}{id}, index => $i };
+    }
+    my @rows;
+    my @link_row;
+    my $n = 0;
+    while ($n <= $#first) {
+        my $item = $first[$n];
+        if (grep { $_ eq $item->{id} } @LANDING_LINKS) {
+            push @link_row, $item->{index};
+            $n++;
+            next;
+        }
+        my $group = $group_of{ $item->{id} };
+        my $fits = $group && text_width($lines->[ $item->{index} ]{item}{text}) <= $max_inner;
+        if (!$fits) {
+            push @rows, map { { indices => [$_], button => 0 } }
+                grep { $lines->[$_]{item}{id} eq $item->{id} } 0 .. $#$lines;
+            $n++;
+            next;
+        }
+        my @run = ($item);
+        $n++;
+        while ($n <= $#first) {
+            my $next = $first[$n];
+            my $same = $group_of{ $next->{id} } && $group_of{ $next->{id} } == $group;
+            my $next_fits = $same && text_width($lines->[ $next->{index} ]{item}{text}) <= $max_inner;
+            last if !$next_fits;
+            push @run, $next;
+            $n++;
+        }
+        my $inner = 0;
+        for my $one (@run) {
+            my $size = text_width($lines->[ $one->{index} ]{item}{text});
+            $inner = $size if $size > $inner;
+        }
+        $inner = $max_inner if $inner > $max_inner;
+        my $box = $inner + 6;
+        my $side = @run * $box + (@run - 1) * 2 <= $width;
+        my @chunks = $side ? \@run : map { [$_] } @run;
+        for my $chunk (@chunks) {
+            my $chunk_inner = $inner;
+            if (@$chunk == 1 && !$side) {
+                $chunk_inner = text_width($lines->[ $chunk->[0]{index} ]{item}{text});
+                $chunk_inner = $max_inner if $chunk_inner > $max_inner;
+                $chunk_inner = 1 if $chunk_inner < 1;
+            }
+            push @rows, {
+                indices => [map { $_->{index} } @$chunk],
+                button  => 1,
+                inner   => $chunk_inner,
+            };
+        }
+    }
+    push @rows, { indices => \@link_row, button => 0, links => 1 } if @link_row;
+    return \@rows;
+}
+
+# Moves the Home selection by rows and columns. A wide row uses Left and Right.
+# Up and Down keep the column, including through a row that has one button.
+sub landing_move {
+    my ($state, $lines, $at, $action) = @_;
+    my $screen = screen($state);
+    delete $screen->{landing_auto}
+        if $action =~ /^(?:left|right|up|down|page_up|page_down|top|bottom)\z/;
+    my $rows = landing_rows($lines, $state->{width} || 80);
+    return if !@$rows;
+    my ($row, $col) = (0, 0);
+    for my $r (0 .. $#$rows) {
+        for my $c (0 .. $#{ $rows->[$r]{indices} }) {
+            ($row, $col) = ($r, $c) if $rows->[$r]{indices}[$c] == $at;
+        }
+    }
+    $screen->{landing_col} = $col if @{ $rows->[$row]{indices} } > 1;
+    my $memory = @{ $rows->[$row]{indices} } > 1 ? $col : ($screen->{landing_col} // 0);
+    my ($next_row, $next_col) = ($row, $col);
+    if ($action eq 'left' || $action eq 'right') {
+        my $step = $action eq 'right' ? 1 : -1;
+        my $try = $col + $step;
+        $next_col = $try if $try >= 0 && $try <= $#{ $rows->[$row]{indices} };
+    }
+    elsif ($action eq 'up' || $action eq 'down' || $action eq 'page_up' || $action eq 'page_down') {
+        my $step = $action eq 'down' ? 1 : $action eq 'up' ? -1 : $action eq 'page_down' ? 3 : -3;
+        my $try = $row + $step;
+        $try = 0 if $try < 0;
+        $try = $#$rows if $try > $#$rows;
+        $next_row = $try;
+        my $last = $#{ $rows->[$try]{indices} };
+        $next_col = $memory > $last ? $last : $memory;
+        $next_col = 0 if $next_col < 0;
+    }
+    elsif ($action eq 'top') {
+        ($next_row, $next_col) = (0, 0);
+        $screen->{landing_col} = 0;
+    }
+    elsif ($action eq 'bottom') {
+        $next_row = $#$rows;
+        $next_col = 0;
+    }
+    $screen->{landing_col} = $next_col if @{ $rows->[$next_row]{indices} } > 1;
+    my $index = $rows->[$next_row]{indices}[$next_col];
+    my $line = $lines->[$index] or return;
+    @$screen{qw(item part at)} = ($line->{item}{id}, $line->{part}, $index);
+}
+
+# Draws the Home mark, then the centered buttons, then the other lines. The mark stays put.
+sub render_landing {
+    my ($state, $width, $height) = @_;
+    my $screen = screen($state);
+    my @items = menu_lines($state, $width > 2 ? $width : 2);
+    my $room = $height > 2 ? $height - 2 : 1;
+    return ('') x $room if !@items;
+    # The library check can finish after the first draw. Until a line is chosen, follow the default.
+    if (!defined $screen->{item} || $screen->{landing_auto}) {
+        my $id = landing_default_id(@items);
+        if (defined $id) {
+            @$screen{qw(item part)} = ($id, 0);
+            $screen->{landing_auto} = 1;
+        }
+    }
+    my $at = menu_position($screen, @items);
+    @$screen{qw(item part at)} = ($items[$at]{item}{id}, $items[$at]{part}, $at);
+
+    my @logo = @LOGO;
+    my $gap = 1;
+    if ($room < @logo + $gap + 3) {
+        @logo = ('h2macmods');
+        $gap = 0;
+    }
+    my @head = map { logo_line($_, $width) } @logo;
+    push @head, '' if $gap;
+    if ($state->{other_root}) {
+        my $warning = paint('message', fit('h2macos does not use this mod folder', $width));
+        push @head, $warning;
+    }
+
+    my $rows = landing_rows(\@items, $width);
+    my ($link_row) = grep { $_->{links} } @$rows;
+    # Three lines when the window can still show a button. Otherwise keep the words only.
+    my $link_room = !$link_row ? 0 : @head + 3 < $room ? 3 : 1;
+    if (@head + $link_room > $room) {
+        my $keep = $room - $link_room;
+        @head = $keep > 0 ? @head[0 .. $keep - 1] : ();
+    }
+    my $body_room = $room - @head - $link_room;
+
+    my @body;
+    my $saw_button = 0;
+    my $saw_text = 0;
+    for my $row (@$rows) {
+        next if $row->{links};
+        if ($row->{button}) {
+            push @body, { kind => 'blank' } if $saw_button;
+            $saw_button = 1;
+            push @body, { kind => 'boxes', row => $row };
+        }
+        else {
+            push @body, { kind => 'blank' } if $saw_button && !$saw_text;
+            $saw_text = 1;
+            push @body, { kind => 'text', index => $row->{indices}[0] };
+        }
+    }
+
+    my @expanded;
+    my ($focus_first, $focus_last) = (0, 0);
+    my $focus_set = 0;
+    my $hover = $screen->{hover};
+    for my $part (@body) {
+        if ($part->{kind} eq 'blank') {
+            push @expanded, { line => '' };
+            next;
+        }
+        if ($part->{kind} eq 'text') {
+            my $i = $part->{index};
+            my $selected = $i == $at;
+            my $text = fit(($selected ? '> ' : '  ') . $items[$i]{text}, $width);
+            push @expanded, {
+                line => $selected ? paint('selected', $text) : $text,
+                hits => [{ x1 => 1, x2 => $width > 0 ? $width : 1, index => $i }],
+            };
+            if ($selected) {
+                $focus_set = 1;
+                $focus_first = $focus_last = $#expanded;
+            }
+            next;
+        }
+        my @boxes;
+        my $row_w = 0;
+        for my $i (@{ $part->{row}{indices} }) {
+            my $chosen = $i == $at;
+            my @shape = button_box($items[$i]{item}{text}, $part->{row}{inner}, $chosen);
+            my $box_w = text_width($shape[0]);
+            my $on = $i == $at || (defined $hover && $hover == $i);
+            push @boxes, { lines => \@shape, w => $box_w, index => $i, on => $on };
+            $row_w += $box_w;
+        }
+        $row_w += 2 * (@boxes - 1) if @boxes > 1;
+        my $x = int(($width - $row_w) / 2) + 1;
+        $x = 1 if $x < 1;
+        my @out = ('', '', '');
+        my @hits;
+        my $used = 0;
+        my $selected = 0;
+        for my $box (@boxes) {
+            my $pad = $x - 1 - $used;
+            $pad = 0 if $pad < 0;
+            for my $r (0 .. 2) {
+                $out[$r] .= (' ' x $pad) . paint_box_line($box->{lines}[$r], $r, $box->{on});
+            }
+            push @hits, { x1 => $x, x2 => $x + $box->{w} - 1, index => $box->{index} };
+            $used = $x + $box->{w} - 1;
+            $x = $used + 3;
+            $selected = 1 if $box->{on} && $box->{index} == $at;
+        }
+        my $tail = $used < $width ? ' ' x ($width - $used) : '';
+        for my $r (0 .. 2) {
+            push @expanded, { line => $out[$r] . $tail, hits => \@hits };
+        }
+        if ($selected) {
+            $focus_set = 1;
+            # Keep the label on screen. The borders can sit just outside a short window.
+            $focus_first = $focus_last = $#expanded - 1;
+        }
+    }
+
+    my $top = $screen->{body_top} || 0;
+    if ($body_room > 0 && @expanded && $focus_set) {
+        my $key = join ',', $at, $body_room, scalar @expanded, $width;
+        if (($screen->{shown_for} // '') ne $key) {
+            $top = scroll_span($top, $focus_first, $focus_last, $body_room, scalar @expanded);
+            $screen->{shown_for} = $key;
+        }
+        else {
+            $top = 0 if $top < 0;
+            my $max = view_limit($body_room, scalar @expanded);
+            $top = $max if $top > $max;
+        }
+        $screen->{body_top} = $top;
+    }
+    $screen->{body_count} = scalar @expanded;
+    my @lines = @head;
+    my @hits;
+    my $y = @head + 1;
+    if ($body_room > 0) {
+        for my $i ($top .. $top + $body_room - 1) {
+            last if $i > $#expanded;
+            push @lines, $expanded[$i]{line};
+            for my $hit (@{ $expanded[$i]{hits} || [] }) {
+                push @hits, { %$hit, y1 => $y, y2 => $y };
+            }
+            $y++;
+        }
+    }
+    push @lines, '' while @lines < $room - $link_room;
+    if ($link_room) {
+        my $rule = $link_room == 3 ? paint_edge("\x{2500}" x ($width > 0 ? $width : 1)) : '';
+        push @lines, $rule if $rule ne '';
+        my $link_line = '';
+        my @link_hits;
+        my $col = 1;
+        for my $i (@{ $link_row->{indices} }) {
+            my $label = $items[$i]{item}{text};
+            my $mark = button_mark($i == $at);
+            my $shown = $mark . $label;
+            if ($col > 1) {
+                $link_line .= '  ';
+                $col += 2;
+            }
+            my $on = $i == $at || (defined $hover && $hover == $i);
+            $link_line .= paint_label($shown, $on);
+            push @link_hits, { x1 => $col, x2 => $col + text_width($shown) - 1, index => $i };
+            $col += text_width($shown);
+        }
+        $link_line .= ' ' x ($width - ($col - 1)) if $col - 1 < $width;
+        push @lines, $link_line;
+        push @hits, map { { %$_, y1 => scalar @lines, y2 => scalar @lines } } @link_hits;
+        push @lines, $rule if $rule ne '';
+    }
+    $screen->{hits} = \@hits;
+    return @lines;
+}
+
+# Scrolls so a block of lines stays on the page.
+sub scroll_span {
+    my ($top, $first, $last, $page, $count) = @_;
+    return 0 if $page < 1;
+    $top = $first if $first < $top;
+    $top = $last - $page + 1 if $last >= $top + $page;
+    $top = 0 if $top < 0;
+    my $max = view_limit($page, $count);
+    return $top > $max ? $max : $top;
 }
 
 sub render_menu {
     my ($state, $width, $height) = @_;
     my $screen = screen($state);
+    $screen->{hits} = undef;
+    return render_landing($state, $width, $height) if landing_board($state);
     my $page   = page_size($height);
     my @items  = menu_lines($state, $width);
     my $at     = menu_position($screen, @items);
-    my $top    = scroll_top($screen->{top} || 0, $at, $page, scalar @items);
-    $screen->{top} = $top;
+    keep_selected_visible($screen, $at, $page, scalar @items);
+    my $top    = $screen->{top};
     my $other = $state->{other_root} ? 'h2macos does not use this mod folder' : '';
-    my @lines = (paint('title', fit($SCREENS{ $screen->{name} }, $width)), paint('message', fit($other, $width)));
+    my $title = $SCREENS{ $screen->{name} };
+    $title = 'Set up h2macos' if $screen->{name} eq 'landing' && $state->{first_start};
+    my @lines = (paint('title', fit($title, $width)), paint('message', fit($other, $width)));
     for my $number ($top .. $top + $page - 1) {
         my $line = $number < @items ? $items[$number] : undef;
         my $item = $line ? $line->{item} : {};
@@ -12424,23 +13561,25 @@ sub render_box {
         (map { fit($_, $inner) } '', map { wrap_indented($_, $inner) } @{ $box->{text} }),
     );
 
-    my $rows    = dialog_rows(page_size($height));
+    my $button_lines = $dialog ? 3 : 1;
+    my $rows    = dialog_rows(page_size($height), $button_lines);
     $rows       = @text if $rows > @text;
     my $max_top = @text - $rows;
     $box->{top} = $max_top if $box->{top} > $max_top;
     my ($first, $last) = ($box->{top}, $box->{top} + $rows - 1);
     my $range = $max_top ? 'Lines ' . ($first + 1) . '-' . ($last + 1) . ' of ' . @text . ' (Up/Down)' : '';
 
-    my $buttons = '[ Close: Esc ]';
-    my $length  = length $buttons;
+    my @button_lines;
+    my %spans;
     if ($dialog) {
-        # The marks show which one is selected, even without colors.
-        my @buttons = map { [$_->[0], $dialog->{choice} eq $_->[0] ? ">[ $_->[1] ]<" : " [ $_->[1] ] "] }
-            ['cancel', 'Cancel'], ['confirm', $dialog->{action}];
-        $length  = text_width(join ' ', map { $_->[1] } @buttons);
-        $buttons = join ' ', map { $dialog->{choice} eq $_->[0] ? paint('selected', $_->[1]) : $_->[1] } @buttons;
+        (my $drawn, %spans) = dialog_button_lines($dialog, $inner);
+        @button_lines = @$drawn;
     }
-    $buttons = fit($buttons, $inner) if $length > $inner;
+    else {
+        my $buttons = '[ Close: Esc ]';
+        my $length = length $buttons;
+        @button_lines = ($buttons . ' ' x ($length < $inner ? $inner - $length : 0));
+    }
 
     my $edge  = "\x{2500}" x ($inner + 2);
     my $side  = "\x{2502}";
@@ -12449,12 +13588,79 @@ sub render_box {
         (map { "$side $_ $side" }
             @text[$first .. $last],
             paint('help', fit($range, $inner)),
-            $buttons . ' ' x ($length < $inner ? $inner - $length : 0)),
+            @button_lines),
         "\x{2514}$edge\x{2518}",
     );
     my $top  = 1 + int(($height - 1 - @lines) / 2);
     my $left = 1 + int(($width - $inner - 4) / 2);
-    return ($top < 1 ? 1 : $top, $left, @lines);
+    $top = 1 if $top < 1;
+    # The button text starts two columns in: the border, then one space.
+    $dialog->{button_at} = {
+        y1 => $top + @lines - $button_lines - 1,
+        y2 => $top + @lines - 2,
+        x => $left + 2,
+        spans => \%spans,
+    } if $dialog;
+    return ($top, $left, @lines);
+}
+
+# The columns a question's two buttons need. Each button adds the Home border around its name.
+sub dialog_button_width {
+    my ($action) = @_;
+    $action = '' if !defined $action;
+    return text_width('Cancel') + text_width($action) + 14;
+}
+
+# Cancel and the action, drawn like Home buttons. Returns the three lines and the click spans.
+sub dialog_button_lines {
+    my ($dialog, $inner) = @_;
+    my $cancel = 'Cancel';
+    my $action = defined $dialog->{action} ? $dialog->{action} : '';
+    my $cancel_w = text_width($cancel);
+    my $action_w = text_width($action);
+    my $room = $inner - 14 - $cancel_w;
+    $room = 1 if $room < 1;
+    $action_w = $room if $action_w > $room;
+    my @specs = (
+        [$cancel, $cancel_w, 'cancel'],
+        [$action, $action_w, 'confirm'],
+    );
+    my @out = ('', '', '');
+    my %spans;
+    my $at = 0;
+    for my $i (0 .. $#specs) {
+        my ($name, $label_w, $id) = @{ $specs[$i] };
+        if ($i) {
+            $out[$_] .= '  ' for 0 .. 2;
+            $at += 2;
+        }
+        my $on = $dialog->{choice} eq $id;
+        my @shape = button_box($name, $label_w, $on);
+        my $wide = text_width($shape[0]);
+        $spans{$id} = [$at, $at + $wide];
+        for my $r (0 .. 2) {
+            $out[$r] .= paint_box_line($shape[$r], $r, $on);
+        }
+        $at += $wide;
+    }
+    my $pad = $inner - $at;
+    if ($pad > 0) {
+        $out[$_] .= ' ' x $pad for 0 .. 2;
+    }
+    return \@out, %spans;
+}
+
+# Returns 'cancel' or 'confirm' when the click is on that button, using the position from the last draw.
+sub dialog_button_at {
+    my ($state, $x, $y) = @_;
+    my $at = $state->{dialog} && $state->{dialog}{button_at} or return;
+    return if $y < $at->{y1} || $y > $at->{y2};
+    my $offset = $x - $at->{x};
+    for my $id (qw(cancel confirm)) {
+        my $span = $at->{spans}{$id} or next;
+        return $id if $offset >= $span->[0] && $offset < $span->[1];
+    }
+    return;
 }
 
 # Returns the whole screen if the window is too small for the list or confirmation, or nothing if it isn't.
@@ -12463,8 +13669,8 @@ sub render_too_small {
     my $hidden = $state->{dialog} && $state->{dialog}{hidden} && !$state->{help};
     return unless $state->{too_small} || $hidden;
     my @text = $state->{too_small}
-        ? ('q: quit', 'Make the window larger to continue.')
-        : ('Esc: cancel', 'Make the window larger to read this question. Nothing changed.');
+        ? ('Esc or q: quit', 'Make the window larger to continue.')
+        : ('Esc or q: cancel', 'Make the window larger to read this question. Nothing changed.');
     my @lines = map { wrap($_, $width) } @text;
     $#lines = $height - 1 if @lines > $height;
     return map { fit($_, $width) } @lines;
@@ -12630,6 +13836,82 @@ sub text_width {
 my $last_key = 0;    # when the last key arrived
 my $pasting  = 0;    # whether Terminal is sending pasted text
 my $pasted   = '';   # the pasted text so far, for text fields
+our $MOUSE_REPORTING = 0;    # true only while the app is asking the terminal for mouse events
+
+# A mouse report becomes one event, or nothing if this app cannot use it. $release is the button going up.
+# A move with no button is a hover. The wheel does not use the release mark.
+sub mouse_event {
+    my ($code, $x, $y, $release) = @_;
+    my $motion = $code & 32;
+    my $bare = $code & ~(4 | 8 | 16 | 32);
+    return if $release && $bare < 64;
+    if ($bare == 64 || $bare == 65) {
+        return if $release;
+        return { kind => 'wheel', way => $bare == 64 ? 'up' : 'down', x => $x, y => $y };
+    }
+    return if $bare != 0 || $release || $x < 1 || $y < 1;
+    return { kind => ($motion ? 'hover' : 'click'), x => $x, y => $y };
+}
+
+# Takes complete keys out of the buffer. A mouse report is removed even when mouse reporting is off, so its
+# bytes are never used as keys. An unfinished report stays in the buffer.
+sub drain_buffer {
+    my ($buffer) = @_;
+    my @events;
+    while (length $$buffer) {
+        if ($pasting) {
+            if ($$buffer =~ s/^(.*?)\e\[201~//s) {
+                $pasted .= $1;
+                # Only a text field uses this. It's a reference, so it can't be used as a key.
+                my $text = substr $pasted, 0, 16_000;
+                utf8::decode($text);
+                push @events, \$text;
+                ($pasting, $pasted) = (0, '');
+                next;
+            }
+            # The end could be the start of the end mark, so leave it for next time.
+            if (length $$buffer > 5) {
+                $pasted .= substr $$buffer, 0, length($$buffer) - 5, '';
+                $pasted = substr $pasted, 0, 16_000;
+            }
+            last;
+        }
+        if ($$buffer =~ /^\e\[</) {
+            if ($$buffer =~ s/^\e\[<(\d+);(\d+);(\d+)([Mm])//) {
+                my $event = mouse_event($1 + 0, $2 + 0, $3 + 0, $4 eq 'm');
+                push @events, $event if $event && $MOUSE_REPORTING;
+                next;
+            }
+            # The rest of a normal report has not arrived yet.
+            last if $$buffer =~ /^\e\[<[\d;]*\z/ && length($$buffer) < 48;
+            # This is not a report this app can read. Drop the start so it is not typed.
+            $$buffer =~ s/^\e\[<[^Mm\x00-\x1f]{0,40}//;
+            next;
+        }
+        # The older mouse report is three bytes after this mark. Swallow them so they are not typed.
+        if ($$buffer =~ /^\e\[M/) {
+            last if length($$buffer) < 6;
+            my $bytes = substr $$buffer, 3, 3, '';
+            substr $$buffer, 0, 3, '';
+            my @byte = unpack 'C3', $bytes;
+            my $code = $byte[0] - 32;
+            my $event = mouse_event($code, $byte[1] - 32, $byte[2] - 32, $code == 3);
+            push @events, $event if $event && $MOUSE_REPORTING;
+            next;
+        }
+        # Stop if the rest of this key hasn't arrived yet. Letters can be up to four bytes.
+        last if $$buffer =~ /^(?:\e(?:[\[O][0-9;]*)?|[\xC2-\xDF]|[\xE0-\xEF][\x80-\xBF]?|[\xF0-\xF4][\x80-\xBF]{0,2})\z/;
+        $$buffer =~ s/^(\e[\[O][0-9;]*[A-Za-z~]|[\xC2-\xDF][\x80-\xBF]|[\xE0-\xEF][\x80-\xBF]{2}|[\xF0-\xF4][\x80-\xBF]{3}|.)//s;
+        my $key = $1;
+        utf8::decode($key);
+        if ($key eq "\e[200~") {
+            $pasting = 1;
+            next;
+        }
+        push @events, $key;
+    }
+    return @events;
+}
 
 sub terminal_size {
     my ($height, $width) = split ' ', (`$COMMANDS{stty} size` || '');
@@ -12662,38 +13944,117 @@ sub read_keys {
     kill 'HUP', $$ unless $got;    # the terminal closed
     return unless $got;
 
-    my @keys;
-    while (length $$buffer) {
-        if ($pasting) {
-            if ($$buffer =~ s/^(.*?)\e\[201~//s) {
-                $pasted .= $1;
-                # Only a text field uses this. It's a reference, so it can't be used as a key.
-                my $text = substr $pasted, 0, 16_000;
-                utf8::decode($text);
-                push @keys, \$text;
-                ($pasting, $pasted) = (0, '');
-                next;
-            }
-            # The end could be the start of the end mark, so leave it for next time.
-            if (length $$buffer > 5) {
-                $pasted .= substr $$buffer, 0, length($$buffer) - 5, '';
-                $pasted = substr $pasted, 0, 16_000;
-            }
-            last;
-        }
-        # Stop if the rest of this key hasn't arrived yet. Letters can be up to four bytes.
-        last if $$buffer =~ /^(?:\e(?:[\[O][0-9;]*)?|[\xC2-\xDF]|[\xE0-\xEF][\x80-\xBF]?|[\xF0-\xF4][\x80-\xBF]{0,2})\z/;
-        $$buffer =~ s/^(\e[\[O][0-9;]*[A-Za-z~]|[\xC2-\xDF][\x80-\xBF]|[\xE0-\xEF][\x80-\xBF]{2}|[\xF0-\xF4][\x80-\xBF]{3}|.)//s;
-        my $key = $1;
-        utf8::decode($key);
-        if ($key eq "\e[200~") {
-            $pasting = 1;
-            next;
-        }
-        push @keys, $key;
-    }
+    my @keys = drain_buffer($buffer);
     $$deliberate = $waited && @keys == 1 && !$pasting;
     return @keys;
+}
+
+# A click uses the row or button under the pointer. The wheel scrolls and leaves the selection where it is.
+# Mouse reports are never passed to the text field.
+sub handle_mouse {
+    my ($state, $event, $width, $height) = @_;
+    return if $state->{too_small} || $state->{field} || !$width || !$height;
+    my $page = page_size($height);
+    if ($event->{kind} eq 'wheel') {
+        my $action = $event->{way};
+        if ($state->{help}) {
+            scroll($state->{help}, $action, dialog_rows($page));
+        }
+        elsif ($state->{dialog} && !$state->{dialog}{hidden}) {
+            scroll($state->{dialog}, $action, dialog_rows($page, 3));
+        }
+        elsif (my $list = current_list($state)) {
+            scroll_view($list, $action, $page, scalar @{ $list->{rows} });
+        }
+        elsif (landing_board($state)) {
+            my $screen = screen($state);
+            my $room = $height > 2 ? $height - 2 : 1;
+            my $header = $room >= 7 ? 4 : 1;
+            my $body_page = $room - $header;
+            $body_page = 1 if $body_page < 1;
+            my $top = ($screen->{body_top} || 0) + ($action eq 'up' ? -1 : 1);
+            my $max = view_limit($body_page, $screen->{body_count} || 0);
+            $top = 0 if $top < 0;
+            $screen->{body_top} = $top > $max ? $max : $top;
+        }
+        else {
+            my @lines = menu_lines($state, $width);
+            scroll_view(screen($state), $action, $page, scalar @lines);
+        }
+        return;
+    }
+    if (($event->{kind} || '') eq 'hover') {
+        return if $state->{help} || $state->{dialog} || !landing_board($state);
+        my $screen = screen($state);
+        my $hit;
+        for my $one (@{ $screen->{hits} || [] }) {
+            next if $event->{y} < $one->{y1} || $event->{y} > $one->{y2}
+                || $event->{x} < $one->{x1} || $event->{x} > $one->{x2};
+            $hit = $one;
+            last;
+        }
+        $screen->{hover} = $hit ? $hit->{index} : undef;
+        return;
+    }
+    return if ($event->{kind} || '') ne 'click';
+    my ($x, $y) = @{$event}{qw(x y)};
+    if ($state->{help}) {
+        return;
+    }
+    if ($state->{dialog}) {
+        return if $state->{dialog}{hidden};
+        my $which = dialog_button_at($state, $x, $y);
+        if ($which && $which eq 'cancel') {
+            cancel_dialog($state);
+        }
+        elsif ($which && $which eq 'confirm') {
+            $state->{dialog}{choice} = 'confirm';
+            if ($state->{deliberate} && check_dialog($state)) {
+                my $dialog = $state->{dialog};
+                $state->{dialog} = undef;
+                $dialog->{run}->($dialog->{current_plan});
+            }
+        }
+        return;
+    }
+    if (landing_board($state)) {
+        my $screen = screen($state);
+        for my $hit (@{ $screen->{hits} || [] }) {
+            next if $y < $hit->{y1} || $y > $hit->{y2} || $x < $hit->{x1} || $x > $hit->{x2};
+            my @lines = menu_lines($state, $width);
+            my $line = $lines[ $hit->{index} ] or return;
+            @$screen{qw(item part at)} = ($line->{item}{id}, $line->{part}, $hit->{index});
+            my $rows = landing_rows(\@lines, $width);
+            for my $row (@$rows) {
+                for my $c (0 .. $#{ $row->{indices} }) {
+                    $screen->{landing_col} = $c
+                        if $row->{indices}[$c] == $hit->{index} && @{ $row->{indices} } > 1;
+                }
+            }
+            handle_menu($state, 'enter', $page);
+            return;
+        }
+        return;
+    }
+    # The first two lines are the title and the headings. The last two are the status and the keys.
+    return if $y < 3 || $y > $height - 2;
+    my $on_page = $y - 3;
+    if (my $list = current_list($state)) {
+        my $index = ($list->{top} || 0) + $on_page;
+        return if $index > $#{ $list->{rows} };
+        $list->{selected} = $index;
+        my $row = $list->{rows}[$index];
+        go_to($state, 'details', mod => $row->{package}{full_name}) if $row && $row->{package};
+        return;
+    }
+    my @lines = menu_lines($state, $width);
+    return if !@lines;
+    my $screen = screen($state);
+    my $index = ($screen->{top} || 0) + $on_page;
+    return if $index > $#lines;
+    my $line = $lines[$index];
+    @$screen{qw(item part at)} = ($line->{item}{id}, $line->{part}, $index);
+    handle_menu($state, 'enter', $page);
 }
 
 sub run {
@@ -12707,10 +14068,11 @@ sub run {
     until ($state->{quit}) {
         if ($redraw) {
             $redraw = 0;
+            offer_setup_scan($state);
             ($width, $height) = terminal_size();
             fit_screen($state, $width, $height);
             my $list = current_list($state);
-            $list->{top} = scroll_top(@$list{qw(top selected)}, page_size($height), scalar @{ $list->{rows} })
+            keep_selected_visible($list, $list->{selected}, page_size($height), scalar @{ $list->{rows} })
                 if $list && !$state->{too_small};
             my @small = render_too_small($state, $width, $height);
             my @lines = @small ? @small : render_screen($state, $width, $height);
@@ -12744,6 +14106,17 @@ sub run {
             next;    # any keys pressed first don't count as an answer
         }
         for my $key (@keys) {
+            if (ref $key eq 'HASH') {
+                my $before = $state->{dialog} ? "$state->{dialog} $state->{dialog}{key}" : '';
+                my $screen = eval { screen($state) };
+                my $old_hover = $screen ? $screen->{hover} : undef;
+                handle_mouse($state, $key, $width, $height);
+                my $new_hover = $screen ? $screen->{hover} : undef;
+                $redraw = 1 if ($key->{kind} || '') ne 'hover' || ($old_hover // '') ne ($new_hover // '');
+                # Ignore input already read when a dialog opens, so it can't answer that dialog.
+                last if $state->{dialog} && $before ne "$state->{dialog} $state->{dialog}{key}";
+                next;
+            }
             if ($state->{field} && !$state->{too_small}) {
                 handle_field($state, $key);
                 $redraw = 1;
@@ -12792,12 +14165,15 @@ sub main {
     die "Cannot read the terminal settings.\n" unless $saved;
     # Ctrl-Z is off because it would leave the terminal in this state.
     system $COMMANDS{stty}, qw(-icanon -echo min 1 time 0 susp undef dsusp undef);
-    print "\e[?1049h\e[?25l\e[?7l\e[?2004h";    # separate screen, no cursor, no line wrapping, mark pasted text
-    my $ok    = eval { find_game($state); load_lists($state); run($state); 1 };
+    # Separate screen, no cursor, no line wrapping, mark pasted text, then mouse clicks, hover, and the wheel.
+    print "\e[?1049h\e[?25l\e[?7l\e[?2004h\e[?1000h\e[?1003h\e[?1006h";
+    $MOUSE_REPORTING = 1;
+    my $ok    = eval { find_game($state); load_local_h2macos_fixture($state); load_lists($state); run($state); 1 };
     my $error = $@;
     stop_tasks($state->{tasks});
     clean_downloads($DATA_ROOT, $$);
-    print "\e[?2004l\e[?7h\e[?25h\e[?1049l";
+    $MOUSE_REPORTING = 0;
+    print "\e[?1003l\e[?1006l\e[?1000l\e[?2004l\e[?7h\e[?25h\e[?1049l";
     system $COMMANDS{stty}, $saved;
     die $error unless $ok;
 }

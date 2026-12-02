@@ -123,8 +123,8 @@ write_file("$home/game-open", '');
 my $ui = main::new_state(root => "$root/mods", data_root => $data, cache_root => "$home/cache");
 $ui->{game_session} = { open => 1, message => 'Mod support is on.' };
 $ui->{screens} = [{ name => 'landing' }];
-my $landing = join "\n", map { $_->{text} } main::menu_items($ui);
-like($landing, qr/Hades II is open|game is open/i, 'Landing shows the game is open');
+my ($banner) = main::game_session_banner($ui);
+like($banner->{text}, qr/Hades II is open/, 'the game-open line says the game is open');
 ok(main::game_running(), 'game_running is true while the marker exists');
 unlink "$home/game-open";
 

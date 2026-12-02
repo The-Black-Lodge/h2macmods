@@ -238,4 +238,58 @@ ok(!eval {
     main::plan_library_change(action => 'remove', game => game_hash(), data_root => $data, tested => $tested2); 1
 }, 'remove refuses an unknown active library');
 
+# ---- A preview is plain data and changes nothing ----
+write_file("$app/$LIB", $original);
+unlink "$app/$ORIG" if -e "$app/$ORIG";
+sub game_sizes { return join ',', map { "$_=" . ((-s "$app/$_") // 'none') } ($LIB, $ORIG) }
+my $before_files = game_sizes();
+my $preview = main::plan_library_change(
+    action => 'install', game => game_hash(), data_root => $data, tested => tested_data(),
+    new_dylib => $saved->{dylib}, preview => 1,
+);
+ok(!grep({ ref $_ eq 'CODE' } values %$preview), 'a preview has no code in it');
+ok(eval { JSON::PP->new->canonical->encode($preview); 1 }, '...so a question can compare it');
+is(game_sizes(), $before_files, '...and it changes no game file');
+ok(!defined main::local_dylib_sha256(), 'no local checksum is one undefined value');
+is(scalar(() = main::local_dylib_sha256()), 1, '...not an empty list');
+
+# ---- Each question opens, confirms, and changes the game ----
+my $ui = main::new_state(root => "$root/mods", data_root => $data, cache_root => "$home/cache", game => game_hash());
+$ui->{info}{tested}{data} = tested_data();
+sub confirm_and_wait {
+    my ($label) = @_;
+    ok($ui->{dialog}, "$label asks first") or return 0;
+    is($ui->{dialog}{choice}, 'cancel', '...with Cancel selected');
+    $ui->{dialog}{choice} = 'confirm';
+    $ui->{deliberate} = 1;
+    main::handle_action($ui, 'enter', 20);
+    ok(!$ui->{dialog}, '...and Enter on Confirm closes it');
+    my $end = time + 20;
+    until (!$ui->{changing} && !@{ $ui->{change_queue} || [] } && !@{ $ui->{tasks} }) {
+        last if time > $end;
+        main::check_tasks($ui->{tasks});
+        select undef, undef, undef, 0.05;
+    }
+    return 1;
+}
+main::ask_to_install_h2macos($ui, package => "$data/h2macos-releases/0.2.0", release => release());
+is($ui->{message}, '', 'Install opens its question without an error') or diag($ui->{message});
+confirm_and_wait('Install');
+is(read_file("$app/$LIB"), $h2macos, '...and the confirmed install changes the library');
+is(read_file("$app/$ORIG"), $original, '...and saves the right original');
+
+unlink "$app/$ORIG" or die $!;
+$ui->{message} = '';
+main::ask_to_repair_h2macos($ui);
+is($ui->{message}, '', 'Repair opens its question without an error') or diag($ui->{message});
+confirm_and_wait('Repair');
+is(read_file("$app/$ORIG"), $original, '...and the confirmed repair puts the original back');
+
+$ui->{message} = '';
+main::ask_to_remove_h2macos($ui);
+is($ui->{message}, '', 'Remove opens its question without an error') or diag($ui->{message});
+confirm_and_wait('Remove');
+is(read_file("$app/$LIB"), $original, '...and the confirmed remove restores the original');
+ok(!-e "$app/$ORIG", '...and removes the renamed copy');
+
 done_testing();
