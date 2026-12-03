@@ -4894,9 +4894,7 @@ sub start_game_file_check {
                 $state->{message} = phrase('text.the_game_files_changed_count_last_full', count => $count, when => $when);
             }
             else {
-                $state->{message} = 'The app cannot tell if the game files are intact. '
-                    . clean($result->{reason} || 'The check was not complete.')
-                    . ' Open Setup and read the steps for the Steam file check.';
+                $state->{message} = phrase('text.the_app_cannot_tell_if_the_game_3', result => clean($result->{reason} || phrase('text.the_check_was_not_complete')));
             }
             $options{done}->($result) if $options{done};
         },
@@ -8408,11 +8406,9 @@ sub suggest_save_backup {
     }
     my $needed = @reasons && !$fresh ? 1 : 0;
     my $message = $needed
-        ? 'A save backup is suggested: ' . join('; ', @reasons)
-            . '. A backup does not make mod changes safe.'
-            . ($last && $last->{created}
-                ? ' The last complete backup was at ' . format_time($last->{created}) . '.'
-                : ' There is no complete backup yet.')
+        ? phrase('text.a_save_backup_is_suggested_list_a', list => join('; ', @reasons), value => scalar(($last && $last->{created}
+                ? phrase('text.the_last_complete_backup_was_at_time', time => format_time($last->{created}))
+                : phrase('text.there_is_no_complete_backup_yet'))))
         : '';
     return {
         needed => $needed, reasons => \@reasons, last_backup => $last, message => $message, fresh => $fresh,
@@ -9296,7 +9292,7 @@ sub describe_game {
     my ($state) = @_;
     my ($game, $found) = @$state{qw(game found)};
     return phrase('text.the_app_is_looking_for_it') if $state->{finding};
-    return "version $game->{version}, Steam build $game->{build}. " . (game_busy($game) || 'Steam is ready.') if $game;
+    return phrase('text.version_version_steam_build_build_value', version => $game->{version}, build => $game->{build}, value => scalar((game_busy($game) || phrase('text.steam_is_ready')))) if $game;
     return phrase('text.not_examined') if !$found;
     return phrase('text.there_is_more_than_one_copy_open') if @{ $found->{games} } > 1;
     return phrase('text.the_app_found_a_copy_but_could') if @{ $found->{games} };
@@ -9432,8 +9428,7 @@ sub start_game_scan {
                 $state->{message} = phrase('text.scan_complete_lib_line_the_game_files_2', lib_line => $lib_line, count => $count, when => $when);
             }
             else {
-                $state->{message} = "Scan complete. $lib_line "
-                    . clean($check->{reason} || 'The app cannot tell if the game files are intact.');
+                $state->{message} = phrase('text.scan_complete_lib_line_check', lib_line => $lib_line, check => clean($check->{reason} || phrase('text.the_app_cannot_tell_if_the_game_2')));
             }
             $options{done}->($result) if $options{done};
         },
@@ -9456,8 +9451,7 @@ sub game_items {
         };
         push @items, {
             id   => 'game_detail',
-            text => '  Version ' . ($game->{version} || game_version($game))
-                . ". Steam build $game->{build}. " . (game_busy($game) || 'Steam is ready.'),
+            text => phrase('text.version_value_steam_build_build_value_2', value => scalar(($game->{version} || game_version($game))), build => $game->{build}, value_2 => scalar((game_busy($game) || phrase('text.steam_is_ready')))),
         };
         push @items, {
             id   => 'find',
@@ -9650,7 +9644,7 @@ sub describe_list {
     my $what = ucfirst $list->{name};
     if (!$info->{checked}) {
         return phrase('text.what_not_available_at_this_time', what => $what) if !$list->{url};
-        return "$what: " . ($info->{working} ? 'the app is checking' : 'not available. To try again, push r') . '.';
+        return "$what: " . ($info->{working} ? phrase('text.the_app_is_checking') : phrase('text.not_available_to_try_again_push_r')) . '.';
     }
     my $age  = list_age($info, $now);
     my @text = (phrase('text.what_last_good_check_time', what => $what, time => format_time($info->{checked})));
@@ -9681,10 +9675,10 @@ sub check_lists_for {
         return $stop->(phrase('text.this_needs_a_new_name_errors', name => $LISTS{$blocked}{name}, errors => clean($errors{$blocked}))) if defined $blocked;
         $ready->(map {
             my $info = $state->{info}{$_};
-            "The app cannot check for a new $LISTS{$_}{name}. " . (
-                $info->{checked}        ? 'It uses the list from ' . format_time($info->{checked}) . '.'
-                : $_ eq 'compatibility' ? 'There is no saved list. Mods are Not tested, unless an automatic check finds a problem.'
-                :                         'There is no saved list, so the game version is Not tested.')
+            phrase('text.the_app_cannot_check_for_a_new', name => $LISTS{$_}{name}, value => scalar((
+                $info->{checked}        ? phrase('text.it_uses_the_list_from_time', time => format_time($info->{checked}))
+                : $_ eq 'compatibility' ? phrase('text.there_is_no_saved_list_mods_are')
+                :                         phrase('text.there_is_no_saved_list_so_the'))))
         } grep { defined $errors{$_} } @{ $rules->{warn} });
     };
     return $finish->() if !$left;
@@ -10159,8 +10153,7 @@ sub describe_check {
     my ($time, $changed) = @{ $record->{checked} }{qw(time changed)};
     my $start = !$changed ? phrase('text.no_files_changed') : $changed == 1 ? phrase('text.1_file_changed') : phrase('text.changed_files_changed', changed => $changed);
     my $since = $record->{source} eq 'thunderstore' ? phrase('text.since_the_app_installed_this_mod') : phrase('text.since_the_app_found_this_mod');
-    return "$start $since. Last check: " . format_time($time) . '. The files can be different now.'
-        . ($changed ? ' Mods can change their own files, so this does not show that there is a problem.' : '');
+    return phrase('text.start_since_last_check_time_the_files', start => $start, since => $since, time => format_time($time), value => scalar(($changed ? phrase('text.mods_can_change_their_own_files_so') : '')));
 }
 
 # Describes what the app knows about an installed or removed mod.
@@ -10383,7 +10376,7 @@ sub menu_items {
             $link->('wiki', phrase('text.open_the_wiki')),
             $link->('repo', phrase('text.open_the_h2macmods_repository')),
             { id => 'author', text => phrase('text.created_by_author', author => $AUTHOR) },
-            { id => 'version', text => "h2macmods $APP_VERSION" . (release_type($APP_VERSION) eq 'test' ? ' (TEST BUILD)' : '') },
+            { id => 'version', text => phrase('text.h2macmods_app_version_value', app_version => $APP_VERSION, value => scalar((release_type($APP_VERSION) eq 'test' ? phrase('text.test_build') : ''))) },
         );
     }
     if ($name eq 'advanced') {
@@ -10610,8 +10603,7 @@ sub menu_items {
             [not_tested => 'Not tested'],
         );
         my @items = (
-            { id => 'summary', text => 'Active: ' . describe_find($find)
-                . '. Results: ' . @{ $list->{rows} } . ($list_name eq 'browse' ? ', ' . ($state->{hidden} || 0) . ' hidden by NSFW or deprecated' : '') },
+            { id => 'summary', text => phrase('text.active_find_results_value_value_2', find => scalar(describe_find($find)), value => scalar(@{ $list->{rows} }), value_2 => scalar(($list_name eq 'browse' ? phrase('text.value_hidden_by_nsfw_or_deprecated', value => scalar(($state->{hidden} || 0))) : ''))) },
             { id => 'restore', text => phrase('text.restore_the_default_search_and_filters'), run => sub {
                 restore_find_defaults($list);
                 $apply->();
@@ -10670,8 +10662,7 @@ sub format_activity {
     my $task = $entry->{task};
     if ($entry->{status} eq 'working') {
         my $percent = task_percent($task);
-        return "In progress: $task->{text}" . (defined $percent ? " ($percent%)" : '') . '. '
-            . ($task->{keep} || 'To cancel, push Enter.');
+        return phrase('text.in_progress_text_value_value_2', text => $task->{text}, value => scalar((defined $percent ? " ($percent%)" : '')), value_2 => scalar(($task->{keep} || phrase('text.to_cancel_push_enter'))));
     }
     return phrase('text.waiting_text_to_cancel_push_enter', text => $entry->{text}) if $entry->{status} eq 'waiting';
     my %words = (complete => phrase('text.complete'), failed => phrase('text.failed'), canceled => phrase('text.canceled'), undone => phrase('text.undone'));
@@ -10755,11 +10746,10 @@ sub detail_compatibility_items {
         );
     };
     if (!$compat) {
-        return { id => 'compat', text => 'Mac compatibility: unknown. ' . clean($@ || 'The app could not read the result.') };
+        return { id => 'compat', text => phrase('text.mac_compatibility_unknown_error', error => clean($@ || phrase('text.the_app_could_not_read_the_result'))) };
     }
     my @items = (
-        { id => 'compat', text => 'Mac compatibility: ' . detail_label($compat->{status})
-            . ($compat->{needs_review} ? ' (Needs review)' : '') },
+        { id => 'compat', text => phrase('text.mac_compatibility_label_value', label => detail_label($compat->{status}), value => scalar(($compat->{needs_review} ? phrase('text.needs_review') : ''))) },
     );
     push @items, { id => 'compat_reason', text => phrase('text.reason_label', label => detail_label($compat->{reason})) }
         if length($compat->{reason} || '');
@@ -10785,7 +10775,7 @@ sub detail_needs_items {
             my $ok = ($libs->{state} || '') eq 'installed';
             push @items, {
                 id   => "need $name",
-                text => "$name: Provided by h2macos" . ($ok ? ' (installed)' : '. Open Setup to install or repair h2macos.'),
+                text => phrase('text.name_provided_by_h2macos_value', name => $name, value => scalar(($ok ? ' (installed)' : phrase('text.open_setup_to_install_or_repair_h2macos')))),
                 ($ok ? () : (run => sub { go_to($state, 'setup') })),
             };
             next;
@@ -10903,10 +10893,7 @@ sub document_items {
     my $kind = $screen->{kind} || 'readme';
     my $label = $kind eq 'changelog' ? 'changelog' : 'README';
     my @items = (
-        { id => 'about', text => "Mod: $screen->{mod}. $label from "
-            . ($screen->{source} eq 'thunderstore' ? 'Thunderstore' : 'this Mac')
-            . (length($screen->{version} || '') ? " (version $screen->{version})" : '')
-            . '.' },
+        { id => 'about', text => phrase('text.mod_mod_label_from_value_value_2', mod => $screen->{mod}, label => $label, value => scalar(($screen->{source} eq 'thunderstore' ? 'Thunderstore' : phrase('text.this_mac'))), value_2 => scalar((length($screen->{version} || '') ? phrase('text.version_version_2', version => $screen->{version}) : ''))) },
     );
     push @items, { id => 'note', text => $screen->{note} } if length($screen->{note} || '');
     push @items, { id => 'error', text => $screen->{error} } if length($screen->{error} || '');
@@ -12766,8 +12753,7 @@ sub ask_to_delete_settings {
                 $state->{message} = clean($@);
                 return;
             }
-            $state->{message} = 'Deleted ' . $plan->{count}
-                . ($plan->{count} == 1 ? ' settings file.' : ' settings files.');
+            $state->{message} = phrase('text.deleted_count_value', count => $plan->{count}, value => scalar(($plan->{count} == 1 ? phrase('text.settings_file') : phrase('text.settings_files'))));
             # Refresh listed items after deletion.
             my $listed = eval {
                 list_exact_settings(
@@ -12897,8 +12883,8 @@ sub ask_to_toggle {
                     my ($result) = @_;
                     return if $result->{status} ne 'complete' || length $result->{message} || @{ $result->{kept} };
                     $state->{message} = clean("$past $shown" . (!@others ? ''
-                        : $action eq 'enable' ? ' and ' . count_mods(scalar @others) . ' that it needs'
-                        :                       ' and ' . count_mods(scalar @others) . ' that cannot work without it'));
+                        : $action eq 'enable' ? phrase('text.and_mods_that_it_needs', mods => count_mods(scalar @others))
+                        :                       phrase('text.and_mods_that_cannot_work_without_it', mods => count_mods(scalar @others))));
                 },
                 failed => sub {
                     my ($error) = @_;
@@ -13113,7 +13099,7 @@ sub render_footer {
             : $state->{field}  ? phrase('text.type_the_text_enter_or_esc_close')
             : landing_board($state) ? phrase('text.move_enter_select_esc_or_q_quit')
             : $list ? phrase('text.place_a_activity_help_esc_or_q', place => "${place}")
-            : 'a: Activity  r: check lists  ?: help  ' . ($first ? 'Esc or q: quit' : 'Esc or q: back') . '  Up/Down: move  Enter: select',
+            : phrase('text.a_activity_r_check_lists_help_value', value => scalar(($first ? phrase('text.esc_or_q_quit') : phrase('text.esc_or_q_back')))),
             $width)),
     );
 }
@@ -13570,14 +13556,13 @@ sub render_list {
     my $hidden = $name eq 'browse' ? phrase('text.value_hidden', value => scalar(($state->{hidden} || 0))) : '';
     my $installed = grep { $_->{installed} } @$rows;
     my $off = grep { $_->{off} } @$rows;
-    $installed .= " installed" . ($off ? ", $off disabled" : '');
+    $installed .= " installed" . ($off ? phrase('text.off_disabled', off => $off) : '');
 
     my $sort = $SORTS[ $list->{sort} ];
     my $other = $state->{other_root} ? phrase('text.h2macos_does_not_use_this_mod_folder_2') : '';
     my $info  = $state->{info}{thunderstore};
     my $age   = list_age($info, time);
-    my $checked = !$info->{checked} ? '' : ' | Last good check ' . format_time($info->{checked})
-        . (!defined $age ? ' (age not known)' : $age >= $LISTS{thunderstore}{old} ? ' (out of date)' : '');
+    my $checked = !$info->{checked} ? '' : phrase('text.last_good_check_time_value', time => format_time($info->{checked}), value => scalar((!defined $age ? phrase('text.age_not_known') : $age >= $LISTS{thunderstore}{old} ? phrase('text.out_of_date') : '')));
     my $layout = [lay_out($width, $sort->{column})];
     my @lines = (
         paint('title', fit(phrase('text.other_phrase_sort_phrase_2_filters_filters', other => $other, phrase => phrase($SCREENS{$name}), phrase_2 => phrase($sort->{title}), filters => $filters, rows => scalar(@$rows), installed => $installed, hidden => $hidden, checked => $checked), $width)),
