@@ -12325,12 +12325,7 @@ sub ask_to_start_game {
                 return {
                     title => phrase('title.h2macos_is_required_for_a_modded_start'),
                     action => phrase('ask_to_start_game.open_setup'),
-                    text => [
-                        @{ $plan->{errors} || [] },
-                        phrase('ask_to_start_game.choose_install_or_repair_in_setup_or'),
-                        phrase('ask_to_start_game.the_app_does_not_select_an_unmodded'),
-                        phrase('shared.cancel_is_selected_first'),
-                    ],
+                    text => [ @{ $plan->{errors} || [] } ],
                 };
             }
             my $title = $mode eq 'modded' ? phrase('ask_to_start_game.start_hades_ii_modded') : phrase('ask_to_start_game.start_hades_ii_unmodded');
@@ -12338,12 +12333,7 @@ sub ask_to_start_game {
             return {
                 title => $title,
                 action => $action,
-                text => [
-                    (@{ $plan->{warnings} } ? (@{ $plan->{warnings} }, '') : ()),
-                    phrase('ask_to_start_game.the_app_will_send_open_command', command => $plan->{command}),
-                    phrase('ask_to_start_game.if_steam_shows_different_arguments_cancel_in'),
-                    phrase('shared.cancel_is_selected_first'),
-                ],
+                text => [ @{ $plan->{warnings} } ],
             };
         },
         run => sub {

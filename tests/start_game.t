@@ -166,6 +166,13 @@ ok($state->{dialog} || (main::screen($state) || {})->{name} =~ /start/, 'opens s
 if ($state->{dialog}) {
     is($state->{dialog}{choice}, 'cancel', 'Cancel selected first');
 }
+# The start question shows the plan warnings only. It does not show the Steam command or other explanations.
+if ($state->{dialog}) {
+    is_deeply($state->{dialog}{text}, [ grep { $_ ne '' } @{ $state->{dialog}{current_plan}{warnings} } ],
+        'the body text is the plan warnings only');
+    unlike(join("\n", @{ $state->{dialog}{text} }), qr/^The app will send/m, 'the body text does not show the Steam command');
+    like(join("\n", @{ $state->{dialog}{text} }), qr/custom launch arguments, cancel/, 'the Steam arguments warning still shows');
+}
 
 done_testing();
 

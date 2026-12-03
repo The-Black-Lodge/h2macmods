@@ -113,15 +113,11 @@
   },
   "ask_to_start_game": {
     "canceled_the_app_did_not_send_a": "Canceled. The app did not send a start request.",
-    "choose_install_or_repair_in_setup_or": "Choose Install or Repair in Setup, or start unmodded yourself from Landing.",
-    "if_steam_shows_different_arguments_cancel_in": "If Steam shows different arguments, cancel in Steam.",
     "open_install_or_repair_for_h2macos_or": "Open Install or Repair for h2macos, or start unmodded from Landing.",
     "open_setup": "Open Setup",
     "start_hades_ii_modded": "Start Hades II modded?",
     "start_hades_ii_unmodded": "Start Hades II unmodded?",
     "the_app_cannot_start_the_game": "The app cannot start the game.",
-    "the_app_does_not_select_an_unmodded": "The app does not select an unmodded start for you.",
-    "the_app_will_send_open_command": "The app will send: open \"{command}\"",
     "the_start_request_was_sent_to_steam": "The start request was sent to Steam. The app does not know if the game opened."
   },
   "ask_to_toggle": {
