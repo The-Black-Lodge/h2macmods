@@ -1387,21 +1387,9 @@ sub plan_start_game {
         push @warnings, 'This h2macos version can stop an unmodded start. Prefer an update or safe removal.';
     }
 
-    if ($data_root && !has_started_game_mode($data_root, $mode)) {
-        my $backup = suggest_save_backup(first_start => 1, data_root => $data_root);
-        push @warnings, $backup->{message} if $backup->{needed};
-        if ($mode eq 'unmodded') {
-            push @warnings, 'The first unmodded start: modded saves may have problems without their mods.';
-        }
-    }
-    elsif ($data_root) {
-        my $backup = suggest_save_backup(
-            after_update => $args{after_update},
-            untested => (($args{version_status} || '') =~ /untested|unknown/) ? 1 : 0,
-            game_files => $args{game_files},
-            data_root => $data_root,
-        );
-        push @warnings, $backup->{message} if $backup->{needed};
+    # The first unmodded start warns about modded saves. No start suggests a save backup.
+    if ($mode eq 'unmodded' && $data_root && !has_started_game_mode($data_root, $mode)) {
+        push @warnings, 'The first unmodded start: modded saves may have problems without their mods.';
     }
 
     if ($mode eq 'unmodded' && $h2macos) {

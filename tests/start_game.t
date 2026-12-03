@@ -107,20 +107,20 @@ $plan = main::plan_start_game(
 ok(!$plan->{block}, 'untested version does not block modded');
 ok((grep { /untested|crash|save/i } @{ $plan->{warnings} || [] }), '...but warns');
 
-# First start suggests backup
+# No start suggests a save backup
 $plan = main::plan_start_game(
     mode => 'modded',
     libraries => libs(),
     data_root => $data,
 );
-ok((grep { /backup|first/i } @{ $plan->{warnings} || [] }), 'first modded start suggests backup');
+ok(!(grep { /backup/i } @{ $plan->{warnings} || [] }), 'the first modded start does not suggest a backup');
 main::record_game_start($data, 'modded');
 $plan = main::plan_start_game(
     mode => 'modded',
     libraries => libs(),
     data_root => $data,
 );
-ok(!(grep { /first time/i } @{ $plan->{warnings} || [] }), 'later modded starts skip the first-time backup line');
+ok(!(grep { /backup/i } @{ $plan->{warnings} || [] }), 'a later modded start does not suggest a backup either');
 
 # First unmodded warns about modded saves
 $plan = main::plan_start_game(
@@ -130,6 +130,7 @@ $plan = main::plan_start_game(
 );
 ok((grep { /modded save|without their mods|mods off/i } @{ $plan->{warnings} || [] }),
     'first unmodded warns about modded saves');
+ok(!(grep { /backup/i } @{ $plan->{warnings} || [] }), 'the first unmodded start does not suggest a backup');
 
 # Request writes exact command
 unlink $opened if -e $opened;

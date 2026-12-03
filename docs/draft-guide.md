@@ -125,7 +125,7 @@ Home shows **Start modded** only when that start is allowed. After setup, the ap
 1. Close Hades II if it is already open. Finish or undo incomplete mod changes.
 2. On Landing, select **Start modded**. Cancel is selected first.
 3. h2macos must be installed. If it is missing or needs repair, use Setup. The app does not select an unmodded start for you.
-4. Read every warning together, including first-start save backup suggestions.
+4. Read every warning together.
 5. The app sends `open "steam://rungameid/1145350"`. If Steam asks about custom arguments, cancel in Steam.
 
 ### Start unmodded
