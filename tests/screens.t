@@ -62,8 +62,12 @@ is(name(), 'landing', 'the app opens on Landing, before there is a mod list');
 sub open_area {
     my ($to) = @_;
     $state->{screens} = [{ name => 'landing' }];
-    if ($to eq 'installed' || $to eq 'browse') {
-        return choose('mods') && choose($to);
+    if ($to eq 'browse') {
+        return choose('mods') && name() eq 'browse';
+    }
+    if ($to eq 'installed') {
+        main::go_to($state, 'installed');
+        return name() eq 'installed';
     }
     if ($to eq 'updates' || $to eq 'activity') {
         main::go_to($state, $to);
@@ -80,9 +84,7 @@ for my $to (qw(installed browse updates setup troubleshooting activity)) {
     is(name(), 'landing', '...and Esc goes back to Home');
     open_area($to);
     press('quit');
-    my $back = $to eq 'installed' || $to eq 'browse' ? 'mods'
-        : $to eq 'setup' || $to eq 'troubleshooting' ? 'advanced'
-        : 'landing';
+    my $back = $to eq 'setup' || $to eq 'troubleshooting' ? 'advanced' : 'landing';
     is(name(), $back, '...and q goes back one screen');
     press('escape') while name() ne 'landing';
     open_area($to);
@@ -172,12 +174,13 @@ my ($trail) = $box =~ /( *)\z/;
 ok(abs(length($lead) - length($trail)) <= 1, 'the Home button is centered');
 ok((grep { /\x{2502} \x{2192} Browse and manage mods/ } @bare), 'the selected button leaves a space before the right arrow');
 my $strip = sub { $_[0] =~ s/\e\[[\d;]*m//gr };
-like($home[-5], qr/\e\[92m/, 'the line above Discord and GitHub is light green');
-like($strip->($home[-5]), qr/\A\x{2500}+\z/, 'that line crosses the whole window');
-like($home[-4], qr/\e\[92m {2}Discord/, 'Discord and GitHub text is light green');
-like($strip->($home[-4]), qr/\A {2}Discord {4}GitHub/, 'Discord and GitHub sit at the bottom left');
-like($strip->($home[-3]), qr/\A\x{2500}+\z/, 'a line crosses below Discord and GitHub');
-like($home[-3], qr/\e\[92m/, 'the line below Discord and GitHub is light green');
+like($home[-4], qr/\e\[92m/, 'the line above Discord and GitHub is light green');
+like($strip->($home[-4]), qr/\A\x{2500}+\z/, 'that line crosses the whole window');
+like($home[-3], qr/\e\[92m {2}Discord/, 'Discord and GitHub text is light green');
+like($strip->($home[-3]), qr/\A {2}Discord {4}GitHub/, 'Discord and GitHub sit at the bottom left');
+like($strip->($home[-2]), qr/\A\x{2500}+\z/, 'a line crosses below Discord and GitHub');
+like($home[-2], qr/\e\[92m/, 'the line below Discord and GitHub is light green');
+unlike($home[-1], qr/Hades II is open/, 'Home does not show the status line');
 is(current_id(), 'mods', 'Home starts on Browse when the starts are hidden');
 press('down');
 is(current_id(), 'discord', 'Down moves from Browse to Discord');
@@ -280,16 +283,16 @@ $state = main::new_state(root => $mods, data_root => "$root/home/data", cache_ro
 set_packages(qw(A-One B-Two C-Three D-Four E-Five));
 my ($installed, $browse) = @{ $state->{lists} }{qw(installed browse)};
 is(@{ $installed->{rows} } . ' ' . @{ $browse->{rows} }, '3 5', 'Installed shows only installed mods');
-choose('mods');
-choose('installed');
+main::go_to($state, 'installed');
 press(qw(down down));
 press('escape');
-choose('browse');
+choose('mods');
+is(name(), 'browse', 'Browse and manage mods opens Browse mods');
 is($browse->{selected}, 0, 'the lists have separate places');
 press(qw(next_sort down));
 is("$installed->{selected} $installed->{sort} $browse->{selected} $browse->{sort}", '2 0 1 1', '...and separate sort orders');
 press('escape');
-choose('installed');
+main::go_to($state, 'installed');
 is($installed->{selected}, 2, '...which stay the same between screens');
 
 # Details open from either list, and back returns the same way.
@@ -379,7 +382,12 @@ like(shown(), qr/In progress: Good task/, '...and shows what is in progress');
 for my $screen (qw(landing browse installed updates setup troubleshooting)) {
     $state->{screens} = [{ name => 'landing' }, { name => $screen }];
     $state->{message} = '';
-    like(shown(), qr{[-/\\|] (?:Good|Long|Kept) task}, "$screen shows the task");
+    if ($screen eq 'landing') {
+        unlike(shown(), qr{[-/\\|] (?:Good|Long|Kept) task}, 'Home does not show the task');
+    }
+    else {
+        like(shown(), qr{[-/\\|] (?:Good|Long|Kept) task}, "$screen shows the task");
+    }
 }
 
 # Results don't move the user or answer a question.
@@ -441,7 +449,8 @@ is($typed, "qa? \x{65e5}e\x{301}", 'letters are typed, including q, but keys are
 ok(!$state->{quit} && name() eq 'landing', '...and they do nothing else');
 main::handle_field($state, "\x7f");
 is($typed, "qa? \x{65e5}", 'Delete removes a whole letter');
-like(shown(), qr/Text: qa\?/, 'the text is shown');
+unlike(shown(), qr/Text: qa\?/, 'Home does not show the typed text');
+like(shown(), qr/Type the text/, 'the key line says how to close the field');
 main::handle_field($state, "\e");
 ok(!$state->{field}, 'Esc closes the field');
 is($typed, "qa? \x{65e5}", '...and keeps the text');

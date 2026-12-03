@@ -121,13 +121,11 @@ sub finish {
     return -1;
 }
 
-# Goes from Home to Mods, then to Browse. Browse has the full list.
+# Goes from Home straight to Browse. Browse has the full list.
 sub open_browse {
     my ($app) = @_;
     wait_for($app, qr/manage mods/) or return;
     press($app, "\r");
-    wait_for($app, qr/Installed mods \(2\)/) or return;
-    press($app, "\e[B\r");
     return wait_for($app, qr/1\/3/);
 }
 
@@ -145,12 +143,10 @@ ok(wait_for($app, qr/Sort: Author/), 'Tab changes the sort');
 press($app, "\e[F");
 ok(wait_for($app, qr/3\/3/), 'End selects the last mod');
 press($app, 'q');
-ok(wait_for($app, qr/Installed mods/), 'q goes back to Mods');
-press($app, "\e");
-select undef, undef, undef, 0.6;
-is(waitpid($app->{pid}, POSIX::WNOHANG()), 0, "Esc doesn't close the app there");
+ok(wait_for($app, qr/manage mods/), 'q goes back to Home');
+is(waitpid($app->{pid}, POSIX::WNOHANG()), 0, 'Home is still open');
 press($app, 'q');
-is(finish($app), 0, '...but q does');
+is(finish($app), 0, 'q from Home closes the app');
 like($app->{out}, qr/\e\[\?25h.*\e\[\?1049l/s, '...and puts back the cursor and the normal screen');
 is(settings($app->{pty}), $app->{before}, '...and the terminal settings');
 
@@ -178,9 +174,7 @@ $app = start(6, 30);
 ok(wait_for($app, qr/h2macmods|manage mods/), 'a small window still opens');
 select undef, undef, undef, 0.7;
 press($app, "\r");
-ok(wait_for($app, qr/Installed mods/), '...and opens Mods');
-press($app, "\e[B\r");
-ok(wait_for($app, qr/1\/3/), '...and can go to the list');
+ok(wait_for($app, qr/1\/3/), '...and opens Browse mods');
 press($app, ' ');
 ok(wait_for($app, qr/Make the window larger/), 'a window too small for the question hides it');
 press($app, "\e[C");
@@ -224,9 +218,7 @@ press($app, "\r");
 ok(wait_for($app, qr/Disabled A-First/), 'Enter on its own, after a wait, confirms');
 is(main::inspect_mods("$root/mods")->{'B-Second'}, 'off', '...and makes the whole change');
 press($app, 'q');
-wait_for($app, qr/Installed mods/);
-press($app, 'q');
-wait_for($app, qr/Mods/);
+wait_for($app, qr/manage mods/);
 press($app, 'q');
 is(finish($app), 0, 'a small window closes normally');
 is(settings($app->{pty}), $app->{before}, '...and puts back the terminal settings');
@@ -235,8 +227,8 @@ is(settings($app->{pty}), $app->{before}, '...and puts back the terminal setting
 {
     local $main::COMMANDS{curl} = make_command('slow-curl', 'sleep 30;');
     $app = start(24, 100);
-    ok(wait_for($app, qr/checking for a new mod list/), 'the app opens while the list loads');
-    ok(wait_for($app, qr{[-/\\|] The app is (?:checking|opening)}), '...and shows that it is working');
+    ok(wait_for($app, qr/manage mods/), 'the app opens while the list loads');
+    unlike($app->{out}, qr{[-/\\|] The app is (?:checking|opening)}, 'Home does not show the status line');
     my $began = time;
     press($app, 'q');
     is(finish($app), 0, 'q works while the list loads');

@@ -92,7 +92,7 @@ In a mod list, push Enter to see the details of a mod. Each list keeps its posit
 
 When a task is complete, the app does not move you to a different screen. Until h2macos is installed, the title is Set up h2macos. Landing shows the next setup step, why that step is next, and Help. The steps are find the game, scan the files, then install h2macos. Esc or q still quits.
 
-After setup, Home shows a light green mark at the top right. The 2 in that mark is light orange. The buttons are centered, and their borders and text are light green. Start modded is marked first, with a right arrow, when that start is allowed. Before you choose a line, the mark moves there if that start appears later. The buttons are Start modded, Start unmodded, and Browse and manage mods.
+After setup, Home shows a light green mark at the top right. The 2 in that mark is light orange. The buttons are centered, and their borders and text are light green. Start modded is marked first, with a right arrow, when that start is allowed. Before you choose a line, the mark moves there if that start appears later. The buttons are Start modded, Start unmodded, and Browse and manage mods. Browse and manage mods opens Browse mods. Home does not show a status line.
 
 Discord and GitHub sit between two light green lines, above the keys. A narrow window stacks a pair of buttons. The keys use arrows for move. A click uses the button under the pointer. Moving the pointer turns that button text white. Each start appears only when it is allowed. After a start, the buttons return when the game closes.
 

@@ -10388,7 +10388,7 @@ sub home_items {
     return (
         @$change_items,
         @starts,
-        { id => 'mods', text => phrase('home.mods'), run => $go->('mods') },
+        { id => 'mods', text => phrase('home.mods'), run => $go->('browse') },
         $open->('discord', phrase('home.discord')),
         $open->('repo', phrase('home.github')),
     );
@@ -13105,17 +13105,19 @@ sub render_footer {
     my $place  = $list ? (@{ $list->{rows} } ? $list->{selected} + 1 : 0) . '/' . @{ $list->{rows} } . '  ' : '';
     my $first  = @{ $state->{screens} } < 2;
     my $status = $state->{field} ? "Text: $state->{field}{text}" : $state->{message};
-    return (
-        paint('message', fit(length $status ? $status : $task ? format_task($task, $state->{spin}) : '', $width)),
-        paint('help', fit(
+    my @lines;
+    # Home shows the keys only. The status line stays on the other screens.
+    push @lines, paint('message', fit(length $status ? $status : $task ? format_task($task, $state->{spin}) : '', $width))
+        unless landing_board($state);
+    push @lines, paint('help', fit(
               $state->{help}   ? phrase('render_footer.up_down_scroll_esc_or_q_close')
             : $state->{dialog} ? phrase('render_footer.left_right_select_enter_confirm_up_down')
             : $state->{field}  ? phrase('render_footer.type_the_text_enter_or_esc_close')
             : landing_board($state) ? phrase('render_footer.move_enter_select_esc_or_q_quit')
             : $list ? phrase('render_footer.place_a_activity_help_esc_or_q', place => "${place}")
             : phrase('render_footer.a_activity_r_check_lists_help_value', value => scalar(($first ? phrase('shared.esc_or_q_quit') : phrase('render_footer.esc_or_q_back')))),
-            $width)),
-    );
+            $width));
+    return @lines;
 }
 
 # Home after setup. The mark stays at the top right. The buttons are centered.
@@ -13351,7 +13353,8 @@ sub render_landing {
     my ($state, $width, $height) = @_;
     my $screen = screen($state);
     my @items = menu_lines($state, $width > 2 ? $width : 2);
-    my $room = $height > 2 ? $height - 2 : 1;
+    # Home keeps the key line only. The status line is not drawn.
+    my $room = $height > 1 ? $height - 1 : 1;
     return ('') x $room if !@items;
     # The library check can finish after the first draw. Until a line is chosen, follow the default.
     if (!defined $screen->{item} || $screen->{landing_auto}) {
@@ -14027,7 +14030,7 @@ sub handle_mouse {
         }
         elsif (landing_board($state)) {
             my $screen = screen($state);
-            my $room = $height > 2 ? $height - 2 : 1;
+            my $room = $height > 1 ? $height - 1 : 1;
             my $header = $room >= 7 ? 4 : 1;
             my $body_page = $room - $header;
             $body_page = 1 if $body_page < 1;
