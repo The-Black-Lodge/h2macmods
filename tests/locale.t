@@ -31,7 +31,8 @@ sub values_in { my ($text) = @_; return map { $_ => 1 } $text =~ /\{([A-Za-z0-9_
 sub calls_in {
     my ($source) = @_;
     my @calls;
-    while ($source =~ /\bphrase\(/g) {
+    while ($source =~ /\b(phrase|english)\(/g) {
+        my $kind = $1;
         my $at = pos($source);
         my ($depth, $quote, $first, $name_end, @names) = (1, '', undef);
         my $i = $at;
@@ -54,14 +55,25 @@ sub calls_in {
         }
         $first = substr($source, $at, $i - $at) if !defined $first;
         my @keys = $first =~ /'($PREFIX\.[a-z0-9_.]+)'/g;
-        push @calls, { keys => \@keys, names => [ sort @names ], line => 1 + (substr($source, 0, $at) =~ tr/\n//) };
+        my $line = 1 + (substr($source, 0, $at) =~ tr/\n//);
+        if ($kind eq 'english') {
+            next if $first !~ /\A\s*'((?:[^'\\]|\\.)*)'\s*\z/;
+            (my $text = $1) =~ s/\\(['\\])/$1/g;
+            push @calls, { text => $text, names => [ sort @names ], line => $line };
+            next;
+        }
+        push @calls, { keys => \@keys, names => [ sort @names ], line => $line };
     }
     return @calls;
 }
 
 my @calls = calls_in($code);
-cmp_ok(scalar @calls, '>', 1000, 'the check sees the calls of the app');
-for my $call (@calls) {
+cmp_ok(scalar(grep { $_->{keys} } @calls), '>', 500, 'the check sees the phrase calls of the app');
+cmp_ok(scalar(grep { defined $_->{text} } @calls), '>', 400, 'the check sees the english calls of the app');
+for my $call (grep { defined $_->{text} } @calls) {
+    is_deeply($call->{names}, [ sort keys %{ { values_in($call->{text}) } } ], "line $call->{line} gives the values of its text") or diag($call->{text});
+}
+for my $call (grep { $_->{keys} } @calls) {
     for my $key (@{ $call->{keys} }) {
         my $text = $english->{$key};
         next if !defined $text;
@@ -70,7 +82,12 @@ for my $call (@calls) {
     }
 }
 
-# ---- No app text stays in the code ----
+# ---- No screen text stays in the code ----
+# The text of screens, menus, dialogs, help, and status lines is in the language file. The text of errors and of
+# reasons that logic code makes stays English in the code, in english(...) calls or plain strings. A sub that
+# makes screen text has a name that ends in _items or actions, or starts with ask_, confirm_, render_, describe_,
+# menu_, or first_run, or has footer, screen, title, or help in it.
+my $SCREEN_SUB = qr/_items$|^ask_|^confirm_|^render_|^describe_|^menu_|footer|^first_run|actions$|^draw_|^show_|screen|title|help|^home/;
 # These are not app text. They are file names, data values, time formats, or messages that show when the
 # language text cannot be read. Each one must stay in the code.
 my %KEEP = map { $_ => 1 } (
@@ -94,18 +111,21 @@ my %KEEP = map { $_ => 1 } (
     'The app cannot read the English language file.', 'The English language text has no text for $key.\n',
     'The language text for $key needs a count.\n', 'The language text has no value for {$1}.\n',
 );
-my (@left, $number);
+my (@left, $number, $sub);
 for my $line (split /\n/, $code, -1) {
     $number++;
     last if $line eq '__END__';
+    $sub = $1 if $line =~ /^sub (\w+)/;
+    next if !defined $sub || $sub !~ $SCREEN_SUB;
     next if $line =~ /^\s*#/;
+    next if $line =~ /\bdie\b|\berror\s*=>/;    # An error stays English in the code.
     while ($line =~ /"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'/g) {
         my $string = defined $1 ? $1 : $2;
         next if $string !~ /[A-Za-z] [A-Za-z]/ || $KEEP{$string};
         push @left, "$number: $string";
     }
 }
-is_deeply(\@left, [], 'no app text stays in the code') or diag(join "\n", @left);
+is_deeply(\@left, [], 'no screen text stays in the code') or diag(join "\n", @left);
 
 # ---- No private data in the English file ----
 {
