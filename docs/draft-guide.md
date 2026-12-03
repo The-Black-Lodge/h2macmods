@@ -24,7 +24,7 @@ Do not edit the public wiki until Jowday approves it (SHIP-07).
 
 You need an Apple silicon Mac with macOS 13.3 or later. You need the Steam version of Hades II. The public install command is not published yet.
 
-The app reads English from `localization.en.json` in the same folder as the script. To add a language, add `localization.<code>.json` in that folder. Use the same keys. A missing key uses the English text. The app chooses the language from the macOS language setting.
+All text of the app is in `localization.en.json`. A release has this English text inside the one app file. To add a language, make `localization.<code>.json` in `~/Library/Application Support/h2macmods/languages`. Use the same keys as the English file. A missing key uses the English text. A key also uses English when its text drops a `{value}` of the English text. The app chooses the language from the macOS language setting.
 
 ## 2. Installation
 
@@ -83,7 +83,7 @@ The app reads English from `localization.en.json` in the same folder as the scri
 ### Make a release (maintainer)
 
 1. Choose a final version such as `0.1.0`, or a test version such as `0.1.0-test.1`.
-2. Run `./make-release --version VERSION --outdir DIR --key PATH` with the offline release key. The app checks that data with the two public keys in `@RELEASE_KEYS` (release and backup). Never put a private key in the repository.
+2. Run `./make-release --version VERSION --outdir DIR --key PATH` with the offline release key. The tool puts the English text inside the app file. The app checks that data with the two public keys in `@RELEASE_KEYS` (release and backup). Never put a private key in the repository.
 3. Read the files in `DIR`. Confirm the checksum and installer match. The tool does not publish.
 4. When ready for a GitHub draft only, add `--draft`. Never replace a published asset. For a bad release, use `--mark-bad` with a higher list number.
 

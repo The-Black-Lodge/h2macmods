@@ -8,7 +8,11 @@ The app is one Perl script. It uses only the tools that macOS includes. You do n
 
 ## Language
 
-The app reads `localization.en.json` from the same folder as the script. That file holds the English text. Add `localization.<code>.json` for another language. The app uses the first language in the macOS language setting. A missing string uses the English text. A missing or damaged English file stops the app before it changes any data.
+All text of the app is in `localization.en.json`. A release has this English text inside the one app file. A checkout reads the file from the folder of the script.
+
+To add a language, make `localization.<code>.json` in `~/Library/Application Support/h2macmods/languages`. Use the same keys as the English file. The app uses the first language in the macOS language setting. A missing key uses the English text. A key also uses English when its text drops a `{value}` of the English text or asks for another value. A bad language file does not stop the app. A missing or damaged English text stops the app before it changes any data.
+
+A count text has `one` and `other`. A value has the form `{name}`. Commands, file names, product names, and the status words of the compatibility list stay in English.
 
 **User summary:** supported on Apple silicon, macOS 13.3 or later, Steam Hades II. Install from a checked `install-h2macmods` release when Jowday publishes one. The public install command is not in this README yet (SHIP-04 / SHIP-07). Update and remove from **Setup** or the installer. Privacy: the app does not send your installed mod list. License: [MIT](LICENSE). Links: [Discord](https://discord.gg/KuMbyrN), [wiki](https://sgg-modding.github.io/Hades2ModWiki/), [repository](https://github.com/The-Black-Lodge/h2macmods). Full draft steps: [docs/draft-guide.md](docs/draft-guide.md).
 
@@ -32,7 +36,7 @@ The app opens immediately. Then it opens the saved mod list and checks for a new
 
 ## Release tool
 
-`make-release` builds checked release files for a final or test version. It runs the automatic tests, sets the version, writes the app, installer, checksum, LICENSE, and signed release data, and scans for private paths. It can create a GitHub draft with `--draft`. It never publishes and never reads a private key unless you pass `--key`. Real release keys are not in this repository.
+`make-release` builds checked release files for a final or test version. It runs the automatic tests and sets the version. It writes the app with the English text inside it, the installer, the checksum, LICENSE, and the signed release data. It scans for private paths. It can create a GitHub draft with `--draft`. It never publishes and never reads a private key unless you pass `--key`. Real release keys are not in this repository.
 
 ## Installer
 

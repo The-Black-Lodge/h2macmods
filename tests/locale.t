@@ -1,4 +1,4 @@
-# Language files. The tests use a temporary folder. They do not use the game, Steam, or the internet.
+# Language text. The tests use a temporary folder. They do not use the game, Steam, or the internet.
 use strict;
 use warnings;
 use utf8;
@@ -13,17 +13,120 @@ load_app();
 my $english = JSON::PP->new->utf8->decode(read_file("$repo/localization.en.json"));
 my $code = read_file("$repo/h2macmods");
 
+# ---- The code and the English file use the same keys ----
+my $PREFIX = qr/(?:error|text|title|column|list|screen|sort|help|home|mods)/;
 for my $key (sort keys %$english) {
     ok(index($code, $key) >= 0, "the app uses $key");
 }
-while ($code =~ /phrase\('([^']+)'\)/g) {
-    ok(exists $english->{$1}, "the English file has $1");
+my %used;
+while ($code =~ /'($PREFIX\.[a-z0-9_.]+)'/g) { $used{$1}++ }
+for my $key (sort keys %used) {
+    ok(exists $english->{$key}, "the English file has $key");
 }
 
+# ---- Each call gives the values that its text needs ----
+sub values_in { my ($text) = @_; return map { $_ => 1 } $text =~ /\{([A-Za-z0-9_]+)\}/g }
+
+# The keys and the names of the values in each phrase(...) call.
+sub calls_in {
+    my ($source) = @_;
+    my @calls;
+    while ($source =~ /\bphrase\(/g) {
+        my $at = pos($source);
+        my ($depth, $quote, $first, $name_end, @names) = (1, '', undef);
+        my $i = $at;
+        my $first_arg = '';
+        while ($i < length $source) {
+            my $c = substr($source, $i, 1);
+            if ($quote) {
+                if ($c eq '\\') { $i += 2; next }
+                $quote = '' if $c eq $quote;
+            }
+            elsif ($c eq "'" || $c eq '"') { $quote = $c }
+            elsif ($c =~ /[(\[{]/) { $depth++ }
+            elsif ($c =~ /[)\]}]/) { $depth--; last if !$depth }
+            elsif ($depth == 1 && $c eq ',' && !defined $first) { $first = substr($source, $at, $i - $at) }
+            elsif ($depth == 1 && $c eq '=' && substr($source, $i, 2) eq '=>') {
+                my $before = substr($source, $at, $i - $at);
+                push @names, $1 if $before =~ /(\w+)\s*\z/;
+            }
+            $i++;
+        }
+        $first = substr($source, $at, $i - $at) if !defined $first;
+        my @keys = $first =~ /'($PREFIX\.[a-z0-9_.]+)'/g;
+        push @calls, { keys => \@keys, names => [ sort @names ], line => 1 + (substr($source, 0, $at) =~ tr/\n//) };
+    }
+    return @calls;
+}
+
+my @calls = calls_in($code);
+cmp_ok(scalar @calls, '>', 1000, 'the check sees the calls of the app');
+for my $call (@calls) {
+    for my $key (@{ $call->{keys} }) {
+        my $text = $english->{$key};
+        next if !defined $text;
+        my %need = ref $text eq 'HASH' ? (count => 1, map { values_in($_) } @$text{qw(one other)}) : values_in($text);
+        is_deeply($call->{names}, [ sort keys %need ], "line $call->{line} gives the values of $key") or diag("needs: " . join ', ', sort keys %need);
+    }
+}
+
+# ---- No app text stays in the code ----
+# These are not app text. They are file names, data values, time formats, or messages that show when the
+# language text cannot be read. Each one must stay in the code.
+my %KEEP = map { $_ => 1 } (
+    'The app cannot start again: $!\n',
+    '$ENV{HOME}/Library/Application Support/h2macmods', '$ENV{HOME}/Library/Application Support/Steam',
+    '$ENV{HOME}/Library/Application Support/h2macos', 'Library/Application Support/Supergiant Games/Hades II',
+    '$library/steamapps/common/$folder/Hades II.app', '$app/Contents/MacOS/Hades II', 'Hades II',
+    # The words of the compatibility list and of the library check. They are data values, not text.
+    'Not tested', 'Partly works', 'Does not work', 'No category', 'Needs review', 'cannot tell', 'local build', 'not known',
+    'not listed', 'local fixture', 'show deprecated', 'show nsfw', 'needs review', 'rm none',
+    'readme local', 'changelog local', 'readme thunderstore', 'changelog thunderstore',
+    '@{ $result->{game} }{qw(depot manifest)}', 'h2-release namespaces=\"$project-release\" $_\n',
+    '%Y-%m-%d %H:%M UTC', '%.1f MB', 'a4 V Q< V',
+    '# Added by the h2macmods installer', 'export PATH="$HOME/.local/bin:$PATH"',
+    'h2macmods $version self-check ok\n',
+    # These show when the language text cannot be read, so they cannot come from it.
+    'The English language text is empty.', 'The English language text is too large.',
+    'The English language text is damaged.', 'The English language file is missing.',
+    'The English language file is a link. The app did not read it.', 'The English language file is not a file.',
+    'The English language file is empty.', 'The English language file is too large.',
+    'The app cannot read the English language file.', 'The English language text has no text for $key.\n',
+    'The language text for $key needs a count.\n', 'The language text has no value for {$1}.\n',
+);
+my (@left, $number);
+for my $line (split /\n/, $code, -1) {
+    $number++;
+    last if $line eq '__END__';
+    next if $line =~ /^\s*#/;
+    while ($line =~ /"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'/g) {
+        my $string = defined $1 ? $1 : $2;
+        next if $string !~ /[A-Za-z] [A-Za-z]/ || $KEEP{$string};
+        push @left, "$number: $string";
+    }
+}
+is_deeply(\@left, [], 'no app text stays in the code') or diag(join "\n", @left);
+
+# ---- No private data in the English file ----
+{
+    my @private = grep { /\/Users\/|\/home\/|\Q$ENV{HOME}\E/ } map { ref $_ ? @$_{qw(one other)} : $_ } values %$english;
+    is_deeply(\@private, [], 'the English file has no home folder path');
+}
+
+# ---- Values and counts ----
 is(main::phrase('mods.count', count => 1), '1 mod', 'one mod uses the single form');
 is(main::phrase('mods.count', count => 2), '2 mods', 'more than one mod uses the other form');
+is(main::phrase('mods.count', count => 0), '0 mods', 'no mods uses the other form');
 is(main::phrase('screen.mods'), 'Mods', 'a screen title comes from the English file');
+is(main::phrase('text.created_by_author', author => 'Ann'), 'Created by Ann', 'a value goes into its place');
+is(main::phrase('text.files_changed', count => 1), '1 file changed', 'a count text uses the single form');
+is(main::phrase('text.files_changed', count => 3), '3 files changed', '...and the other form, with the number');
+ok(!eval { main::phrase('text.created_by_author'); 1 }, 'a missing value is an error');
+like($@, qr/no value for \{author\}/, '...that names the value');
+ok(!eval { main::phrase('mods.count'); 1 }, 'a count text without a count is an error');
+ok(!eval { main::phrase('text.not_a_real_key'); 1 }, 'an unknown key is an error');
 
+# ---- Another language ----
 my $folder = "$root/lang";
 mkdir $folder or die $!;
 write_file("$folder/localization.en.json", read_file("$repo/localization.en.json"));
@@ -36,7 +139,50 @@ local $ENV{H2_LANGUAGE} = 'fr';
 main::load_phrases(1);
 is(main::phrase('screen.mods'), 'Modules', 'another language file changes the text');
 is(main::phrase('screen.help'), 'Help', 'a missing key uses the English text');
+is_deeply(\@main::PHRASE_SKIPPED, [], 'no key was skipped');
 
+$ENV{H2_LANGUAGE} = 'fr_CA';
+main::load_phrases(1);
+is(main::phrase('screen.mods'), 'Modules', 'a region code uses the language file');
+
+# A translation keeps every value of the English text, and asks for no other value.
+{
+    my %bad = (
+        %french,
+        'text.created_by_author' => 'Créé',                       # drops {author}
+        'text.name_state' => '{name}: {state} {extra}',           # asks for a value that the app does not give
+        'mods.count' => 'mods',                                   # not a count text
+        'text.files_changed' => { one => 'un fichier', other => 'des fichiers' },    # drops {count} from other
+        'text.not_a_real_key' => 'inconnu',                       # not in English
+        'screen.help' => 'Aide',
+    );
+    write_file("$folder/localization.fr.json", JSON::PP->new->utf8->canonical->encode(\%bad));
+    main::load_phrases(1);
+    is(main::phrase('text.created_by_author', author => 'Ann'), 'Created by Ann', 'a translation that drops a value uses English');
+    is(main::phrase('text.name_state', name => 'A', state => 'B'), 'A: B', 'a translation that asks for another value uses English');
+    is(main::phrase('mods.count', count => 2), '2 mods', 'a translation with a different shape uses English');
+    is(main::phrase('text.files_changed', count => 2), '2 files changed', 'a count translation that drops {count} uses English');
+    is(main::phrase('screen.help'), 'Aide', '...and a good key in the same file is used');
+    is_deeply(\@main::PHRASE_SKIPPED, [sort qw(text.created_by_author text.name_state mods.count text.files_changed text.not_a_real_key)],
+        'the skipped keys are recorded');
+}
+{
+    my %good = (%french, 'text.files_changed' => { one => '{count} fichier modifié', other => '{count} fichiers modifiés' });
+    write_file("$folder/localization.fr.json", JSON::PP->new->utf8->canonical->encode(\%good));
+    main::load_phrases(1);
+    is(main::phrase('text.files_changed', count => 2), '2 fichiers modifiés', 'a good count translation is used');
+    is(main::phrase('text.files_changed', count => 1), '1 fichier modifié', '...in each form');
+}
+
+# The other languages are in the languages folder of the data folder, unless a test sets another folder.
+{
+    local $ENV{H2_LANGUAGE_DIR} = '';
+    like(main::phrase_folder(1), qr{/Library/Application Support/h2macmods/languages\z}, 'other languages are in the data folder');
+    like(main::phrase_folder(1), qr{^\Q$ENV{HOME}\E/}, '...under the home folder');
+    unlike(main::phrase_folder(0), qr{/languages\z}, 'the English file is beside the app');
+}
+
+# ---- English is required ----
 $ENV{H2_LANGUAGE} = 'en';
 write_file("$folder/localization.en.json", '{');
 ok(!eval { main::load_phrases(1); 1 }, 'a damaged English file stops the app');
@@ -46,6 +192,9 @@ ok(!-e "$root/changed", '...before the app changes any data');
 write_file("$folder/localization.en.json", '');
 ok(!eval { main::load_phrases(1); 1 }, 'an empty English file stops the app');
 like($@, qr/empty/, '...and says the file is empty');
+
+write_file("$folder/localization.en.json", '{"a": ["b"]}');
+ok(!eval { main::load_phrases(1); 1 }, 'English text with a wrong shape stops the app');
 
 unlink "$folder/localization.en.json" or die $!;
 ok(!eval { main::load_phrases(1); 1 }, 'a missing English file stops the app');
@@ -57,10 +206,27 @@ ok(!eval { main::load_phrases(1); 1 }, 'a linked English file stops the app');
 like($@, qr/link/, '...and says the file is a link');
 unlink "$folder/localization.en.json" or die $!;
 
+# A release has the English text inside the app file.
+{
+    local $main::EMBEDDED_ENGLISH = read_file("$repo/localization.en.json");
+    ok(eval { main::load_phrases(1); 1 }, 'the app uses the English text inside it, with no file beside it');
+    is(main::phrase('screen.mods'), 'Mods', '...and the text is correct');
+    write_file("$folder/localization.en.json", '{"screen.mods": "Changed"}');
+    main::load_phrases(1);
+    is(main::phrase('screen.mods'), 'Mods', 'a file beside the app does not replace the text inside it');
+    unlink "$folder/localization.en.json" or die $!;
+    local $main::EMBEDDED_ENGLISH = '{';
+    ok(!eval { main::load_phrases(1); 1 }, 'damaged English text inside the app stops the app');
+    like($@, qr/damaged/, '...and says it is damaged');
+    $main::EMBEDDED_ENGLISH = '';
+    ok(!eval { main::load_phrases(1); 1 }, 'empty English text inside the app stops the app');
+}
+
+# ---- A bad other language does not stop the app ----
 write_file("$folder/localization.en.json", read_file("$repo/localization.en.json"));
-unlink "$folder/localization.fr.json";
-symlink "$folder/real.json", "$folder/localization.fr.json" or die $!;
 $ENV{H2_LANGUAGE} = 'fr';
+unlink "$folder/localization.fr.json" or die $!;
+symlink "$folder/real.json", "$folder/localization.fr.json" or die $!;
 ok(eval { main::load_phrases(1); 1 }, 'a linked other language does not stop the app');
 is(main::phrase('screen.mods'), 'Mods', '...and the app uses English');
 
@@ -71,6 +237,10 @@ is(main::phrase('screen.mods'), 'Mods', '...and the app uses English');
 
 write_file("$folder/localization.fr.json", '{');
 ok(eval { main::load_phrases(1); 1 }, 'a damaged other language does not stop the app');
+is(main::phrase('screen.mods'), 'Mods', '...and the app uses English');
+
+unlink "$folder/localization.fr.json" or die $!;
+ok(eval { main::load_phrases(1); 1 }, 'a missing other language does not stop the app');
 is(main::phrase('screen.mods'), 'Mods', '...and the app uses English');
 
 done_testing();
