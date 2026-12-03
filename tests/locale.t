@@ -33,6 +33,25 @@ my $raw = JSON::PP->new->utf8->decode(read_file("$repo/localization.en.json"));
 is_deeply(nest($english), $raw, 'the English file is the nested form of its paths');
 is_deeply([ grep { /\./ } keys %$raw ], [], 'no top-level name has a dot');
 
+# The same sentence is stored once. A placeholder name does not make a second sentence.
+{
+    my (%seen, @dups);
+    my $walk;
+    $walk = sub {
+        my ($node) = @_;
+        for my $value (values %$node) {
+            if (ref $value eq 'HASH' && join(',', sort keys %$value) ne 'one,other') { $walk->($value); next }
+            my $text = ref $value ? join("
+", @{$value}{qw(one other)}) : $value;
+            $text =~ s/\{[A-Za-z0-9_]+\}/{}/g;
+            push @dups, $text if $seen{$text}++;
+        }
+    };
+    $walk->($raw);
+    is_deeply(\@dups, [], 'no sentence is stored twice');
+}
+
+
 # ---- The code and the English file use the same keys ----
 # The groups of the tables. Every other text is named in a phrase(...) call.
 my $PREFIX = qr/(?:title|column|list|screen|sort|help|home|mods)/;

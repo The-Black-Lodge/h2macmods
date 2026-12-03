@@ -363,7 +363,7 @@ sub remove_download_folder {
     # Every folder above it has to be a real one, so this can't go somewhere else through a link.
     for my $folder ($data_root, "$data_root/downloads", $path) {
         my @info = lstat $folder or return;
-        die phrase('remove_download_folder.the_app_did_not_make_this_folder_2', folder => $folder) . "\n" unless -d _ && $info[4] == $>;
+        die phrase('shared.the_app_did_not_make_this_folder', path => $folder) . "\n" unless -d _ && $info[4] == $>;
     }
     remove_folder($data_root, $path);
 }
@@ -373,11 +373,11 @@ sub remove_download_folder {
 # stay removed, and the rest are kept. Dies with the path that was not clear.
 sub remove_folder {
     my ($limit, $path) = @_;
-    die phrase('shared.the_app_did_not_make_this_folder_3', value => scalar((defined $path ? $path : ''))) . "\n"
+    die phrase('shared.the_app_did_not_make_this_folder', path => scalar((defined $path ? $path : ''))) . "\n"
         unless defined $limit && length $limit && defined $path && length $path
         && index($path, "$limit/") == 0;
-    my @limit_info = lstat $limit or die phrase('shared.cannot_check_limit_error', limit => $limit, error => $!) . "\n";
-    die phrase('remove_folder.the_app_did_not_make_this_folder_4', limit => $limit) . "\n" unless -d _ && $limit_info[4] == $>;
+    my @limit_info = lstat $limit or die phrase('shared.cannot_check_path_error', path => $limit, error => $!) . "\n";
+    die phrase('shared.the_app_did_not_make_this_folder', path => $limit) . "\n" unless -d _ && $limit_info[4] == $>;
     my $dev  = $limit_info[0];
     my $rel  = substr($path, length($limit) + 1);
     my @parts = split m{/}, $rel, -1;
@@ -386,7 +386,7 @@ sub remove_folder {
     my $ino;
     for my $part (@parts) {
         $at .= "/$part";
-        my @info = lstat $at or die phrase('shared.cannot_check_at_error', at => $at, error => $!) . "\n";
+        my @info = lstat $at or die phrase('shared.cannot_check_path_error', path => $at, error => $!) . "\n";
         die phrase('remove_folder.the_app_kept_at_because_it_is', at => $at) . "\n"
             unless -d _ && $info[0] == $dev && $info[4] == $>;
         $ino = $info[1];
@@ -409,16 +409,16 @@ sub remove_folder_on_disk {
 
     for my $name (@names) {
         my $item = "$path/$name";
-        my @item = lstat $item or die phrase('remove_folder_on_disk.cannot_check_item_error', item => $item, error => $!) . "\n";
+        my @item = lstat $item or die phrase('shared.cannot_check_path_error', path => $item, error => $!) . "\n";
         die phrase('shared.the_app_kept_item_because_it_is', item => $item) . "\n" if $item[0] != $dev;
         if (-d _) {
             remove_folder_on_disk($item, $dev, $item[1]);
         }
         else {
-            my @again = lstat $item or die phrase('remove_folder_on_disk.cannot_check_item_error', item => $item, error => $!) . "\n";
-            die phrase('remove_folder_on_disk.the_app_kept_item_because_it_changed', item => $item) . "\n"
+            my @again = lstat $item or die phrase('shared.cannot_check_path_error', path => $item, error => $!) . "\n";
+            die phrase('shared.the_app_kept_path_because_it_changed', path => $item) . "\n"
                 if $again[0] != $dev || $again[1] != $item[1] || (-d _ && !-l _);
-            unlink $item or die phrase('remove_folder_on_disk.cannot_delete_item_error', item => $item, error => $!) . "\n";
+            unlink $item or die phrase('shared.cannot_delete_path_error', path => $item, error => $!) . "\n";
         }
     }
 
@@ -1212,7 +1212,7 @@ sub task_percent {
 sub open_link {
     my ($address) = @_;
     die phrase('shared.the_app_can_open_only_http_and') . "\n" unless $address =~ m{\Ahttps?://[!-~]+\z}i;
-    system($COMMANDS{open}, $address) == 0 or die phrase('open_link.cannot_open_address', address => $address) . "\n";
+    system($COMMANDS{open}, $address) == 0 or die phrase('open_path.cannot_open_path', path => $address) . "\n";
     return 1;
 }
 
@@ -2531,7 +2531,7 @@ sub apply_install_mods {
                 my $dest = "$root/$part/$name";
                 my $parent = "$root/$part";
                 if (!-d $parent) {
-                    mkdir $parent, 0755 or die phrase('shared.cannot_make_parent_error', parent => $parent, error => $!) . "\n" unless $!{EEXIST};
+                    mkdir $parent, 0755 or die phrase('shared.cannot_make_path_error', path => $parent, error => $!) . "\n" unless $!{EEXIST};
                 }
                 rename $from, $dest or die phrase('apply_install_mods.cannot_install_name_error', name => display_name($name), error => $!) . "\n";
                 push @undo, [ $dest, $from ];
@@ -2754,7 +2754,7 @@ sub plan_update_mod {
     for my $step (@{ $install->{steps} }) {
         next if $step->{mod} eq $mod;
         next unless ($step->{action} || '') =~ /install|update/;
-        push @sees, phrase('plan_update_mod.mod_version_version', mod => $step->{mod}, version => $step->{version});
+        push @sees, phrase('plan_update_mod.mod_version_to_version', mod => $step->{mod}, to_version => $step->{version});
     }
     my $old_package;
     if ($download_old && length $from_version) {
@@ -2835,7 +2835,7 @@ sub apply_update_mod {
                     my ($from, $to) = @$move;
                     my $parent = File::Basename::dirname($to);
                     if (!-d $parent) {
-                        mkdir $parent, 0755 or die phrase('shared.cannot_make_parent_error', parent => $parent, error => $!) . "\n" unless $!{EEXIST};
+                        mkdir $parent, 0755 or die phrase('shared.cannot_make_path_error', path => $parent, error => $!) . "\n" unless $!{EEXIST};
                     }
                     rename $from, $to or die phrase('shared.cannot_enable_name_error', name => display_name($name), error => $!) . "\n";
                     push @undo, [ $to, $from ];
@@ -2861,7 +2861,7 @@ sub apply_update_mod {
                 my $dest = "$base/$part/$name";
                 my $parent = "$base/$part";
                 if (!-d $parent) {
-                    mkdir $parent, 0755 or die phrase('shared.cannot_make_parent_error', parent => $parent, error => $!) . "\n" unless $!{EEXIST};
+                    mkdir $parent, 0755 or die phrase('shared.cannot_make_path_error', path => $parent, error => $!) . "\n" unless $!{EEXIST};
                 }
                 if (-e $dest || -l $dest) {
                     die phrase('apply_update_mod.refusing_to_replace_a_link_dest', dest => $dest) . "\n" if -l $dest;
@@ -2879,7 +2879,7 @@ sub apply_update_mod {
             if (-e $cfg_from && !-l $cfg_from && !-e $cfg_dest && !-l $cfg_dest) {
                 my $parent = "$base/config";
                 if (!-d $parent) {
-                    mkdir $parent, 0755 or die phrase('shared.cannot_make_parent_error', parent => $parent, error => $!) . "\n" unless $!{EEXIST};
+                    mkdir $parent, 0755 or die phrase('shared.cannot_make_path_error', path => $parent, error => $!) . "\n" unless $!{EEXIST};
                 }
                 rename $cfg_from, $cfg_dest or die phrase('apply_update_mod.cannot_install_config_for_name_error', name => display_name($name), error => $!) . "\n";
                 push @undo, [ $cfg_dest, $cfg_from ];
@@ -3002,7 +3002,7 @@ sub apply_remove_mods {
             $aside_root = "$root/.h2macmods-remove-aside";
         }
         if (!-d $aside_root) {
-            mkdir $aside_root, 0700 or die phrase('shared.cannot_make_aside_root_error', aside_root => $aside_root, error => $!) . "\n" unless $!{EEXIST};
+            mkdir $aside_root, 0700 or die phrase('shared.cannot_make_path_error', path => $aside_root, error => $!) . "\n" unless $!{EEXIST};
         }
     }
 
@@ -3024,9 +3024,9 @@ sub apply_remove_mods {
                 die phrase('shared.aside_path_already_exists_aside', aside => $aside) . "\n" if -e $aside || -l $aside;
                 my $parent = File::Basename::dirname($aside);
                 if (!-d $parent) {
-                    mkdir $parent, 0755 or die phrase('shared.cannot_make_parent_error', parent => $parent, error => $!) . "\n" unless $!{EEXIST};
+                    mkdir $parent, 0755 or die phrase('shared.cannot_make_path_error', path => $parent, error => $!) . "\n" unless $!{EEXIST};
                 }
-                rename $path, $aside or die phrase('apply_remove_mods.cannot_remove_name_error', name => display_name($name), error => $!) . "\n";
+                rename $path, $aside or die phrase('remove_h2macmods.cannot_remove_path_error', path => display_name($name), error => $!) . "\n";
                 push @undo, [ $aside, $path ];
                 push @asides, $aside;
             }
@@ -3122,7 +3122,7 @@ sub apply_delete_settings {
     private_folder("$data_root/setting-copies");
     my $stamp = int(Time::HiRes::time() * 1000);
     my $aside_root = "$data_root/setting-copies/delete-$stamp-$$";
-    mkdir $aside_root, 0700 or die phrase('shared.cannot_make_aside_root_error', aside_root => $aside_root, error => $!) . "\n";
+    mkdir $aside_root, 0700 or die phrase('shared.cannot_make_path_error', path => $aside_root, error => $!) . "\n";
 
     my @undo;
     my $ok = eval {
@@ -3145,7 +3145,7 @@ sub apply_delete_settings {
                 for my $part (@parts) {
                     $at .= "/$part";
                     next if mkdir $at, 0700;
-                    die phrase('apply_delete_settings.cannot_make_at_error', at => $at, error => $!) . "\n" unless $!{EEXIST};
+                    die phrase('shared.cannot_make_path_error', path => $at, error => $!) . "\n" unless $!{EEXIST};
                 }
             }
             # Space check for this item's size before moving.
@@ -4338,16 +4338,16 @@ sub copy_library_file {
     die phrase('copy_library_file.a_library_copy_already_exists_to', to => $to) . "\n" if defined file_id($to);
     my $hash = hash_library_file($from);
     sysopen my $in, $from, Fcntl::O_RDONLY() | Fcntl::O_NOFOLLOW() | Fcntl::O_NONBLOCK()
-        or die phrase('shared.cannot_open_from_error', from => $from, error => $!) . "\n";
+        or die phrase('shared.cannot_open_path_error', path => $from, error => $!) . "\n";
     binmode $in;
     sysopen my $out, $to, Fcntl::O_WRONLY() | Fcntl::O_CREAT() | Fcntl::O_EXCL() | Fcntl::O_NOFOLLOW(), 0644
-        or die phrase('copy_library_file.cannot_make_to_error', to => $to, error => $!) . "\n";
+        or die phrase('shared.cannot_make_path_error', path => $to, error => $!) . "\n";
     binmode $out;
     my $written = 0;
     while (1) {
         my $count = sysread $in, my ($chunk), 1024 * 1024;
         next if !defined $count && $!{EINTR};
-        die phrase('shared.cannot_read_from_error', from => $from, error => $!) . "\n" unless defined $count;
+        die phrase('shared.cannot_read_path_error', path => $from, error => $!) . "\n" unless defined $count;
         last if !$count;
         my $off = 0;
         while ($off < $count) {
@@ -4715,8 +4715,8 @@ sub check_h2macos_package {
     my $notice = "$folder/$H2MACOS_NOTICE";
     my $lgpl = "$folder/$H2MACOS_LGPL";
     die phrase('check_h2macos_package.the_h2macos_package_is_missing_h2macos_dylib', h2macos_dylib_name => $H2MACOS_DYLIB_NAME) . "\n" unless -f $dylib && !-l $dylib;
-    die phrase('check_h2macos_package.the_h2macos_package_is_missing_h2macos_notice', h2macos_notice => $H2MACOS_NOTICE) . "\n" unless -f $notice && !-l $notice;
-    die phrase('check_h2macos_package.the_h2macos_package_is_missing_h2macos_lgpl', h2macos_lgpl => $H2MACOS_LGPL) . "\n" unless -f $lgpl && !-l $lgpl;
+    die phrase('check_h2macos_package.the_h2macos_package_is_missing_h2macos_dylib', h2macos_dylib_name => $H2MACOS_NOTICE) . "\n" unless -f $notice && !-l $notice;
+    die phrase('check_h2macos_package.the_h2macos_package_is_missing_h2macos_dylib', h2macos_dylib_name => $H2MACOS_LGPL) . "\n" unless -f $lgpl && !-l $lgpl;
     my $hash = hash_library_file($dylib);
     die phrase('check_h2macos_package.the_h2macos_dylib_checksum_is_not_correct') . "\n"
         unless $hash->{sha256} eq $release->{dylib_sha256};
@@ -4724,12 +4724,12 @@ sub check_h2macos_package {
     die phrase('check_h2macos_package.the_h2macos_dylib_signature_is_not_correct') . "\n" if $sig eq 'failed';
     die phrase('check_h2macos_package.the_app_cannot_check_the_h2macos_dylib') . "\n" if $sig eq 'missing';
     library_quarantine($dylib);
-    open my $notice_fh, '<:raw', $notice or die phrase('check_h2macos_package.cannot_read_notice_error', notice => $notice, error => $!) . "\n";
+    open my $notice_fh, '<:raw', $notice or die phrase('shared.cannot_read_path_error', path => $notice, error => $!) . "\n";
     local $/;
     my $notice_text = <$notice_fh>;
     close $notice_fh;
     die phrase('check_h2macos_package.the_h2macos_notices_are_empty') . "\n" unless defined $notice_text && $notice_text =~ /\S/;
-    open my $lgpl_fh, '<:raw', $lgpl or die phrase('check_h2macos_package.cannot_read_lgpl_error', lgpl => $lgpl, error => $!) . "\n";
+    open my $lgpl_fh, '<:raw', $lgpl or die phrase('shared.cannot_read_path_error', path => $lgpl, error => $!) . "\n";
     my $lgpl_text = <$lgpl_fh>;
     close $lgpl_fh;
     die phrase('check_h2macos_package.the_h2macos_lgpl_source_location_is_missing') . "\n"
@@ -4757,15 +4757,15 @@ sub save_h2macos_release {
             copy_library_file($src, $dest);
         }
         else {
-            open my $in, '<:raw', $src or die phrase('save_h2macos_release.cannot_read_src_error', src => $src, error => $!) . "\n";
+            open my $in, '<:raw', $src or die phrase('shared.cannot_read_path_error', path => $src, error => $!) . "\n";
             sysopen my $out, $dest, Fcntl::O_WRONLY() | Fcntl::O_CREAT() | Fcntl::O_EXCL() | Fcntl::O_NOFOLLOW(), 0644
-                or die phrase('save_h2macos_release.cannot_make_dest_error', dest => $dest, error => $!) . "\n";
+                or die phrase('shared.cannot_make_path_error', path => $dest, error => $!) . "\n";
             binmode $out;
             while (sysread $in, my ($chunk), 1024 * 1024) {
-                print {$out} $chunk or die phrase('save_h2macos_release.cannot_write_dest_error', dest => $dest, error => $!) . "\n";
+                print {$out} $chunk or die phrase('copy_library_file.cannot_write_to_error', to => $dest, error => $!) . "\n";
             }
             close $in;
-            close $out or die phrase('save_h2macos_release.cannot_finish_dest_error', dest => $dest, error => $!) . "\n";
+            close $out or die phrase('copy_library_file.cannot_finish_to_error', to => $dest, error => $!) . "\n";
         }
     }
     my $meta = "$folder/release.json";
@@ -4776,10 +4776,10 @@ sub save_h2macos_release {
             size => $release->{size}, url => $release->{url},
         });
         sysopen my $out, $meta, Fcntl::O_WRONLY() | Fcntl::O_CREAT() | Fcntl::O_EXCL() | Fcntl::O_NOFOLLOW(), 0600
-            or die phrase('save_h2macos_release.cannot_make_meta_error', meta => $meta, error => $!) . "\n";
+            or die phrase('shared.cannot_make_path_error', path => $meta, error => $!) . "\n";
         binmode $out;
-        print {$out} $json or die phrase('save_h2macos_release.cannot_write_meta_error', meta => $meta, error => $!) . "\n";
-        close $out or die phrase('save_h2macos_release.cannot_finish_meta_error', meta => $meta, error => $!) . "\n";
+        print {$out} $json or die phrase('copy_library_file.cannot_write_to_error', to => $meta, error => $!) . "\n";
+        close $out or die phrase('copy_library_file.cannot_finish_to_error', to => $meta, error => $!) . "\n";
     }
     return check_h2macos_package($folder, $release);
 }
@@ -5216,7 +5216,7 @@ sub prepare_package {
     }
     my $package = read_package_manifest($manifest);
 
-    mkdir $folder, 0700 or die phrase('prepare_package.cannot_make_folder_error', folder => $folder, error => $!) . "\n";
+    mkdir $folder, 0700 or die phrase('shared.cannot_make_path_error', path => $folder, error => $!) . "\n";
     my $result = eval {
         my %saved;
         for my $name (sort keys %$files) {
@@ -5224,14 +5224,14 @@ sub prepare_package {
             my $sha = Digest::SHA->new(256);
             my $new = make_parents($folder, "$part/$mod/$rest");
             sysopen my $file, $new, Fcntl::O_WRONLY() | Fcntl::O_CREAT() | Fcntl::O_EXCL() | Fcntl::O_NOFOLLOW(), 0644
-                or die phrase('prepare_package.cannot_save_new_error', new => $new, error => $!) . "\n";
+                or die phrase('shared.cannot_save_path_error', path => $new, error => $!) . "\n";
             binmode $file;
             read_entry($zip, $files->{$name}, sub {
-                eval { write_all($file, $_[0]); 1 } or die phrase('prepare_package.cannot_save_new_error', new => $new, error => $@);
+                eval { write_all($file, $_[0]); 1 } or die phrase('shared.cannot_save_path_error', path => $new, error => $@);
                 $sha->add($_[0]);
                 $read->(length $_[0]);
             });
-            close $file or die phrase('prepare_package.cannot_save_new_error', new => $new, error => $!) . "\n";
+            close $file or die phrase('shared.cannot_save_path_error', path => $new, error => $!) . "\n";
             $saved{$name} = { size => $files->{$name}{size}, sha256 => $sha->hexdigest };
         }
         my $installed = read_mod("$folder/plugins/$mod");
@@ -5644,7 +5644,7 @@ sub mod_ids {
     my (@ids, $visit);
     $visit = sub {
         my ($folder, $id) = @_;
-        opendir my $dir, $folder or die phrase('mod_ids.cannot_read_folder_error', folder => $folder, error => $!) . "\n";
+        opendir my $dir, $folder or die phrase('shared.cannot_read_path_error', path => $folder, error => $!) . "\n";
         my @names = grep { !/\A\.\.?\z/ } readdir $dir;
         if (-e "$folder/manifest.json") {
             ($id) = File::Basename::basename($folder) =~ /\A([^-]*(?:-[^-]*)?)/;
@@ -5902,7 +5902,7 @@ sub describe_copy_plan {
         phrase('describe_copy_plan.changed_and_added_files_are_saved_before'),
         phrase('describe_copy_plan.saved_copies_go_in_the_h2macmods_folder'),
     );
-    push @lines, phrase('describe_copy_plan.location_folder', folder => $folder) if defined $folder && length $folder;
+    push @lines, phrase('shared.location_path', path => $folder) if defined $folder && length $folder;
     push @lines, phrase('describe_copy_plan.space_for_the_saved_copy_size', size => format_size($plan->{bytes}));
     if (@{ $plan->{save} }) {
         push @lines, '', phrase('describe_copy_plan.files_to_save_value', value => scalar(@{ $plan->{save} }));
@@ -5955,27 +5955,27 @@ sub save_mod_copy {
             my $dest   = make_parents($path, $name);
             if (defined $info->{link}) {
                 my $target = readlink $source;
-                die phrase('save_mod_copy.cannot_read_source_error', source => $source, error => $!) . "\n" unless defined $target && $target eq $info->{link};
-                symlink $target, $dest or die phrase('shared.cannot_save_dest_error', dest => $dest, error => $!) . "\n";
+                die phrase('shared.cannot_read_path_error', path => $source, error => $!) . "\n" unless defined $target && $target eq $info->{link};
+                symlink $target, $dest or die phrase('shared.cannot_save_path_error', path => $dest, error => $!) . "\n";
                 $saved{$name} = { link => $target };
             }
             else {
                 sysopen my $in, $source, Fcntl::O_RDONLY() | Fcntl::O_NOFOLLOW() | Fcntl::O_NONBLOCK()
-                    or die phrase('save_mod_copy.cannot_open_source_error', source => $source, error => $!) . "\n";
+                    or die phrase('shared.cannot_open_path_error', path => $source, error => $!) . "\n";
                 binmode $in;
                 sysopen my $out, $dest, Fcntl::O_WRONLY() | Fcntl::O_CREAT() | Fcntl::O_EXCL() | Fcntl::O_NOFOLLOW(), 0600
-                    or die phrase('shared.cannot_save_dest_error', dest => $dest, error => $!) . "\n";
+                    or die phrase('shared.cannot_save_path_error', path => $dest, error => $!) . "\n";
                 binmode $out;
                 my $sha = Digest::SHA->new(256);
                 while (1) {
                     my $count = sysread $in, my ($chunk), 1024 * 1024;
                     next if !defined $count && $!{EINTR};
-                    die phrase('save_mod_copy.cannot_read_source_error', source => $source, error => $!) . "\n" unless defined $count;
+                    die phrase('shared.cannot_read_path_error', path => $source, error => $!) . "\n" unless defined $count;
                     last if !$count;
                     $sha->add($chunk);
                     write_all($out, $chunk);
                 }
-                close $out or die phrase('shared.cannot_save_dest_error', dest => $dest, error => $!) . "\n";
+                close $out or die phrase('shared.cannot_save_path_error', path => $dest, error => $!) . "\n";
                 close $in;
                 my $digest = $sha->hexdigest;
                 die phrase('save_mod_copy.the_saved_copy_of_name_is_not', name => $name) . "\n"
@@ -6043,7 +6043,7 @@ sub list_mod_copies {
     my $root = "$data_root/mod-copies";
     return { copies => [], damaged => [] } unless -d $root && !-l $root;
     my (@copies, @damaged);
-    opendir my $mods, $root or die phrase('shared.cannot_read_root_error', root => $root, error => $!) . "\n";
+    opendir my $mods, $root or die phrase('shared.cannot_read_path_error', path => $root, error => $!) . "\n";
     for my $mod (sort grep { !/\A\.\.?\z/ } readdir $mods) {
         my $mod_path = "$root/$mod";
         lstat $mod_path or next;
@@ -6257,7 +6257,7 @@ sub save_previous_app {
     die phrase('save_previous_app.cannot_save_the_previous_app_parent_is', parent => $parent) . "\n" if -l $parent;
     my $tmp = sprintf '%s.new-%d-%d', $dest, $$, int(Time::HiRes::time() * 1_000_000);
     {
-        open my $in, '<:raw', $from or die phrase('shared.cannot_read_from_error', from => $from, error => $!) . "\n";
+        open my $in, '<:raw', $from or die phrase('shared.cannot_read_path_error', path => $from, error => $!) . "\n";
         sysopen my $out, $tmp, Fcntl::O_WRONLY() | Fcntl::O_CREAT() | Fcntl::O_EXCL() | Fcntl::O_NOFOLLOW(), 0755
             or die phrase('save_previous_app.cannot_save_the_previous_app_error', error => $!) . "\n";
         binmode $out;
@@ -6514,18 +6514,18 @@ sub remove_path_line_from_file {
     my ($file) = @_;
     my $state = path_line_state($file);
     die phrase('remove_path_line_from_file.the_path_line_was_edited_the_app', file => $file) . "\n" unless $state->{status} eq 'exact';
-    open my $fh, '<:raw', $file or die phrase('remove_path_line_from_file.cannot_read_file_error', file => $file, error => $!) . "\n";
+    open my $fh, '<:raw', $file or die phrase('shared.cannot_read_path_error', path => $file, error => $!) . "\n";
     local $/;
     my $data = <$fh>;
     close $fh;
     $data =~ s/\n?\Q$PATH_LINE_LABEL\E\n\Q$PATH_LINE\E// or die phrase('remove_path_line_from_file.the_path_line_is_not_in_file', file => $file) . "\n";
     my $tmp = "$file.h2macmods-remove-$$";
     sysopen my $out, $tmp, Fcntl::O_WRONLY() | Fcntl::O_CREAT() | Fcntl::O_EXCL() | Fcntl::O_NOFOLLOW(), 0600
-        or die phrase('remove_path_line_from_file.cannot_update_file_error', file => $file, error => $!) . "\n";
+        or die phrase('apply_update_mod.cannot_update_name_error', name => $file, error => $!) . "\n";
     binmode $out;
     write_all($out, $data);
-    close $out or die phrase('remove_path_line_from_file.cannot_update_file_error', file => $file, error => $!) . "\n";
-    rename $tmp, $file or die phrase('remove_path_line_from_file.cannot_update_file_error', file => $file, error => $!) . "\n";
+    close $out or die phrase('apply_update_mod.cannot_update_name_error', name => $file, error => $!) . "\n";
+    rename $tmp, $file or die phrase('apply_update_mod.cannot_update_name_error', name => $file, error => $!) . "\n";
     return 1;
 }
 
@@ -6897,7 +6897,7 @@ sub updates_menu_items {
     my $h2_when = $h2->{checked} ? format_time($h2->{checked}) : phrase('shared.not_checked');
     my @h2_items = (
         { id => 'h2_status', text => $h2->{failed}
-            ? phrase('updates_menu_items.last_check_failed_at_h2_when_a', h2_when => $h2_when)
+            ? phrase('updates_menu_items.last_check_failed_at_app_when_a', app_when => $h2_when)
             : phrase('updates_menu_items.current_current_last_signed_list_check_h2', current => $h2->{current}, h2_when => $h2_when) },
     );
     if (($h2->{status} || '') eq 'update') {
@@ -6989,7 +6989,7 @@ sub ask_to_update_h2macmods {
                 title => phrase('title.update_h2macmods'),
                 action => phrase('shared.update'),
                 text => [
-                    phrase('ask_to_update_h2macmods.current_version_from_version_new_version_to', from_version => $plan->{from_version}, to_version => $plan->{to_version}),
+                    phrase('ask_to_update_h2macmods.current_version_from_version_new_version_to', value => $plan->{from_version}, to => $plan->{to_version}),
                     phrase('ask_to_update_h2macmods.the_app_checks_the_download_runs_a'),
                     phrase('ask_to_update_h2macmods.cancel_is_selected_first_the_app_never'),
                 ],
@@ -7196,10 +7196,10 @@ sub ask_to_update_one_mod {
         question => sub {
             my ($plan) = @_;
             return {
-                title => phrase('title.update_label', label => $mod->{label}),
+                title => phrase('title.update_name', name => $mod->{label}),
                 action => phrase('shared.update'),
                 text => [
-                    phrase('ask_to_update_one_mod.current_version_current_new_version_to', current => $mod->{current}, to => $plan->{to}),
+                    phrase('ask_to_update_h2macmods.current_version_from_version_new_version_to', value => $mod->{current}, to => $plan->{to}),
                     phrase('shared.mod_download_and_install_from_updates_is'),
                     phrase('ask_to_update_one_mod.cancel_is_selected_first_a_game_start'),
                 ],
@@ -7314,7 +7314,7 @@ sub collect_problems {
         push @items, {
             id => 'mods_error',
             kind => 'mods',
-            text => phrase('collect_problems.problem_mods_error', mods_error => $state->{mods_error}),
+            text => phrase('game_items.problem_value', value => $state->{mods_error}),
             effect => phrase('collect_problems.the_app_cannot_see_which_mods_are'),
             next => phrase('collect_problems.open_installed_mods_after_the_folder_is'),
             safety => 1,
@@ -7326,7 +7326,7 @@ sub collect_problems {
         push @items, {
             id => 'records_error',
             kind => 'records',
-            text => phrase('collect_problems.problem_records_error', records_error => $state->{records_error}),
+            text => phrase('game_items.problem_value', value => $state->{records_error}),
             effect => phrase('collect_problems.the_app_may_not_confirm_mod_versions'),
             next => phrase('collect_problems.open_troubleshooting_if_the_problem_continues_safe'),
             safety => 1,
@@ -7664,7 +7664,7 @@ sub decode_troubleshooting_line {
     die phrase('decode_troubleshooting_line.the_troubleshooting_line_is_incomplete_or_damaged') . "\n" unless ref $data eq 'HASH';
     my $format = $data->{format};
     $format = $version unless defined $format;
-    die phrase('decode_troubleshooting_line.update_h2macmods_to_read_this_troubleshooting_line_2', format => $format) . "\n"
+    die phrase('decode_troubleshooting_line.update_h2macmods_to_read_this_troubleshooting_line', label => $format) . "\n"
         if looks_like_number($format) && $format > $LINE_FORMAT;
     sanitize_troubleshooting_data($data);
     my $mods = $data->{mods};
@@ -7853,7 +7853,7 @@ sub troubleshooting_compare_lines {
         '',
         'Versions:';
     for my $row (@{ $report->{versions} || [] }) {
-        push @lines, phrase('troubleshooting_compare_lines.field_other_other_this_mac_local_status', field => $row->{field}, other => $row->{other}, local => $row->{local}, status => $row->{status});
+        push @lines, phrase('troubleshooting_compare_lines.name_other_other_this_mac_local_status', name => $row->{field}, other => $row->{other}, local => $row->{local}, status => $row->{status});
     }
     push @lines, phrase('troubleshooting_compare_lines.no_version_differences') unless @{ $report->{versions} || [] };
     push @lines, '', 'Mods:';
@@ -7926,7 +7926,7 @@ sub list_shareable_logs {
     my $backup = "$loader/backup";
     my @older;
     if (-d $backup && !-l $backup) {
-        opendir my $dir, $backup or die phrase('list_shareable_logs.cannot_read_backup_error', backup => $backup, error => $!) . "\n";
+        opendir my $dir, $backup or die phrase('shared.cannot_read_path_error', path => $backup, error => $!) . "\n";
         for my $name (readdir $dir) {
             next unless is_logoutput_backup_name($name);
             my $info = log_file_info("$backup/$name", id => $name, kind => 'main_old');
@@ -7945,7 +7945,7 @@ sub list_shareable_logs {
 
     my @startup;
     if (-d $probe_root && !-l $probe_root) {
-        opendir my $dir, $probe_root or die phrase('list_shareable_logs.cannot_read_probe_root_error', probe_root => $probe_root, error => $!) . "\n";
+        opendir my $dir, $probe_root or die phrase('shared.cannot_read_path_error', path => $probe_root, error => $!) . "\n";
         for my $name (readdir $dir) {
             next unless is_probe_log_name($name);
             # probe.log may be a link to the current start; still offer it as startup.
@@ -8059,7 +8059,7 @@ sub prepare_log_share {
         my $dest_name = $log->{id};
         $dest_name =~ s{/}{_}g;
         my $dest = "$folder/$dest_name";
-        open my $in, '<:raw', $src or die phrase('prepare_log_share.cannot_read_id_error', id => $log->{id}, error => $!) . "\n";
+        open my $in, '<:raw', $src or die phrase('shared.cannot_read_path_error', path => $log->{id}, error => $!) . "\n";
         sysopen my $out, $dest, Fcntl::O_WRONLY() | Fcntl::O_CREAT() | Fcntl::O_EXCL() | Fcntl::O_NOFOLLOW(), 0600
             or die phrase('prepare_log_share.cannot_write_a_temporary_log_copy_error', error => $!) . "\n";
         binmode $out;
@@ -8069,7 +8069,7 @@ sub prepare_log_share {
             while (1) {
                 my $n = sysread $in, my ($chunk), 1024 * 1024;
                 next if !defined $n && $!{EINTR};
-                die phrase('prepare_log_share.cannot_read_id_error', id => $log->{id}, error => $!) . "\n" unless defined $n;
+                die phrase('shared.cannot_read_path_error', path => $log->{id}, error => $!) . "\n" unless defined $n;
                 last if !$n;
                 $sha->add($chunk);
                 write_all($out, $chunk);
@@ -8206,21 +8206,21 @@ sub make_save_backup {
             my $from = "$source/$rel";
             my $dest = make_parents($path, "files/$rel");
             sysopen my $in, $from, Fcntl::O_RDONLY() | Fcntl::O_NOFOLLOW() | Fcntl::O_NONBLOCK()
-                or die phrase('shared.cannot_open_from_error', from => $from, error => $!) . "\n";
+                or die phrase('shared.cannot_open_path_error', path => $from, error => $!) . "\n";
             binmode $in;
             sysopen my $out, $dest, Fcntl::O_WRONLY() | Fcntl::O_CREAT() | Fcntl::O_EXCL() | Fcntl::O_NOFOLLOW(), 0600
-                or die phrase('shared.cannot_save_dest_error', dest => $dest, error => $!) . "\n";
+                or die phrase('shared.cannot_save_path_error', path => $dest, error => $!) . "\n";
             binmode $out;
             my $sha = Digest::SHA->new(256);
             while (1) {
                 my $count = sysread $in, my ($chunk), 1024 * 1024;
                 next if !defined $count && $!{EINTR};
-                die phrase('shared.cannot_read_from_error', from => $from, error => $!) . "\n" unless defined $count;
+                die phrase('shared.cannot_read_path_error', path => $from, error => $!) . "\n" unless defined $count;
                 last if !$count;
                 $sha->add($chunk);
                 write_all($out, $chunk);
             }
-            close $out or die phrase('shared.cannot_save_dest_error', dest => $dest, error => $!) . "\n";
+            close $out or die phrase('shared.cannot_save_path_error', path => $dest, error => $!) . "\n";
             close $in;
             my $digest = $sha->hexdigest;
             die phrase('make_save_backup.the_save_backup_of_rel_is_not', rel => $rel) . "\n"
@@ -8269,7 +8269,7 @@ sub read_save_backup {
             utf8::encode($file) if utf8::is_utf8($file);
             die phrase('read_save_backup.the_save_backup_is_missing_rel', rel => $rel) . "\n" unless -f $file && !-l $file;
             my $got = hash_file($file, -s $file);
-            die phrase('read_save_backup.the_save_backup_is_damaged_rel', rel => $rel) . "\n"
+            die phrase('read_save_backup.the_save_backup_is_damaged_path', path => $rel) . "\n"
                 unless $got eq ($expect->{sha256} || '') && (-s $file) == ($expect->{size} || 0);
         }
     }
@@ -8287,7 +8287,7 @@ sub list_save_backups {
     my ($data_root) = @_;
     my $root = eval { save_backups_root($data_root) };
     return [] unless $root && -d $root;
-    opendir my $dir, $root or die phrase('shared.cannot_read_root_error', root => $root, error => $!) . "\n";
+    opendir my $dir, $root or die phrase('shared.cannot_read_path_error', path => $root, error => $!) . "\n";
     my @names = grep { !/\A\.\.?\z/ } readdir $dir;
     closedir $dir;
     my (@backups, @damaged);
@@ -8718,7 +8718,7 @@ sub plan_steps {
             $at .= "/$part";
             next if $made{$at};
             if (!lstat $at) {
-                die phrase('shared.cannot_check_at_error', at => $at, error => $!) . "\n" unless $!{ENOENT};
+                die phrase('shared.cannot_check_path_error', path => $at, error => $!) . "\n" unless $!{ENOENT};
                 die phrase('plan_steps.this_file_is_not_there_path', path => $path) . "\n" if $is_from;
                 push @steps, { type => 'folder', path => $at };
                 $made{$at} = 1;
@@ -8749,8 +8749,8 @@ sub plan_steps {
             my $new_id = file_id($from);
             my $old_id = file_id($to);
             my $copy_id = file_id($previous_path);
-            die phrase('plan_steps.this_file_is_not_there_from', from => $from) . "\n" if !defined $new_id || $moved{$from} || $filled{$from};
-            die phrase('plan_steps.this_file_is_not_there_to', to => $to) . "\n" if !defined $old_id;
+            die phrase('plan_steps.this_file_is_not_there_path', path => $from) . "\n" if !defined $new_id || $moved{$from} || $filled{$from};
+            die phrase('plan_steps.this_file_is_not_there_path', path => $to) . "\n" if !defined $old_id;
             die phrase('plan_steps.the_previous_copy_is_not_there_previous', previous_path => $previous_path) . "\n" unless defined $copy_id;
             die phrase('plan_steps.the_active_library_changed_before_the_replace') . "\n" if $old_id ne $previous;
             die phrase('plan_steps.this_file_is_in_the_plan_more', from => $from) . "\n" if $ids{$new_id}++;
@@ -8767,7 +8767,7 @@ sub plan_steps {
             next;
         }
         my $id = file_id($from);
-        die phrase('plan_steps.this_file_is_not_there_from', from => $from) . "\n" if !defined $id || $moved{$from} || $filled{$from};
+        die phrase('plan_steps.this_file_is_not_there_path', path => $from) . "\n" if !defined $id || $moved{$from} || $filled{$from};
         die phrase('plan_steps.this_file_is_in_the_plan_more', from => $from) . "\n" if $ids{$id}++;
         die phrase('shared.a_file_is_already_there_and_the', to => $to) . "\n" if $filled{$to} || $made{$to} || (defined file_id($to) && !$moved{$to});
         (my $parent = $to) =~ s{/[^/]+\z}{};
@@ -8879,7 +8879,7 @@ sub check_steps {
             }
             next;
         }
-        die phrase('check_steps.this_file_is_not_in_the_correct_2', step => $step->{$end}) . "\n" if (file_id($step->{$end}) || '') ne $step->{id};
+        die phrase('check_steps.this_file_is_not_in_the_correct', to => $step->{$end}) . "\n" if (file_id($step->{$end}) || '') ne $step->{id};
     }
 }
 
@@ -8908,12 +8908,12 @@ sub discard {
 # Deletes a folder and the folders in it, but only the empty ones, and only on the same disk under $limit.
 sub remove_empty_folders {
     my ($limit, $path) = @_;
-    die phrase('shared.the_app_did_not_make_this_folder_3', value => scalar((defined $path ? $path : ''))) . "\n"
+    die phrase('shared.the_app_did_not_make_this_folder', path => scalar((defined $path ? $path : ''))) . "\n"
         unless defined $limit && length $limit && defined $path && length $path
         && ($path eq $limit || index($path, "$limit/") == 0);
     my @limit_info = lstat $limit or do {
         return if $path eq $limit && $!{ENOENT};
-        die phrase('shared.cannot_check_limit_error', limit => $limit, error => $!) . "\n";
+        die phrase('shared.cannot_check_path_error', path => $limit, error => $!) . "\n";
     };
     die phrase('remove_empty_folders.the_app_kept_limit_because_it_is', limit => $limit) . "\n" unless -d _ && $limit_info[4] == $>;
     my $dev = $limit_info[0];
@@ -10555,7 +10555,7 @@ sub menu_items {
             { id => 'status', text => phrase('menu_items.status_label', label => $backup->{label}) },
             { id => 'when', text => phrase('shared.created_value', value => scalar(($backup->{created} ? format_time($backup->{created}) : phrase('shared.unknown')))) },
             { id => 'size', text => phrase('shared.size_size', size => format_size($backup->{bytes})) },
-            { id => 'location', text => phrase('shared.location_name', name => display_name($backup->{path})) },
+            { id => 'location', text => phrase('shared.location_path', path => display_name($backup->{path})) },
             { id => 'open', text => phrase('menu_items.open_this_folder'), run => sub {
                 $state->{message} = eval { open_path($backup->{path}); 1 } ? phrase('shared.the_folder_is_open') : clean($@);
             } },
@@ -11044,7 +11044,7 @@ sub start_thunderstore_document {
         my $entry = start_activity($state,
             text => phrase('start_thunderstore_document.downloading_the_label_for_mod_from_thunderstore', label => $label, mod => $mod),
             work => sub {
-                my $bytes = fetch_text($url, what => phrase('start_thunderstore_document.the_label', label => $label), max => $MAX_MOD_DOC + 1024, seconds => 30);
+                my $bytes = fetch_text($url, what => phrase('fetch_list.the_name', name => $label), max => $MAX_MOD_DOC + 1024, seconds => 30);
                 my ($raw, $ver) = parse_thunderstore_doc($bytes, $kind);
                 my $truncated = length($raw) > $MAX_MOD_DOC;
                 $raw = substr $raw, 0, $MAX_MOD_DOC if $truncated;
@@ -12207,7 +12207,7 @@ sub ask_to_delete_save_backup {
                 text => [
                     phrase('ask_to_delete_save_backup.this_is_the_first_confirmation_cancel_is'),
                     phrase('shared.created_value', value => scalar(($backup->{created} ? format_time($backup->{created}) : phrase('shared.unknown')))),
-                    phrase('shared.location_name', name => display_name($path)),
+                    phrase('shared.location_path', path => display_name($path)),
                     phrase('ask_to_delete_save_backup.the_app_deletes_only_a_complete_backup'),
                 ],
             };
@@ -12221,7 +12221,7 @@ sub ask_to_delete_save_backup {
                         action => phrase('shared.delete'),
                         text => [
                             phrase('ask_to_delete_save_backup.this_is_the_second_confirmation_cancel_is'),
-                            phrase('shared.location_name', name => display_name($path)),
+                            phrase('shared.location_path', path => display_name($path)),
                             phrase('ask_to_delete_save_backup.the_app_will_not_restore_this_backup'),
                         ],
                     };
@@ -12811,7 +12811,7 @@ sub ask_to_update_mod {
                 title => phrase('title.update_name', name => display_name($mod)),
                 action => phrase('shared.update'),
                 text => [
-                    phrase('ask_to_update_mod.current_version_value_new_version_value_2', value => scalar(($plan->{from_version} || phrase('shared.unknown'))), value_2 => scalar(($plan->{to_version} || phrase('shared.unknown')))),
+                    phrase('ask_to_update_h2macmods.current_version_from_version_new_version_to', value => scalar(($plan->{from_version} || phrase('shared.unknown'))), to => scalar(($plan->{to_version} || phrase('shared.unknown')))),
                     $plan->{enabled}
                         ? phrase('ask_to_update_mod.the_mod_stays_enabled_settings_stay_in')
                         : phrase('ask_to_update_mod.the_mod_stays_disabled_settings_stay_in'),

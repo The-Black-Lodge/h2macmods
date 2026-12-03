@@ -6,7 +6,6 @@
     "a_settings_path_is_missing": "A settings path is missing.",
     "apply_delete_settings_needs_a_data_root": "apply_delete_settings needs a data root.",
     "apply_delete_settings_needs_a_mods_root": "apply_delete_settings needs a mods root.",
-    "cannot_make_at_error": "Cannot make {at}: {error}",
     "cannot_move_settings_aside_error": "Cannot move settings aside: {error}",
     "refusing_a_linked_settings_path_path": "Refusing a linked settings path: {path}",
     "refusing_a_settings_path_outside_config_path": "Refusing a settings path outside config/: {path}",
@@ -24,7 +23,6 @@
   "apply_remove_mods": {
     "apply_remove_mods_needs_a_mods_root": "apply_remove_mods needs a mods root.",
     "apply_remove_mods_needs_a_plan": "apply_remove_mods needs a plan.",
-    "cannot_remove_name_error": "Cannot remove {name}: {error}",
     "name_is_not_installed_now": "{name} is not installed now.",
     "not_a_folder_path": "Not a folder: {path}",
     "refusing_to_remove_a_link_shaped_status": "Refusing to remove a link-shaped status for {name}."
@@ -178,7 +176,7 @@
   "ask_to_update_h2macmods": {
     "cancel_is_selected_first_the_app_never": "Cancel is selected first. The app never updates automatically.",
     "canceled_the_app_did_not_update_h2macmods": "Canceled. The app did not update h2macmods.",
-    "current_version_from_version_new_version_to": "Current version: {from_version}. New version: {to_version}.",
+    "current_version_from_version_new_version_to": "Current version: {value}. New version: {to}.",
     "finish_or_undo_the_earlier_change_before_2": "Finish or undo the earlier change before you update h2macmods.",
     "the_app_checks_the_download_runs_a": "The app checks the download, runs a check mode that cannot change mods or settings, then replaces only ~/.local/bin/h2macmods.",
     "the_h2macmods_update": "the h2macmods update",
@@ -194,7 +192,6 @@
   },
   "ask_to_update_mod": {
     "changed_and_added_files_are_saved_before_3": "Changed and added files are saved before the change when a prepared update runs.",
-    "current_version_value_new_version_value_2": "Current version: {value}. New version: {value_2}.",
     "finish_or_undo_the_earlier_change_before_7": "Finish or undo the earlier change before you update mods.",
     "the_app_is_downloading_and_updating_the": "The app is downloading and updating the mod",
     "the_mod_stays_disabled_settings_stay_in": "The mod stays disabled. Settings stay in place.",
@@ -203,8 +200,7 @@
     "updated_the_mod_settings_stayed_in_place": "Updated the mod. Settings stayed in place.{saved}"
   },
   "ask_to_update_one_mod": {
-    "cancel_is_selected_first_a_game_start": "Cancel is selected first. A game start never installs an update.",
-    "current_version_current_new_version_to": "Current version: {current}. New version: {to}."
+    "cancel_is_selected_first_a_game_start": "Cancel is selected first. A game start never installs an update."
   },
   "ask_to_update_selected_mods": {
     "a_game_start_never_installs_an_update": "A game start never installs an update.",
@@ -258,17 +254,13 @@
     "this_h2macos_release_needs_h2macmods_min_or": "This h2macos release needs h2macmods {min} or newer. Update h2macmods first."
   },
   "check_h2macos_package": {
-    "cannot_read_lgpl_error": "Cannot read {lgpl}: {error}",
-    "cannot_read_notice_error": "Cannot read {notice}: {error}",
     "the_app_cannot_check_the_h2macos_dylib": "The app cannot check the h2macos dylib signature.",
     "the_h2macos_dylib_checksum_is_not_correct": "The h2macos dylib checksum is not correct.",
     "the_h2macos_dylib_signature_is_not_correct": "The h2macos dylib signature is not correct.",
     "the_h2macos_lgpl_source_location_is_missing": "The h2macos LGPL source location is missing.",
     "the_h2macos_notices_are_empty": "The h2macos notices are empty.",
     "the_h2macos_package_folder_is_missing": "The h2macos package folder is missing.",
-    "the_h2macos_package_is_missing_h2macos_dylib": "The h2macos package is missing {h2macos_dylib_name}.",
-    "the_h2macos_package_is_missing_h2macos_lgpl": "The h2macos package is missing {h2macos_lgpl}.",
-    "the_h2macos_package_is_missing_h2macos_notice": "The h2macos package is missing {h2macos_notice}."
+    "the_h2macos_package_is_missing_h2macos_dylib": "The h2macos package is missing {h2macos_dylib_name}."
   },
   "check_lists_for": {
     "it_uses_the_list_from_time": "It uses the list from {time}.",
@@ -307,8 +299,7 @@
     "the_staging_folder_is_not_there_path": "The staging folder is not there: {path}"
   },
   "check_steps": {
-    "this_file_is_not_in_the_correct": "This file is not in the correct location: {to}",
-    "this_file_is_not_in_the_correct_2": "This file is not in the correct location: {step}"
+    "this_file_is_not_in_the_correct": "This file is not in the correct location: {to}"
   },
   "check_tasks": {
     "the_app_cannot_read_the_result_of": "The app cannot read the result of this task.",
@@ -338,8 +329,6 @@
     "open_setup_to_examine_the_libraries_then": "Open Setup to examine the libraries, then install or repair h2macos.",
     "open_troubleshooting_if_the_problem_continues_safe": "Open Troubleshooting if the problem continues. Safe read-only actions still work.",
     "other_mod_changes_wait_until_this_is": "Other mod changes wait until this is complete or undone.",
-    "problem_mods_error": "Problem: {mods_error}",
-    "problem_records_error": "Problem: {records_error}",
     "push_r_to_check_for_a_new": "Push r to check for a new list. Safe actions still work offline with the saved list.",
     "select_try_to_undo_the_earlier_change": "Select Try to undo the earlier change again on Landing.",
     "the_app_cannot_see_which_mods_are": "The app cannot see which mods are installed.",
@@ -419,7 +408,6 @@
   "copy_library_file": {
     "a_library_copy_already_exists_to": "A library copy already exists: {to}",
     "cannot_finish_to_error": "Cannot finish {to}: {error}",
-    "cannot_make_to_error": "Cannot make {to}: {error}",
     "cannot_write_to_error": "Cannot write {to}: {error}",
     "the_copy_of_the_game_library_is": "The copy of the game library is not correct: {to}"
   },
@@ -438,8 +426,7 @@
     "the_troubleshooting_line_is_incomplete_or_damaged": "The troubleshooting line is incomplete or damaged.",
     "the_troubleshooting_line_is_too_large": "The troubleshooting line is too large.",
     "the_troubleshooting_line_is_too_long": "The troubleshooting line is too long.",
-    "update_h2macmods_to_read_this_troubleshooting_line": "Update h2macmods to read this troubleshooting line (format {label}).",
-    "update_h2macmods_to_read_this_troubleshooting_line_2": "Update h2macmods to read this troubleshooting line (format {format})."
+    "update_h2macmods_to_read_this_troubleshooting_line": "Update h2macmods to read this troubleshooting line (format {label})."
   },
   "delete_mod_copy": {
     "the_app_did_not_make_this_saved": "The app did not make this saved copy: {path}"
@@ -478,7 +465,6 @@
     "changed_and_added_files_are_saved_before": "Changed and added files are saved before the change. Settings in config/ stay in place.",
     "files_kept_in_place_by_a_tested": "Files kept in place by a tested rule:",
     "files_to_save_value": "Files to save ({value}):",
-    "location_folder": "Location: {folder}",
     "saved_copies_go_in_the_h2macmods_folder": "Saved copies go in the h2macmods folder, where h2macos cannot load them.",
     "space_for_the_saved_copy_size": "Space for the saved copy: {size}.",
     "there_are_no_changed_or_added_files": "There are no changed or added files to save."
@@ -833,10 +819,6 @@
     "config_mod_id": "config/{mod_id}/",
     "list_exact_settings_needs_a_mods_root": "list_exact_settings needs a mods root."
   },
-  "list_shareable_logs": {
-    "cannot_read_backup_error": "Cannot read {backup}: {error}",
-    "cannot_read_probe_root_error": "Cannot read {probe_root}: {error}"
-  },
   "load_lists": {
     "the_app_is_opening_the_saved_name": "The app is opening the saved {name}"
   },
@@ -953,7 +935,6 @@
     "not_available": " (not available)"
   },
   "mod_ids": {
-    "cannot_read_folder_error": "Cannot read {folder}: {error}",
     "the_mod_has_a_link_path": "The mod has a link: {path}",
     "the_mod_is_a_link_top": "The mod is a link: {top}",
     "there_is_no_manifest_for_path": "There is no manifest for {path}"
@@ -984,9 +965,6 @@
   "open_change": {
     "the_app_cannot_read_the_steps_of": "The app cannot read the steps of an earlier change. It did not change your mods.",
     "the_app_cannot_tell_if_an_earlier": "The app cannot tell if an earlier change is complete. It did not change your mods."
-  },
-  "open_link": {
-    "cannot_open_address": "Cannot open {address}"
   },
   "open_logs_screen": {
     "the_app_cannot_list_logs_error": "The app cannot list logs. {error}"
@@ -1158,9 +1136,7 @@
     "there_is_nothing_to_change": "There is nothing to change.",
     "these_locations_are_not_on_the_same": "These locations are not on the same disk: {from} and {to}",
     "this_file_is_in_the_plan_more": "This file is in the plan more than one time: {from}",
-    "this_file_is_not_there_from": "This file is not there: {from}",
     "this_file_is_not_there_path": "This file is not there: {path}",
-    "this_file_is_not_there_to": "This file is not there: {to}",
     "this_is_not_a_folder_at": "This is not a folder: {at}"
   },
   "plan_toggle": {
@@ -1182,7 +1158,6 @@
     "hell2modding_is_provided_by_h2macos_it_is_2": "Hell2Modding is provided by h2macos. It is not updated as a mod.",
     "mod_version_from_version_for_comparison_only": "{mod} version {from_version} (for comparison only)",
     "mod_version_to_version": "{mod} version {to_version}",
-    "mod_version_version": "{mod} version {version}",
     "name_needs_attention_before_an_update_status": "{name} needs attention before an update. {status_problem}",
     "plan_update_mod_needs_a_mod": "plan_update_mod needs a mod.",
     "the_installed_version_is_not_confirmed_so": "The installed version is not confirmed, so the app will not treat any Thunderstore version as a match for the old files.",
@@ -1193,7 +1168,6 @@
     "a_selected_log_is_a_link_that": "A selected log is a link that the app will not follow for copying: {id}",
     "a_selected_log_is_missing_id": "A selected log is missing: {id}",
     "cannot_make_a_temporary_log_folder_error": "Cannot make a temporary log folder: {error}",
-    "cannot_read_id_error": "Cannot read {id}: {error}",
     "cannot_write_a_temporary_log_copy_error": "Cannot write a temporary log copy: {error}",
     "close_hades_ii_so_the_newest_log": "Close Hades II so the newest log lines are included.",
     "no_log_files_could_be_copied": "No log files could be copied.",
@@ -1203,8 +1177,6 @@
     "this_zip_is_still_large_select_fewer": "This zip is still large. Select fewer logs or ask for another way to send them."
   },
   "prepare_package": {
-    "cannot_make_folder_error": "Cannot make {folder}: {error}",
-    "cannot_save_new_error": "Cannot save {new}: {error}",
     "the_package_manifest_is_too_large": "The package manifest is too large."
   },
   "private_folder": {
@@ -1354,7 +1326,6 @@
   "read_save_backup": {
     "the_save_backup_has_no_record_path": "The save backup has no record: {path}",
     "the_save_backup_is_damaged_path": "The save backup is damaged: {path}",
-    "the_save_backup_is_damaged_rel": "The save backup is damaged: {rel}",
     "the_save_backup_is_missing_rel": "The save backup is missing {rel}.",
     "the_save_backup_is_not_a_folder": "The save backup is not a folder: {path}"
   },
@@ -1396,27 +1367,16 @@
     "value_remove_the_unchanged_path_line_from": "{value} Remove the unchanged PATH line from shell settings",
     "will_remove": "Will remove:"
   },
-  "remove_download_folder": {
-    "the_app_did_not_make_this_folder_2": "The app did not make this folder: {folder}"
-  },
   "remove_empty_folders": {
     "the_app_kept_limit_because_it_is": "The app kept {limit}, because it is not a folder on this disk."
   },
   "remove_folder": {
-    "the_app_did_not_make_this_folder_4": "The app did not make this folder: {limit}",
     "the_app_kept_at_because_it_is": "The app kept {at}, because it is not a folder on the same disk."
-  },
-  "remove_folder_on_disk": {
-    "cannot_check_item_error": "Cannot check {item}: {error}",
-    "cannot_delete_item_error": "Cannot delete {item}: {error}",
-    "the_app_kept_item_because_it_changed": "The app kept {item}, because it changed."
   },
   "remove_h2macmods": {
     "cannot_remove_path_error": "Cannot remove {path}: {error}"
   },
   "remove_path_line_from_file": {
-    "cannot_read_file_error": "Cannot read {file}: {error}",
-    "cannot_update_file_error": "Cannot update {file}: {error}",
     "the_path_line_is_not_in_file": "The PATH line is not in {file}.",
     "the_path_line_was_edited_the_app": "The PATH line was edited. The app did not change {file}."
   },
@@ -1502,14 +1462,7 @@
     "cannot_open_dev_null_error": "Cannot open /dev/null: {error}"
   },
   "save_h2macos_release": {
-    "a_different_h2macos_release_is_already_saved": "A different h2macos release is already saved for this version.",
-    "cannot_finish_dest_error": "Cannot finish {dest}: {error}",
-    "cannot_finish_meta_error": "Cannot finish {meta}: {error}",
-    "cannot_make_dest_error": "Cannot make {dest}: {error}",
-    "cannot_make_meta_error": "Cannot make {meta}: {error}",
-    "cannot_read_src_error": "Cannot read {src}: {error}",
-    "cannot_write_dest_error": "Cannot write {dest}: {error}",
-    "cannot_write_meta_error": "Cannot write {meta}: {error}"
+    "a_different_h2macos_release_is_already_saved": "A different h2macos release is already saved for this version."
   },
   "save_library_original": {
     "a_different_original_is_already_saved_for": "A different original is already saved for this checksum."
@@ -1524,8 +1477,6 @@
     "the_what_is_older_than_the_saved": "The {what} is older than the saved list. The app kept the saved list."
   },
   "save_mod_copy": {
-    "cannot_open_source_error": "Cannot open {source}: {error}",
-    "cannot_read_source_error": "Cannot read {source}: {error}",
     "the_app_cannot_make_a_unique_folder": "The app cannot make a unique folder for the saved copy.",
     "the_app_cannot_save_a_special_file": "The app cannot save a special file: {name}",
     "the_file_is_not_in_a_mod": "The file is not in a mod folder: {name}",
@@ -1601,25 +1552,17 @@
     "cancel": "Cancel",
     "cancel_is_selected_first": "Cancel is selected first.",
     "canceled_the_app_did_not_update_the": "Canceled. The app did not update the mod.",
-    "cannot_check_at_error": "Cannot check {at}: {error}",
-    "cannot_check_limit_error": "Cannot check {limit}: {error}",
     "cannot_check_path_error": "Cannot check {path}: {error}",
     "cannot_confirm_mods_yet_the_app_is": "Cannot confirm mods yet. The app is matching this start log.",
     "cannot_confirm_that_mods_are_off": "Cannot confirm that mods are off.",
     "cannot_confirm_that_mods_are_on": "Cannot confirm that mods are on.",
     "cannot_delete_path_error": "Cannot delete {path}: {error}",
     "cannot_enable_name_error": "Cannot enable {name}: {error}",
-    "cannot_make_aside_root_error": "Cannot make {aside_root}: {error}",
-    "cannot_make_parent_error": "Cannot make {parent}: {error}",
     "cannot_make_path_error": "Cannot make {path}: {error}",
-    "cannot_open_from_error": "Cannot open {from}: {error}",
     "cannot_open_path_error": "Cannot open {path}: {error}",
-    "cannot_read_from_error": "Cannot read {from}: {error}",
     "cannot_read_path_error": "Cannot read {path}: {error}",
     "cannot_read_path_it_is_not_a": "Cannot read {path}: it is not a file",
-    "cannot_read_root_error": "Cannot read {root}: {error}",
     "cannot_read_the_file_error": "Cannot read the file: {error}",
-    "cannot_save_dest_error": "Cannot save {dest}: {error}",
     "cannot_save_path_error": "Cannot save {path}: {error}",
     "changelog": "changelog",
     "check_your_internet_connection": "Check your internet connection",
@@ -1659,7 +1602,6 @@
     "install_h2macos": "Install h2macos",
     "install_h2macos_before_you_update_it": "Install h2macos before you update it.",
     "installed_mods_and_mod_settings": "Installed mods and mod settings",
-    "location_name": "Location: {name}",
     "location_path": "Location: {path}",
     "matching_files_do_not_prove_that_a": "Matching files do not prove that a save will work with different mods.",
     "mod_download_and_install_from_updates_is": "Mod download and install from Updates is not available in this build.",
@@ -1694,7 +1636,6 @@
     "the_app_cannot_make_a_secure_connection": "The app cannot make a secure connection",
     "the_app_cannot_read_the_compatibility_list": "The app cannot read the compatibility list.",
     "the_app_did_not_make_this_folder": "The app did not make this folder: {path}",
-    "the_app_did_not_make_this_folder_3": "The app did not make this folder: {value}",
     "the_app_kept_item_because_it_is": "The app kept {item}, because it is on a different disk.",
     "the_app_kept_path_because_it_changed": "The app kept {path}, because it changed.",
     "the_check_was_canceled": "The check was canceled.",
@@ -1803,7 +1744,6 @@
     "other_mod_details_stay_available": "Other mod details stay available.",
     "the_app_does_not_know_the_thunderstore": "The app does not know the Thunderstore name for this mod.",
     "the_app_does_not_save_this_text": "The app does not save this text after it closes.",
-    "the_label": "the {label}",
     "thunderstore_will_see_that_you_asked_for": "Thunderstore will see that you asked for the {label} of {mod} version {version}."
   },
   "status_problem": {
@@ -1867,7 +1807,6 @@
     "scan_the_game_files": "Scan the game files?",
     "update_h2macmods": "Update h2macmods?",
     "update_h2macos": "Update h2macos?",
-    "update_label": "Update {label}?",
     "update_name": "Update {name}?",
     "update_the_selected_mods": "Update the selected mods?"
   },
@@ -1881,7 +1820,6 @@
   },
   "troubleshooting_compare_lines": {
     "compare_troubleshooting_line": "Compare troubleshooting line",
-    "field_other_other_this_mac_local_status": "  {field}: other {other} / this Mac {local} [{status}]",
     "local_compatibility_list_number_date": "Local compatibility list: {number} ({date})",
     "matching_items_hidden_matches_hidden": "Matching items hidden: {matches_hidden}",
     "name_other_other_this_mac_local_status": "  {name}: other {other} / this Mac {local} [{status}]",
@@ -1929,7 +1867,6 @@
     "does_not_work_on_mac_unless_you": " (Does not work on Mac unless you include it)",
     "h2macos_is_current_for_this_app_version": "h2macos is current for this app version.",
     "last_check_failed_at_app_when_a": "Last check failed at {app_when}. A failed check does not mean there are no updates.",
-    "last_check_failed_at_h2_when_a": "Last check failed at {h2_when}. A failed check does not mean there are no updates.",
     "last_mod_list_check_failed_at_ts": "Last mod list check failed at {ts_when}. A failed check does not mean there are no updates.",
     "last_mod_list_check_ts_when": "Last mod list check: {ts_when}.",
     "more_data_url": "  More data: {url}",
