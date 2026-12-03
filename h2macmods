@@ -12293,57 +12293,25 @@ sub landing_start_items {
     return @items;
 }
 
+# Start modded and Start unmodded send the request at once. They do not open a question.
 sub ask_to_start_game {
     my ($state, $mode) = @_;
-    ask($state,
-        plan => sub {
-            my $plan = current_start_plan($state, $mode);
-            if ($plan->{block}) {
-                if ($plan->{needs_h2macos} && @{ $plan->{alternatives} || [] }) {
-                    # Keep the plan so the confirm text can list alternatives; run will not start.
-                    return $plan;
-                }
-                die join(' ', @{ $plan->{errors} || [phrase('ask_to_start_game.the_app_cannot_start_the_game')] }) . "\n";
-            }
-            return $plan;
-        },
-        question => sub {
-            my ($plan) = @_;
-            if ($plan->{block} && $plan->{needs_h2macos}) {
-                return {
-                    title => phrase('title.h2macos_is_required_for_a_modded_start'),
-                    action => phrase('ask_to_start_game.open_setup'),
-                    text => [ @{ $plan->{errors} || [] } ],
-                };
-            }
-            my $title = $mode eq 'modded' ? phrase('ask_to_start_game.start_hades_ii_modded') : phrase('ask_to_start_game.start_hades_ii_unmodded');
-            my $action = $mode eq 'modded' ? phrase('home.modded') : phrase('home.unmodded');
-            return {
-                title => $title,
-                action => $action,
-                text => [ @{ $plan->{warnings} } ],
-            };
-        },
-        run => sub {
-            my ($plan) = @_;
-            if ($plan->{block} && $plan->{needs_h2macos}) {
-                go_to($state, 'setup');
-                $state->{message} = phrase('ask_to_start_game.open_install_or_repair_for_h2macos_or');
-                return;
-            }
-            my $ok = eval { request_steam_start($plan->{command}); 1 };
-            if (!$ok) {
-                $state->{message} = clean($@);
-                return;
-            }
-            eval { record_game_start($state->{data_root}, $mode) };
-            $state->{prior_steam_request} = 1;
-            $state->{requested_start_mode} = $mode;
-            $state->{message} = phrase('ask_to_start_game.the_start_request_was_sent_to_steam');
-            start_follow_game_wait($state, mode => $mode, sent_at => time);
-        },
-        canceled => phrase('ask_to_start_game.canceled_the_app_did_not_send_a'),
-    );
+    my $plan = eval { current_start_plan($state, $mode) };
+    if (!$plan || $plan->{block}) {
+        my $errors = $plan ? $plan->{errors} : [];
+        $state->{message} = join(' ', @$errors) || phrase('ask_to_start_game.the_app_cannot_start_the_game');
+        return;
+    }
+    my $ok = eval { request_steam_start($plan->{command}); 1 };
+    if (!$ok) {
+        $state->{message} = clean($@);
+        return;
+    }
+    eval { record_game_start($state->{data_root}, $mode) };
+    $state->{prior_steam_request} = 1;
+    $state->{requested_start_mode} = $mode;
+    $state->{message} = phrase('ask_to_start_game.the_start_request_was_sent_to_steam');
+    start_follow_game_wait($state, mode => $mode, sent_at => time);
 }
 
 # START-08/09 wait after a request. Stopping cancels only the wait, not Steam.

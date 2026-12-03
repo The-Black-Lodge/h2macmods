@@ -112,11 +112,6 @@
     "the_app_will_read_the_files_in": "The app will read the files in this location."
   },
   "ask_to_start_game": {
-    "canceled_the_app_did_not_send_a": "Canceled. The app did not send a start request.",
-    "open_install_or_repair_for_h2macos_or": "Open Install or Repair for h2macos, or start unmodded from Landing.",
-    "open_setup": "Open Setup",
-    "start_hades_ii_modded": "Start Hades II modded?",
-    "start_hades_ii_unmodded": "Start Hades II unmodded?",
     "the_app_cannot_start_the_game": "The app cannot start the game.",
     "the_start_request_was_sent_to_steam": "The start request was sent to Steam. The app does not know if the game opened."
   },
@@ -707,7 +702,6 @@
     "delete_this_save_backup": "Delete this save backup?",
     "delete_this_save_backup_for_sure": "Delete this save backup for sure?",
     "delete_this_saved_copy": "Delete this saved copy?",
-    "h2macos_is_required_for_a_modded_start": "h2macos is required for a modded start",
     "install_h2macos": "Install h2macos?",
     "install_name": "Install {name}?",
     "load_label_from_thunderstore": "Load {label} from Thunderstore?",

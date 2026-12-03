@@ -162,18 +162,10 @@ $state->{libraries} = libs(state => 'unknown', status => 'cannot tell', reason =
 ok(!$ids{modded}, 'Home hides Start modded when the libraries are not safe');
 $state->{libraries} = libs();
 %ids = map { $_->{id} => $_ } main::menu_items($state);
+unlink $opened if -e $opened;
 $ids{modded}{run}->();
-ok($state->{dialog} || (main::screen($state) || {})->{name} =~ /start/, 'opens start confirm or screen');
-if ($state->{dialog}) {
-    is($state->{dialog}{choice}, 'cancel', 'Cancel selected first');
-}
-# The start question shows the plan warnings only. It does not show the Steam command or other explanations.
-if ($state->{dialog}) {
-    is_deeply($state->{dialog}{text}, [ grep { $_ ne '' } @{ $state->{dialog}{current_plan}{warnings} } ],
-        'the body text is the plan warnings only');
-    unlike(join("\n", @{ $state->{dialog}{text} }), qr/^The app will send/m, 'the body text does not show the Steam command');
-    like(join("\n", @{ $state->{dialog}{text} }), qr/custom launch arguments, cancel/, 'the Steam arguments warning still shows');
-}
+ok(!$state->{dialog}, 'Start modded does not open a question');
+like(read_file($opened), qr{steam://rungameid/1145350}, 'Start modded sends the request at once');
 
 done_testing();
 

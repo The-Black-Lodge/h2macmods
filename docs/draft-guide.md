@@ -123,17 +123,16 @@ If macOS shows **Possible malware, Paste blocked** for a command from the offici
 Home shows **Start modded** only when that start is allowed. After setup, the app checks the two library files when it finds the game.
 
 1. Close Hades II if it is already open. Finish or undo incomplete mod changes.
-2. On Landing, select **Start modded**. Cancel is selected first.
-3. h2macos must be installed. If it is missing or needs repair, use Setup. The app does not select an unmodded start for you.
-4. Read every warning together.
-5. The app sends `open "steam://rungameid/1145350"`. If Steam asks about custom arguments, cancel in Steam.
+2. On Landing, select **Start modded**. The app sends the request at once. It does not ask first.
+3. h2macos must be installed. If it is missing or needs repair, Start modded is not shown. Use Setup.
+4. The app sends `open "steam://rungameid/1145350"`.
 
 ### Start unmodded
 
 Home shows **Start unmodded** beside **Start modded** only when that start is allowed.
 
 1. The library must be the right original, or a known h2macos with the right `.orig.dylib`. If not, use the Steam file check.
-2. On Landing, select **Start unmodded**. Cancel is selected first.
+2. On Landing, select **Start unmodded**. The app sends the request at once. It does not ask first.
 3. Incomplete mod changes do not block a safe unmodded start.
 4. With h2macos installed, the app sends `open "steam://run/1145350//--rom_enabled%20false/"`. Mods are off for this session. h2macos still loads.
 5. Without h2macos, the app uses the same command as a modded start.
