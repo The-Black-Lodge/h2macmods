@@ -29,12 +29,12 @@ for my $name (qw(HOME TMPDIR H2_MOD_ROOT)) {
     local $ENV{$name} = $name eq 'HOME' ? $real_home : $name eq 'TMPDIR' ? $outside : "$root/escape";
     ok(!eval { load_app(); 1 }, "a bad $name stops the test");
     like($@, qr/Unsafe test path/, '...with the right error');
-    ok(!main->can('fetch_packages'), '...before the app loads');
+    ok(!main->can('read_packages'), '...before the app loads');
 }
 is_deeply(tree($outside), {}, '...and before any file changes');
 
 load_app();
-ok(main->can('fetch_packages'), 'the app loads with safe paths');
+ok(main->can('read_packages'), 'the app loads with safe paths');
 
 # Once it's loaded, the app's own file changes are checked too.
 write_file("$root/mods/plugins/A-Mod/main.lua", 'mod');

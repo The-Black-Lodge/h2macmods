@@ -22,7 +22,7 @@ sub libs {
         status => 'intact', state => 'installed', can_change => 1,
         h2macos_version => '0.1.0',
         active => { kind => 'known_h2macos', version => '0.1.0' },
-        orig => { kind => 'right_original' },
+        orig => { kind => 'original' },
     };
 }
 

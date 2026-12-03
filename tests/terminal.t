@@ -66,6 +66,18 @@ sub wait_for {
     return $out =~ $pattern ? $out : undef;
 }
 
+# Waits until the mod has the given status. A change runs in the background.
+# It keeps reading the screen, so the app never waits to draw.
+sub wait_mod {
+    my ($app, $name, $status) = @_;
+    my $end = time + 10;
+    until ((main::inspect_mods("$root/mods")->{$name} // '') eq $status) {
+        return 0 if time > $end;
+        drain($app, 0.05);
+    }
+    return 1;
+}
+
 sub resize {
     my ($app, $rows, $columns) = @_;
     $app->{out} = '';
@@ -130,9 +142,6 @@ sub open_browse {
 }
 
 File::Path::make_path("$root/home/Library/Application Support", "$root/home/Library/Caches");
-# Mark setup complete, like a normal open.
-main::private_folder("$root/home/Library/Application Support/h2macmods");
-main::set_setup_complete("$root/home/Library/Application Support/h2macmods", 1);
 my $app = start(24, 100);
 ok(open_browse($app), 'the first screen opens, then the list');
 isnt(settings($app->{pty}), $app->{before}, 'the app changes the terminal settings');
@@ -156,7 +165,7 @@ press($app, "  ");
 ok(wait_for($app, qr/Disable A-First/), 'Space asks before disabling a mod that others need');
 drain($app);
 press($app, " \r");
-ok(wait_for($app, qr/Canceled\. The app did not disable any mods/), 'Cancel is selected first, and Space does nothing');
+ok(wait_for($app, qr/Esc or q: back/), 'Cancel is selected first, and Space does nothing');
 is(main::inspect_mods("$root/mods")->{'A-First'}, 'on', '...so the mod is still on');
 press($app, "\cC\e[C\r");
 ok(wait_for($app, qr/Close h2macmods\?.*\xe2\x86\x92 Cancel/s), 'Ctrl-C asks first, and ignores keys sent with it');
@@ -207,16 +216,16 @@ ok(wait_for($app, qr/\xe2\x86\x92 Disable/), 'keys sent together can select a bu
 select undef, undef, undef, 0.1;
 press($app, "\r") , select(undef, undef, undef, 0.05) for 1 .. 5;
 is(main::inspect_mods("$root/mods")->{'A-First'}, 'on', '...but Enter does nothing if it is sent or repeated quickly');
-press($app, '?');
-ok(wait_for($app, qr/Keyboard help.*Use the selected button/s), '? opens help for the question');
-press($app, '?');
-ok(wait_for($app, qr/Disable A-First.*\xe2\x86\x92 Cancel/s), '...then goes back to it with Cancel selected');
+$app->{out} = '';
+press($app, '?a');
+drain($app);
+unlike($app->{out}, qr/Keyboard help|Activity/, 'the keys ? and a do nothing');
 press($app, "\e[C");
 ok(wait_for($app, qr/\xe2\x86\x92 Disable/), 'select Disable again');
 select undef, undef, undef, 0.5;
 press($app, "\r");
-ok(wait_for($app, qr/Disabled A-First/), 'Enter on its own, after a wait, confirms');
-is(main::inspect_mods("$root/mods")->{'B-Second'}, 'off', '...and makes the whole change');
+ok(wait_mod($app, 'A-First', 'off'), 'Enter on its own, after a wait, confirms');
+ok(wait_mod($app, 'B-Second', 'off'), '...and makes the whole change');
 press($app, 'q');
 wait_for($app, qr/manage mods/);
 press($app, 'q');
@@ -246,7 +255,7 @@ like($card, qr/Cancel/, '...with a Cancel button');
 press($app, 'qqqq');
 is(finish($app), 0, 'the click test closes');
 
-$app = start(6, 100);
+$app = start(5, 100);
 my $short = open_browse($app);
 ok($short, 'a short list opens');
 unlike($short, qr/Third/, 'the last mod starts off the page');
@@ -275,8 +284,8 @@ select undef, undef, undef, 0.6;
 is(main::inspect_mods("$root/mods")->{'A-First'}, $before, 'two fast clicks do not confirm');
 select undef, undef, undef, 0.5;
 press($app, $click);
-ok(wait_for($app, qr/(?:Enabled|Disabled) A-First/), 'one click after a wait confirms once');
-isnt(main::inspect_mods("$root/mods")->{'A-First'}, $before, '...and the mod changes one time');
+ok(wait_mod($app, 'A-First', $before eq 'on' ? 'off' : 'on'), 'one click after a wait confirms once');
+ok(wait_for($app, qr/Esc or q: back/), '...and the question closes');
 press($app, 'q');
 press($app, 'q');
 press($app, 'q');
@@ -299,8 +308,8 @@ press($app, sprintf("\e[<35;%d;%dM", $mark_x - 3, $mark_y));
 press($app, sprintf("\e[<35;%d;%dM", $mark_x, $mark_y));
 select undef, undef, undef, 0.05;
 press($app, $click);
-ok(wait_for($app, qr/(?:Enabled|Disabled) A-First/), 'a click right after the pointer moved still confirms');
-isnt(main::inspect_mods("$root/mods")->{'A-First'}, $before, '...and the mod changes');
+ok(wait_mod($app, 'A-First', $before eq 'on' ? 'off' : 'on'), 'a click right after the pointer moved still confirms');
+ok(wait_for($app, qr/Esc or q: back/), '...and the question closes');
 press($app, 'q');
 press($app, 'q');
 press($app, 'q');
@@ -309,14 +318,14 @@ is(finish($app), 0, 'the pointer movement test closes');
 $app = start(24, 100);
 open_browse($app);
 press($app, '/');
-ok(wait_for($app, qr/Text:/), 'search opens a text field');
+ok(wait_for($app, qr/Search:/), 'search opens a text field');
 press($app, 'q');
-ok(wait_for($app, qr/Text: q/), 'q types the letter q');
+ok(wait_for($app, qr/Search: q/), 'q types the letter q');
 $app->{out} = '';
 press($app, "\e");
 my $closed = wait_for($app, qr/Esc or q: back/);
 ok($closed, 'Esc closes the text field');
-unlike($closed, qr/Text:/, 'Esc does not type a letter');
+unlike($closed, qr/Search:/, 'Esc does not type a letter');
 press($app, 'q');
 press($app, 'q');
 press($app, 'q');

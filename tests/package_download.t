@@ -136,7 +136,7 @@ ok(!eval { main::install_downloaded_packages(state => $bad_state, plan => $bad);
 is(read_file("$home/curl-log"), $before, '...before any download starts');
 ok(!-e "$bad_mods/plugins/A-Top", '...and no mod folder is made');
 
-# The screen path uses the same download. Cancel stays first, then Confirm runs it.
+# The screen path uses the same download. Install is selected first, and Confirm runs it.
 my $ui_mods = "$root/mods-ui";
 make_folder($ui_mods);
 my $ui = main::new_state(root => $ui_mods, data_root => $data, cache_root => "$home/cache");
@@ -144,8 +144,7 @@ $ui->{all} = main::prepare_rows(\@packages);
 $ui->{mods} = {};
 $ui->{records} = {};
 main::ask_to_install_mod($ui, 'B-Need');
-is($ui->{dialog}{choice}, 'cancel', 'Cancel is selected first');
-$ui->{dialog}{choice} = 'confirm';
+is($ui->{dialog}{choice}, 'confirm', 'Install is selected first');
 $ui->{deliberate} = 1;
 main::handle_action($ui, 'enter', 20);
 ok(!$ui->{dialog}, 'Confirm starts the download');
@@ -156,7 +155,6 @@ until (!@{ $ui->{tasks} }) {
     select undef, undef, undef, 0.05;
 }
 ok(!@{ $ui->{tasks} }, 'the download task ends');
-is($ui->{message}, 'Installed the mod and the mods it needs.', '...and reports the install');
 ok(-f "$ui_mods/plugins/B-Need/main.lua", '...and the mod is on disk');
 
 # An update can also save the old zip. That zip is not installed.

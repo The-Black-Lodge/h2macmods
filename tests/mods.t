@@ -30,12 +30,12 @@ my @packages = (
     package_data('Cat-More_Elemental', has_nsfw_content => JSON::PP::true),
 );
 write_file($json, JSON::PP->new->utf8->encode(\@packages));
-my $fetched = main::fetch_packages();
+my $fetched = (main::read_packages(main::fetch_list('thunderstore')))[0];
 is(scalar @$fetched, 5, 'reads the list from curl');
 write_file($json, '{"not": "a list"}');
-ok(!eval { main::fetch_packages(); 1 }, 'a list that is not valid stops with an error');
+ok(!eval { main::read_packages(main::fetch_list('thunderstore')); 1 }, 'a list that is not valid stops with an error');
 
-my $rows = main::make_rows($fetched, { 'Bob-eclair' => 'off' });
+my $rows = main::visible_rows(main::prepare_rows($fetched), { 'Bob-eclair' => 'off' });
 is_deeply([sort map { $_->{package}{full_name} } @$rows], [sort 'Zed-Zoo_Mod', 'Amy-Élan', 'Bob-eclair', 'Bob-MoreDuosMod'],
     'hides deprecated and NSFW mods unless they are installed');
 

@@ -24,7 +24,7 @@ sub libs {
         status => 'intact', state => 'installed', can_change => 1,
         h2macos_version => '0.1.0',
         active => { kind => 'known_h2macos', version => '0.1.0' },
-        orig => { kind => 'right_original' },
+        orig => { kind => 'original' },
         %extra,
     };
 }
@@ -89,7 +89,7 @@ ok(!$plan->{block}, q{unmodded needs no library check});
 is($plan->{command}, 'steam://run/1145350//--rom_enabled%20false/',
     q{...and without a check, unmodded turns the loader off, because it can be there});
 $plan = main::plan_start_game(mode => q{unmodded}, data_root => $data,
-    libraries => libs(state => 'not_installed', h2macos_version => undef, active => { kind => 'right_original' }));
+    libraries => libs(state => 'not_installed', h2macos_version => undef, active => { kind => 'original' }));
 is($plan->{command}, 'steam://rungameid/1145350', q{only the original library gives the plain unmodded start});
 $plan = main::plan_start_game(mode => q{unmodded}, data_root => $data, present => 1);
 is($plan->{command}, 'steam://run/1145350//--rom_enabled%20false/', q{a present loader gives the loader-off start});
@@ -101,7 +101,7 @@ ok(!$plan->{block}, q{modded can start when Hell2Pomegranate is present, without
 # h2macos missing: modded offers alternatives, never auto-selects unmodded
 $plan = main::plan_start_game(
     mode => 'modded',
-    libraries => libs(state => 'not_installed', h2macos_version => undef, active => { kind => 'right_original' }),
+    libraries => libs(state => 'not_installed', h2macos_version => undef, active => { kind => 'original' }),
     data_root => $data,
 );
 ok($plan->{needs_h2macos}, 'modded notes missing h2macos');

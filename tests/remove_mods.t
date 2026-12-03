@@ -2,12 +2,16 @@
 use strict;
 use warnings;
 use Test::More;
+use Time::HiRes ();
 use SafeTest qw(setup load_app make_command make_mod package_data write_file make_folder read_file);
 
 my $root = setup();
 my $mods = "$root/mods";
 my $data = "$root/home/data";
-load_app(pgrep => make_command('pgrep', 'exit 1;'));
+load_app(
+    pgrep => make_command('pgrep', 'exit 1;'),
+    df    => make_command('df', 'print "Disk 1 2 3 4 5\nx 1000 10 100000000 5% /\n";'),
+);
 {
     no warnings qw(redefine once);
     *main::game_running = sub { return -e "$root/home/game-open" };
@@ -169,5 +173,52 @@ ok($rm && $rm->{run}, 'the card of an installed mod offers Uninstall');
 $rm->{run}->();
 ok($state->{dialog}, 'asks before removing');
 is($state->{dialog}{choice}, 'cancel', 'Cancel selected first');
+is_deeply([map { $_->{id} } main::dialog_buttons($state->{dialog})], [qw(cancel remove_mod)],
+    'a mod that no other mod needs has Cancel and Remove Mod');
+is_deeply($state->{dialog}{text}, [], '...and no other text');
+main::cancel_dialog($state);
+
+# ---- The question when other mods need this mod ----
+sub fresh_remove {
+    main::remove_folder($root, $_) for grep { -e } $mods, $data;
+    make_folder($mods);
+    make_mod($mods, 'A-Base');
+    make_mod($mods, 'B-Uses', 'A-Base-1.0.0');
+    make_mod("$mods/disabled", 'C-OffUses', 'A-Base-1.0.0');
+    make_mod($mods, 'D-Alone');
+    $state = main::new_state(root => $mods, data_root => $data, cache_root => "$root/home/cache");
+    main::check_mods($state);
+    main::ask_to_remove_mod($state, 'A-Base');
+}
+sub wait_tasks {
+    my $end = Time::HiRes::time() + 15;
+    while (@{ $state->{tasks} } && Time::HiRes::time() < $end) { main::check_tasks($state->{tasks}); Time::HiRes::sleep(0.01) }
+}
+sub use_button { my ($id) = @_; $state->{deliberate} = 1; main::use_dialog_button($state, $id); wait_tasks() }
+
+fresh_remove();
+is_deeply([map { $_->{id} } main::dialog_buttons($state->{dialog})], [qw(cancel remove_mod remove_all)],
+    'the buttons are Cancel, Remove Mod, and Remove All');
+is_deeply([map { $_->{label} } main::dialog_buttons($state->{dialog})], ['Cancel', 'Remove Mod', 'Remove All'], '...with these names');
+is($state->{dialog}{choice}, 'cancel', '...and Cancel is selected first');
+is_deeply($state->{dialog}{text}, [
+    'Removing this mod will disable the following mods:',
+    '- B-Uses', '- C-OffUses', '',
+    'If you want to also remove these, select Remove All.',
+], 'the text lists only the mods that need it');
+
+use_button('remove_mod');
+my $after = main::inspect_mods($mods);
+ok(!$after->{'A-Base'}, 'Remove Mod removes the mod');
+is($after->{'B-Uses'}, 'off', '...disables an enabled mod that needs it');
+is($after->{'C-OffUses'}, 'off', '...keeps a disabled mod that needs it');
+is($after->{'D-Alone'}, 'on', '...and does not change other mods');
+ok(!$state->{dialog}, '...and shows no message');
+
+fresh_remove();
+use_button('remove_all');
+$after = main::inspect_mods($mods);
+ok(!$after->{'A-Base'} && !$after->{'B-Uses'} && !$after->{'C-OffUses'}, 'Remove All removes the mod and the mods that need it');
+is($after->{'D-Alone'}, 'on', '...and does not change other mods');
 
 done_testing();

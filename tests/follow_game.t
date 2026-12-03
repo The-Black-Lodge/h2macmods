@@ -81,7 +81,7 @@ $match = main::match_game_session(
     process => { pid => 1, start_time => 1, path => '/Games/Hades II.app' },
     expected_path => '/Games/Hades II.app',
     requested_mode => 'unmodded',
-    libraries => { state => 'not_installed', active => { kind => 'right_original' } },
+    libraries => { state => 'not_installed', active => { kind => 'original' } },
 );
 like($match->{message}, qr/Hell2Pomegranate is not installed/i,
     'unmodded with confirmed original can say Hell2Pomegranate is not installed');
@@ -95,13 +95,6 @@ my $session = main::observe_game_session(
 ok($session->{quick_exit}, 'marks a quick exit');
 unlike($session->{message} || '', qr/crash/i, '...without calling it a crash');
 
-# Wait plan: after 60s suggests Steam check; stop does not cancel Steam
-my $wait = main::plan_start_wait(sent_at => 1000, now => 1000);
-ok(!$wait->{suggest_steam_check}, 'no Steam check suggestion immediately');
-$wait = main::plan_start_wait(sent_at => 1000, now => 1061);
-ok($wait->{suggest_steam_check}, 'after one minute suggests Steam check');
-ok($wait->{can_stop}, 'user can stop the wait');
-
 # New request asks to close earlier Steam message
 my $again = main::plan_start_game(
     mode => 'modded',
@@ -109,7 +102,7 @@ my $again = main::plan_start_game(
         status => 'intact', state => 'installed', can_change => 1,
         h2macos_version => '0.1.0',
         active => { kind => 'known_h2macos', version => '0.1.0' },
-        orig => { kind => 'right_original' },
+        orig => { kind => 'original' },
     },
     data_root => $data,
     prior_request_open => 1,
@@ -118,13 +111,8 @@ ok($again->{block}, 'blocks a new request while an earlier Steam message may be 
 like(join(' ', @{ $again->{errors} || [] }), qr/Steam message|earlier/i,
     '...and explains that the earlier message must be closed');
 
-# UI-12: game open shown; changes blocked
+# The app knows when the game is open.
 write_file("$home/game-open", '');
-my $ui = main::new_state(root => "$root/mods", data_root => $data, cache_root => "$home/cache");
-$ui->{game_session} = { open => 1, message => 'Mod support is on.' };
-$ui->{screens} = [{ name => 'landing' }];
-my ($banner) = main::game_session_banner($ui);
-like($banner->{text}, qr/Hades II is open/, 'the game-open line says the game is open');
 ok(main::game_running(), 'game_running is true while the marker exists');
 unlink "$home/game-open";
 
@@ -134,7 +122,7 @@ unlink "$home/game-open";
         status => 'intact', state => 'installed', can_change => 1,
         h2macos_version => '0.1.0',
         active => { kind => 'known_h2macos', version => '0.1.0' },
-        orig => { kind => 'right_original' },
+        orig => { kind => 'original' },
     };
     my $watch = main::new_state(root => "$root/mods", data_root => $data, cache_root => "$home/cache");
     $watch->{libraries} = $libs;

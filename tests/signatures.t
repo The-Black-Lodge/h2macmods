@@ -2,7 +2,6 @@
 use strict;
 use warnings;
 use Test::More;
-use Digest::SHA ();
 use File::Path ();
 use JSON::PP ();
 use SafeTest qw(setup load_app make_command read_file write_file guard_path tree);
@@ -209,19 +208,20 @@ for my $test (
 {
     no warnings 'once';
     # Speed up age checks in this section only.
-    $main::LISTS{app}{old} = 1;
+    $main::LISTS{tested}{old} = 1;
 }
 my $state = main::new_state(data_root => $data, cache_root => "$home/cache");
-sub save { my ($list) = @_; my $bytes = signed($list); my (undef, $number) = main::read_release_data($bytes, 'h2macmods'); return eval { main::save_list($state, 'app', $bytes, $number, 5); 1 } ? 'saved' : $@ }
-is(save(list(number => 5)), 'saved', 'saves the first data');
-like(save(list(number => 4)), qr/older/, 'rejects older data, even with a good signature');
-like(save(list(number => 5, date => '2027-01-01')), qr/changed, but its number did not/, '...and changed data with the same number');
-is(save(list(number => 6, releases => [release('0.1.0', bad => 'It can lose mods.')])), 'saved', 'newer data can mark a release as bad');
-my $saved = main::load_saved_list($state, 'app');
+sub save { my ($list) = @_; my $bytes = signed($list); my (undef, $number) = main::read_release_data($bytes, 'hell2pomegranate'); return eval { main::save_list($state, 'tested', $bytes, $number, 5); 1 } ? 'saved' : $@ }
+sub loader_list { my (%extra) = @_; return { %$loader, %extra } }
+is(save(loader_list(number => 5)), 'saved', 'saves the first data');
+like(save(loader_list(number => 4)), qr/older/, 'rejects older data, even with a good signature');
+like(save(loader_list(number => 5, date => '2027-01-01')), qr/changed, but its number did not/, '...and changed data with the same number');
+is(save(loader_list(number => 6, releases => [{ %{ $loader->{releases}[0] }, bad => 'It can lose mods.' }])), 'saved', 'newer data can mark a release as bad');
+my $saved = main::load_saved_list($state, 'tested');
 is($saved->{data}{releases}[0]{bad}, 'It can lose mods.', 'saved data loads');
 {
     local @main::RELEASE_KEYS = ($public{backup});
-    ok(!main::load_saved_list($state, 'app'), '...but its signature is checked each time');
+    ok(!main::load_saved_list($state, 'tested'), '...but its signature is checked each time');
 }
 
 # ---- Version order ----
@@ -236,46 +236,6 @@ for my $x (0 .. $#order) {
 is_deeply(\@wrong, [], 'versions are in SemVer order');
 ok(!main::parse_version($_), 'not a version: ' . ($_ =~ s/\n/ /r)) for '', '1', '1.2', '1.2.3.4', '1.2.3-', '1.2.3-a..b', '1.2.3-01', '01.2.3',
     '1.2.3+1', "1.2.3\n", '1.2.1234567890', '1.2.3-' . 'a' x 100;
-is(main::release_type($main::APP_VERSION), '', 'a copy from the repository is not a release');
-
-# ---- What to offer ----
-sub offer {
-    my ($installed, $app, @versions) = @_;
-    my $found = main::release_to_offer({ releases => [map { ref ? $_ : release($_) } @versions] }, $installed, $app);
-    return $found ? $found->{version} : 'none';
-}
-my @all = qw(0.1.0-test.1 0.1.0-test.2 0.1.0 0.2.0-test.1);
-my $bad_release = release('0.3.0', bad => 'A problem');
-is(offer('0.1.0', '0.1.0', @all), 'none', 'a final build never offers a test build');
-is(offer(undef, '0.1.0', @all), '0.1.0', '...even if nothing is installed');
-is(offer('0.1.0-test.1', '0.1.0', @all), '0.1.0', '...or if a test build of h2macos is');
-is(offer(undef, '0.1.0', '0.1.0-test.1'), 'none', '...or if there is nothing else');
-is(offer(undef, '0.1.0-dev', '0.1.0-test.1'), 'none', 'neither does a copy from the repository');
-is(offer('0.1.0-test.1', '0.1.0-test.1', @all[0, 1]), '0.1.0-test.2', 'a test build offers a newer test build');
-is(offer('0.1.0-test.2', '0.1.0-test.2', @all[0 .. 2]), '0.1.0', '...or the final release');
-is(offer('0.1.0', '0.1.0-test.1', @all), '0.2.0-test.1', '...for either project');
-is(offer('0.2.0', '0.1.0', @all), 'none', 'an older version is never offered');
-is(offer('0.1.0', '0.1.0', '0.1.0'), 'none', 'neither is the same one');
-is(offer('0.1.0', '0.1.0', '0.1.0', '0.2.0', $bad_release), '0.2.0', 'a bad release is never offered');
-is(offer('0.3.0', '0.3.0', '0.2.0', $bad_release), 'none', '...and nothing goes back to an older version automatically');
-is(main::release_problem({ releases => [$bad_release] }, '0.3.0'), 'A problem', 'users of a bad release can be warned');
-is(main::release_problem({ releases => [$bad_release] }, '0.2.0'), undef, '...but not users of other versions');
-
-# ---- Downloaded files ----
-my $file = write_file("$home/file", '0123456789');
-my $right = release('0.1.0', size => 10, sha256 => Digest::SHA::sha256_hex('0123456789'));
-ok(main::check_release_file($file, $right), 'the right file is accepted');
-symlink $file, "$home/link" or die $!;
-for my $test (['different contents', write_file("$home/other", '0123456780')], ['a different size', write_file("$home/long", '01234567890')],
-    ['a link', "$home/link"], ['a folder', $home], ['nothing', "$home/missing"]) {
-    ok(!eval { main::check_release_file($test->[1], $right); 1 }, "rejects $test->[0]");
-}
-
-# ---- The screen ----
-for my $version ('0.1.0-test.3', '0.1.0', '0.1.0-dev') {
-    local $main::APP_VERSION = $version;
-    my ($line) = grep { $_->{id} eq 'version' } main::menu_items(main::new_state(data_root => $data, cache_root => "$home/cache", screens => [{ name => 'help' }]));
-    is($line->{text}, "h2macmods $version" . ($version =~ /test/ ? ' (TEST BUILD)' : ''), "shows the version: $version");
-}
+is(main::release_type(do { no warnings "once"; $main::APP_VERSION }), '', 'a copy from the repository is not a release');
 
 done_testing();

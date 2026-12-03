@@ -14,6 +14,14 @@ load_app(
     curl  => make_command('curl', 'open my $f, ">>", "$ENV{HOME}/requests"; print {$f} "@ARGV\n"; exit 22;'),
 );
 
+# Counts background tasks, such as recording the files of mods.
+my $started = 0;
+{
+    no warnings 'redefine';
+    my $real = \&main::start_work;
+    *main::start_work = sub { $started++; return $real->(@_) };
+}
+
 my $state;
 sub new_app { $state = main::new_state(root => $mods, data_root => $data, cache_root => "$root/home/cache") }
 sub finish {
@@ -23,7 +31,7 @@ sub finish {
 sub check { my $ok = main::check_mods($state); finish(); return $ok }
 sub record { return $state->{records}{ $_[0] } }
 sub manifest { my ($folder, $version, @needs) = @_; write_file("$folder/manifest.json", JSON::PP->new->utf8->encode({ name => 'x', version_number => $version, dependencies => \@needs })) }
-sub row { my ($name) = @_; my ($row) = grep { $_->{package}{full_name} eq $name } @{ $state->{lists}{installed}{rows} }; return $row }
+sub row { my ($name) = @_; my ($row) = grep { $_->{package}{full_name} eq $name } @{ $state->{lists}{browse}{rows} }; return $row }
 sub list { my (@packages) = @_; $state->{info}{thunderstore}{checked} = time; $state->{all} = main::prepare_rows(\@packages); main::update_lists($state) }
 # Runs some code, and checks that no mod file changed.
 sub same_files { my ($name, $code) = @_; my $before = tree($mods); $code->(); is_deeply(tree($mods), $before, "$name: no mod files changed") }
@@ -54,9 +62,10 @@ ok(!grep({ m{mods\.json|h2macmods} } keys %{ tree($mods) }), '...and not in the 
 
 my $saved = read_file("$data/mods.json");
 new_app();
+$started = 0;
 check();
 is(read_file("$data/mods.json"), $saved, 'another check changes nothing');
-is($state->{activity}[0], undef, '...and the files are not checked again');
+is($started, 0, '...and the files are not checked again');
 
 # Many mods only have a plugins folder.
 for my $place ('', '/disabled') {
@@ -86,7 +95,6 @@ list(package_data('A-On', version => '2.0.0'));
 is(row('A-On')->{version}, '2.0.0', 'mods on Thunderstore use its data');
 my $local = row('B-Off');
 is_deeply([@$local{qw(name author version local off)}], ['Off', 'B', '1.0.0', 1, 1], 'a mod that is not on Thunderstore is in the list');
-ok((grep { $_->{package}{full_name} eq 'B-Off' } @{ $state->{lists}{browse}{rows} }), '...and in Browse mods');
 list(package_data('A-On', version => '1.0.0'));
 $state->{info}{thunderstore}{checked} = undef;
 
@@ -107,8 +115,8 @@ for my $test (
 make_mod($mods, 'C-New');
 manifest("$mods/plugins/C-New", '0.5.0');
 my %paths = main::mod_paths($mods, 'C-New', 'on');
-my $new = main::installed_record(version => '1.2.2', needs => ['A-On-1.0.0'], chosen => 0, manifest => '0.5.0',
-    package => { version_number => '1.2.2' }, mod_id => 'C-New', files => main::hash_files(\%paths));
+my $new = { source => 'thunderstore', confirmed => 1, version => '1.2.2', needs => ['A-On-1.0.0'], chosen => 0, manifest => '0.5.0',
+    package => { version_number => '1.2.2' }, mod_id => 'C-New', files => main::hash_files(\%paths) };
 ok(main::save_mod_records($state, { %{ $state->{records} }, 'C-New' => $new }), 'saves the record of an installed mod');
 same_files('installed mod', sub { check() });
 is_deeply(record('C-New'), $new, "a wrong version in the installed manifest doesn't change the record");
@@ -131,10 +139,7 @@ rename "$mods/plugins_data/C-New", "$root/home/data-C" or die $!;
 write_file("$mods/config/C-New.cfg", 'keep');
 same_files('a removed mod', sub { check() });
 is_deeply(record('C-New'), { %$new, removed => 'outside' }, 'a removed mod keeps its record');
-is(row('C-New')->{status}, 'removed', '...and is shown as removed');
-ok(!row('C-New')->{installed} && row('C-New')->{mark} eq '-', '...not as installed');
-main::handle_action({ %$state, screens => [{ name => 'landing' }, { name => 'installed' }] }, 'toggle', 20);
-like(join(' ', map { $_->{text} } main::menu_items({ %$state, screens => [{ name => 'mods' }] })), qr/Installed mods \(2\)/, '...and not counted');
+ok(!row('C-New')->{installed}, '...but is not shown as installed');
 rename "$root/home/plugins-C", "$mods/plugins/C-New" or die $!;
 rename "$root/home/data-C", "$mods/plugins_data/C-New" or die $!;
 check();
@@ -155,12 +160,10 @@ for my $test (
     is($state->{mods}{'A-On'}, $status, "finds $status");
     is_deeply(record('A-On'), $before, '...and keeps its record');
     is(row('A-On')->{mark}, '!', '...and marks it');
-    like(main::problem_summary_line($state), qr/Problems: \d+ need attention/, 'the problem summary names the count');
-    $state->{screens} = [{ name => 'installed' }];
-    my $rows = $state->{lists}{installed}{rows};
-    ($state->{lists}{installed}{selected}) = grep { $rows->[$_]{package}{full_name} eq 'A-On' } 0 .. $#$rows;
+    $state->{screens} = [{ name => 'browse' }];
+    my $rows = $state->{lists}{browse}{rows};
+    ($state->{lists}{browse}{selected}) = grep { $rows->[$_]{package}{full_name} eq 'A-On' } 0 .. $#$rows;
     same_files("toggling $status", sub { main::toggle_selected($state) });
-    like($state->{message}, qr/did not change this mod/, '...and the app never picks a copy');
     main::remove_folder($mods, "$mods/$_") for @made;
 }
 make_mod("$mods/disabled", 'A-On');
@@ -212,15 +215,14 @@ make_mod($mods, $_) for qw(D-Bad E-Good);
 chmod 0000, "$mods/plugins/D-Bad/main.lua" or die $!;
 check();
 ok(!record('D-Bad')->{files}, "a mod that can't be read isn't recorded");
-like($state->{message}, qr/cannot record the files of D-Bad/, '...and the app says so');
 ok(record('E-Good')->{files}, '...but other mods still are');
-my $tasks = @{ $state->{activity} };
+$started = 0;
 check();
-is(scalar @{ $state->{activity} }, $tasks, "the app doesn't keep trying");
+is($started, 0, "the app doesn't keep trying");
 chmod 0644, "$mods/plugins/D-Bad/main.lua" or die $!;
 new_app();
 main::check_mods($state);
-is($state->{activity}[0]{status}, 'working', 'it tries again the next time it starts');
+is($started, 1, 'it tries again the next time it starts');
 make_mod($mods, 'F-Later');
 rename "$mods/plugins/D-Bad", "$mods/disabled/plugins/D-Bad" or die $!;
 rename "$mods/plugins_data/D-Bad", "$mods/disabled/plugins_data/D-Bad" or die $!;
@@ -281,9 +283,10 @@ for my $test (['too new', sub { write_file("$data/mods.json", '{"kind":"mods","f
     $break->();
     my $mode = (stat "$data/mods.json")[2] & 07777;
     new_app();
+    $started = 0;
     same_files("$name records", sub { check() });
     like($state->{records_error}, $error, "$name records: the app says why");
-    is_deeply([$state->{records}, scalar @{ $state->{activity} }], [{}, 0], '...and changes no records');
+    is_deeply([$state->{records}, $started], [{}, 0], '...and changes no records');
     is((stat "$data/mods.json")[2] & 07777, $mode, '...and the file stays the same');
     chmod 0600, "$data/mods.json" or die $!;
     write_file("$data/mods.json", $good);
@@ -297,7 +300,6 @@ for my $test (['too new', sub { write_file("$data/mods.json", '{"kind":"mods","f
     local *main::write_all = sub { $! = 28; die "$!\n" };
     check();
     is_deeply($state->{records}, $old, "records that can't be saved aren't used");
-    like($state->{message}, qr/No space left/, '...and the app says why');
 }
 
 # ---- Names that cause problems ----

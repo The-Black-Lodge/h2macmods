@@ -8,13 +8,13 @@ The app is one Perl script. It uses only the tools that macOS includes. You do n
 
 ## Language
 
-All text that a user can see is in `localization.en.json`. This includes screens, menus, dialogs, help, status lines, and errors. Text for logs, such as the troubleshooting line, stays in English in the code. A release has this English text inside the one app file. A checkout reads the file from the folder of the script.
+All text that a user can see is in `localization.en.json`. This includes screens, menus, dialogs, the key line, and errors. A release has this English text inside the one app file. A checkout reads the file from the folder of the script.
 
 To add a language, make `localization.<code>.json` in `~/Library/Application Support/h2macmods/languages`. Use the same groups and names as the English file. A group holds texts, and a group can hold other groups. Each name has only the characters a to z, 0 to 9, and an underscore. The app uses the first language in the macOS language setting. A missing key uses the English text. A key also uses English when its text drops a `{value}` of the English text or asks for another value. A bad language file does not stop the app. A missing or damaged English text stops the app before it changes any data.
 
 A count text is a group that has only `one` and `other`. A value has the form `{name}`. Commands, file names, product names, and the status words of the compatibility list stay in English.
 
-**User summary:** supported on Apple silicon, macOS 13.3 or later, Steam Hades II. Install from a checked `install-h2macmods` release when Jowday publishes one. The public install command is not in this README yet (SHIP-04 / SHIP-07). Update and remove from **Setup** or the installer. Privacy: the app does not send your installed mod list. License: [MIT](LICENSE). Links: [Discord](https://discord.gg/KuMbyrN), [wiki](https://sgg-modding.github.io/Hades2ModWiki/), [repository](https://github.com/The-Black-Lodge/h2macmods). Full draft steps: [docs/draft-guide.md](docs/draft-guide.md).
+**User summary:** supported on Apple silicon, macOS 13.3 or later, Steam Hades II. Install from a checked `install-h2macmods` release when Jowday publishes one. The public install command is not in this README yet (SHIP-04 / SHIP-07). Use the installer to update or remove the app. Privacy: the app does not send your installed mod list. License: [MIT](LICENSE). Links: [Discord](https://discord.gg/KuMbyrN), [wiki](https://sgg-modding.github.io/Hades2ModWiki/), [repository](https://github.com/The-Black-Lodge/h2macmods). Full draft steps: [docs/draft-guide.md](docs/draft-guide.md).
 
 ## Supported Macs
 
@@ -28,7 +28,7 @@ To get the mod list, connect to the internet. Then open Terminal, go to the h2ma
 ./h2macmods
 ```
 
-The app opens immediately. Then it opens the saved mod list and checks for a new list in the background. A spinner shows that the app is working. You can close the app at any time. If the check fails, the app shows the cause and uses the last good list.
+The app opens immediately. Then it opens the saved mod list and checks for a new list in the background. You can close the app at any time. If the check fails, the app uses the last good list.
 
 ## Compatibility scanner
 
@@ -40,7 +40,13 @@ The app opens immediately. Then it opens the saved mod list and checks for a new
 
 ## Installer
 
-`install-h2macmods` installs a checked app release at `~/.local/bin/h2macmods`. Read it before you run it. Run `./install-h2macmods --help` for offline help. It checks the Mac and macOS version before it changes any file. It checks the release SHA-256 that is built into the installer. It does not replace an unknown file or a link at that path. When it replaces a recognized app, it keeps one checked previous copy. Run `./install-h2macmods --restore` or use **Setup > Restore the previous h2macmods version** to put that copy back without the internet. After a restore, the app does not offer the skipped version again unless you select it. If `~/.local/bin` is not on PATH, it asks before it changes zsh or bash settings. It reads that answer from the Terminal, not from a `curl` pipe. If you refuse or it cannot ask, it still installs the app and shows the full path. Run `./install-h2macmods --remove` or use **Setup > Remove h2macmods** to remove the app file. Removal keeps mods, saves, backups, and Hell2Pomegranate by default. The public install command is not in this README yet.
+`install-h2macmods` installs a checked app release at `~/.local/bin/h2macmods`. Read it before you run it. Run `./install-h2macmods --help` for offline help. It checks the Mac and macOS version before it changes any file. It checks the release SHA-256 that is built into the installer. It does not replace an unknown file or a link at that path. When it replaces a recognized app, it keeps one checked previous copy. Run `./install-h2macmods --restore` to put that copy back without the internet. If `~/.local/bin` is not on PATH, it asks before it changes zsh or bash settings. It reads that answer from the Terminal, not from a `curl` pipe. If you refuse or it cannot ask, it still installs the app and shows the full path. Run `./install-h2macmods --remove` to remove the app file. Removal keeps mods, saves, backups, and Hell2Pomegranate by default. The public install command is not in this README yet.
+
+If macOS shows **Possible malware, Paste blocked** for an install command from the official page, make sure that the command is from that page. Select **Paste Anyway** only if you trust the command. If macOS shows **Malware Detected, Paste Blocked**, stop and report the problem. Do not bypass **Malware Detected**.
+
+## Keys and mouse
+
+While the app installs, removes, or changes something, the bottom line is orange and says Working... with a spinner. The app ignores keys and clicks until the work is complete. If you push q, the app closes after the work is complete.
 
 | Key | Function |
 |---|---|
@@ -52,8 +58,6 @@ The app opens immediately. Then it opens the saved mod list and checks for a new
 | Tab | Change the sort order and go to the top of the list |
 | / | Search the current list |
 | f | Open search and filters |
-| ? | Open or close the keyboard help |
-| a | Open Activity |
 | r | Check for new lists |
 | Esc or q | Go back. On the first screen, Esc or q closes the app. |
 | Ctrl-C | Ask to close the app |
@@ -67,7 +71,7 @@ You can also use the mouse.
 - Click Cancel to cancel the question.
 - Click Confirm to confirm the question.
 - Use the wheel to scroll the list or the question text. The selected row or button stays selected.
-- Move the pointer onto a Home button to highlight it. The button text turns white.
+- Move the pointer onto a Home button to highlight it. The button text turns white. When you push a movement key or open a different screen, the highlight goes away.
 
 Wait a short time after the last click. Then click Confirm one time. Clicks on Confirm that arrive together do nothing. Moving the pointer does not restart the wait.
 
@@ -75,83 +79,79 @@ The app turns on mouse reporting while it is open. It turns mouse reporting off 
 
 ## Use the screens
 
-The first screen is Landing. From there, you can go to these screens:
+The app has three screens: Home, Browse mods, and Search and filters.
 
-- **Start modded** and **Start unmodded** appear on Landing only when that start is allowed. Selecting one sends one Steam start request. There is no question first. When setup is complete, the app checks the two library files after it finds the game. An unsafe result hides that start. A version warning alone does not block a modded start. After the request, the app waits without claiming the game opened. It matches only this start's log and process. `rom: boot done` alone never proves that mods are on. While the game is open, changes to mods and Hell2Pomegranate wait.
-- **Installed mods** shows all your installed mods, with or without Thunderstore data. It also shows mods that were removed outside the app.
-- **Browse mods** shows all mods that the app does not hide.
-- **Mod card** opens when you push Enter or click a mod row. The header shows the name, the version, and the author. The text shows the downloads and the description. The buttons are **Install** or **Uninstall**, **Update**, **Enable** or **Disable**, **Thunderstore**, and **Cancel**. **Uninstall**, **Update**, and **Enable** or **Disable** show only for an installed mod. **Update** shows only if a newer version can exist. **Thunderstore** shows only if the mod has a page. Each button opens its own question, with Cancel selected first. The card never changes a mod.
-- **Install** plans the newest version and needed mods (not Hell2Modding), shows sizes and warnings, and asks with Cancel first. After you confirm, the app downloads each package from Thunderstore, checks the zip, and then installs the mod and the mods it needs. If a later step fails, it undoes the earlier steps. Automatic tests use local zip files and do not use the network.
-- **Update** keeps enabled or disabled and settings. It explains which downloads Thunderstore will see. After you confirm, the app downloads the new package from Thunderstore and checks it before it changes the mod.
-- **Uninstall** also removes every installed mod that needs it, including disabled ones, keeps settings, and only suggests unused mods. After removal, leftover settings with an exact mod ID link can be deleted one by one. None are selected automatically.
-- **Setup** finds Hades II. Its other functions are not available at this time.
-- **Updates** shows h2macmods, Hell2Pomegranate, and mod update sections from saved lists. You can select mod updates and use **Update all** for selected mods only. Each update asks first. The installed copy at `~/.local/bin/h2macmods` can update itself after a checked download and a check mode that cannot change mods or settings. Other copies only explain how to install. Mod install from this screen is not available in this build. Hell2Pomegranate can update through Setup when a newer signed release exists.
-- **Troubleshooting** lets you see problems, copy or compare a line, share logs, and back up saves. Setup and Troubleshooting show game file problems after a check finds a change.
-- **Activity** shows the tasks from this session, with their results and errors. If you can cancel a task, select it and push Enter.
+- **Home** is the first screen. It has the buttons **Start modded**, **Start unmodded**, **Browse and manage mods**, and **Advanced**. It also has Discord and GitHub at the bottom left. The app asks before it opens a page.
+- **Browse mods** shows all mods that the app does not hide. Push Enter or click a mod row to open the mod card.
+- **Search and filters** opens when you push `f` in Browse mods.
 
-Home shows Discord and GitHub at the bottom left. The app asks before it opens a page.
+The mod card shows the name, the version, and the author in its header. The text shows the downloads and the description. The card has these buttons:
 
-In a mod list, push Enter to open the card of a mod. Each list keeps its position and sort order until you close the app. If the selected mod leaves the list, the app tells you and selects the nearest mod.
+- **Install** or **Uninstall**
+- **Update**
+- **Enable** or **Disable**
+- **Thunderstore**
+- **Cancel**
 
-When a task is complete, the app does not move you to a different screen. Esc or q quits from Home.
+**Uninstall**, **Update**, and **Enable** or **Disable** show only for an installed mod. **Update** shows only if a newer version can exist. **Thunderstore** shows only if the mod has a page. For a mod that is not installed, **Install** is selected first. While Hades II is open, **Install** does not show.
 
-Home shows a light green mark at the top right. The 2 in that mark is light orange. The buttons are centered, and their borders and text are light green. A start that the app cannot do now is gray. Select it to see the reason. Without color (NO_COLOR), its label says not available. The first start that is not gray is marked first, with a right arrow. Before you choose a line, the mark moves to Start modded if that start becomes available. The buttons are Start modded, Start unmodded, and Browse and manage mods. Browse and manage mods opens Browse mods. Home does not show a status line.
+- **Install** plans the newest version and the mods that it needs. It does not install Hell2Modding. If the plan has warnings or must enable a disabled mod, the app shows the sizes and warnings. Then it asks, with Install selected first. If not, it does not ask again. The app downloads each package from Thunderstore, checks the zip, and then installs the mods. If a later step fails, the app undoes the earlier steps.
+  - If a mod in the plan needs Hell2Modding and Hell2Pomegranate is not in the game, the app installs Hell2Pomegranate first. It does not ask. It uses the newest final release from the signed list that this app version supports. It checks the size, the SHA-256, and the signature of the download. It saves the original game library before it puts Hell2Pomegranate in its place. If one of these steps fails, the app does not install the mods, and it shows why.
+- **Update** keeps the mod enabled or disabled, and keeps its settings. It tells you which downloads Thunderstore will see. After you confirm, the app downloads the new package and checks it before it changes the mod.
+- **Uninstall** asks before it removes the mod. Cancel is selected first. If other installed mods need this mod, the question lists them. **Remove Mod** removes only this mod, and disables the listed mods. **Remove All** removes this mod and the listed mods. Settings stay.
+- **Enable** and **Disable** open their own question, with Cancel selected first.
 
-Discord and GitHub sit between two light green lines, above the keys. A narrow window stacks a pair of buttons. The keys use arrows for move. A click uses the button under the pointer. Moving the pointer turns that button text white. Both starts are always on Home. You do not have to scan the game first. Start modded is gray until the app finds Hell2Pomegranate in the game. Start unmodded turns Hell2Pomegranate off, unless a library check found only the original library. After a start, both starts are gray until the game closes. If the app does not have the Hades II location, Home shows the steps to find it below the buttons.
+The list keeps its position and sort order until you close the app. If the selected mod leaves the list, the app selects the nearest mod.
+
+There is no status line, Activity screen, or keyboard help. The last line of each screen shows the keys. When you type text, that line shows the text. The app does not show tasks that are in progress, or their results. When a task is complete, the app does not move you to a different screen.
+
+### Home
+
+Home shows a light green mark at the top right. The 2 in that mark is light orange. The buttons are centered, and their borders and text are light green. Discord and GitHub are between two light green lines, above the keys. A narrow window stacks a pair of buttons.
+
+Both starts are always on Home. You do not have to scan the game first. A start that the app cannot do now is gray, and selecting it does nothing. Without color (NO_COLOR), its label says not available. The first start that is not gray has a right arrow. Before you select a line, the arrow moves to Start modded if that start becomes available.
+
+- Start modded is gray until the app finds Hell2Pomegranate in the game.
+- Start unmodded turns Hell2Pomegranate off, unless a library check found only the original library.
+- After a start, both starts are gray until the game closes.
+
+A start sends one Steam start request. There is no question first. After the request, the app waits, and it does not say that the game opened. It examines only the log and process of this start. `rom: boot done` alone does not show that mods are on. While the game is open, the app does not change mods.
+
+If the app does not have the Hades II location, Home shows the steps to find it below the buttons.
+
+### Advanced
+
+Select **Advanced** on Home to open a question with these buttons:
+
+- **Back up saves** copies the Hades II save folder (`~/Library/Application Support/Supergiant Games/Hades II`) into a new folder. The name of the folder is the date and time. The app checks each copy. It does not change the saves. Close the game first.
+- **View save backups** opens the folder that holds the backup folders in Finder.
+- **Reinstall mod loader** downloads the newest Hell2Pomegranate release from the signed list, checks it, and puts it in place of the active library. The renamed original does not change. If Hell2Pomegranate is not installed, this installs it.
+- **Uninstall mod loader and all mods** asks first, with Cancel selected. Then the app puts the original game library back and removes all installed mods. Settings in `config/` stay. If the renamed original is missing, the app does not change the game.
+- **Cancel** closes the question.
+
+When a step is complete or fails, the app shows a message.
 
 ### Find Hades II
 
 When the app starts, it looks for the Steam version of Hades II in all Steam libraries. It only reads the files. It makes sure that the Steam record, the Mac files, and the app agree. Other versions of the game are not supported.
 
-If there is one copy and the app can check all the libraries, it uses that copy. In other conditions, open **Setup** and select a copy. The app remembers your selection. If that copy is not available, the app asks again. It does not use a different copy automatically.
+If there is one copy and the app can check all the libraries, it uses that copy. In other conditions, Home shows each copy that it found. Select one. The app remembers your selection. If that copy is not available, the app asks again. It does not use a different copy automatically. At this time, you cannot change the selection in the app.
 
 If the app does not find the game, you can enter the location of `Hades II.app`, its folder, or its Steam library. You can paste the location, and then push Enter. If a drive is not connected, the app does not make a folder for it.
 
-The app uses the Steam depot and manifest IDs to identify the version. It shows the Steam build and game version only for information. If Steam is busy or the app cannot read the Steam data, the game is not ready for changes. At this time, the app does not change the game.
+The app uses the Steam depot and manifest IDs to identify the version. It shows the Steam build and game version only for information. If Steam is busy or the app cannot read the Steam data, the game is not ready for changes.
 
-### Scan the game files
+### Check the game libraries
 
-Setup shows the Hades II location first. When the game is found, that line shows `[ok]`. During setup, a found game asks to scan that location immediately. Cancel is selected first. Later, select **Scan the game files**. On confirm, it shows progress.
+After the app finds the game, it identifies `libsdkencryptedappticket.dylib` and `libsdkencryptedappticket.orig.dylib`. The result controls which starts are available, and if the app can install Hell2Pomegranate.
 
-One scan does both jobs. It identifies `libsdkencryptedappticket.dylib` and `libsdkencryptedappticket.orig.dylib`. It also compares the install with the cached Steam manifest for the installed depot and manifest IDs. It does not change any file. It does not need the internet or a Steam sign-in.
+A library is Hell2Pomegranate if its checksum is in the signed list, or if it has the Hell2Pomegranate version mark. A developer can set `H2_LOCAL_DYLIB_SHA256` to one exact local build checksum. The app trusts all other active libraries as the game's own library. It does not compare them with Steam data. If the game files are not correct, you must correct them, for example with **Verify integrity of game files** in Steam.
 
-The library result unlocks install, update, repair, and remove. The file result is **intact**, **changed**, or **cannot tell**. Extra files, a `Mods/` folder, and `.orig.dylib` are not reasons to warn. A known Hell2Pomegranate library with the right renamed original is an expected replacement.
-
-The right original comes from the Steam manifest, or from the signed list for the same IDs. If the sources disagree, the result is **cannot tell**, and the app does not offer a change. A Hell2Pomegranate library is recognized only by a checksum from the signed list. A developer can set `H2_LOCAL_DYLIB_SHA256` to one exact local build checksum. That setting does not skip the original check.
-
-If Steam is busy, or if the game opens or a file changes during the scan, the app discards the result. The last full check date is saved for Setup. A later full scan reuses a saved SHA-1 when the file size and file identity are unchanged. The first full scan reads every file. A size-only check does not use those saved hashes and is not called intact.
-
-### Change the game libraries
-
-The app can change only the two approved library files. It records each step before it runs. It copies a new file into `Frameworks` under a temporary name, checks it, and uses Perl `rename` so the active library is never missing. It saves each right original under the app data folder for that exact game version and never replaces a saved original.
-
-If a step fails or the app stops, it undoes safe changes. If Steam updated the game, the app does not change the new files and asks for a new plan. If macOS stops a change, the app undoes what it can and explains the step. An Operation not permitted error does not prove that App Management is the cause. After a complete change, the app checks both library files, their signatures, quarantine status, and the game version before it shows the new Hell2Pomegranate state.
-
-### Install or repair Hell2Pomegranate
-
-Open **Setup** and select **Install Hell2Pomegranate** or **Repair Hell2Pomegranate**. The app shows every file path, selects Cancel first, and asks you to close the game and Steam. Installation needs a checked release package with the dylib, `NOTICE.txt`, and `LGPL-SOURCE.txt` (with an https address). The package dylib must match the signed `dylib_sha256`. If this app is older than `min_h2macmods`, installation stops.
-
-The app reads the signed release list from the Hell2Pomegranate repository on GitHub. Automatic download of a release is not connected yet.
-
-The app keeps a checked copy of the installed release, its notices, and the LGPL source location for offline repair. If a saved copy fails a check, the app does not use it. Repair can place a missing renamed original beside a known Hell2Pomegranate library. An unknown `.orig.dylib` is left alone. If the game file check is changed or cannot tell, the app shows a warning and still requires the original library check.
-
-### Update or remove Hell2Pomegranate
-
-**Update** replaces only the active Hell2Pomegranate library. The renamed original stays. The new version must be newer than the installed one.
-
-**Remove** replaces a known Hell2Pomegranate library with the right original. Mods, settings, saves, and backups stay. If Steam already restored the original, the app keeps it and can remove only a recognized extra `.orig.dylib` that has a checked backup. Unknown files are not removed.
-
-Setup shows a reason when an Hell2Pomegranate action is not available. Open **Read the steps for the Steam file check** for offline Steam menu steps. The app does not open a `steam://validate` link. After you select that Steam is done, the app checks the game files again and can offer repair if Steam removed Hell2Pomegranate.
-
-If macOS shows **Possible malware, Paste blocked** for an install command from the official page, make sure that the command is from that page. Select **Paste Anyway** only if you trust the command. If macOS shows **Malware Detected, Paste Blocked**, stop and report the problem. Do not bypass **Malware Detected**.
-
-### Save backups
-
-The app can make a private backup of the Hades II save folder under `Library/Application Support/h2macmods/save-backups/`. It copies the full folder, including settings and the Steam Cloud file. It does not change the originals. Before a backup, close the game and confirm that Steam Cloud sync is finished. The app checks every file name, size, and SHA-256. If a copy fails, the backup is labeled incomplete. Matching files do not prove that a save will work with different mods. Do not post save backups in public places. Open **Back up saves** from Landing or Troubleshooting. Open **Open save backups** to see dates, sizes, and locations, open a backup folder, or delete a complete unchanged backup after two confirmations. The app never deletes a changed or damaged backup. Disabling a mod can suggest a backup in the same warning.
+When the app installs Hell2Pomegranate, it copies the active library to `.orig.dylib`. If a `.orig.dylib` is already there, the app saves a copy in its data folder first. If Hell2Pomegranate is present but `.orig.dylib` is missing, the app does not change the game.
 
 ## Read the list
 
-The list shows installed mods first. A green name and a ✓ show that a mod is enabled. A dim name and a ○ show that a mod is disabled. A `!` shows that the folders of a mod need attention. A `-` shows that a mod was removed outside the app.
+The list shows installed mods first. A green name and a ✓ show that a mod is enabled. A dim name and a ○ show that a mod is disabled. A `!` shows that the folders of a mod need attention.
 
 Push Tab to change the sort order. The app sorts installed mods and other mods separately. These are the sort orders:
 
@@ -175,7 +175,7 @@ The app always shows the Name column and the sorted column. The latest Thunderst
 
 The Updated column shows the date in UTC. The Downloads column shows the total for all versions.
 
-The app hides deprecated mods and NSFW mods that are not installed. The top line of Browse mods shows the number of hidden mods. Push `/` to search the current list. The app examines names, authors, and descriptions as you type. It does not use capital letters or accents. It treats spaces and underscores as the same. Push `f` to open search and filters. You can filter by status, category, Mac compatibility, Needs review, deprecated, and NSFW. Installed and Browse keep separate search, filters, sort, and position until the app closes. The top line shows the active filters and the number of results. Select **Restore the default search and filters** to clear them for that list. Deprecated and NSFW filters do not hide installed mods.
+The app hides deprecated mods and NSFW mods that are not installed. The top line of Browse mods shows the number of hidden mods. Push `/` to search the current list. The app examines names, authors, and descriptions as you type. Push Enter to keep the search. Push Esc to clear the search. When the search field is closed, Esc clears the search before it goes back. It does not use capital letters or accents. It treats spaces and underscores as the same. Push `f` to open search and filters. You can filter by status, category, Mac compatibility, Needs review, deprecated, and NSFW. Browse mods keeps its search, filters, sort, and position until the app closes. The top line shows the active filters and the number of results. Select **Restore the default search and filters** to clear them. Deprecated and NSFW filters do not hide installed mods.
 
 ## The mods folder
 
@@ -206,7 +206,9 @@ The app has a private folder for its data: `~/Library/Application Support/h2macm
 - Saved copies of changed and added mod files
 - The Steam library that you select
 - The data that it needs to reject older lists
-- The fact that you started it before
+- The original game library, before the app installs Hell2Pomegranate
+- The Hell2Pomegranate release file that it installed, in the `loader-releases` folder
+- Save backups, in the `save-backups` folder
 
 The app saves each record in one step. It keeps a backup of the last good copy. If the app cannot read a record, it does not guess or replace it. If a newer app version saved the record, an older version does not replace it.
 
@@ -216,13 +218,13 @@ When the app updates or removes a mod, it can save a copy of changed and added f
 
 Before a change, the app lists the files, their locations, and the space that the copy needs. It warns that the new version may not use the changes and that a mod may need to create its data again. If there is not enough space, the app does not change the mod. It never skips a copy to save space.
 
-Open **Troubleshooting** and select **Saved mod copies** to see each copy, its size, and its location. You can open a copy in Finder or delete it. Deletion asks two times, and Cancel is selected each time. The app never deletes saved copies automatically. Restoration of a copy from the app is not available at this time.
+The copies are in the `mod-copies` folder in the app data folder. The app never deletes saved copies. At this time, the app does not show the copies, and it cannot restore them.
 
 ## Saved lists
 
 The app saves the current mod list and one earlier good list. You can use them without the internet. The saved lists are in `~/Library/Caches/h2macmods`. macOS can remove files from this folder. When the signed lists are available, the app will keep them in its private data folder.
 
-Landing shows the date and time of the last good check. The mod list is out of date after 24 hours. An old list can be missing newer changes or problems. If a check fails, there can be newer data. If the clock on the Mac is wrong, the app tells you that it cannot find the age of the list.
+Browse mods shows the date and time of the last good check. The mod list is out of date after 24 hours. An old list can be missing newer changes or problems. If a check fails, there can be newer data. If the clock on the Mac is wrong, the app tells you that it cannot find the age of the list.
 
 The app examines the full list before it saves it. If part of a list is damaged, the app does not use that list. You can enable and disable mods without a new list.
 
@@ -235,8 +237,6 @@ Each result applies to an exact mod version. The statuses are **Works**, **Partl
 Works and Partly works need the exact Hell2Pomegranate and game versions from the test. After a mod, Hell2Pomegranate, or game update, the status is Not tested unless a new result or check applies. The app can show an older result for reference. Automatic checks can add Does not work, but they cannot give Works or Partly works.
 
 If a needed mod does not work, this mod does not work, unless the list has an exception for those exact versions. If a needed mod partly works, the app shows a warning and keeps the status. A missing needed mod is a setup problem. The app ignores Hell2Modding as a dependency, because Hell2Pomegranate replaces it.
-
-To delete the saved lists, open **Troubleshooting** and select **Clear saved lists**. This does not delete the data that the app needs for safety. It also does not delete lists that a different app version saved in a different format.
 
 ## Enable or disable a mod
 
@@ -281,7 +281,6 @@ The app selects Cancel first. The selected button has a right arrow, and its tex
 | Enter | Use the selected option |
 | Up / Down, Page Up / Page Down, Home / End | Move through the text |
 | Esc or q | Cancel |
-| ? | Open or close the keyboard help |
 
 These rules prevent an accidental change:
 
@@ -314,7 +313,7 @@ If the game is open, the app waits until it closes. The mods might not have load
 
 If you close the app during one of these changes, the app waits until the change is complete or undone. If the Terminal window closes, the change continues. If the game must close first, you can wait or close the app. The app then continues the recovery the next time it starts.
 
-If it is not safe to continue, the app keeps all the copies and shows their locations on Landing. Do not delete a copy until you know which files to keep. After you correct the problem, select **Try to undo the earlier change again**.
+If it is not safe to continue, the app keeps all the copies and shows their locations on Home. Do not delete a copy until you know which files to keep. After you correct the problem, select **Try to undo the earlier change again**.
 
 ## Colors
 
@@ -347,19 +346,17 @@ The script has separate sections for these functions:
 
 The sections for functions must not control Terminal or draw on the screen. Thus, you can change the look without a change to the functions.
 
-Use `fetch_text` or `fetch_file` in a background task for each download. Both use `fetch`, which permits only HTTPS. It needs a size limit and a time limit. Use `start_download` to save a file in a private temporary folder. If the download fails or the user cancels it, the app deletes that folder.
+Use `fetch_text` or `fetch_file` in a background task for each download. Both use `fetch`, which permits only HTTPS. It needs a size limit and a time limit.
 
 Use `prepare_package` in a background task to check and unpack a mod package. It reads and checks all data before it makes a file. Then it checks the data again while it unpacks the files. It uses the r2modman rules for file locations. It stops unsafe paths, links, special files, damaged data, and file conflicts. Do not add an option to ignore these checks.
 
-The app can examine package and installed mod files for Windows PE programs and libraries by their contents, not only by extension. It can also mark Lua bytecode, program starts, and native module loads for review. A result with no problem does not mean Works. The use of `rom.memory` alone is not a problem.
-
-When Hell2Pomegranate support data is available, an exact tested replacement can clear a Does not work result for that mod file. Missing or unclear support data stays Needs review. Support data never assigns Works.
+`examine_mod_bytes` finds Windows PE programs and libraries by their contents, not only by extension. The compatibility scanner uses it. It also marks Lua bytecode, program starts, and native module loads for review. A result with no problem does not mean Works. The use of `rom.memory` alone is not a problem.
 
 Use `run_change` for each set of changes to installed mods. It completes all the changes or undoes all of them. It never replaces a file. Before each step, it saves the data that it needs to undo the change. It deletes an old file only after the change is complete, and only if the file did not change. If it is not safe to continue, it keeps all copies.
 
 Use `start_change` to run `run_change` from the app. It runs one change at a time, and it recovers an earlier change first. Users cannot cancel a change after it starts, and the change continues if the Terminal window closes. Use `change_records` to change the mod records. It uses the newest records and the same lock.
 
-Use `start_activity` for slow work that does not change files. It uses `start_task`, and it shows the task in Activity. A task is a separate process. The app can stop it at any time. Do not use these functions to change mods.
+Use `start_work` for slow work that does not change files. It uses `start_task`, and it returns an entry with the status and any error. The app does not show the task. A task is a separate process. The app can stop it at any time. Do not use these functions to change mods.
 
 To change the app, edit these items near the top of the script:
 
@@ -370,7 +367,6 @@ To change the app, edit these items near the top of the script:
 | `@RELEASE_KEYS` | Sets the public release keys. Do not add test keys or private keys. |
 | `%ZIP_LIMITS` | Sets the limits for mod packages |
 | `%LISTS` | Sets the public lists and their limits |
-| `%ACTION_LISTS` | Sets the lists that an action must check |
 | `%COMMANDS` | Sets the programs that the app uses |
 | `@COLUMNS` | Sets the columns |
 | `@HIDE_ORDER` | Sets the order in which the app hides columns |
@@ -378,7 +374,6 @@ To change the app, edit these items near the top of the script:
 | `%COLORS` | Sets the colors |
 | `%KEYS` | Sets the keys |
 | `%SCREENS` | Sets the names of the screens |
-| `%HELP` and `@HELP_ALL` | Set the keyboard help |
 | `$CONFIRM_WAIT` | Sets the time before Enter can confirm a change |
 
 Each row keeps all the Thunderstore data for its mod. Search and filters use this saved data. They do not send a request for each mod.

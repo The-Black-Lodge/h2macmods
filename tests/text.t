@@ -94,7 +94,7 @@ for my $path (qw(h2macmods run-tests)) {
         }
     };
     $walk->($phrases, '');
-    cmp_ok($count, '>', 1000, 'the style check reads every text in the language file');
+    cmp_ok($count, '>', 500, 'the style check reads every text in the language file');
     is_deeply(\@problems, [], 'localization.en.json') or diag(join "\n", @problems);
 }
 

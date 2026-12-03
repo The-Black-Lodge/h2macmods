@@ -212,8 +212,8 @@ for my $action (qw(disable enable)) {
 # ---- The question ----
 three();
 new_app();
-$state->{screens} = [{ name => 'landing' }, { name => 'installed' }];
-($state->{lists}{installed}{selected}) = grep { $state->{lists}{installed}{rows}[$_]{package}{full_name} eq 'A-Base' } 0 .. 3;
+$state->{screens} = [{ name => 'landing' }, { name => 'browse' }];
+($state->{lists}{browse}{selected}) = grep { $state->{lists}{browse}{rows}[$_]{package}{full_name} eq 'A-Base' } 0 .. $#{ $state->{lists}{browse}{rows} };
 $before = files();
 press('toggle');
 like(question(), qr/Disable A-Base\?.*also disables 2 mods that cannot work without it:\n  B-Middle\n  C-Top.*Warning:.*backup.*does not download.*puts all the mods back/s,
@@ -221,14 +221,13 @@ like(question(), qr/Disable A-Base\?.*also disables 2 mods that cannot work with
 is($state->{dialog}{choice}, 'cancel', '...with Cancel selected');
 is_deeply(files(), $before, '...and changes nothing');
 press('enter');
-like($state->{message}, qr/Canceled\. The app did not disable any mods/, 'Cancel works');
+is_deeply(files(), $before, 'Cancel changes nothing');
 press('toggle');
 press('right');
 press('enter');
 ok(!$state->{dialog}, 'one question starts the change');
 finish();
 is(statuses(), 'A-Base=off B-Middle=off C-Top=off D-Alone=on', '...and makes all of it');
-is($state->{message}, 'Disabled A-Base and 2 mods that cannot work without it', '...and says so');
 is(main::current_row($state)->{package}{full_name}, 'A-Base', '...and keeps the same mod selected');
 ok(main::current_row($state)->{off}, '...with its new status');
 
@@ -241,14 +240,12 @@ unlike(question(), qr/can cause problems with the save/, '...without the warning
 press('right');
 press('enter');
 finish();
-is($state->{message}, 'Enabled C-Top and 2 mods that it needs', '...and says what it enabled');
 is_deeply(files(), $before, '...with every file back');
 
 off('E-Needs', 'Z-Missing-1.0.0');
 main::check_mods($state);
 main::ask_to_toggle($state, 'E-Needs', 'enable');
 ok(!$state->{dialog}, "if a needed mod is missing, the app doesn't ask");
-like($state->{message}, qr/not installed.*Z-Missing \(E-Needs\).*did not change your mods/, '...and says which one');
 
 # The plan changes after the question
 main::ask_to_toggle($state, 'A-Base', 'disable');
@@ -259,15 +256,16 @@ press('enter');
 like(question(), qr/plan changed.*F-New/s, 'if the plan changes, the app shows the new one');
 is($state->{dialog}{choice}, 'cancel', '...and asks again');
 press('right');
+my $changed;
 {
     # This time it changes after the last check in the app, just before the change starts.
     my $real = \&main::start_change;
-    local *main::start_change = sub { on('G-New', 'A-Base-1.0.0'); $before = files(); $real->(@_) };
+    local *main::start_change = sub { on('G-New', 'A-Base-1.0.0'); $before = files(); $changed = $real->(@_) };
     press('enter');
 }
 finish();
 is_deeply(files(), $before, "a plan that changes just before it starts changes nothing");
-like(join(' ', map { $_->{error} || '' } @{ $state->{activity} }), qr/The plan changed/, '...and Activity says why');
+like($changed->{error} || '', qr/The plan changed/, '...and the change records why');
 like(question(), qr/G-New/, '...and the app asks again with the new plan');
 ok(!glob(qq{"$data/staging/*"}), '...with no temporary folders');
 press('escape');
@@ -303,7 +301,7 @@ main::ask_to_toggle($state, 'A-Base', 'disable');
 press('right');
 game(1);
 press('enter');
-ok(!$state->{dialog} && $state->{message} =~ /Hades II is open/, 'if the game opens after the question, nothing starts');
+ok(!$state->{dialog}, 'if the game opens after the question, nothing starts');
 is(statuses(), 'A-Base=on', '...and the mod stays');
 game(0);
 main::ask_to_toggle($state, 'A-Base', 'disable');
@@ -326,7 +324,7 @@ is(statuses(), 'A-Base=on', '...then puts the mod back after the game closes');
 
 $state->{change} = { kind => 'stuck', text => 'It needs your help.' };
 main::ask_to_toggle($state, 'A-Base', 'disable');
-is($state->{message}, 'It needs your help.', 'a change that needs help has to be fixed first');
+ok(!$state->{dialog}, 'a change that needs help has to be fixed first');
 
 # ---- Names that cause problems ----
 for my $name (special_names()) {

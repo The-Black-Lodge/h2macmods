@@ -102,7 +102,7 @@ sub calls_in {
 }
 
 my @calls = calls_in($code);
-cmp_ok(scalar(grep { $_->{keys} } @calls), '>', 1000, 'the check sees the phrase calls of the app');
+cmp_ok(scalar(grep { $_->{keys} } @calls), '>', 500, 'the check sees the phrase calls of the app');
 for my $call (grep { $_->{keys} } @calls) {
     for my $key (@{ $call->{keys} }) {
         my $text = $english->{$key};
@@ -159,12 +159,10 @@ is_deeply(\@left, [], 'no app text stays in the code') or diag(join "\n", @left)
 is(main::phrase('mods.count', count => 1), '1 mod', 'one mod uses the single form');
 is(main::phrase('mods.count', count => 2), '2 mods', 'more than one mod uses the other form');
 is(main::phrase('mods.count', count => 0), '0 mods', 'no mods uses the other form');
-is(main::phrase('screen.mods'), 'Mods', 'a screen title comes from the English file');
-is(main::phrase('menu_items.created_by_author', author => 'Ann'), 'Created by Ann', 'a value goes into its place');
-is(main::phrase('ask_to_remove_mod.removed_count_mods', count => 1), 'Removed 1 mod.', 'a count text uses the single form');
-is(main::phrase('ask_to_remove_mod.removed_count_mods', count => 3), 'Removed 3 mods.', '...and the other form, with the number');
-ok(!eval { main::phrase('menu_items.created_by_author'); 1 }, 'a missing value is an error');
-like($@, qr/no value for \{author\}/, '...that names the value');
+is(main::phrase('screen.browse'), 'Browse mods', 'a screen title comes from the English file');
+is(main::phrase('menu_items.search_value', value => 'Ann'), 'Search: Ann', 'a value goes into its place');
+ok(!eval { main::phrase('menu_items.search_value'); 1 }, 'a missing value is an error');
+like($@, qr/no value for \{value\}/, '...that names the value');
 ok(!eval { main::phrase('mods.count'); 1 }, 'a count text without a count is an error');
 ok(!eval { main::phrase('text.not_a_real_key'); 1 }, 'an unknown key is an error');
 
@@ -173,47 +171,47 @@ my $folder = "$root/lang";
 mkdir $folder or die $!;
 write_file("$folder/localization.en.json", read_file("$repo/localization.en.json"));
 my %french = %$english;
-$french{'screen.mods'} = 'Modules';
-delete $french{'screen.help'};
+$french{'screen.browse'} = 'Modules';
+delete $french{'screen.filters'};
 write_file("$folder/localization.fr.json", language_bytes(\%french));
 local $ENV{H2_LANGUAGE_DIR} = $folder;
 local $ENV{H2_LANGUAGE} = 'fr';
 main::load_phrases(1);
-is(main::phrase('screen.mods'), 'Modules', 'another language file changes the text');
-is(main::phrase('screen.help'), 'Help', 'a missing key uses the English text');
+is(main::phrase('screen.browse'), 'Modules', 'another language file changes the text');
+is(main::phrase('screen.filters'), 'Search and filters', 'a missing key uses the English text');
 is_deeply(\@main::PHRASE_SKIPPED, [], 'no key was skipped');
 
 $ENV{H2_LANGUAGE} = 'fr_CA';
 main::load_phrases(1);
-is(main::phrase('screen.mods'), 'Modules', 'a region code uses the language file');
+is(main::phrase('screen.browse'), 'Modules', 'a region code uses the language file');
 
 # A translation keeps every value of the English text, and asks for no other value.
 {
     my %bad = (
         %french,
-        'menu_items.created_by_author' => 'Créé',                       # drops {author}
+        'menu_items.search_value' => 'Chercher',                       # drops {value}
         'shared.cannot_open_path_error' => 'Cannot open {path}: {error} {extra}',           # asks for a value that the app does not give
-        'mods.count' => 'mods',                                   # not a count text
-        'ask_to_remove_mod.removed_count_mods' => { one => 'un module', other => 'des modules' },    # drops {count} from other
+        'mods.count' => { one => 'un module', other => 'des modules' },    # drops {count} from other
+        'screen.browse' => { one => 'module', other => 'modules' },          # a count text where English has none
         'text.not_a_real_key' => 'inconnu',                       # not in English
-        'screen.help' => 'Aide',
+        'screen.filters' => 'Aide',
     );
     write_file("$folder/localization.fr.json", language_bytes(\%bad));
     main::load_phrases(1);
-    is(main::phrase('menu_items.created_by_author', author => 'Ann'), 'Created by Ann', 'a translation that drops a value uses English');
+    is(main::phrase('menu_items.search_value', value => 'Ann'), 'Search: Ann', 'a translation that drops a value uses English');
     is(main::phrase('shared.cannot_open_path_error', path => 'A', error => 'B'), 'Cannot open A: B', 'a translation that asks for another value uses English');
-    is(main::phrase('mods.count', count => 2), '2 mods', 'a translation with a different shape uses English');
-    is(main::phrase('ask_to_remove_mod.removed_count_mods', count => 2), 'Removed 2 mods.', 'a count translation that drops {count} uses English');
-    is(main::phrase('screen.help'), 'Aide', '...and a good key in the same file is used');
-    is_deeply(\@main::PHRASE_SKIPPED, [sort qw(menu_items.created_by_author shared.cannot_open_path_error mods.count ask_to_remove_mod.removed_count_mods text.not_a_real_key)],
+    is(main::phrase('screen.browse'), 'Browse mods', 'a translation with a different shape uses English');
+    is(main::phrase('mods.count', count => 2), '2 mods', 'a count translation that drops {count} uses English');
+    is(main::phrase('screen.filters'), 'Aide', '...and a good key in the same file is used');
+    is_deeply(\@main::PHRASE_SKIPPED, [sort qw(menu_items.search_value shared.cannot_open_path_error mods.count screen.browse text.not_a_real_key)],
         'the skipped keys are recorded');
 }
 {
-    my %good = (%french, 'ask_to_remove_mod.removed_count_mods' => { one => '{count} module retiré', other => '{count} modules retirés' });
+    my %good = (%french, 'mods.count' => { one => '{count} module', other => '{count} modules' });
     write_file("$folder/localization.fr.json", language_bytes(\%good));
     main::load_phrases(1);
-    is(main::phrase('ask_to_remove_mod.removed_count_mods', count => 2), '2 modules retirés', 'a good count translation is used');
-    is(main::phrase('ask_to_remove_mod.removed_count_mods', count => 1), '1 module retiré', '...in each form');
+    is(main::phrase('mods.count', count => 2), '2 modules', 'a good count translation is used');
+    is(main::phrase('mods.count', count => 1), '1 module', '...in each form');
 }
 
 # The other languages are in the languages folder of the data folder, unless a test sets another folder.
@@ -256,10 +254,10 @@ unlink "$folder/localization.en.json" or die $!;
 {
     local $main::EMBEDDED_ENGLISH = read_file("$repo/localization.en.json");
     ok(eval { main::load_phrases(1); 1 }, 'the app uses the English text inside it, with no file beside it');
-    is(main::phrase('screen.mods'), 'Mods', '...and the text is correct');
+    is(main::phrase('screen.browse'), 'Browse mods', '...and the text is correct');
     write_file("$folder/localization.en.json", '{"screen": {"mods": "Changed"}}');
     main::load_phrases(1);
-    is(main::phrase('screen.mods'), 'Mods', 'a file beside the app does not replace the text inside it');
+    is(main::phrase('screen.browse'), 'Browse mods', 'a file beside the app does not replace the text inside it');
     unlink "$folder/localization.en.json" or die $!;
     local $main::EMBEDDED_ENGLISH = '{';
     ok(!eval { main::load_phrases(1); 1 }, 'damaged English text inside the app stops the app');
@@ -274,19 +272,19 @@ $ENV{H2_LANGUAGE} = 'fr';
 unlink "$folder/localization.fr.json" or die $!;
 symlink "$folder/real.json", "$folder/localization.fr.json" or die $!;
 ok(eval { main::load_phrases(1); 1 }, 'a linked other language does not stop the app');
-is(main::phrase('screen.mods'), 'Mods', '...and the app uses English');
+is(main::phrase('screen.browse'), 'Browse mods', '...and the app uses English');
 
 unlink "$folder/localization.fr.json" or die $!;
 write_file("$folder/localization.fr.json", '');
 ok(eval { main::load_phrases(1); 1 }, 'an empty other language does not stop the app');
-is(main::phrase('screen.mods'), 'Mods', '...and the app uses English');
+is(main::phrase('screen.browse'), 'Browse mods', '...and the app uses English');
 
 write_file("$folder/localization.fr.json", '{');
 ok(eval { main::load_phrases(1); 1 }, 'a damaged other language does not stop the app');
-is(main::phrase('screen.mods'), 'Mods', '...and the app uses English');
+is(main::phrase('screen.browse'), 'Browse mods', '...and the app uses English');
 
 unlink "$folder/localization.fr.json" or die $!;
 ok(eval { main::load_phrases(1); 1 }, 'a missing other language does not stop the app');
-is(main::phrase('screen.mods'), 'Mods', '...and the app uses English');
+is(main::phrase('screen.browse'), 'Browse mods', '...and the app uses English');
 
 done_testing();

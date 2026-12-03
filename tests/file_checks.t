@@ -50,7 +50,7 @@ make_mod($mods, 'A-Mod');
 make_mod("$mods/disabled", 'B-Off');
 new_app();
 my $record = $state->{records}{'A-Mod'};
-main::save_mod_records($state, { %{ $state->{records} }, 'A-Mod' => main::installed_record(%$record, chosen => 1, package => {}) });
+main::save_mod_records($state, { %{ $state->{records} }, 'A-Mod' => { %$record, source => 'thunderstore', confirmed => 1, chosen => 1, package => {} } });
 my $before = tree($mods);
 ok(check('A-Mod')->{same}, 'a mod with no changes');
 ok(check('B-Off')->{same}, '...also if it is disabled');
@@ -58,7 +58,6 @@ is_deeply(tree($mods), $before, '...and the check changes no files');
 
 my $files = check('A-Mod')->{files};
 my %paths = main::mod_paths($mods, 'A-Mod', 'on');
-ok(main::check_same_files(\%paths, $files), 'a second check finds no changes');
 my $main = "$mods/plugins/A-Mod/main.lua";
 my %changes = (
     'a changed file'            => [sub { write_file($main, '-- B-Mod') }, 'changed: plugins/main.lua'],
@@ -70,7 +69,6 @@ my %changes = (
 for my $name (sort keys %changes) {
     my ($change, $expected) = @{ $changes{$name} };
     $change->();
-    ok(!eval { main::check_same_files(\%paths, $files); 1 } && $@ =~ /changed after the check/, "$name: the second check stops the change");
     $result = check('A-Mod');
     is(names($result), $expected, "$name: found");
     ok(!$result->{same}, '...so the mod is not called unchanged');

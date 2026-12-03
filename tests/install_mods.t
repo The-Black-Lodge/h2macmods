@@ -171,8 +171,17 @@ $state->{mods} = {};
 main::open_mod_card($state, main::mod_row($state, 'B-Need'));
 my ($install) = grep { $_->{id} eq 'install' } main::dialog_buttons($state->{dialog});
 ok($install && $install->{run}, 'the card of a mod that is not installed offers Install');
-$install->{run}->();
-ok($state->{dialog}, 'asks before install');
-is($state->{dialog}{choice}, 'cancel', 'Cancel selected first');
+is($state->{dialog}{choice}, 'install', 'the card selects Install first');
+{
+    # The install itself is replaced here, so no download starts.
+    my @ran;
+    no warnings qw(redefine once);
+    local *main::run_install_mod = sub { push @ran, $_[1] };
+    local $state->{deliberate} = 1;
+    main::handle_action($state, 'enter', 20);
+    ok(!$state->{dialog}, 'a plan with no warnings does not ask a second question');
+    is(scalar @ran, 1, '...and starts the install one time');
+    is($ran[0]{mod}, 'B-Need', '...for this mod');
+}
 
 done_testing();

@@ -1,4 +1,4 @@
-# The confirmation, help and small window rules.
+# The confirmation and small window rules.
 use strict;
 use warnings;
 use utf8;
@@ -41,7 +41,6 @@ open_question();
 is(choice(), 'cancel', 'Cancel is selected first');
 press('enter', 1);
 is(choice(), 'closed', 'Enter cancels');
-is($state->{message}, 'Canceled.', '...and says so');
 for my $key (qw(escape quit)) {
     open_question();
     press('right', 1);
@@ -77,7 +76,7 @@ open_question();
 press('right', 1);
 $plan = undef;
 press('enter', 1);
-is_deeply([choice(), $state->{message}, scalar @ran], ['closed', 'Not possible now.', 0], 'a change that is no longer possible stops, with the reason');
+is_deeply([choice(), scalar @ran], ['closed', 0], 'a change that is no longer possible stops');
 
 # ---- Long text ----
 my @long = (map({ "Line number $_ end" } 1 .. 40), '  ' . 'x' x 300 . 'LAST', "caf\x{e9} " . '日本語' x 30);
@@ -131,7 +130,7 @@ press('down', 1);
 main::fit_screen($state, 80, 24);
 is($state->{lists}{browse}{selected}, 2, "a very small window doesn't lose the place in the list");
 
-# ---- Colors and help ----
+# ---- Colors ----
 open_question();
 {
     my (undef, undef, @lines) = main::render_box($state, 80, 24);
@@ -148,26 +147,13 @@ open_question();
     s/\e\[[\d;]*m//g for $cancel, $change;
     isnt($cancel, $change, 'the selected button is clear without any color');
 }
-press('help', 1);
-like(shown(), qr/Keyboard help.*Use the selected button/s, 'the question has its own help');
-press('enter', 1);
-ok(!$state->{help}, 'Enter closes the help');
-is_deeply([choice(), scalar @ran], ['cancel', 0], '...without confirming, and Cancel is selected');
 press('escape', 1);
-@{ $state->{lists}{browse} }{qw(selected top)} = (3, 1);
-press('help', 1);
-like(shown(), qr/Select the previous or next mod/, 'the list has its own help');
-press($_, 1) for qw(down toggle next_sort bottom);
-press('quit', 1);
-is_deeply([@{ $state->{lists}{browse} }{qw(selected top sort)}, $state->{quit}], [3, 1, 0, undef], 'help keeps the place, and q only closes the help');
-ok(@{ [split /\n/, shown_help($_)] } > 3, "$_ has help") for qw(list dialog);
-sub shown_help { my ($screen) = @_; $state->{dialog} = $screen eq 'dialog' ? { title => '', text => [], action => 'x', plan => sub { 1 }, question => sub { +{ title => '', text => [], action => 'x' } } } : undef; $state->{help} = undef; main::handle_help($state, 'help', 21); my $text = shown(); $state->{help} = undef; $state->{dialog} = undef; return $text }
 
 # ---- Disabling mods ----
 my $mods = "$root/mods";
 make_mod($mods, 'A-Base');
 make_mod($mods, 'B-Needs', 'A-Base-1.0.0');
-@$state{qw(dialog help message)} = (undef, undef, '');
+$state->{dialog} = undef;
 main::ask_to_toggle($state, 'A-Base', 'disable');
 main::fit_screen($state, 80, 24);
 like(shown(), qr/Disable A-Base\?.*B-Needs.*Warning:.*backup/s, 'the question lists the other mods and warns about saves');
@@ -181,7 +167,6 @@ press('right', 1);
 write_file("$root/home/game-open", '');
 press('enter', 1);
 is_deeply(tree($mods), $before, 'nothing moves if the game opened');
-like($state->{message}, qr/Hades II is open/, '...and the app says why');
 unlink "$root/home/game-open" or die $!;
 main::ask_to_toggle($state, 'A-Base', 'disable');
 press('right', 1);

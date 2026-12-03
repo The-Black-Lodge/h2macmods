@@ -174,55 +174,32 @@ for my $test (['4', '100', '100', 1], ['4', '100', undef, 1], ['4', '100', '101'
     my ($game) = @{ find()->{games} };
     my $name = join ' ', map { defined ? "'$_'" : 'missing' } $flags, $build, $target;
     is(main::game_busy($game) ? 0 : 1, $ready, ($ready ? 'ready: ' : 'not ready: ') . $name);
-    is(error(sub { main::check_game_ready($game) }) eq 'no error' ? 1 : 0, $ready, '...also just before a change');
 }
-my %changes = (
-    'a new version'       => sub { write_file("$steam/steamapps/appmanifest_1145350.acf", acf(manifest => '5')) },
-    'a new folder'        => sub { install($steam, installdir => 'Moved') },
-    'a replaced game'     => sub { rename $app, "$app.old" or die $!; install($steam) },
-    'a removed game'      => sub { unlink "$steam/steamapps/appmanifest_1145350.acf" or die $! },
-    'a drive that is gone' => sub { rename $steam, "$steam-gone" or die $! },
-    'a Steam update'      => sub { write_file("$steam/steamapps/appmanifest_1145350.acf", acf(StateFlags => '1030', TargetBuildID => '101')) },
-    'the game opens'      => sub { write_file("$home/game-open", '') },
-);
-for my $name (sort keys %changes) {
-    fresh();
-    $app = install($steam);
-    ($game) = @{ find()->{games} };
-    is(main::check_game_ready($game)->{app}, $app, "ready before: $name");
-    $changes{$name}->();
-    like(error(sub { main::check_game_ready($game) }), qr/changed|not in its Steam library|Steam (?:must|has)|Hades II is open/, "...but not after");
-    ok(!-e $steam, '...and the missing folder is not made') if $name =~ /gone/;
-    unlink "$home/game-open";
-}
-
 # ---- In the app ----
 my ($state, $data) = (undef, "$home/data");
 sub new_app { $state = main::new_state(root => "$root/mods", data_root => $data, cache_root => "$home/cache", steam_root => $steam); main::find_game($state); finish() }
 sub finish { my $end = time + 10; while (@{ $state->{tasks} } && time < $end) { main::check_tasks($state->{tasks}); Time::HiRes::sleep(0.01) } }
-sub lines { my ($screen) = @_; return join "\n", map { $_->{text} } main::menu_items({ %$state, screens => [{ name => $screen }] }) }
-sub item { my ($pattern) = @_; $state->{screens} = [{ name => 'setup' }]; my ($found) = grep { $_->{text} =~ $pattern } main::menu_items($state); return $found }
+sub lines { return join "\n", map { $_->{text} } main::menu_items({ %$state, screens => [{ name => 'landing' }] }) }
+sub item { my ($pattern) = @_; $state->{screens} = [{ name => 'landing' }]; my ($found) = grep { $_->{text} =~ $pattern } main::menu_items($state); return $found }
 
 $state = main::new_state(root => "$root/mods", data_root => $data, cache_root => "$home/cache", steam_root => $steam);
-like(main::describe_game($state), qr/not examined/, 'at first, the game is not examined');
+is($state->{game}, undef, 'at first, the app has no game');
 fresh();
 $app = install($steam);
 new_app();
-like(main::describe_game($state), qr/version 1\.143476, Steam build 100\. Steam is ready\./, 'one copy is used automatically');
-like(lines('setup'), qr/\[ok\] Hades II: \Q$app\E/, '...and Setup shows its location with [ok]');
-like(lines('setup'), qr/Version 1\.143476\. Steam build 100/, '...and shows the version under it');
+is($state->{game} && $state->{game}{app}, $app, 'one copy is used automatically');
+unlike(lines(), qr/Enter the location/, '...so Home does not ask for the location');
 ok(!-e "$data/game.json", "...but isn't saved as the user's choice");
 write_file("$steam/steamapps/appmanifest_1145350.acf", acf(StateFlags => '6'));
 new_app();
-like(main::describe_game($state), qr/Steam must complete its work/, 'the app says if Steam is busy');
+ok($state->{game} && main::game_busy($state->{game}), 'the app sees if Steam is busy');
 
 @apps = map { install($_) } fresh(), "$home/two-$number";
 my $second = "$home/two-$number";
 libraries($steam, $second);
 new_app();
 is($state->{game}, undef, 'with two copies, the app does not choose');
-like(main::describe_game($state), qr/more than one copy/, '...and says so');
-is(() = lines('setup') =~ /Use this copy: /g, 2, '...and Setup shows both');
+is(() = lines() =~ /Use this copy: /g, 2, '...and Home shows both');
 item(qr/Use this copy: \Q$apps[1]\E/)->{run}->();
 is($state->{game}{app}, $apps[1], 'the user can choose one');
 new_app();
@@ -230,8 +207,6 @@ is($state->{game}{app}, $apps[1], '...which is remembered');
 rename $second, "$second-gone" or die $!;
 new_app();
 is($state->{game}, undef, "if it's gone, the app asks again instead of using the other one");
-like(lines('setup'), qr/not available: \Q$second\E/, '...and shows the missing library');
-like(main::describe_game($state), qr/found a copy, but could not check all/, '...without saying that the game is not there');
 ok(!-e $second, '...or making its folder');
 rename "$second-gone", $second or die $!;
 unlink "$data/game.json", "$data/game.json.backup";
@@ -242,7 +217,8 @@ is($state->{game}, undef, 'if a library is missing, it could have another copy, 
 # Entering a location
 fresh();
 new_app();
-like(main::describe_game($state), qr/not found\. Open Setup/, 'the app says if it finds nothing');
+is($state->{game}, undef, 'the app finds nothing');
+like(lines(), qr/Enter the location/, '...so Home asks for the location');
 $app = install("$home/elsewhere \xc3\xa9");
 item(qr/Enter the location/)->{run}->();
 ok($state->{field}, 'the user can enter a location');
@@ -250,21 +226,20 @@ my $typed = $app;
 utf8::decode($typed);
 main::handle_field($state, \"$typed\r\n");
 ok($state->{field}, "a pasted new line isn't Enter");
-ok(!grep({ $_->{text} =~ /checking a location/ } @{ $state->{activity} }), '...so nothing starts');
+ok(!@{ $state->{tasks} }, '...so nothing starts');
 main::handle_field($state, "\r");
 finish();
 is($state->{game} && $state->{game}{app}, $app, '...but Enter uses the location, with its exact name');
 new_app();
 is($state->{game} && $state->{game}{app}, $app, "...and it's remembered, even if it isn't in Steam's list");
-item(qr/Enter the location/)->{run}->();
+main::enter_game_location($state);
 main::handle_field($state, \"/none");
 main::handle_field($state, "\e");
-ok(!grep({ $_->{text} =~ /checking a location/ } @{ $state->{activity} }), 'Esc closes the field without using it');
-item(qr/Enter the location/)->{run}->();
+ok(!$state->{field} && !@{ $state->{tasks} }, 'Esc closes the field without using it');
+main::enter_game_location($state);
 main::handle_field($state, $_) for qw(/ n o), "\r";
 finish();
-like($state->{message}, qr/cannot find the Steam version/, 'a wrong location gives the reason');
-is($state->{game}{app}, $app, '...and keeps the current copy');
+is($state->{game}{app}, $app, 'a wrong location keeps the current copy');
 ok(read_file("$data/game.json") !~ /PRIVATE/, 'nothing private is saved');
 
 done_testing();

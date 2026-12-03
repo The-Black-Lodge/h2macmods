@@ -69,16 +69,8 @@ my $task = start(progress => sub {
     Time::HiRes::sleep(0.2);
     return 1;
 });
-ok(!defined main::task_percent($task), 'no percentage before a total is known');
-like(main::format_task($task, 0), qr/^\| progress$/, '...so it shows a spinner');
-wait_until(sub { $task->{total} });
-is(main::task_percent($task), 25, 'a known total gives a percentage');
-like(main::format_task($task, 0), qr/25%/, '...which is shown');
-wait_until(sub { $task->{text} eq 'Second step' });
-unlike(main::format_task($task, 1), qr/%/, 'a new step with no total goes back to a spinner');
 wait_until(sub { $result{progress} });
-is(main::task_percent({ count => 1, total => 0 }), undef, 'a total of 0 has no percentage');
-is(main::task_percent({ count => 9, total => 4 }), 100, 'a percentage is never more than 100');
+is_deeply($result{progress}, [done => 1], 'a task that reports progress still gives its result');
 
 # ---- Separation from the screen and private data ----
 $ENV{MY_PRIVATE_KEY} = 'secret';
@@ -140,7 +132,7 @@ sub load {
     while (@{ $state->{tasks} } && time < $end) { main::check_tasks($state->{tasks}); Time::HiRes::sleep(0.01) }
 }
 load();
-like($state->{message}, qr/cannot download the mod list.*push r/, 'a failed list gives the cause and the next step');
+ok($state->{info}{thunderstore}{failed}, 'a failed list is recorded as failed');
 write_file("$root/list.json", JSON::PP->new->utf8->encode([
     package_data('B-Two'), package_data('A-One'), package_data('C-Three', is_deprecated => JSON::PP::true),
 ]));

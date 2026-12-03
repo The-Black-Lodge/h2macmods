@@ -6,7 +6,7 @@ use Test::More;
 use Errno ();
 use JSON::PP ();
 use Time::HiRes ();
-use SafeTest qw(setup load_app make_command make_mod package_data read_file write_file special_names tree);
+use SafeTest qw(setup load_app make_command package_data read_file write_file special_names tree);
 
 my $root = setup();
 my $home = "$root/home";
@@ -58,7 +58,6 @@ main::load_lists($state);
 finish();
 ok(!info('thunderstore')->{checked}, 'with no list, no good check is recorded');
 is(mods(), '', '...and stays open with no mods');
-like($state->{message}, qr/did not supply|push r/, '...and gives the cause');
 unlike(join(' ', map { $_->{text} } main::menu_items($state)), qr/up to date/i, 'a failed check never says everything is up to date');
 
 site('thunderstore', packages('A-One', 'B-Two'));
@@ -75,7 +74,6 @@ main::load_lists($state);
 finish();
 is(mods(), 'A-One B-Two', 'the saved list works offline');
 ok(info('thunderstore')->{failed}, '...and the app notes that the last check failed');
-like($state->{message}, qr/uses the last good list/, '...and that it uses the last good list');
 like(join(' ', main::render_screen({ %$state, screens => [{ name => 'browse' }] }, 200, 10)), qr/Last good check/, 'the list shows its date');
 like(join(' ', main::render_screen({ %$state, screens => [{ name => 'browse' }] }, 200, 10)), qr/\e\[38;5;215mName/, 'the sorted heading is light orange');
 
@@ -152,7 +150,7 @@ new_app();
 main::load_lists($state);
 finish();
 ok(!info('thunderstore')->{checked}, 'two damaged copies are not available');
-main::go_to($state, 'setup');
+main::go_to($state, 'browse');
 ok(main::render_screen($state, 80, 24), '...but the rest of the app works');
 site('thunderstore', packages('A-One'));
 is(refresh('thunderstore'), undef, '...and a new list fixes it');
@@ -225,91 +223,8 @@ is(saved('tested')->{data}, 'ten', '...because each format has its own copy');
     $good = read_file($path);
     site('thunderstore', packages('C-Three'));
     is(refresh('thunderstore'), undef, "the mod list still works if it can't be saved");
-    like($state->{message}, qr/cannot save the mod list.*No space left/, '...and the app says so');
     is(read_file($path), $good, '...and the saved one stays');
 }
-
-# ---- Checks before actions ----
-sub check_action {
-    my ($action) = @_;
-    my @result = ('nothing');
-    write_file("$home/requests", '');
-    main::check_lists_for($state, $action, sub { @result = ('ready', @_) }, sub { @result = ('stop', @_) });
-    finish();
-    return @result;
-}
-new_app();
-site('thunderstore', packages('A-One'));
-site('compatibility', numbered(20, 'good'));
-site('tested', numbered(20, 'good'));
-for my $action (qw(install_mods update_mods)) {
-    is_deeply([check_action($action)], ['ready'], "$action works with new lists");
-    is(join(' ', sort split ' ', read_file("$home/requests")), 'compatibility thunderstore', '...which are checked each time');
-}
-is_deeply([check_action('change_h2macos')], ['ready'], 'h2macos changes work with a new list');
-is(read_file("$home/requests"), "tested\n", '...and only need that one');
-site($_, undef) for qw(thunderstore compatibility tested);
-for my $action (qw(install_mods update_mods)) {
-    my ($result, $reason) = check_action($action);
-    is($result, 'stop', "$action stops if there is no new mod list, even with a saved one");
-    like($reason, qr/needs a new mod list\. .*did not supply/, '...and gives the reason');
-}
-for my $action (qw(enable_mods disable_mods remove_mods)) {
-    is_deeply([check_action($action)], ['ready'], "$action works offline");
-    is(read_file("$home/requests"), '', '...with no requests');
-}
-site('thunderstore', packages('A-One'));
-my ($result, @warnings) = check_action('install_mods');
-is($result, 'ready', 'an old compatibility list only gives a warning');
-like("@warnings", qr/^The app cannot check for a new compatibility list\. It uses the list from \d{4}/, '...with its date');
-($result, @warnings) = check_action('change_h2macos');
-like("$result @warnings", qr/^ready.*uses the list from/, 'so does the list of tested versions');
-$_->{checked} = undef for @{ $state->{info} }{qw(compatibility tested)};
-like(join(' ', check_action('install_mods')), qr/Mods are Not tested, unless an automatic check/, 'with no compatibility list, mods are Not tested');
-like(join(' ', check_action('change_h2macos')), qr/the game version is Not tested/, 'with no tested list, so is the game version');
-{
-    local $main::LISTS{compatibility}{url};
-    like(join(' ', check_action('install_mods')), qr/^ready.*Not tested/, 'a list that is not connected gives the same warning');
-}
-
-# Two checks share one request, and canceling it stops the action.
-write_file("$home/slow", '');
-my @results;
-main::check_lists_for($state, 'install_mods', sub { push @results, 'ready' }, sub { push @results, $_[0] }) for 1, 2;
-main::refresh_lists($state);
-is(scalar @{ $state->{tasks} }, 3, 'each list is only checked once at a time');
-main::cancel_activity($state, $_) for grep { $_->{status} eq 'working' } @{ $state->{activity} };
-is(scalar @results, 2, 'both actions get an answer');
-like($results[0], qr/check was canceled/, '...and stop if the check is canceled');
-ok(!$state->{info}{thunderstore}{working}, '...so it can be checked again');
-unlink "$home/slow" or die $!;
-is(refresh('thunderstore'), undef, '...and that works');
-
-# ---- Clearing ----
-write_file("$cache/theirs", 'keep');
-write_file("$cache/thunderstore.format-9.list", 'newer version');
-make_mod("$root/mods", 'A-One');
-write_file("$data/save-backups/backup", 'keep');
-site($_, numbered(30, 'good')) for qw(compatibility tested);
-refresh($_) for qw(compatibility tested);
-my ($mods, $private) = (tree("$root/mods"), tree($data));
-cmp_ok(main::saved_lists_size($state), '>', 100, 'shows how much space the lists use');
-main::go_to($state, 'troubleshooting');
-like(join(' ', map { $_->{text} } main::menu_items($state)), qr/Clear saved lists \(\d+ KB in use\)/, '...in Troubleshooting');
-main::ask_to_clear_lists($state);
-is($state->{dialog}{choice}, 'cancel', 'clearing asks first, with Cancel selected');
-main::handle_action($state, 'enter', 20);
-ok(saved('thunderstore'), '...and Cancel keeps the lists');
-main::ask_to_clear_lists($state);
-main::handle_action($state, 'right', 20);
-$state->{deliberate} = 1;
-main::handle_action($state, 'enter', 20);
-ok(!saved('thunderstore') && !saved('compatibility'), 'it clears the lists that are safe to clear');
-is_deeply(tree($cache), { '/theirs' => 'keep', '/thunderstore.format-9.list' => 'newer version' }, "...but not other files, or a newer version's");
-is_deeply(tree($data), $private, '...or signed lists, numbers, records and backups');
-is_deeply(tree("$root/mods"), $mods, '...or mods');
-site('compatibility', numbered(29, 'old'));
-like(refresh('compatibility'), qr/older/, 'after clearing, older lists are still rejected');
 
 # ---- Links and special names ----
 new_app();
@@ -319,8 +234,6 @@ write_file("$root/mods/theirs", 'keep');
 unlink $path or die $!;
 symlink "$root/mods/theirs", $path or die $!;
 ok(!saved('thunderstore'), 'a link is never read as a saved list');
-main::clear_lists($state);
-is(read_file("$root/mods/theirs"), 'keep', 'clearing removes the link, not its file');
 
 for my $name (special_names()) {
     main::private_folder("$home/$name");

@@ -108,7 +108,6 @@ main::cancel_dialog($state);
 card('A-On');
 use_choice();
 ok(!dialog(), 'Cancel closes the card');
-is($state->{message}, '', '...and leaves no message');
 
 # ---- A disabled mod ----
 card('B-Off');
@@ -122,23 +121,43 @@ main::cancel_dialog($state);
 card('E-New');
 is_deeply([ids()], [qw(install page cancel)], 'a mod that is not installed has Install, not Uninstall or Disable');
 like(dialog()->{title}, qr/\ANew 1\.0\.0 by E\z/, 'the header shows the latest version when it is not installed');
-press('left', 'left');
-use_choice();
-like(dialog()->{title}, qr/Install/, 'Install asks first');
-main::cancel_dialog($state);
+is(dialog()->{choice}, 'install', 'Install is selected first');
+{
+    # The install itself is replaced here, so no download starts.
+    my @ran;
+    no warnings qw(redefine once);
+    local *main::run_install_mod = sub { push @ran, $_[1] };
+    local *main::install_mod_plan = sub { return { mod => 'E-New', steps => [], warnings => [], ask_enable => [] } };
+    use_choice();
+    ok(!dialog(), 'Install with no warnings does not ask a second question');
+    is(scalar @ran, 1, '...and starts the install one time');
+    is($ran[0]{mod}, 'E-New', '...for this mod');
+
+    @ran = ();
+    local *main::install_mod_plan = sub {
+        return { mod => 'E-New', steps => [], bytes => 0, warnings => ['A warning'], ask_enable => [] };
+    };
+    card('E-New');
+    use_choice();
+    like(dialog()->{title}, qr/Install/, 'Install with a warning asks first');
+    is(dialog()->{choice}, 'confirm', '...with Install selected first');
+    is(scalar @ran, 0, '...and does not start yet');
+    use_choice();
+    ok(!dialog(), 'Enter on the question installs');
+    is(scalar @ran, 1, '...one time');
+}
 
 # ---- A mod that cannot be installed ----
 card('D-Old');
-is_deeply([ids()], [qw(install page cancel)], 'a deprecated mod shows Install');
-press('left', 'left');
-use_choice();
-ok(!dialog(), '...and using it closes the card');
-like($state->{message}, qr/deprecated/i, '...and says why it does not work');
+is_deeply([ids()], [qw(page cancel)], 'a deprecated mod has no Install button');
+like(join("\n", @{ dialog()->{text} }), qr/deprecated/i, '...and the card says why');
+is(dialog()->{choice}, 'cancel', '...and Cancel is selected first');
+main::cancel_dialog($state);
 
 card('Hell2Modding-Hell2Modding');
-press('left', 'left');
-use_choice();
-like($state->{message}, qr/Hell2Pomegranate/, 'Hell2Modding cannot be installed as a mod');
+ok(!(grep { $_ eq 'install' } ids()), 'Hell2Modding cannot be installed as a mod');
+like(join("\n", @{ dialog()->{text} }), qr/Hell2Pomegranate/, '...and the card says why');
+main::cancel_dialog($state);
 
 # ---- A mod that is not on Thunderstore ----
 card('G-Local');
@@ -157,7 +176,6 @@ $state->{all} = [];
 $state->{local} = [];
 ok(!main::check_dialog($state), 'a card for a mod that is gone cannot be used');
 ok(!dialog(), '...and it closes');
-like($state->{message}, qr/no data/i, '...with a message');
 load_list(@all);
 
 # ---- The mod changes while the card is open ----

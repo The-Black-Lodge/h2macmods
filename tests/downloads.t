@@ -153,53 +153,7 @@ ok(!-e "$data/downloads/$$-2" && -e "$data/downloads/$running-3", 'at the end, o
 main::clean_downloads("$home/missing");
 ok(!-e "$home/missing", "cleaning doesn't make folders");
 
-# ---- In the background ----
-my $state = main::new_state(data_root => $data, root => "$root/mods");
-my @result;
-sub download {
-    my ($what, %options) = @_;
-    @result = ();
-    return main::start_download($state, %limits, text => 'Getting a file', url => "$site/$what", name => 'file.zip',
-        done => sub { push @result, 'done', @_ }, failed => sub { push @result, 'failed', @_ }, %options);
-}
-sub wait_until {
-    my ($check) = @_;
-    my $end = Time::HiRes::time() + 10;
-    until ($check->()) {
-        return 0 if Time::HiRes::time() > $end;
-        main::check_tasks($state->{tasks});
-        Time::HiRes::sleep(0.01);
-    }
-    return 1;
-}
-sub folders { return grep { m{^/\Q$$\E-\d+/$} } keys %{ tree("$data/downloads") } }
-
-my $entry = download('good-5000', size => 5000);
-wait_until(sub { @result });
-is($result[0], 'done', 'a background download finishes');
-is(-s $result[1], 5000, '...with the whole file');
-is(main::task_percent($entry->{task}), 100, '...and progress for Activity');
-main::remove_download_folder($data, $result[2]);
-
-download('exit-22');
-wait_until(sub { @result });
-like("@result", qr/^failed.*did not supply/, 'a failed download gives its cause');
-is(scalar(folders()), 0, '...and its folder is deleted');
-
-$entry = download('stuck', seconds => 60);
-ok(wait_until(sub { -s "$home/pid" }), 'a download is in progress');
-like(main::format_activity($entry), qr/In progress: Getting a file/, '...and shown in Activity');
-my $curl = read_file("$home/pid");
-main::handle_action($state, 'activity', 20);
-main::handle_action($state, 'enter', 20);
-is($entry->{status}, 'canceled', 'it can be canceled');
-ok(wait_until(sub { !kill 0, $curl }), '...which stops curl');
-is(scalar(folders()), 0, '...and deletes its folder');
-is_deeply(\@result, [], '...with no other result');
-is_deeply(tree("$root/mods"), $mods, 'no download changed a mod');
-ok(!eval { download('good-1', name => $_); 1 }, "a file can't be saved as: $_") for '../file', '.hidden', 'a/b', '';
-is(scalar(folders()), 0, '...and no folder is left');
-
+# ---- Special folder names ----
 for my $name (special_names()) {
     my $special = main::private_folder("$home/$name");
     my $new = main::new_download_folder($special);
@@ -208,5 +162,6 @@ for my $name (special_names()) {
     main::clean_downloads($special, $$);
     is($size . (-e $new ? ' left' : ' deleted'), '10 deleted', 'downloads and cleans in: ' . substr $name, 0, 20);
 }
+is_deeply(tree("$root/mods"), $mods, 'no download changed a mod');
 
 done_testing();

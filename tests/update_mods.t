@@ -103,7 +103,7 @@ $upd->{run}->();
 ok($state->{dialog}, 'asks before update');
 is($state->{dialog}{choice}, 'cancel', 'Cancel selected first');
 main::cancel_dialog($state);
-like($state->{message}, qr/Canceled/, 'cancel does not update');
+ok(!$state->{dialog}, 'cancel does not update');
 
 # Undo when a later prepared package is missing (needed mod updates first)
 {

@@ -47,9 +47,6 @@ is_deeply([sort @{ $update->{save} }], ['plugins/extra.lua', 'plugins/main.lua']
 is_deeply($update->{remove}, ['plugins_data/data.txt'], '...and removes an unchanged package file that the new version does not have');
 is_deeply($update->{replace}, ['plugins/manifest.json'], '...and replaces an unchanged file that the new version still has');
 ok($update->{needs_data_warning}, '...and warns when there is no keep rule');
-my $described = join("\n", main::describe_copy_plan($update, "$data/mod-copies"));
-unlike($described, qr/Files to save.*config/s, 'settings are not listed as saved files');
-like($described, qr/Settings in config\/ stay in place/, '...and the plan says that settings stay');
 
 my $remove = main::plan_mod_copies(
     action => 'remove', comparison => $comparison, mod => 'A-Mod', version => '1.0.0',
@@ -96,54 +93,14 @@ is_deeply(tree($mods), $before, '...and the mod files did not change');
 is_deeply([sort keys %{ $copy->{files} }], [sort @{ $plan->{save} }], '...with every planned file');
 ok(-f "$copy->{path}/copy.json", '...and a record');
 
-my $listed = main::list_mod_copies($data);
-is(scalar @{ $listed->{copies} }, 1, 'lists the saved copy');
-is($listed->{copies}[0]{path}, $copy->{path}, '...with its path');
-
-main::open_path($copy->{path});
-like(read_file("$home/opened"), qr/\Q$copy->{path}\E/, 'can open the copy folder');
-
 # Damaged copy is kept and reported
 write_file("$copy->{path}/plugins/main.lua", 'tampered');
 like(error(sub { main::read_mod_copy($copy->{path}) }), qr/changed|not correct|damaged/i, 'a damaged copy is rejected');
-my $listed2 = main::list_mod_copies($data);
-ok(@{ $listed2->{damaged} }, '...and listed as damaged');
-ok(!grep({ $_->{path} eq $copy->{path} } @{ $listed2->{copies} }), '...not as a good copy');
-
-# Restore by replacing the damaged folder, then delete
-main::remove_folder("$data/mod-copies/A-Mod/1.0.0", $copy->{path});
-$copy = main::save_mod_copy($data, $plan, \%paths, $files);
-ok(main::delete_mod_copy($data, $copy->{path}), 'deletes a checked copy');
-ok(!-e $copy->{path}, '...so its folder is gone');
-is_deeply(tree($mods), $before, '...without changing the mod');
 
 # A second copy gets its own folder
 my $first = main::save_mod_copy($data, $plan, \%paths, $files);
 my $second = main::save_mod_copy($data, $plan, \%paths, $files);
 isnt($second->{path}, $first->{path}, 'a second copy gets its own folder');
-main::delete_mod_copy($data, $_) for map { $_->{path} } @{ main::list_mod_copies($data)->{copies} };
-
-# ---- Two confirmations to delete ----
-my $state = main::new_state(root => $mods, data_root => $data, cache_root => "$root/home/cache");
-$copy = main::save_mod_copy($data, $plan, \%paths, $files);
-main::go_to($state, 'troubleshooting');
-main::go_to($state, 'copies');
-my ($row) = grep { ($_->{id} || '') eq "copy $copy->{path}" } main::menu_items($state);
-ok($row, 'Troubleshooting can open the list of copies');
-$row->{run}->();
-is(main::screen($state)->{name}, 'copy_details', '...and the copy details');
-main::ask_to_delete_copy($state, $copy->{path});
-is($state->{dialog}{choice}, 'cancel', 'the first delete confirmation selects Cancel');
-$state->{dialog}{choice} = 'confirm';
-$state->{deliberate} = 1;
-main::handle_dialog($state, 'enter');
-ok($state->{dialog}, 'a second confirmation opens');
-is($state->{dialog}{choice}, 'cancel', '...with Cancel selected');
-like($state->{dialog}{title}, qr/permanently/, '...and asks to delete permanently');
-$state->{dialog}{choice} = 'confirm';
-$state->{deliberate} = 1;
-main::handle_dialog($state, 'enter');
-ok(!-e $copy->{path}, 'the copy is deleted after both confirmations');
 
 # Empty plan makes no folder
 my $empty_files = { 'plugins/manifest.json' => $record->{files}{'plugins/manifest.json'} };
@@ -167,7 +124,7 @@ for my $name (special_names()) {
     my $special = main::private_folder("$home/$name");
     my $b_copy = main::save_mod_copy($special, $b_plan, \%b_paths, $b_files);
     ok($b_copy->{path}, "saves a copy when the data folder is: $name");
-    ok(main::delete_mod_copy($special, $b_copy->{path}), "...and can delete it");
+    ok(main::read_mod_copy($b_copy->{path}), "...and can read it again");
 }
 
 done_testing();

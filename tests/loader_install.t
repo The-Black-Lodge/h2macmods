@@ -1,0 +1,346 @@
+# Install Hell2Pomegranate with the first mod that needs Hell2Modding. Test versions of curl and codesign only.
+# Nothing here uses the internet, Steam, or the real game.
+use strict;
+use warnings;
+use Compress::Raw::Zlib ();
+use Digest::SHA qw(sha256_hex);
+use Time::HiRes ();
+use Test::More;
+use SafeTest qw(setup load_app make_command make_folder package_data read_file write_file);
+
+my $root = setup();
+my $home = "$root/home";
+my $data = "$home/data";
+load_app(
+    pgrep    => make_command('pgrep', 'exit(-e "$ENV{HOME}/game-open" ? 0 : 1);'),
+    plutil   => make_command('plutil', 'exec "/usr/bin/plutil", @ARGV;'),
+    df       => make_command('df', 'print "Filesystem 1024-blocks Used Available Capacity Mounted on\nmap 1000 10 10000000 50% /\n";'),
+    xattr    => make_command('xattr', 'exit 1;'),
+    codesign => make_command('codesign', 'exit(-e "$ENV{HOME}/bad-signature" ? 1 : 0);'),
+    curl     => make_command('curl', <<'CODE'),
+my $url = $ARGV[-1];
+open my $log, '>>', "$ENV{HOME}/curl-log" or exit 22;
+print {$log} "$url\n";
+close $log;
+exit 22 unless $url =~ m{\Ahttps://github\.com/The-Black-Lodge/hell2pomegranate/releases/download/};
+open my $in, '<:raw', "$ENV{HOME}/served.dylib" or exit 22;
+binmode STDOUT;
+local $/;
+print <$in>;
+exit 0;
+CODE
+);
+{
+    no warnings qw(redefine once);
+    *IO::Handle::sync = sub { 1 };
+}
+sub game_open { my ($open) = @_; $open ? write_file("$home/game-open", '') : unlink "$home/game-open" }
+game_open(0);
+
+# ---- A game with its own library ----
+my $steam   = "$home/Library/Application Support/Steam";
+my $app     = "$steam/steamapps/common/Hades II/Hades II.app";
+my $LIB     = 'Contents/Frameworks/libsdkencryptedappticket.dylib';
+my $ORIG    = 'Contents/Frameworks/libsdkencryptedappticket.orig.dylib';
+my $depot   = 1145355;
+my $manifest_id = 12345;
+my $original = 'ORIGINAL-LIBRARY-BYTES';
+my $loader   = 'HELL2POMEGRANATE-0.2.0-BYTES';
+write_file("$steam/steamapps/appmanifest_1145350.acf", qq(
+"AppState"
+{
+  "appid" "1145350"
+  "installdir" "Hades II"
+  "StateFlags" "4"
+  "buildid" "100"
+  "TargetBuildID" "100"
+  "InstalledDepots"
+  {
+    "$depot"
+    {
+      "manifest" "$manifest_id"
+    }
+  }
+}
+));
+write_file("$app/Contents/Info.plist", qq{<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key>}
+    . qq{<string>com.supergiantgames.macos.hades2</string></dict></plist>});
+write_file("$app/Contents/MacOS/Hades II", 'game');
+sub fresh_game {
+    unlink "$app/$ORIG" if -e "$app/$ORIG";
+    write_file("$app/$LIB", $original);
+}
+fresh_game();
+
+my $release_url = 'https://github.com/The-Black-Lodge/hell2pomegranate/releases/download/v0.2.0/libsdkencryptedappticket.dylib';
+sub release {
+    my ($version, %extra) = @_;
+    my $bytes = delete $extra{bytes} // $loader;
+    return {
+        version => $version, type => 'final', commit => 'a' x 40, url => $release_url,
+        sha256 => sha256_hex($bytes), dylib_sha256 => sha256_hex($bytes), size => length($bytes) . '',
+        min_h2macmods => '0.1.0', %extra,
+    };
+}
+sub tested {
+    my (@releases) = @_;
+    return {
+        project => 'hell2pomegranate', format => '1', number => '1', date => '2026-12-03',
+        releases => [@releases ? @releases : release('0.2.0')],
+        games => [],
+    };
+}
+
+# ---- Mod packages ----
+my $MODE = 0100644 << 16;
+sub make_zip {
+    my ($files) = @_;
+    my ($zip, $list, $count) = ('', '', 0);
+    for my $file (@$files) {
+        my %f = (method => 8, flags => 0, attributes => $MODE, extra => '', %$file);
+        my $bytes = $f{data};
+        my ($deflate) = Compress::Raw::Zlib::Deflate->new(-WindowBits => -Compress::Raw::Zlib::MAX_WBITS(), -AppendOutput => 1);
+        my $packed = '';
+        $deflate->deflate($bytes, $packed);
+        $deflate->flush($packed);
+        %f = (crc => Compress::Raw::Zlib::crc32($bytes), packed => length $packed, size => length $bytes, offset => length $zip, %f);
+        $zip .= pack('a4 v5 V3 v2', "PK\3\4", 20, $f{flags}, $f{method}, 0, 0, $f{crc}, $f{packed}, $f{size},
+            length $f{name}, length $f{extra}) . $f{name} . $f{extra} . $packed;
+        $list .= pack('a4 v6 V3 v5 V2', "PK\1\2", 0x0314, 20, $f{flags}, $f{method}, 0, 0, $f{crc}, $f{packed}, $f{size},
+            length $f{name}, length $f{extra}, 0, 0, 0, $f{attributes}, $f{offset}) . $f{name} . $f{extra};
+        $count++;
+    }
+    return $zip . $list . pack('a4 v4 V2 v', "PK\5\6", 0, 0, $count, $count, length $list, length $zip, 0);
+}
+sub mod_package {
+    my ($mod, @deps) = @_;
+    my ($owner, $name) = split /-/, $mod, 2;
+    my $deps = join ',', map { qq{"$_"} } @deps;
+    my $bytes = make_zip([
+        { name => 'manifest.json', data => qq{{"name":"$name","version_number":"1.0.0","dependencies":[$deps]}} },
+        { name => 'plugins/main.lua', data => "-- $mod\n" },
+    ]);
+    write_file("$home/fixture/$mod-1.0.0.zip", $bytes);
+    my $package = package_data($mod);
+    $package->{versions}[0]{dependencies} = \@deps;
+    $package->{versions}[0]{file_size} = length $bytes;
+    $package->{versions}[0]{download_url} = "https://thunderstore.io/package/download/$owner/$name/1.0.0/";
+    return $package;
+}
+my @packages = (
+    mod_package('A-Top', 'B-Need-1.0.0'),
+    mod_package('B-Need', 'Hell2Modding-Hell2Modding-1.0.0'),
+    mod_package('C-Plain'),
+    mod_package('D-Direct', 'Hell2Modding-Hell2Modding-1.0.0'),
+    mod_package('Hell2Modding-Hell2Modding'),
+);
+
+# ---- Which plans need Hell2Pomegranate ----
+sub needs { return main::plan_install_mods(mod => $_[0], packages => \@packages, mods => {}, records => {})->{needs_loader} }
+ok(needs('D-Direct'), 'a mod that needs Hell2Modding needs Hell2Pomegranate');
+ok(needs('A-Top'), '...also through a mod that it needs');
+ok(!needs('C-Plain'), 'a mod that does not need Hell2Modding does not');
+
+# ---- Which release ----
+is(main::select_loader_release(tested(release('0.2.0'), release('0.3.0'), release('0.1.0')), '0.1.0')->{version}, '0.3.0',
+    'the newest final release is used');
+is(main::select_loader_release(tested(release('0.2.0'), release('0.3.0', bad => 'It loses saves.')), '0.1.0')->{version}, '0.2.0',
+    '...but never a bad release');
+is(main::select_loader_release(tested(release('0.2.0'), release('0.3.0-test.1', type => 'test')), '0.1.0')->{version}, '0.2.0',
+    '...or a test build');
+is(main::select_loader_release(tested(release('0.2.0'), release('0.3.0', min_h2macmods => '9.0.0')), '0.1.0')->{version}, '0.2.0',
+    '...or a release that needs a newer app');
+is(main::select_loader_release(tested(release('0.2.0'), release('0.3.0', sha256 => 'c' x 64)), '0.1.0')->{version}, '0.2.0',
+    '...or a release whose download is not the library file');
+ok(!eval { main::select_loader_release(undef, '0.1.0'); 1 }, 'without the signed list, there is no release');
+like($@, qr/signed list/, '...and the reason says so');
+
+# ---- The app ----
+my $mods = "$root/mods";
+make_folder($mods) unless -d $mods;
+my $state;
+sub wait_tasks {
+    my $end = Time::HiRes::time() + 20;
+    while (@{ $state->{tasks} } && Time::HiRes::time() < $end) { main::check_tasks($state->{tasks}); Time::HiRes::sleep(0.02) }
+}
+sub new_app {
+    $state = main::new_state(root => $mods, data_root => $data, cache_root => "$home/cache", steam_root => $steam);
+    $state->{package_fixture} = "$home/fixture";
+    $state->{all} = main::prepare_rows(\@packages);
+    $state->{info}{tested}{data} = tested();
+    $state->{game} = main::read_game($steam);
+    $state->{libraries} = main::examine_game_libraries(
+        app => $app, library => $steam, depot => $depot, manifest => $manifest_id, tested => tested(),
+    );
+    main::check_mods($state);
+    wait_tasks();
+}
+sub card_buttons {
+    my ($mod) = @_;
+    return map { $_->{id} } @{ main::mod_card_question($state, main::mod_card_plan($state, $mod))->{buttons} };
+}
+sub message { return $state->{dialog} ? join("\n", $state->{dialog}{title}, @{ $state->{dialog}{text} }) : '' }
+
+new_app();
+is($state->{libraries}{state}, 'not_installed', 'at first, Hell2Pomegranate is not installed');
+is(main::install_mod_plan($state, 'C-Plain')->{loader}, undef, 'a mod that does not need it does not install it');
+my $plan = main::install_mod_plan($state, 'A-Top');
+is($plan->{loader}{release}{version}, '0.2.0', 'a mod that needs it adds Hell2Pomegranate to the plan');
+
+# Install with no question. Hell2Pomegranate goes in first.
+write_file("$home/served.dylib", $loader);
+unlink "$home/curl-log";
+main::install_mod($state, 'A-Top');
+ok(!$state->{dialog}, 'Install asks no question');
+wait_tasks();
+is(message(), '', '...and shows no error');
+is(read_file("$app/$LIB"), $loader, 'the active library is Hell2Pomegranate');
+is(read_file("$app/$ORIG"), $original, '...and the renamed file is the original');
+ok(-f "$mods/plugins/A-Top/main.lua" && -f "$mods/plugins/B-Need/main.lua", 'the mod and the mod it needs are installed');
+ok(-f "$data/library-originals/$depot-$manifest_id/" . sha256_hex($original) . '.dylib', 'the app keeps a copy of the original');
+is(read_file("$data/loader-releases/0.2.0/libsdkencryptedappticket.dylib"), $loader, 'the app keeps the checked release file');
+like(read_file("$data/loader-releases/0.2.0/release.json"), qr/"version" : "0\.2\.0"/, '...with a record of the release');
+is(read_file("$home/curl-log"), "$release_url\n", 'it downloaded only the release file from GitHub');
+is($state->{libraries}{state}, 'installed', 'the app checks the library again after the install');
+is(main::open_change($data), undef, 'no change is left open');
+
+# A later mod does not install Hell2Pomegranate again.
+is(main::install_mod_plan($state, 'D-Direct')->{loader}, undef, 'when it is installed, a later mod does not add it');
+
+# ---- Problems stop the whole install ----
+sub fresh_mods {
+    main::remove_folder($root, $mods) if -e $mods;
+    make_folder($mods);
+    fresh_game();
+    main::remove_folder($data, "$data/loader-releases") if -e "$data/loader-releases";
+    new_app();
+}
+fresh_mods();
+write_file("$home/served.dylib", "X" x length $loader);
+main::install_mod($state, 'D-Direct');
+wait_tasks();
+like(message(), qr/did not install.*not correct/s, 'a wrong download stops the install and says why');
+is(read_file("$app/$LIB"), $original, '...the library does not change');
+ok(!-e "$mods/plugins/D-Direct", '...and the mod is not installed');
+ok(!-e "$data/loader-releases/0.2.0/libsdkencryptedappticket.dylib", '...and the wrong file is not kept');
+main::cancel_dialog($state);
+
+write_file("$home/served.dylib", $loader);
+write_file("$home/bad-signature", '');
+main::install_mod($state, 'D-Direct');
+wait_tasks();
+like(message(), qr/signature/, 'a file with a bad signature stops the install');
+ok(!-e "$mods/plugins/D-Direct", '...and the mod is not installed');
+unlink "$home/bad-signature";
+main::cancel_dialog($state);
+
+$state->{info}{tested}{data} = undef;
+main::install_mod($state, 'D-Direct');
+like(message(), qr/needs Hell2Pomegranate.*signed list/s, 'without the signed list, the app says why it cannot install');
+main::cancel_dialog($state);
+$state->{info}{tested}{data} = tested();
+
+$state->{libraries} = undef;
+$state->{examining} = 1;
+main::install_mod($state, 'D-Direct');
+like(message(), qr/still checking/, 'before the library check is complete, the app asks you to try again');
+main::cancel_dialog($state);
+$state->{examining} = 0;
+
+$state->{libraries} = { state => 'needs_repair', can_change => 0, reason => 'Hell2Pomegranate is present, but the renamed original library is missing.' };
+main::install_mod($state, 'D-Direct');
+like(message(), qr/cannot install it: Hell2Pomegranate is present/, 'a damaged Hell2Pomegranate install is not replaced');
+main::cancel_dialog($state);
+ok(!-e "$mods/plugins/D-Direct", '...and no mod is installed');
+
+$state->{game} = undef;
+main::install_mod($state, 'D-Direct');
+like(message(), qr/Find Hades II/, 'without the game location, the app says to find the game');
+main::cancel_dialog($state);
+new_app();
+
+# ---- An open game ----
+ok((grep { $_ eq 'install' } card_buttons('C-Plain')), 'the card has Install while the game is closed');
+game_open(1);
+ok(!(grep { $_ eq 'install' } card_buttons('C-Plain')), 'the card has no Install while the game is open');
+like(join("\n", @{ main::mod_card_question($state, main::mod_card_plan($state, 'C-Plain'))->{text} }), qr/Close Hades II/,
+    '...and says to close the game');
+game_open(0);
+
+# ---- A swap that stopped is recovered ----
+ok(main::is_game_library_root("$app/Contents/Frameworks"), 'the game library folder is a change root that the app knows');
+ok(!main::is_game_library_root("$home/elsewhere/Contents/Frameworks"), '...but not a different folder');
+main::save_change($data, { state => 'working', next => 0, steps => [], records => {}, staging => "$data/library-staging/1-1",
+    root => "$app/Contents/Frameworks" });
+main::check_change($state);
+is($state->{change}{kind}, 'ready', 'an open change to the library can be recovered');
+main::save_change($data, { state => 'none' });
+
+
+# ---- Advanced: reinstall and uninstall ----
+fresh_mods();
+write_file("$home/served.dylib", $loader);
+main::install_mod($state, 'D-Direct');
+wait_tasks();
+is(read_file("$app/$LIB"), $loader, 'test setup: Hell2Pomegranate and a mod are installed');
+new_app();
+
+# Reinstall puts a new copy of the release over the active library.
+write_file("$app/$LIB", 'BROKEN hell2pomegranate-version: 0.2.0');
+new_app();
+is($state->{libraries}{state}, 'installed', 'a damaged build with the version mark is still Hell2Pomegranate');
+main::reinstall_loader($state);
+wait_tasks();
+like(message(), qr/installed again/, 'Reinstall says that it is complete');
+is(read_file("$app/$LIB"), $loader, '...the active library is the release again');
+is(read_file("$app/$ORIG"), $original, '...and the renamed original does not change');
+main::cancel_dialog($state);
+
+# Reinstall also installs Hell2Pomegranate when it is not installed.
+fresh_game();
+new_app();
+main::reinstall_loader($state);
+wait_tasks();
+is(read_file("$app/$LIB"), $loader, 'Reinstall installs Hell2Pomegranate when it is not there');
+is(read_file("$app/$ORIG"), $original, '...with the original beside it');
+main::cancel_dialog($state);
+
+game_open(1);
+main::reinstall_loader($state);
+like(message(), qr/Close Hades II/, 'Reinstall does not start while the game is open');
+main::cancel_dialog($state);
+game_open(0);
+
+# Uninstall asks first, with Cancel selected.
+new_app();
+write_file("$mods/config/D-Direct/settings.cfg", "keep\n");
+main::ask_to_uninstall_all($state);
+like(message(), qr/Uninstall the mod loader and all mods\?/, 'Uninstall asks first');
+is_deeply([map { $_->{id} } main::dialog_buttons($state->{dialog})], [qw(cancel confirm)], '...with Cancel and Uninstall');
+is($state->{dialog}{choice}, 'cancel', '...and Cancel is selected first');
+main::cancel_dialog($state);
+is(read_file("$app/$LIB"), $loader, 'Cancel changes nothing');
+
+main::ask_to_uninstall_all($state);
+$state->{deliberate} = 1;
+main::use_dialog_button($state, 'confirm');
+wait_tasks();
+like(message(), qr/removed the mod loader and all mods/, 'Uninstall says that it is complete');
+is(read_file("$app/$LIB"), $original, '...the original library is active again');
+ok(!-e "$app/$ORIG", '...the renamed original is gone');
+ok(!-e "$mods/plugins/D-Direct", '...the mods are removed');
+is(read_file("$mods/config/D-Direct/settings.cfg"), "keep\n", '...and settings stay');
+is($state->{libraries}{state}, 'not_installed', '...and the app checks the library again');
+main::cancel_dialog($state);
+
+# With Hell2Pomegranate present but no original beside it, the app does not change the game.
+write_file("$app/$LIB", $loader);
+unlink "$app/$ORIG";
+new_app();
+main::ask_to_uninstall_all($state);
+like(message(), qr/renamed original library is missing/, 'Uninstall stops when the original is missing');
+is(read_file("$app/$LIB"), $loader, '...and does not change the library');
+main::cancel_dialog($state);
+fresh_game();
+
+done_testing();

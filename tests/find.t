@@ -28,8 +28,6 @@ ok(!%{ $defaults->{hide_categories} }, 'no category hide by default');
 
 my $state = main::new_state(root => "$root/mods");
 is_deeply($state->{lists}{browse}{find}, main::default_find_state(), 'Browse has its own find state');
-is_deeply($state->{lists}{installed}{find}, main::default_find_state(), 'Installed has its own find state');
-isnt($state->{lists}{browse}{find}, $state->{lists}{installed}{find}, '...as separate hashes');
 
 # ---- Search: typing, accents, spaces, underscores ----
 my $elan = row_for('Amy-Élan');
@@ -127,7 +125,6 @@ $state->{records} = {
 };
 main::update_lists($state);
 my $browse_names = sub { join ' ', map { $_->{package}{full_name} } @{ $state->{lists}{browse}{rows} } };
-my $installed_names = sub { join ' ', map { $_->{package}{full_name} } @{ $state->{lists}{installed}{rows} } };
 like($browse_names->(), qr/A-On/, 'browse includes installed');
 unlike($browse_names->(), qr/Bob-Old/, 'browse hides deprecated by default');
 unlike($browse_names->(), qr/Cat-Adult/, 'browse hides NSFW by default');
@@ -136,26 +133,16 @@ is($state->{hidden}, 2, 'hidden counts deprecated and NSFW');
 $state->{lists}{browse}{find}{search} = 'zoo';
 main::update_lists($state);
 is($browse_names->(), 'Zed-Zoo_Mod', 'browse search updates the list');
-isnt($installed_names->(), 'Zed-Zoo_Mod', 'Installed keeps its own search');
-like($installed_names->(), qr/A-On/, '...and still shows installed mods');
 
 $state->{lists}{browse}{find}{search} = 'nothing-matches';
 main::update_lists($state);
 is($browse_names->(), '', 'empty browse results are allowed');
 is($state->{lists}{browse}{selected}, 0, '...and selection stays valid');
 
-$state->{lists}{installed}{find}{status} = { disabled => 1 };
-main::update_lists($state);
-is($installed_names->(), 'B-Off', 'Installed status filter works alone');
-
 main::restore_find_defaults($state->{lists}{browse});
-main::restore_find_defaults($state->{lists}{installed});
 main::update_lists($state);
 is(main::describe_find($state->{lists}{browse}{find}), 'defaults', 'restore clears browse filters');
-is(main::describe_find($state->{lists}{installed}{find}), 'defaults', 'restore clears installed filters');
 like($browse_names->(), qr/Zed-Zoo_Mod/, 'browse shows mods again after restore');
-like($installed_names->(), qr/A-On/, 'installed shows enabled after restore');
-like($installed_names->(), qr/B-Off/, '...and disabled');
 
 # Sort still puts installed first (FIND-01)
 my $list = $state->{lists}{browse};
@@ -176,9 +163,23 @@ main::handle_field($state, 'o');
 main::handle_field($state, 'o');
 like($browse_names->(), qr/Zed-Zoo_Mod/, 'search updates as the user types');
 is(scalar @{ $state->{lists}{browse}{rows} }, 1, '...to the matching mods');
+main::handle_field($state, "\r");
+ok(!$state->{field}, 'Enter closes search');
+is($state->{lists}{browse}{find}{search}, 'zoo', '...and keeps the text');
+main::handle_action($state, 'escape', 20);
+is($state->{lists}{browse}{find}{search}, '', 'Esc on the list clears the search');
+is(main::screen($state)->{name}, 'browse', '...and stays on the list');
+my $all_rows = scalar @{ $state->{lists}{browse}{rows} };
+ok($all_rows > 1, '...and shows all the mods again');
+main::start_list_search($state);
+like(join(' ', main::render_footer($state, 120)), qr/Esc: clear the search/, 'the key line says that Esc clears the search');
+main::handle_field($state, $_) for qw(z o o);
+is(scalar @{ $state->{lists}{browse}{rows} }, 1, 'a new search filters the list');
 main::handle_field($state, "\e");
 ok(!$state->{field}, 'Esc closes search');
-is($state->{lists}{browse}{find}{search}, 'zoo', '...and keeps the text');
+is($state->{lists}{browse}{find}{search}, '', '...and clears the text');
+is(scalar @{ $state->{lists}{browse}{rows} }, $all_rows, '...and shows all the mods again');
+main::go_to($state, 'browse');
 
 main::handle_action($state, 'filters', 20);
 is(main::screen($state)->{name}, 'filters', 'f opens the filters screen');
@@ -212,8 +213,7 @@ my ($zoo_at) = grep { $state->{lists}{browse}{rows}[$_]{package}{full_name} eq '
 $state->{lists}{browse}{selected} = $zoo_at;
 $state->{lists}{browse}{find}{search} = 'On';
 main::update_lists($state);
-like($state->{message}, qr/not in this list now/, 'message when the selected mod leaves the filtered list');
 unlike(join(' ', map { $_->{package}{full_name} } @{ $state->{lists}{browse}{rows} }), qr/Zed-Zoo_Mod/,
-    '...and the hidden mod is not in the list for actions');
+    'a mod that the filter hides is not in the list for actions');
 
 done_testing();

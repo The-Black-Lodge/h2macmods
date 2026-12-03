@@ -12,7 +12,7 @@ Check the published test builds of h2macmods and Hell2Pomegranate with clear saf
 
 - Mods can change saves. Use a **new Steam test profile**. Do not use your main saves.
 - Turn **Steam Cloud off** for that profile before you install mods.
-- Make a **save backup** with the app before you change mods.
+- Make a **save backup** before you change mods.
 - Do not post logs, saves, troubleshooting lines with private paths, or account data in public places.
 - Do not bypass **Malware Detected**. If macOS shows **Possible malware, Paste blocked**, paste only a command from the official private instructions, and only if you trust it.
 
@@ -34,8 +34,8 @@ Check the published test builds of h2macmods and Hell2Pomegranate with clear saf
 
 1. Follow the private install steps for this test build. Read the installer before you run it.
 2. Open the app. Confirm the version matches the test build.
-3. Open **Setup** and find Hades II.
-4. Install or repair Hell2Pomegranate only as the private steps say. Cancel is selected first.
+3. If Home shows the steps to find Hades II, follow them.
+4. The app installs Hell2Pomegranate when you install the first mod that needs Hell2Modding. Do this only as the private steps say.
 
 ## Tests to run
 
@@ -45,7 +45,7 @@ Complete each step that Jowday assigns. Typical set:
 2. Install one assigned mod. Cancel is selected first. Confirm the mod appears.
 3. Enable and disable that mod. Back up saves when the app warns you.
 4. Update that mod if an update is offered.
-5. Remove that mod. Delete leftover settings only if the app offers them and you choose them.
+5. Remove that mod.
 6. Repair or remove Hell2Pomegranate only if the private plan includes that step.
 7. Special characters: only if assigned. Use a path or name that Jowday supplies. Do not invent paths under your home folder that you cannot remove safely.
 

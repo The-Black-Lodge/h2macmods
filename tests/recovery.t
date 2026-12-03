@@ -19,6 +19,14 @@ sub go { my ($name) = @_; write_file("$root/home/$name", '') }
 # For the task's process: waits until the test says to continue.
 sub wait_file { my ($name) = @_; my $end = time + 20; Time::HiRes::sleep(0.01) until -e "$root/home/$name" || time > $end }
 
+# Counts changes and recoveries that run.
+my $runs = 0;
+{
+    no warnings 'redefine';
+    my $real = \&main::run_protected;
+    *main::run_protected = sub { $runs++; return $real->(@_) };
+}
+
 my $state;
 sub new_app {
     $state = main::new_state(%$where, cache_root => "$root/home/cache");
@@ -84,11 +92,11 @@ my ($old_record) = $state->{records}{'A-Mod'};
 
 # ---- A normal change ----
 my @answers;
-main::start_change($state, text => 'Disable a mod', plan => make_plan(), done => sub { push @answers, $_[0]{status} });
+my $normal = main::start_change($state, text => 'Disable a mod', plan => make_plan(), done => sub { push @answers, $_[0]{status} });
 is(kind(), 'working', 'the app knows that it is changing mods');
 like((landing())[0], qr/Disable a mod/, '...and says so first on Landing');
 ok(finish(), 'the change finishes');
-is("@answers $state->{activity}[0]{status}", 'complete complete', '...and is complete');
+is("@answers $normal->{status}", 'complete complete', '...and is complete');
 is(kind(), 'none', '...with nothing left to do');
 is_deeply([$state->{mods}{'A-Mod'}, $state->{records}{'A-Mod'}{test}], ['off', 'new'], '...and the app has the new mods and records');
 
@@ -106,8 +114,7 @@ for my $steps (1 .. 5) {
     watch();
     is_deeply(files(), $old, 'the app then puts every file back');
     is_deeply($state->{records}{'A-Mod'}, $old_record, '...and the record');
-    is(kind() . " $state->{activity}[0]{status}", 'none undone', '...and says that it undid the change');
-    like($state->{message}, qr/The app undid the change/, '...in a message');
+    is(kind(), 'none', '...with nothing left to do');
     is(main::screen($state)->{name}, 'landing', '...without changing the screen');
 }
 
@@ -154,7 +161,7 @@ is(kind(), 'game', 'if the game is open, recovery waits');
 like((landing())[0], qr/Close Hades II.*might not have loaded correctly/, '...and the app says what to do, with a warning about the mods');
 watch();
 is_deeply(files(), $middle, '...and nothing moves');
-ok(!$state->{changing} && !grep({ $_->{text} =~ /earlier change/ } @{ $state->{activity} }), '...or starts');
+ok(!$state->{changing}, '...or starts');
 ok(main::watch_change($state, 1_000_000_000_000), 'it checks again later');
 ok(!main::watch_change($state, 1_000_000_000_001), '...but not all the time');
 @answers = ();
@@ -172,7 +179,6 @@ fresh();
 main::start_change($state, text => 'Disable', plan => make_plan(verify => sub { game(1); die "A test failure.\n" }), done => sub { push @answers, $_[0]{status} });
 finish();
 is(kind(), 'game', 'if the game opens during a change, the app stops');
-like($state->{message}, qr/Hades II is open.*might not have loaded correctly in this game session/s, '...and warns that the mods might not have loaded');
 game(0);
 watch();
 is_deeply(files(), $old, '...and undoes the change after the game closes');
@@ -181,9 +187,10 @@ is_deeply(files(), $old, '...and undoes the change after the game closes');
 sub slow_change {
     my (%extra) = @_;
     @answers = ();
-    main::start_change($state, text => 'Slow change', plan => make_plan(verify => sub { go('started'); wait_file('continue'); $extra{verify}->() if $extra{verify} }),
+    my $entry = main::start_change($state, text => 'Slow change', plan => make_plan(verify => sub { go('started'); wait_file('continue'); $extra{verify}->() if $extra{verify} }),
         done => sub { push @answers, $_[0]{status} });
     wait_until(sub { -e "$root/home/started" });
+    return $entry;
 }
 for my $test (['complete', sub { }], ['undone', sub { die "Undo.\n" }]) {
     my ($expected, $verify) = @$test;
@@ -193,7 +200,6 @@ for my $test (['complete', sub { }], ['undone', sub { die "Undo.\n" }]) {
     is($waiting->{status}, 'waiting', 'a second change waits');
     main::handle_action($state, 'quit', 20);
     ok(!$state->{quit}, "quitting waits until a change is $expected");
-    like($state->{message}, qr/will close after/, '...and says so');
     is($waiting->{status}, 'canceled', '...and cancels changes that have not started');
     go('continue');
     ok(wait_until(sub { $state->{quit} }), '...then the app closes');
@@ -215,14 +221,11 @@ new_app();
 watch();
 is_deeply(files(), $old, '...and it recovers the next time it starts');
 
-# A change can't be canceled, or stopped with the other tasks.
+# A change can't be stopped with the other tasks.
 fresh();
-slow_change();
-my $entry = $state->{activity}[0];
-main::cancel_activity($state, $entry);
-like($state->{message}, qr/must be completed or undone/, "a change can't be canceled, and the app says why");
+my $entry = slow_change();
 main::stop_tasks($state->{tasks});
-ok(kill(0, $entry->{task}{pid}), '...and never stops with other tasks');
+ok(kill(0, $entry->{task}{pid}), 'a change never stops with other tasks');
 go('continue');
 finish();
 is("@answers", 'complete', '...so it finishes');
@@ -264,13 +267,11 @@ fresh();
 slow_change();
 my @order;
 my @waiting = map { my $n = $_; main::start_change($state, text => "Change $n", plan => sub { die "Not possible: $n\n" }, failed => sub { push @order, $_[0] }) } 1 .. 3;
-like(main::format_activity($waiting[0]), qr/^Waiting: Change 1\. To cancel/, 'Activity shows waiting changes');
+is($waiting[0]{status}, 'waiting', 'later changes wait');
 is(scalar(grep { $_->{keep} } @{ $state->{tasks} }), 1, 'only one change runs at a time');
-main::cancel_activity($state, $waiting[1]);
-is($waiting[1]{status}, 'canceled', 'a waiting change can be canceled');
 go('continue');
-ok(wait_until(sub { @order == 2 }), 'the others then start');
-is_deeply(\@order, ["Not possible: 1\n", "Not possible: 3\n"], '...in order, even if one fails');
+ok(wait_until(sub { @order == 3 }), 'the others then start');
+is_deeply(\@order, ["Not possible: 1\n", "Not possible: 2\n", "Not possible: 3\n"], '...in order, even if one fails');
 is(kind(), 'none', 'a change that never starts leaves nothing to recover');
 
 # ---- Two copies and their records ----
@@ -353,9 +354,9 @@ watch();
 is(kind(), 'stuck', "if it isn't safe to continue, the app stops");
 like((landing())[0], qr/needs your help.*\Q$moved->{from}\E.*\Q$moved->{to}\E.*kept all the files/, '...and shows where both copies are');
 is_deeply([read_file("$moved->{from}/theirs"), tree($moved->{to})], ['theirs', $kept], '...and keeps them');
-my $tasks = @{ $state->{activity} };
+$runs = 0;
 watch();
-is(scalar @{ $state->{activity} }, $tasks, "...and doesn't keep trying");
+is($runs, 0, "...and doesn't keep trying");
 new_app();
 is(kind(), 'stuck', '...even the next time it starts');
 my ($retry) = grep { $_->{id} eq 'recover' } main::menu_items($state);    # on Landing, which is the first screen
@@ -392,13 +393,12 @@ like($state->{change}{text}, qr/different mod folder: \Q$mods\E/, '...and the ap
 
 # Files that were kept are shown.
 fresh();
-main::start_change($state, text => 'Remove', plan => sub {
+my $removed = main::start_change($state, text => 'Remove', plan => sub {
     my $new = main::new_staging($where);
     return (staging => $new, moves => [["$mods/plugins/B-Mod", "$new/old/B-Mod"]], records => {});
 });
 finish();
-like($state->{message}, qr/kept files.*staging.*old\/B-Mod/, 'the app says where it kept files');
-like(main::format_activity($state->{activity}[0]), qr/Complete.*kept files/, '...also in Activity');
+like("$removed->{status} $removed->{error}", qr/complete.*kept files.*staging.*old\/B-Mod/, 'the change records where the app kept files');
 
 # ---- Starting ----
 fresh();
@@ -413,10 +413,10 @@ for my $name (special_names()) {
     $state = main::new_state(%$special, cache_root => "$root/home/cache");
     main::check_mods($state);
     finish();
-    main::start_change($state, text => 'Disable', plan => sub { return (staging => main::new_staging($special),
+    my $special_change = main::start_change($state, text => 'Disable', plan => sub { return (staging => main::new_staging($special),
         moves => [["$special->{root}/plugins/A-Mod", "$special->{root}/disabled/plugins/A-Mod"]], records => {}, verify => sub { die "Undo.\n" }) });
     finish();
-    is("$state->{activity}[0]{status} $state->{mods}{'A-Mod'}", 'undone on', 'undoes a change in: ' . substr $name, 0, 20);
+    is("$special_change->{status} $state->{mods}{'A-Mod'}", 'undone on', 'undoes a change in: ' . substr $name, 0, 20);
 }
 
 done_testing();

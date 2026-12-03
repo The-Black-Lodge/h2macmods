@@ -1,4 +1,4 @@
-# Moving between screens, keeping each list's place, and Activity.
+# Moving between screens, keeping each list's place, and tasks.
 use strict;
 use warnings;
 use utf8;
@@ -19,18 +19,18 @@ sub name { return main::screen($state)->{name} }
 sub shown { my ($width, $height) = @_; local $ENV{NO_COLOR} = 1; return join("\n", main::render_screen($state, $width || 100, $height || 30)) =~ s/\e\[[\d;]*m//gr }
 
 # Selects a line by its id, using only movement keys.
-# On Home, Right moves across a row. Down moves to the next row.
+# On Home, Left and Right move across a row. Down moves to the next row.
 sub select_item {
     my ($id) = @_;
     press('top');
-    my %tried_right;
     for (0 .. 300) {
-        my $here = current_id();
-        return 1 if $here eq $id;
-        if (!$tried_right{$here}) {
-            $tried_right{$here} = 1;
+        # Go to the start of the row, then look along it.
+        for (0 .. 20) { my $at = current_id(); press('left'); last if current_id() eq $at }
+        for (0 .. 20) {
+            return 1 if current_id() eq $id;
+            my $at = current_id();
             press('right');
-            next if current_id() ne $here;
+            last if current_id() eq $at;
         }
         my $before = current_id();
         press('down');
@@ -62,91 +62,54 @@ is(name(), 'landing', 'the app opens on Landing, before there is a mod list');
 sub open_area {
     my ($to) = @_;
     $state->{screens} = [{ name => 'landing' }];
-    if ($to eq 'browse') {
-        return choose('mods') && name() eq 'browse';
-    }
-    if ($to eq 'installed') {
-        main::go_to($state, 'installed');
-        return name() eq 'installed';
-    }
-    if ($to eq 'updates' || $to eq 'activity') {
-        main::go_to($state, $to);
-        return name() eq $to;
-    }
-    main::go_to($state, 'advanced');
-    return choose($to);
+    return 0 unless choose('mods') && name() eq 'browse';
+    return 1 if $to eq 'browse';
+    press('filters');
+    return name() eq $to;
 }
-for my $to (qw(installed browse updates setup troubleshooting activity)) {
+for my $to (qw(browse filters)) {
     ok(open_area($to), "can open $to");
     is(name(), $to, '...which opens it');
-    like(shown(), qr/a: Activity/, '...with a way to open Activity');
+    unlike(shown(), qr/Activity|\?: help/, '...with no Activity or help in the key line');
     press('escape') while name() ne 'landing';
     is(name(), 'landing', '...and Esc goes back to Home');
     open_area($to);
     press('quit');
-    my $back = $to eq 'setup' || $to eq 'troubleshooting' ? 'advanced' : 'landing';
+    my $back = $to eq 'filters' ? 'browse' : 'landing';
     is(name(), $back, '...and q goes back one screen');
     press('escape') while name() ne 'landing';
-    open_area($to);
-    press('activity');
-    is(name(), 'activity', '...and Activity opens from there');
-    press('activity');
-    press('escape') while name() ne 'landing';
-    is(name(), 'landing', '...and back returns to Home');
 }
 ok(!$state->{quit}, 'Home is still open');
 press('escape');
 ok($state->{quit}, 'Esc quits from Home, the same as q');
 
-# ---- Unavailable functions and the first start ----
+# ---- Unavailable functions and the game location ----
 $state = main::new_state(root => $mods, data_root => "$root/home/data", cache_root => "$root/home/cache");
-for my $screen (qw(landing updates setup troubleshooting)) {
+for my $screen (qw(landing filters)) {
     $state->{screens} = [{ name => $screen }];
     for my $item (grep { $_->{error} } main::menu_items($state)) {
-        $state->{message} = '';
         choose($item->{id});
-        is($state->{message}, $item->{error}, "$screen: $item->{id} gives its reason");
-        is(name(), $screen, '...and stays here');
+        is(name(), $screen, "$screen: $item->{id} does nothing and stays here");
     }
 }
-$state = main::new_state(root => $mods, data_root => "$root/home/data", cache_root => "$root/home/cache", first_start => 1);
-is_deeply([ids()], [qw(modded unmodded mods discord repo why find location)],
-    q{before setup, Home has both starts, the links, and the find step});
+$state = main::new_state(root => $mods, data_root => "$root/home/data", cache_root => "$root/home/cache");
+is_deeply([ids()], [qw(modded unmodded mods advanced discord repo why find location)],
+    q{without the game, Home has both starts, the links, and the find step});
 my %first = map { $_->{id} => $_ } main::menu_items($state);
 like($first{modded}{error}, qr/needs the Hades II location/, q{...and Start modded is dimmed with the reason});
 ok(!$first{modded}{run}, q{...and does not start});
-unlike(shown(), qr/Set up/, q{...and the title is not a setup title});
 like(shown(), qr/Find Hades II/, q{...and the find step shows on Home});
 $state->{game} = { app => q{/tmp/Hades II.app}, version => q{1}, build => q{1}, flags => q{4} };
-is_deeply([ids()], [qw(modded unmodded mods discord repo)], q{when the game is found, the find step goes});
+is_deeply([ids()], [qw(modded unmodded mods advanced discord repo)], q{when the game is found, the find step goes});
 ok(!$state->{dialog}, q{...and the app does not ask to scan});
 delete $state->{game};
 press(q{top});
-ok(choose(q{mods}), q{Mods is on Home before setup});
+ok(choose(q{mods}), q{Mods is on Home without the game});
 is(name(), q{browse}, q{...and opens the mod list});
 press(q{escape});
 is(name(), q{landing}, q{...and Esc returns});
 
-my $data = "$root/home/data";
-ok(main::first_start($data), 'setup is not complete on the first open');
-ok(main::first_start($data), '...and Set up h2macos stays after another open');
-ok(main::set_setup_complete($data, 1), 'setup can be marked complete');
-ok(!main::first_start($data), '...and then the prompt stops');
-ok(!main::set_setup_complete($data, 0), 'setup can be cleared again');
-ok(main::first_start($data), '...and the prompt returns');
-$state = main::new_state(root => $mods, data_root => $data, cache_root => "$root/home/cache", first_start => 1);
-main::update_setup_prompt($state, { state => 'installed' });
-ok(!$state->{first_start}, 'an installed library clears the prompt in the session');
-ok(!main::first_start($data), '...and records setup complete');
-main::update_setup_prompt($state, { state => 'not_installed' });
-ok($state->{first_start}, 'removing h2macos brings the prompt back');
-ok(main::first_start($data), '...and clears setup complete');
-write_file("$data/app.json", 'damaged');
-my $before = tree($data);
-ok(!main::first_start($data), 'a damaged record is not a first start');
-is_deeply(tree($data), $before, '...and is not changed');
-
-# ---- Author and links ----
+# ---- Home and links ----
 $state = main::new_state(root => $mods, data_root => "$root/home/data", cache_root => "$root/home/cache");
 $state->{width} = 100;
 my @home = main::render_screen($state, 100, 30);
@@ -187,11 +150,13 @@ $state->{game} = { app => q{/tmp/Hades II.app}, version => q{1}, build => q{1}, 
 press(q{down});
 is(current_id(), q{mods}, q{Down moves to Browse});
 press(q{down});
+is(current_id(), q{advanced}, q{Down moves to Advanced});
+press(q{down});
 is(current_id(), q{repo}, q{Down keeps the column of Start unmodded and lands on GitHub});
 press(q{left});
 is(current_id(), q{discord}, q{Left moves from GitHub to Discord});
 press(q{up});
-is(current_id(), q{mods}, q{Up returns to Browse});
+is(current_id(), q{advanced}, q{Up returns to Advanced});
 press(q{down});
 is(current_id(), q{discord}, q{Down keeps the column and lands on Discord});
 press(q{right});
@@ -200,7 +165,7 @@ press(q{right});
         status => 'intact', state => 'installed', can_change => 1,
         h2macos_version => '0.1.0',
         active => { kind => 'known_h2macos', version => '0.1.0' },
-        orig => { kind => 'right_original' },
+        orig => { kind => 'original' },
     };
     my $waiting = main::new_state(root => $mods, data_root => "$root/home/data", cache_root => "$root/home/cache");
     $waiting->{width} = 100;
@@ -223,10 +188,11 @@ ok((grep { (my $plain = $_) =~ s/\e\[[\d;]*m//g; $plain =~ /\A *\x{250C}\x{2500}
     'an unselected button keeps a light green border');
 ok((grep { (my $plain = $_) =~ s/\e\[[\d;]*m//g; $plain =~ /\x{2502}/ && $plain !~ /\x{2192}/ } @wide_raw),
     'an unselected button leaves the arrow slot empty');
-is(scalar(grep { /$top/ } map { s/\e\[[\d;]*m//gr } @wide_raw), 2, q{Home shows the starts on one row and Browse on its own row});
+is(scalar(grep { /$top/ } map { s/\e\[[\d;]*m//gr } @wide_raw), 3, q{Home shows the starts on one row, then Browse and Advanced on their own rows});
 ok(!(grep { /\x{2502}.*Browse/ } map { s/\e\[[\d;]*m//gr } main::render_screen($state, 20, 30)), q{a narrow window keeps a long label as text});
 my $narrow_text = join "\n", map { s/\e\[[\d;]*m//gr } main::render_screen($state, 20, 30);
 like($narrow_text, qr/Browse and manage/, 'a narrow window shows the full Browse label');
+ok((grep { /\e\[92m {2}Browse/ } main::render_screen($state, 20, 30)), '...in light green when it is not selected');
 $state->{width} = 80;
 main::render_screen($state, 80, 30);
 my @menu = main::menu_lines($state, 80);
@@ -236,17 +202,19 @@ main::handle_mouse($state, { kind => 'hover', x => $hit->{x1}, y => $hit->{y1} }
 is(main::screen($state)->{hover}, $hit->{index}, 'the pointer can rest on Discord');
 my ($hovered) = grep { /\e\[97m {2}Discord/ } main::render_screen($state, 80, 30);
 ok($hovered, 'Discord text turns white under the pointer');
+press('up');
+ok(!defined main::screen($state)->{hover}, 'a movement key removes the pointer highlight');
+ok(!(grep { /\e\[97m {2}Discord/ } main::render_screen($state, 80, 30)), '...so the text is not white');
+main::handle_mouse($state, { kind => 'hover', x => $hit->{x1}, y => $hit->{y1} }, 80, 30);
+main::go_to($state, 'browse');
+main::go_back($state);
+ok(!defined main::screen($state)->{hover}, 'a change of screen removes the pointer highlight');
 main::handle_mouse($state, { kind => 'click', x => int(($hit->{x1} + $hit->{x2}) / 2), y => $hit->{y1} }, 80, 30);
 ok($state->{dialog}, 'a click on Discord asks before opening');
 is($state->{dialog}{choice}, 'cancel', '...and Cancel is selected first');
 press('escape');
 ok(!$state->{dialog}, 'Esc closes the question');
 
-main::go_to($state, 'help');
-is(name(), 'help', 'Help still opens');
-my $landing = shown();
-like($landing, qr/Created by Jowday/, 'shows the author');
-like($landing, qr{https://github\.com/The-Black-Lodge/h2macmods}, '...and the address of the repository');
 ok(!-e "$root/home/opened", 'drawing the screen opens no links');
 sub confirm_open {
     ok($state->{dialog}, 'a link asks before opening');
@@ -258,24 +226,21 @@ sub confirm_open {
     $state->{deliberate} = 1;
     press('enter');
 }
+$state->{screens} = [{ name => 'landing' }];
 choose('discord');
 ok(!-e "$root/home/opened", 'Enter on a link does not open until confirmed');
 confirm_open();
 my @expected = (
     'https://discord.gg/KuMbyrN',
-    'https://sgg-modding.github.io/Hades2ModWiki/',
     'https://github.com/The-Black-Lodge/h2macmods',
 );
 is(read_file("$root/home/opened"), "$expected[0]\n", 'Discord opens only after Open');
-for my $id (qw(wiki repo)) {
-    choose($id);
-    confirm_open();
-}
+choose('repo');
+confirm_open();
 is(read_file("$root/home/opened"), join('', map { "$_\n" } @expected), 'each link opens only its own page');
 write_file("$root/home/fail", '');
-choose('wiki');
+choose('repo');
 confirm_open();
-like($state->{message}, qr/Cannot open/, 'a link that does not open says so');
 for my $bad ('file:///etc/hosts', 'steam://run/1145350', 'javascript:x', "https://a b", "https://a\nb", '-a Calculator', '', 'xhttps://a') {
     ok(!eval { main::open_link($bad); 1 } && $@ =~ /only http/, 'does not open: ' . ($bad =~ s/\n/ /gr));
     ok(!eval { main::ask_to_open_link($state, $bad); 1 } && $@ =~ /only http/, 'does not ask for: ' . ($bad =~ s/\n/ /gr));
@@ -285,19 +250,15 @@ for my $bad ('file:///etc/hosts', 'steam://run/1145350', 'javascript:x', "https:
 make_mod($mods, $_) for qw(A-One B-Two C-Three);
 $state = main::new_state(root => $mods, data_root => "$root/home/data", cache_root => "$root/home/cache");
 set_packages(qw(A-One B-Two C-Three D-Four E-Five));
-my ($installed, $browse) = @{ $state->{lists} }{qw(installed browse)};
-is(@{ $installed->{rows} } . ' ' . @{ $browse->{rows} }, '3 5', 'Installed shows only installed mods');
-main::go_to($state, 'installed');
-press(qw(down down));
-press('escape');
+my $browse = $state->{lists}{browse};
+is(scalar @{ $browse->{rows} }, 5, 'Browse shows all mods');
 choose('mods');
 is(name(), 'browse', 'Browse and manage mods opens Browse mods');
-is($browse->{selected}, 0, 'the lists have separate places');
 press(qw(next_sort down));
-is("$installed->{selected} $installed->{sort} $browse->{selected} $browse->{sort}", '2 0 1 1', '...and separate sort orders');
+is("$browse->{selected} $browse->{sort}", '1 1', 'Browse keeps its place and sort order');
 press('escape');
-main::go_to($state, 'installed');
-is($installed->{selected}, 2, '...which stay the same between screens');
+choose('mods');
+is("$browse->{selected} $browse->{sort}", '1 1', '...which stay the same between screens');
 
 # A mod opens in a card over its list, and closing the card keeps the place in the list.
 my $mod = main::current_row($state)->{package}{full_name};
@@ -305,10 +266,10 @@ press('enter');
 ok($state->{dialog}, 'Enter opens the card of the selected mod');
 like($state->{dialog}{title}, qr/ by /, '...with its header');
 ok((grep { $_->{id} eq 'uninstall' } main::dialog_buttons($state->{dialog})), '...and its buttons');
-is(name(), 'installed', '...and the screen does not change');
+is(name(), 'browse', '...and the screen does not change');
 press('escape');
 ok(!$state->{dialog}, 'Esc closes the card');
-is(name() . " $installed->{selected}", 'installed 2', '...at the same place in the list');
+is(name() . " $browse->{selected}", 'browse 1', '...at the same place in the list');
 
 # ---- Lists that change ----
 $browse->{sort} = 0;
@@ -316,13 +277,10 @@ main::sort_rows($browse);
 $state->{screens} = [{ name => 'landing' }, { name => 'browse' }];
 $browse->{selected} = 2;
 $mod = main::current_row($state)->{package}{full_name};
-$state->{message} = '';
 set_packages(qw(A-New A-One B-Two C-Three D-Four E-Five));
 is(main::current_row($state)->{package}{full_name}, $mod, 'new mods do not change the selected one');
-is($state->{message}, '', '...with no message');
 set_packages(grep { $_ ne $mod } qw(A-New A-One B-Two C-Three D-Four E-Five));
-like($state->{message}, qr/\Q$mod\E is not in this list now/, 'the app says if the selected mod is gone');
-is($browse->{selected}, 2, '...and selects the nearest one');
+is($browse->{selected}, 2, 'if the selected mod is gone, the app selects the nearest one');
 press('bottom');
 set_packages('A-One');
 is($browse->{selected}, 0, '...even at the end of the list');
@@ -345,16 +303,19 @@ like($state->{dialog}{title}, qr/A-One/, 'the question is still about the same m
 press('escape');
 
 # A selected line that goes away is never used by accident.
-$state->{screens} = [{ name => 'activity' }];
-$state->{activity} = [{ id => 1, text => 'A task', status => 'done' }];
-select_item('task 1');
-$state->{activity} = [];
-$before = tree($mods);
-press('enter');
-like($state->{message}, qr/Make your selection again/, 'Enter does nothing if the selected line is gone');
-is_deeply(tree($mods), $before, '...and no mods change');
+{
+    my $ran = 0;
+    my @items = ({ id => 'one', text => 'One', run => sub { $ran++ } }, { id => 'two', text => 'Two', run => sub { $ran++ } });
+    no warnings 'redefine';
+    local *main::menu_items = sub { return @items };
+    $state->{screens} = [{ name => 'landing' }, { name => 'filters' }];
+    select_item('two');
+    @items = ($items[0]);
+    press('enter');
+    is($ran, 0, 'Enter does nothing if the selected line is gone');
+}
 
-# ---- Tasks and Activity ----
+# ---- Tasks ----
 sub wait_until {
     my ($check) = @_;
     my $end = Time::HiRes::time() + 10;
@@ -366,57 +327,43 @@ sub wait_until {
     return 1;
 }
 $state = main::new_state(root => $mods, data_root => "$root/home/data", cache_root => "$root/home/cache");
-press('activity');
-like(shown(), qr/no tasks/, 'Activity is empty at first');
 my $finish = "$root/home/finish";
 my %called;
-my %common = (failed => sub { $called{failed}++ }, canceled => sub { $called{canceled}++ });
-main::start_activity($state, %common, text => 'Good task', work => sub { Time::HiRes::sleep(0.05) until -e $finish; 1 }, done => sub { $called{done}++ });
-main::start_activity($state, %common, text => 'Bad task', work => sub { die "The cause.\n" }, done => sub { });
-main::start_activity($state, %common, text => 'Bad result', work => sub { 1 }, done => sub { die "Cannot use it.\n" });
-main::start_activity($state, %common, text => 'Long task', work => sub { sleep 30 }, done => sub { });
-my $kept = main::start_activity($state, %common, text => 'Kept task', keep => 'It must finish first.', work => sub { sleep 30 }, done => sub { });
+my %common = (failed => sub { $called{failed}++ });
+my $good = main::start_work($state, %common, work => sub { Time::HiRes::sleep(0.05) until -e $finish; 1 }, done => sub { $called{done}++ });
+my $bad = main::start_work($state, %common, work => sub { die "The cause.\n" }, done => sub { });
+my $bad_result = main::start_work($state, %common, work => sub { 1 }, done => sub { die "Cannot use it.\n" });
+main::start_work($state, %common, work => sub { sleep 30 }, done => sub { });
+my $kept = main::start_work($state, %common, keep => 1, work => sub { sleep 30 }, done => sub { });
 ok(wait_until(sub { @{ $state->{tasks} } == 3 }), 'two tasks end');
-like(shown(), qr/Failed: Bad task. The cause/, 'Activity gives the cause of a failure');
-like(shown(), qr/Failed: Bad result. Cannot use it/, '...including a result that cannot be used');
-like(shown(), qr/In progress: Good task/, '...and shows what is in progress');
-for my $screen (qw(landing browse installed updates setup troubleshooting)) {
+is_deeply([$bad->{status}, $bad->{error}], ['failed', "The cause.\n"], 'a failed task keeps its cause');
+is_deeply([$bad_result->{status}, $bad_result->{error}], ['failed', "Cannot use it.\n"], '...including a result that cannot be used');
+is($called{failed}, 2, '...and runs its failed code');
+is($good->{status}, 'working', 'a task in progress is working');
+# There is no status line or Activity. No screen shows the tasks.
+for my $screen (qw(landing browse filters)) {
     $state->{screens} = [{ name => 'landing' }, { name => $screen }];
-    $state->{message} = '';
-    if ($screen eq 'landing') {
-        unlike(shown(), qr{[-/\\|] (?:Good|Long|Kept) task}, 'Home does not show the task');
-    }
-    else {
-        like(shown(), qr{[-/\\|] (?:Good|Long|Kept) task}, "$screen shows the task");
-    }
+    unlike(shown(), qr{The cause|working}, "$screen does not show the tasks");
+    my @footer = main::render_footer($state, 100);
+    is(scalar @footer, 1, '...and has only the key line at the bottom');
+    my @all = main::render_screen($state, 100, 30);
+    is(scalar @all, 30, '...and fills the window, with no extra line');
 }
 
 # Results don't move the user or answer a question.
-$state->{screens} = [{ name => 'landing' }, { name => 'setup' }];
+$state->{screens} = [{ name => 'landing' }, { name => 'filters' }];
 main::ask_to_quit($state);
 $state->{dialog}{choice} = 'confirm';
 my $dialog = $state->{dialog};
 write_file($finish, '');
 ok(wait_until(sub { $called{done} }), 'the task finishes');
-is(name(), 'setup', '...without changing the screen');
+is(name(), 'filters', '...without changing the screen');
 ok($state->{dialog} == $dialog && !$state->{quit}, '...or the open question');
 press('escape');
-
-press('activity');
-my ($long) = grep { $_->{text} eq 'Long task' } @{ $state->{activity} };
-choose("task $long->{id}");
-is($long->{status}, 'canceled', 'a task can be canceled from Activity');
-is_deeply(\%called, { done => 1, failed => 2, canceled => 1 }, '...and only its canceled code runs');
-choose("task $kept->{id}");
-is($kept->{status}, 'working', 'a task that must finish keeps going');
-is($state->{message}, 'It must finish first.', '...and gives the reason');
-like(shown(), qr/Canceled: Long task/, 'Activity keeps earlier results');
-my $number = $kept->{id};
-select_item("task $number");
-main::start_activity($state, %common, text => 'New task', work => sub { 1 }, done => sub { });
-my @lines = main::menu_lines($state, 80);
-is($lines[main::menu_position(main::screen($state), @lines)]{item}{id}, "task $number", "a new task doesn't change the selected line");
 main::stop_tasks($state->{tasks});
+is_deeply([map { $_ == $kept->{task} ? 1 : 0 } @{ $state->{tasks} }], [1], 'a task that must finish is not stopped');
+kill 'KILL', $kept->{task}{pid};
+wait_until(sub { !@{ $state->{tasks} } });
 
 # ---- Ctrl-C ----
 $state = main::new_state(root => $mods, data_root => "$root/home/data", cache_root => "$root/home/cache");
@@ -450,8 +397,7 @@ is($typed, "qa? \x{65e5}e\x{301}", 'letters are typed, including q, but keys are
 ok(!$state->{quit} && name() eq 'landing', '...and they do nothing else');
 main::handle_field($state, "\x7f");
 is($typed, "qa? \x{65e5}", 'Delete removes a whole letter');
-unlike(shown(), qr/Text: qa\?/, 'Home does not show the typed text');
-like(shown(), qr/Type the text/, 'the key line says how to close the field');
+like(shown(), qr/Esc: close  Text: qa\?/, 'the key line shows the typed text and how to close the field');
 main::handle_field($state, "\e");
 ok(!$state->{field}, 'Esc closes the field');
 is($typed, "qa? \x{65e5}", '...and keeps the text');
@@ -459,7 +405,7 @@ is(name(), 'landing', '...without going back');
 
 # ---- Small windows ----
 for my $size ([20, 5], [40, 9], [200, 60]) {
-    for my $screen (qw(landing updates setup troubleshooting activity)) {
+    for my $screen (qw(landing filters)) {
         $state = main::new_state(root => $mods, data_root => "$root/home/data", cache_root => "$root/home/cache", screens => [{ name => $screen }]);
         main::fit_screen($state, @$size);
         my $page = main::page_size($size->[1]);

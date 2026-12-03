@@ -387,19 +387,16 @@ Steam file check
 4. Select Installed Files
 5. Select Verify integrity of game files
 6. Wait until Steam finishes. Steam can remove h2macos during this check
-7. Return to h2macmods and check the game files again
+7. Open h2macmods again
 
 Paste warnings
 - If macOS shows Possible malware, Paste blocked for an install command from the official page, make sure that the command is from that page. Select Paste Anyway only if you trust the command.
 - If macOS shows Malware Detected, Paste Blocked, stop and report the problem. Do not bypass Malware Detected.
 
-Repair, restore, and removal
-- Use Setup in the app to repair or remove h2macos when those actions are available
+Restore and removal
 - Run ./install-h2macmods --restore to restore the checked previous app version without the internet
-- Or use Setup > Restore the previous h2macmods version in the app
 - Run ./install-h2macmods --remove to remove the app file and an unchanged PATH line
-- Or use Setup > Remove h2macmods in the app
-- Removal keeps mods, saves, backups, and h2macos unless you choose otherwise in the app
+- Removal keeps mods, saves, backups, and h2macos
 
 HELP
 }

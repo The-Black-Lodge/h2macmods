@@ -11,10 +11,11 @@ Run all of them with `./run-tests`. They use only invented data in a temporary f
 | Saved mod copies | `copies.t` | Yes | Yes |
 | Downloads and lists | `downloads.t`, `lists.t`, `packages.t` | Yes | Yes |
 | Game find and Steam paths | `game.t` | Yes | Yes |
-| Game file checks | `game_files.t`, `file_checks.t` | Partial | Yes |
-| Hell2Pomegranate install/repair | `install_repair.t`, `library_changes.t`, `game_libraries.t` | Interrupt undo | Limited |
-| Save backups | `save_backups.t`, `save_manage.t` | Partial | Yes |
-| Logs and troubleshooting lines | `logs.t`, `line.t`, `problems.t` | Partial | `special_paths.t` |
+| Mod file checks | `file_checks.t` | Partial | Yes |
+| Game library check | `game_libraries.t` | N/A | Limited |
+| Hell2Pomegranate install with a mod | `loader_install.t`, `library_changes.t` | Yes | Limited |
+| Advanced and save backups | `advanced.t`, `loader_install.t` | Partial | Limited |
+| Mod paths | `special_paths.t` | N/A | Yes |
 | Screens and terminal | `screens.t`, `terminal.t`, `confirm.t`, `mod_card.t` | Dialog cancel | N/A |
 | Safety harness | `safety.t` | Path guards | N/A |
 
@@ -26,12 +27,9 @@ These functions are not ready in the app yet, so full automatic sequences are no
 
 - Start modded and start unmodded
 - Install, update, and remove mods from Thunderstore
-- h2macmods self-update and removal
 
 When those land, add interrupt and undo tests at each file-changing step (TEST-05). Track that follow-up from issue #76.
 
-Save backups: ASCII and simple special names are covered. Some non-ASCII save file names still need a dedicated encoding fix and tests on APFS.
-
 ## Tests that need a person
 
-Tracked with the maintainer plan in issue #22 and VAL-01..08: real Steam libraries, real game file checks, signed builds, volunteer Macs, and accessibility. Automatic tests never cover those.
+Tracked with the maintainer plan in issue #22 and VAL-01..08: real Steam libraries, signed builds, volunteer Macs, and accessibility. Automatic tests never cover those.

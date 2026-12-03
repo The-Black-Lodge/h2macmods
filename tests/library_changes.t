@@ -1,8 +1,7 @@
-# Safe changes to the two h2macos library files: steps, undo, Steam updates, and blocked states.
+# Safe install of Hell2Pomegranate over the game library: steps, undo, and blocked states.
 use strict;
 use warnings;
-use Digest::CRC ();
-use Digest::SHA qw(sha1 sha256_hex);
+use Digest::SHA qw(sha256_hex);
 use POSIX ();
 use Test::More;
 use SafeTest qw(setup load_app make_command make_folder read_file write_file tree);
@@ -27,53 +26,11 @@ sub game_open { my ($open) = @_; $open ? write_file("$home/game-open", '') : unl
 disk(10_000_000);
 game_open(0);
 
-# ---- Manifest helpers ----
-sub pb_varint {
-    my ($n) = @_;
-    my $out = '';
-    while (1) {
-        my $byte = $n & 0x7f;
-        $n >>= 7;
-        $out .= chr($n ? $byte | 0x80 : $byte);
-        last unless $n;
-    }
-    return $out;
-}
-sub pb_key { return pb_varint(($_[0] << 3) | $_[1]) }
-sub pb_bytes { my ($f, $s) = @_; return pb_key($f, 2) . pb_varint(length $s) . $s }
-sub pb_var { my ($f, $n) = @_; return pb_key($f, 0) . pb_varint($n) }
-sub make_manifest {
-    my ($depot, $manifest_id, @files) = @_;
-    my ($payload, $total) = ('', 0);
-    for my $item (@files) {
-        my ($path, $content, $flags) = @$item;
-        $flags ||= 0;
-        my $steam_path = $path;
-        $steam_path =~ tr{/}{\\};
-        my $hash = defined $content ? sha1($content) : ("\0" x 20);
-        $content = '' unless defined $content;
-        my $size = length $content;
-        $total += $size unless $flags & 64;
-        my $file = pb_bytes(1, $steam_path) . pb_var(2, $size) . pb_var(3, $flags)
-            . pb_bytes(4, sha1(lc $steam_path)) . pb_bytes(5, $hash);
-        $payload .= pb_bytes(1, $file);
-    }
-    my $crc = Digest::CRC->new(type => 'crc32');
-    $crc->add(pack 'V', length $payload);
-    $crc->add($payload);
-    my $meta = pb_var(1, $depot) . pb_var(2, $manifest_id) . pb_var(3, 1_700_000_000) . pb_var(4, 0)
-        . pb_var(5, $total) . pb_var(6, 1) . pb_var(7, 1) . pb_var(8, 0) . pb_var(9, $crc->digest);
-    return pack('V', 0x71F617D0) . pack('V', length $payload) . $payload
-        . pack('V', 0x1F4812BE) . pack('V', length $meta) . $meta
-        . pack('V', 0x1B81B817) . pack('V', 0) . pack('V', 0x32C415AB);
-}
-
 my $depot = 1145355;
 my $manifest_id = 12345;
 my $steam = "$home/Library/Application Support/Steam";
 my $library = "$steam";
 my $app = "$library/steamapps/common/Hades II/Hades II.app";
-my $cache = "$steam/depotcache";
 my $LIB = 'Contents/Frameworks/libsdkencryptedappticket.dylib';
 my $ORIG = 'Contents/Frameworks/libsdkencryptedappticket.orig.dylib';
 my $original = 'ORIGINAL-LIBRARY-BYTES';
@@ -81,7 +38,6 @@ my $h2macos  = 'H2MACOS-BUILD-BYTES!!!!';
 my $h2macos2 = 'H2MACOS-BUILD-SECOND!!!';
 my $unknown  = 'UNKNOWN-LIBRARY-BYTES!!';
 
-write_file("$cache/.keep", '');
 sub write_acf {
     my (%v) = @_;
     my $flags = $v{flags} // '4';
@@ -109,7 +65,6 @@ sub write_acf {
     write_file("$app/Contents/MacOS/Hades II", 'game');
 }
 write_acf();
-write_file("$cache/${depot}_${manifest_id}.manifest", make_manifest($depot, $manifest_id, [$LIB, $original]));
 
 sub put_file { write_file("$app/$_[0]", $_[1]) }
 sub wipe_libs {
@@ -133,10 +88,6 @@ sub tested_data {
                 min_h2macmods => '0.1.0',
             },
         ],
-        originals => [{
-            depot => "$depot", manifest => "$manifest_id",
-            size => (length $original) . '', sha256 => sha256_hex($original),
-        }],
         games => [],
     };
 }
@@ -168,7 +119,7 @@ ok(-f "$data/library-originals/$depot-$manifest_id/" . sha256_hex($original) . '
     'install saves a checked original before any rename');
 is(result(main::run_change($plan->{where}, %$plan)), 'complete 0', 'install can complete');
 is(active_bytes(), $h2macos, '...active is h2macos');
-is(orig_bytes(), $original, '...and .orig is the right original');
+is(orig_bytes(), $original, '...and .orig is the original');
 is(main::examine_game_libraries(
     app => $app, library => $library, depot => $depot, manifest => $manifest_id, tested => tested_data(),
 )->{state}, 'installed', '...examine agrees');
@@ -181,35 +132,36 @@ is(main::save_library_original(
 ), $saved, 'saving the same original again keeps the path');
 is(read_file($saved), $before, '...without replacing the file');
 
-# ---- Update replaces only the active library ----
-write_file($new_path, $h2macos2);
+# ---- The app trusts a library that it does not know ----
+wipe_libs();
+main::remove_folder($root, $data) if -e $data;
+main::private_folder($data);
+put_file($LIB, $unknown);
+put_file($ORIG, 'AN-OLDER-ORIG-FILE');
 $plan = main::plan_library_change(
-    action => 'update', game => game_hash(), data_root => $data,
+    action => 'install', game => game_hash(), data_root => $data,
     tested => tested_data(), new_dylib => $new_path,
 );
-is(result(main::run_change($plan->{where}, %$plan)), 'complete 0', 'update can complete');
-is(active_bytes(), $h2macos2, '...active is the new h2macos');
-is(orig_bytes(), $original, '...and .orig stays');
+is(result(main::run_change($plan->{where}, %$plan)), 'complete 0', 'an unknown active library is the original');
+is(active_bytes(), $h2macos, '...active is Hell2Pomegranate');
+is(orig_bytes(), $unknown, '...and .orig is a copy of the earlier active library');
+ok(-f "$data/library-originals/$depot-$manifest_id/" . sha256_hex('AN-OLDER-ORIG-FILE') . '.dylib',
+    '...and the app saved the older .orig before it replaced it');
 
-# ---- Remove restores the original ----
-$plan = main::plan_library_change(
-    action => 'remove', game => game_hash(), data_root => $data, tested => tested_data(),
-);
-is(result(main::run_change($plan->{where}, %$plan)), 'complete 0', 'remove can complete');
-is(active_bytes(), $original, '...active is the right original');
-ok(!defined orig_bytes(), '...and .orig is gone');
-
-# ---- Unknown active file is refused ----
+# An unlisted build with the version mark is Hell2Pomegranate, so the app does not install over it.
 wipe_libs();
-put_file($LIB, $unknown);
+put_file($LIB, 'BUILD hell2pomegranate-version: 9.9.9');
+put_file($ORIG, $original);
+is(main::examine_game_libraries(
+    app => $app, library => $library, depot => $depot, manifest => $manifest_id, tested => tested_data(),
+)->{state}, 'installed', 'a build with the version mark is Hell2Pomegranate');
 ok(!eval {
     main::plan_library_change(
         action => 'install', game => game_hash(), data_root => $data,
         tested => tested_data(), new_dylib => $new_path,
     ); 1
-}, 'unknown active library is refused');
-like($@, qr/cannot change|not recognize|unknown/i, '...with a reason');
-is(active_bytes(), $unknown, '...and the file is unchanged');
+}, '...and the app does not install over it');
+is(read_file("$app/$LIB"), 'BUILD hell2pomegranate-version: 9.9.9', '...and the file is unchanged');
 
 # ---- Open game refuses ----
 fresh_original();
@@ -248,45 +200,9 @@ $plan = main::plan_library_change(
     }
     waitpid $pid, 0;
 }
-my $recovered = main::recover_library_change($plan->{where}, game_hash());
+my $recovered = main::recover_change($plan->{where});
 is($recovered->{status}, 'undone', 'an interrupted install is undone');
 is(active_bytes(), $original, '...and the active library is usable');
-
-# ---- Steam update during recovery ----
-fresh_original();
-write_file($new_path, $h2macos);
-$plan = main::plan_library_change(
-    action => 'install', game => game_hash(), data_root => $data,
-    tested => tested_data(), new_dylib => $new_path,
-);
-{
-    no warnings 'redefine';
-    my $n = 0;
-    my $real = \&main::do_step;
-    local *main::do_step = sub {
-        $n++;
-        POSIX::_exit(0) if $n == 1;
-        $real->(@_);
-    };
-    my $pid = fork();
-    die "fork: $!" unless defined $pid;
-    if (!$pid) {
-        eval { main::run_change($plan->{where}, %$plan) };
-        POSIX::_exit(1);
-    }
-    waitpid $pid, 0;
-}
-write_acf(manifest => '99999');
-my $steam_update = main::recover_library_change($plan->{where}, game_hash());
-like($steam_update->{message}, qr/Steam updated|new plan/i, 'a Steam update stops recovery with a new plan');
-write_acf();
-# Put a usable library back for later tests: undo manually if needed
-if (!-f "$app/$LIB" || active_bytes() ne $original) {
-    wipe_libs();
-    put_file($LIB, $original);
-}
-# Clear stuck change
-main::save_change($data, { state => 'none' });
 
 # ---- Low disk space ----
 fresh_original();
