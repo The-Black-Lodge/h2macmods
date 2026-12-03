@@ -23,6 +23,7 @@ Decisions: [map](https://github.com/The-Black-Lodge/h2macmods/issues/1), [code a
 - **GEN-05:** The app must never change saves, Steam files, or Hades. It can change only the h2macos files in Hades II. It must never force Steam or a game to close.
 - **GEN-06:** Do not use `sudo` or Full Disk Access. Do not remove quarantine. Do not tell users to drag the game into Terminal.
 - **GEN-07:** Use the writing style for all app text, documentation, and messages. Change the existing app text to agree with it. Do not change text from mod authors or other software.
+- **GEN-08:** Show a message only for a warning, an error, a question that needs an answer, or a state the user must know to stay safe. Do not add explanations of buttons, steps, or the app. Do not repeat a message that another line already shows.
 
 ## 2. Code, background tasks, and automatic tests
 
@@ -246,8 +247,8 @@ Decisions: [Steam test](https://github.com/The-Black-Lodge/h2macmods/issues/8), 
 - **START-04:** For untested and unknown game versions, show the specific result and the risks of a crash or save damage. For known failures, show a stronger warning and offer an available update. Show these warnings each time. Let users start modded, start unmodded, or cancel, with Cancel selected. These version results never block a modded start by themselves. If h2macos can stop an unmodded start, offer an update or safe removal.
 - **START-05:** The first time a user starts modded or unmodded, suggest a save backup. The first time a user starts unmodded, warn about modded saves without their mods. Show other necessary save suggestions in the same warning. Do not ask about the same backup again separately.
 - **START-06:** For a modded start, use `open "steam://rungameid/1145350"`. Use the same command for an unmodded start if h2macos is not installed. If Steam asks about custom arguments, tell the user to cancel. Do not change saved Steam launch options.
-- **START-07:** For an unmodded start with h2macos installed, use `open "steam://run/1145350//--rom_enabled%20false/"`. Before the request, explain that Continue starts this session with mods off. Tell users to cancel if Steam shows different arguments. Say that h2macos still loads.
-- **START-08:** If `open` is successful, say only that the request was sent. Show a spinner, not a claim that the game opened. After one minute, suggest a check for Steam messages, updates, or a sign-in. Let users stop the wait at any time.
+- **START-07:** For an unmodded start with h2macos installed, use `open "steam://run/1145350//--rom_enabled%20false/"`. Show that mods are off for this session and that h2macos still loads. The Steam arguments rule in START-06 still applies.
+- **START-08:** If `open` is successful, show only that the request was sent, with a spinner. Do not claim that the game opened. After one minute, show that Steam may need a message, an update, or a sign-in. Let users stop the wait at any time.
 
   This does not cancel the Steam request. If the game opens later, detect it. Never repeat a request automatically. Before a new user request, ask the user to close the earlier Steam message.
 - **START-09:** Check that the running game is the copy that passed the checks. Match the log to its process and start time. Never use an older log. If there is no match, say that the result cannot be confirmed. If the saved Steam options turn mods off, show the result from the log. Keep checking the game until it closes, including after h2macmods opens again.
