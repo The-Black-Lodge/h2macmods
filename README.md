@@ -8,7 +8,7 @@ The app is one Perl script. It uses only the tools that macOS includes. You do n
 
 ## Language
 
-The text of screens, menus, dialogs, help, and status lines is in `localization.en.json`. The text of errors stays in English in the code. A release has this English text inside the one app file. A checkout reads the file from the folder of the script.
+All text that a user can see is in `localization.en.json`. This includes screens, menus, dialogs, help, status lines, and errors. Text for logs, such as the troubleshooting line, stays in English in the code. A release has this English text inside the one app file. A checkout reads the file from the folder of the script.
 
 To add a language, make `localization.<code>.json` in `~/Library/Application Support/h2macmods/languages`. Use the same groups and names as the English file. A group holds texts, and a group can hold other groups. Each name has only the characters a to z, 0 to 9, and an underscore. The app uses the first language in the macOS language setting. A missing key uses the English text. A key also uses English when its text drops a `{value}` of the English text or asks for another value. A bad language file does not stop the app. A missing or damaged English text stops the app before it changes any data.
 

@@ -32,7 +32,6 @@ my $code = read_file("$repo/h2macmods");
 my $raw = JSON::PP->new->utf8->decode(read_file("$repo/localization.en.json"));
 is_deeply(nest($english), $raw, 'the English file is the nested form of its paths');
 is_deeply([ grep { /\./ } keys %$raw ], [], 'no top-level name has a dot');
-cmp_ok(scalar(keys %$raw), '<', 100, 'the top level has few groups');
 
 # ---- The code and the English file use the same keys ----
 # The groups of the tables. Every other text is named in a phrase(...) call.
@@ -53,7 +52,7 @@ sub values_in { my ($text) = @_; return map { $_ => 1 } $text =~ /\{([A-Za-z0-9_
 sub calls_in {
     my ($source) = @_;
     my @calls;
-    while ($source =~ /\b(phrase|english)\(/g) {
+    while ($source =~ /\b(phrase)\(/g) {
         my $kind = $1;
         my $at = pos($source);
         my ($depth, $quote, $first, $name_end, @names) = (1, '', undef);
@@ -78,23 +77,13 @@ sub calls_in {
         $first = substr($source, $at, $i - $at) if !defined $first;
         my @keys = $first =~ /'([a-z0-9_]+(?:\.[a-z0-9_]+)+)'/g;
         my $line = 1 + (substr($source, 0, $at) =~ tr/\n//);
-        if ($kind eq 'english') {
-            next if $first !~ /\A\s*'((?:[^'\\]|\\.)*)'\s*\z/;
-            (my $text = $1) =~ s/\\(['\\])/$1/g;
-            push @calls, { text => $text, names => [ sort @names ], line => $line };
-            next;
-        }
         push @calls, { keys => \@keys, names => [ sort @names ], line => $line };
     }
     return @calls;
 }
 
 my @calls = calls_in($code);
-cmp_ok(scalar(grep { $_->{keys} } @calls), '>', 500, 'the check sees the phrase calls of the app');
-cmp_ok(scalar(grep { defined $_->{text} } @calls), '>', 400, 'the check sees the english calls of the app');
-for my $call (grep { defined $_->{text} } @calls) {
-    is_deeply($call->{names}, [ sort keys %{ { values_in($call->{text}) } } ], "line $call->{line} gives the values of its text") or diag($call->{text});
-}
+cmp_ok(scalar(grep { $_->{keys} } @calls), '>', 1000, 'the check sees the phrase calls of the app');
 for my $call (grep { $_->{keys} } @calls) {
     for my $key (@{ $call->{keys} }) {
         my $text = $english->{$key};
@@ -104,14 +93,9 @@ for my $call (grep { $_->{keys} } @calls) {
     }
 }
 
-# ---- No screen text stays in the code ----
-# The text of screens, menus, dialogs, help, and status lines is in the language file. The text of errors and of
-# reasons that logic code makes stays English in the code, in english(...) calls or plain strings. A sub that
-# makes screen text has a name that ends in _items or actions, or starts with ask_, confirm_, render_, describe_,
-# menu_, or first_run, or has footer, screen, title, or help in it.
-my $SCREEN_SUB = qr/_items$|^ask_|^confirm_|^render_|^describe_|^menu_|footer|^first_run|actions$|^draw_|^show_|screen|title|help|^home/;
-# These are not app text. They are file names, data values, time formats, or messages that show when the
-# language text cannot be read. Each one must stay in the code.
+# ---- No app text stays in the code ----
+# All text that a user can see is in the language file. Only text for logs, data values, file names, and time
+# formats stays in the code, and each one is in this list.
 my %KEEP = map { $_ => 1 } (
     'The app cannot start again: $!\n',
     '$ENV{HOME}/Library/Application Support/h2macmods', '$ENV{HOME}/Library/Application Support/Steam',
@@ -131,23 +115,20 @@ my %KEEP = map { $_ => 1 } (
     'The English language file is a link. The app did not read it.', 'The English language file is not a file.',
     'The English language file is empty.', 'The English language file is too large.',
     'The app cannot read the English language file.', 'The English language text has no text for $key.\n',
-    'The language text for $key needs a count.\n', 'The language text has no value for {$1}.\n',
+    'The language text for $key needs a count.\n', 'The text has no value for {$1}.\n',
 );
-my (@left, $number, $sub);
+my (@left, $number);
 for my $line (split /\n/, $code, -1) {
     $number++;
     last if $line eq '__END__';
-    $sub = $1 if $line =~ /^sub (\w+)/;
-    next if !defined $sub || $sub !~ $SCREEN_SUB;
     next if $line =~ /^\s*#/;
-    next if $line =~ /\bdie\b|\berror\s*=>/;    # An error stays English in the code.
     while ($line =~ /"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'/g) {
         my $string = defined $1 ? $1 : $2;
         next if $string !~ /[A-Za-z] [A-Za-z]/ || $KEEP{$string};
         push @left, "$number: $string";
     }
 }
-is_deeply(\@left, [], 'no screen text stays in the code') or diag(join "\n", @left);
+is_deeply(\@left, [], 'no app text stays in the code') or diag(join "\n", @left);
 
 # ---- No private data in the English file ----
 {

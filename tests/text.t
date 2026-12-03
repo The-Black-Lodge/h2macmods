@@ -78,13 +78,23 @@ for my $path (qw(h2macmods run-tests)) {
 {
     my $phrases = JSON::PP->new->utf8->decode(read_file("$repo/localization.en.json"));
     my @problems;
-    for my $key (sort keys %$phrases) {
-        my $value = $phrases->{$key};
-        my @texts = ref $value eq 'HASH' ? @{$value}{qw(one other)} : ($value);
-        for my $text (@texts) {
-            push @problems, map { "$key: $_" } check_markdown($text);
+    my $count = 0;
+    # A group holds texts and other groups. A count text is a group with only "one" and "other".
+    my $walk;
+    $walk = sub {
+        my ($node, $path) = @_;
+        for my $name (sort keys %$node) {
+            my $value = $node->{$name};
+            my $key = length $path ? "$path.$name" : $name;
+            if (ref $value eq 'HASH' && join(',', sort keys %$value) ne 'one,other') { $walk->($value, $key); next }
+            for my $text (ref $value eq 'HASH' ? @{$value}{qw(one other)} : ($value)) {
+                $count++;
+                push @problems, map { "$key: $_" } check_markdown($text);
+            }
         }
-    }
+    };
+    $walk->($phrases, '');
+    cmp_ok($count, '>', 1000, 'the style check reads every text in the language file');
     is_deeply(\@problems, [], 'localization.en.json') or diag(join "\n", @problems);
 }
 
