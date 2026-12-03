@@ -1,6 +1,6 @@
 # Signed release data
 
-h2macmods uses signed release data to find and check releases. This includes releases of h2macmods and h2macos. The two projects use the same release key and backup key.
+h2macmods uses signed release data to find and check releases. This includes releases of h2macmods and Hell2Pomegranate. The two projects use the same release key and backup key.
 
 The release data for each project is one file at a constant HTTPS address. The maintainer can update this file without a change to the files of a published release. The address is not selected yet.
 
@@ -12,7 +12,7 @@ The file has these parts, in this order:
 2. One SSH signature, from `-----BEGIN SSH SIGNATURE-----` to `-----END SSH SIGNATURE-----`, and a new line
 3. The signed JSON data, up to the end of the file
 
-The signature applies to all bytes of the JSON data. It uses the namespace `h2macmods-release` or `h2macos-release`. Thus, the app cannot use the data of one project for the other project.
+The signature applies to all bytes of the JSON data. It uses the namespace `h2macmods-release` or `hell2pomegranate-release`. Thus, the app cannot use the data of one project for the other project.
 
 Only the maintainer can sign release data. The maintainer uses a command such as this command. Do not put a private key in this repository.
 
@@ -26,7 +26,7 @@ The keys must be Ed25519 keys.
 
 | Field | Contents |
 |---|---|
-| `project` | `h2macmods` or `h2macos` |
+| `project` | `h2macmods` or `hell2pomegranate` |
 | `format` | `1` |
 | `number` | The list number. Use a higher number for each change. |
 | `date` | The date of the list, such as `2026-12-31` |
@@ -44,13 +44,13 @@ Each release has these fields:
 | `size` | The size of the file in bytes |
 | `bad` | Only for a bad release: the problem, in a maximum of 500 characters |
 
-Do not use other version types or build data such as `+1`. The app ignores fields that it does not know. Thus, the data for h2macos can include more fields.
+Do not use other version types or build data such as `+1`. The app ignores fields that it does not know. Thus, the data for Hell2Pomegranate can include more fields.
 
-### Extra fields for h2macos
+### Extra fields for Hell2Pomegranate
 
-The h2macos list can also include `games` and `originals`. See [h2macos tested-versions.md](https://github.com/The-Black-Lodge/h2macos/blob/main/docs/tested-versions.md).
+The Hell2Pomegranate list can also include `games` and `originals`. See [Hell2Pomegranate tested-versions.md](https://github.com/The-Black-Lodge/Hell2Pomegranate/blob/main/docs/tested-versions.md).
 
-Each h2macos release can include:
+Each Hell2Pomegranate release can include:
 
 | Field | Contents |
 |---|---|

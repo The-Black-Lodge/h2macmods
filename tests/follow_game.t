@@ -83,8 +83,8 @@ $match = main::match_game_session(
     requested_mode => 'unmodded',
     libraries => { state => 'not_installed', active => { kind => 'right_original' } },
 );
-like($match->{message}, qr/h2macos is not installed/i,
-    'unmodded with confirmed original can say h2macos is not installed');
+like($match->{message}, qr/Hell2Pomegranate is not installed/i,
+    'unmodded with confirmed original can say Hell2Pomegranate is not installed');
 
 # Quick exit
 my $session = main::observe_game_session(

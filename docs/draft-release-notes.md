@@ -7,7 +7,7 @@ Do not publish these notes until Jowday approves the matching build. Replace eve
 | Item | Placeholder |
 |---|---|
 | App version | `APP_VERSION` |
-| h2macos version | `H2MACOS_VERSION` |
+| Hell2Pomegranate version | `HELL2POMEGRANATE_VERSION` |
 | Install command | not published until SHIP-07 |
 | Release page | `https://github.com/The-Black-Lodge/h2macmods/releases/tag/vAPP_VERSION` |
 | Untested conditions | list after VAL-06 |
@@ -17,7 +17,7 @@ Do not publish these notes until Jowday approves the matching build. Replace eve
 ```text
 h2macmods APP_VERSION (Created by Jowday)
 
-Native Mac helper for Hades II mods with h2macos H2MACOS_VERSION.
+Native Mac helper for Hades II mods with Hell2Pomegranate HELL2POMEGRANATE_VERSION.
 
 Supported: Apple silicon, macOS 13.3 or later, Steam Hades II.
 
@@ -25,7 +25,7 @@ Install: follow the private or approved instructions for this build. The public 
 
 Privacy: the app does not send your installed mod list. See the draft guide for backups and logs.
 
-License: MIT. h2macos notices and LGPL source location ship with the h2macos package.
+License: MIT. Hell2Pomegranate notices and LGPL source location ship with the Hell2Pomegranate package.
 ```
 
 ## Untested (fill before publish)

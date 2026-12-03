@@ -6,17 +6,17 @@ This is the draft text for the Mac page on the wiki. Do not put it on the wiki b
 |---|---|
 | Draft date | 2026-12-01 |
 | App version (placeholder) | `0.1.0-dev` until the test build version is set |
-| h2macos version (placeholder) | set when the matching release is chosen |
+| Hell2Pomegranate version (placeholder) | set when the matching release is chosen |
 | Supported terminal apps | Terminal.app (tested in development). Other terminal apps: not tested |
 
 This draft applies to the app in this repository. It does not apply to a release. The instructions are not tested with release files. Replace placeholder versions and addresses only after the final checks (DOC-07).
 
 ## CrossOver page notes
 
-The public CrossOver wiki page can stay. The Mac native page is for Steam Hades II on Apple silicon with h2macos. CrossOver is a different path. Draft links for when Jowday publishes the Mac page:
+The public CrossOver wiki page can stay. The Mac native page is for Steam Hades II on Apple silicon with Hell2Pomegranate. CrossOver is a different path. Draft links for when Jowday publishes the Mac page:
 
 - On the Mac page: "If you use CrossOver instead of the native Mac build, see the CrossOver page on this wiki."
-- On the CrossOver page: "If you use the Steam Mac build with h2macos, see the Mac page on this wiki."
+- On the CrossOver page: "If you use the Steam Mac build with Hell2Pomegranate, see the Mac page on this wiki."
 
 Do not edit the public wiki until Jowday approves it (SHIP-07).
 
@@ -100,14 +100,14 @@ All text that a user can see is in `localization.en.json`. This includes errors.
 1. Close Hades II. Finish any change that is not complete.
 2. Open **Setup** and select **Restore the previous h2macmods version**, or run `./install-h2macmods --restore`.
 3. Read the version that will return and the version that will stop being offered. Cancel is selected first.
-4. Mods, settings, saves, and h2macos stay as they are.
+4. Mods, settings, saves, and Hell2Pomegranate stay as they are.
 5. If the previous version cannot use the current app data, the app does not restore it and explains why.
 6. After a restore, open the app again. The skipped version is not offered until you select it. Newer versions can still be offered. A bad release is never offered automatically.
 
 ### Remove h2macmods
 
 1. Close Hades II. Finish any change that is not complete.
-2. If you also want to remove h2macos, remove h2macos first.
+2. If you also want to remove Hell2Pomegranate, remove Hell2Pomegranate first.
 3. Open **Setup** and select **Remove h2macmods**, or run `./install-h2macmods --remove`.
 4. Read what will be removed and what will stay. Cancel is selected first.
 5. You can also remove mod records or an unchanged PATH line. Edited PATH lines stay. If `~/.local/bin` has other files, the PATH line stays unless you force its removal.
@@ -124,18 +124,18 @@ Home shows **Start modded** only when that start is allowed. After setup, the ap
 
 1. Close Hades II if it is already open. Finish or undo incomplete mod changes.
 2. On Landing, select **Start modded**. The app sends the request at once. It does not ask first.
-3. h2macos must be installed. If it is missing or needs repair, Start modded is not shown. Use Setup.
+3. Hell2Pomegranate must be installed. If it is missing or needs repair, Start modded is not shown. Use Setup.
 4. The app sends `open "steam://rungameid/1145350"`.
 
 ### Start unmodded
 
 Home shows **Start unmodded** beside **Start modded** only when that start is allowed.
 
-1. The library must be the right original, or a known h2macos with the right `.orig.dylib`. If not, use the Steam file check.
+1. The library must be the right original, or a known Hell2Pomegranate with the right `.orig.dylib`. If not, use the Steam file check.
 2. On Landing, select **Start unmodded**. The app sends the request at once. It does not ask first.
 3. Incomplete mod changes do not block a safe unmodded start.
-4. With h2macos installed, the app sends `open "steam://run/1145350//--rom_enabled%20false/"`. Mods are off for this session. h2macos still loads.
-5. Without h2macos, the app uses the same command as a modded start.
+4. With Hell2Pomegranate installed, the app sends `open "steam://run/1145350//--rom_enabled%20false/"`. Mods are off for this session. Hell2Pomegranate still loads.
+5. Without Hell2Pomegranate, the app uses the same command as a modded start.
 
 ### After the start request
 
@@ -144,9 +144,9 @@ Home shows **Start unmodded** beside **Start modded** only when that start is al
 3. When the game opens, the app matches this start's process and log. An older log never proves the new start.
 4. Mod support is on or off only when the log state record says so. `rom: boot done` alone is not enough.
 5. If the wrong mod state appears, quit before you load a save. The app does not close the game.
-6. While the game is open, you can browse mods and share logs. Mod and h2macos changes wait until it closes.
+6. While the game is open, you can browse mods and share logs. Mod and Hell2Pomegranate changes wait until it closes.
 
-## 4. h2macos setup
+## 4. Hell2Pomegranate setup
 
 ### Find Hades II
 
@@ -167,55 +167,55 @@ If the game is on a different drive, connect the drive. Then select **Find Hades
 4. Select **Scan the game files**. Cancel is selected first.
 5. Select **Scan**. Wait for progress to finish. The app does not change any file.
 
-The scan identifies the two library files and checks the install against the Steam manifest. Install is ready when the active library is the right original, or a known h2macos with the right renamed original. If a file is unknown, or the lists disagree, the result is **cannot tell**. The app does not install, repair, or remove h2macos from an unclear state.
+The scan identifies the two library files and checks the install against the Steam manifest. Install is ready when the active library is the right original, or a known Hell2Pomegranate with the right renamed original. If a file is unknown, or the lists disagree, the result is **cannot tell**. The app does not install, repair, or remove Hell2Pomegranate from an unclear state.
 
-### Install h2macos
+### Install Hell2Pomegranate
 
-Until h2macos is installed, the title is Set up h2macos. Landing shows the next step, why that step is next, and Help. q still quits. The steps are find the game, scan the files, then install h2macos.
+Until Hell2Pomegranate is installed, the title is Set up Hell2Pomegranate. Landing shows the next step, why that step is next, and Help. q still quits. The steps are find the game, scan the files, then install Hell2Pomegranate.
 
 After that, Home shows a light green mark at the top right and centered buttons. The 2 in the mark is light orange. Button text is light green, and it is white when highlighted. The buttons are Start modded, Start unmodded, and Browse and manage mods. Browse and manage mods opens Browse mods. Discord and GitHub sit between two light green lines at the bottom left. A narrow window stacks a pair.
 
 1. Close Hades II. Wait until Steam is ready.
 2. On Landing, find Hades II if the app has not found it.
 3. When the scan question opens, read the location. Cancel is selected first. Select **Scan**.
-4. Select **Install h2macos**.
+4. Select **Install Hell2Pomegranate**.
 5. Read every path and warning. Cancel is selected first.
 6. Select **Install**.
 
 The app keeps the notices and the LGPL source location with the saved release. If the game files are changed or unknown, the app warns you. That warning does not skip the original library check. After a successful install, the setup line leaves Landing.
 
-### Repair h2macos
+### Repair Hell2Pomegranate
 
 1. Close Hades II. Wait until Steam is ready.
-2. Open **Setup**, and then select **Repair h2macos**.
+2. Open **Setup**, and then select **Repair Hell2Pomegranate**.
 3. Read the plan. Cancel is selected first.
 4. Select **Repair**.
 
-Repair can restore a missing renamed original when h2macos is recognized. If the renamed file is unknown, the app does not change either library.
+Repair can restore a missing renamed original when Hell2Pomegranate is recognized. If the renamed file is unknown, the app does not change either library.
 
 ### Updates
 
 1. Open **Updates**.
-2. Read each section: h2macmods, h2macos, and mods.
+2. Read each section: h2macmods, Hell2Pomegranate, and mods.
 3. For mods, select the updates you want. **Update all** uses only selected mods.
 4. Unconfirmed versions and mods that do not work on Mac stay out unless you include them.
 5. Confirm each update. Cancel is selected first. A game start never installs an update.
 
-Mod install from Updates is not available in this build. Use Setup for h2macos when a newer signed release is listed.
+Mod install from Updates is not available in this build. Use Setup for Hell2Pomegranate when a newer signed release is listed.
 
-### Update h2macos
+### Update Hell2Pomegranate
 
 1. Close Hades II. Wait until Steam is ready.
-2. Open **Setup**, and then select **Update h2macos**.
+2. Open **Setup**, and then select **Update Hell2Pomegranate**.
 3. Read the plan. Cancel is selected first.
 4. Select **Update**.
 
-The renamed original stays. Only the active h2macos library changes.
+The renamed original stays. Only the active Hell2Pomegranate library changes.
 
-### Remove h2macos
+### Remove Hell2Pomegranate
 
 1. Close Hades II. Wait until Steam is ready.
-2. Open **Setup**, and then select **Remove h2macos**.
+2. Open **Setup**, and then select **Remove Hell2Pomegranate**.
 3. Read the plan. Cancel is selected first.
 4. Select **Remove**.
 
@@ -228,7 +228,7 @@ Mods, settings, and saves stay. If Steam already restored the original library, 
 3. Follow the Steam menu steps in the app. Do not use a Steam link from this app.
 4. When Steam finishes, select **Steam is done. Scan the game files again**.
 
-Steam can remove h2macos during the check. After the new scan, the app can say that you need to install or repair h2macos.
+Steam can remove Hell2Pomegranate during the check. After the new scan, the app can say that you need to install or repair Hell2Pomegranate.
 
 If macOS shows **Possible malware, Paste blocked** for a command from the official page, make sure that the command is from that page. Select **Paste Anyway** only if you trust the command. If macOS shows **Malware Detected, Paste Blocked**, stop and report the problem. Do not bypass **Malware Detected**.
 
@@ -404,13 +404,13 @@ The app did not install this version of the mod, or the mod changed outside the 
 
 The app uses these statuses: **Works**, **Partly works**, **Does not work**, and **Not tested**. **Needs review** is separate. **Not a game mod** means the package is a separate app, not a mod for Hades II.
 
-Automatic checks look for Windows PE files by their contents and for Lua that may start programs or load native modules. Those checks can add Does not work or Needs review. Finding nothing never means Works. If h2macos publishes support data for the version in use, an exact tested file replacement can clear one Does not work result. A known pattern name alone is not enough.
+Automatic checks look for Windows PE files by their contents and for Lua that may start programs or load native modules. Those checks can add Does not work or Needs review. Finding nothing never means Works. If Hell2Pomegranate publishes support data for the version in use, an exact tested file replacement can clear one Does not work result. A known pattern name alone is not enough.
 
-A result applies only to the tested mod, h2macos, and game versions. After an update, read Not tested as "there is no applicable result," not as a pass. If a needed mod does not work, this mod does not work unless the list has an exception. A missing needed mod is a setup problem. Hell2Modding is not counted as a dependency on a Mac.
+A result applies only to the tested mod, Hell2Pomegranate, and game versions. After an update, read Not tested as "there is no applicable result," not as a pass. If a needed mod does not work, this mod does not work unless the list has an exception. A missing needed mod is a setup problem. Hell2Modding is not counted as a dependency on a Mac.
 
 ### Saved mod copies
 
-When you update or remove a mod, the app can save a copy of changed and added files. Settings stay in place. The copies are in the h2macmods folder. h2macos cannot load them.
+When you update or remove a mod, the app can save a copy of changed and added files. Settings stay in place. The copies are in the h2macmods folder. Hell2Pomegranate cannot load them.
 
 1. Read the list of files and the space that the copy needs.
 2. If the app warns that the update can affect mod data, read the warning. Cancel is selected first.
@@ -439,7 +439,7 @@ If you open a link, your browser sends a request to that site. The app asks with
 
 ## 8. Removal
 
-Use the steps in [Remove h2macos](#remove-h2macos) and [Remove h2macmods](#remove-h2macmods). Close the game first. Cancel is selected first on each confirm.
+Use the steps in [Remove Hell2Pomegranate](#remove-hell2pomegranate) and [Remove h2macmods](#remove-h2macmods). Close the game first. Cancel is selected first on each confirm.
 
 If you only want to stop mods for one session, use **Start unmodded** instead of removal.
 

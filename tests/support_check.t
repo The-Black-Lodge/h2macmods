@@ -8,15 +8,15 @@ use SafeTest qw(setup load_app write_file read_file);
 
 my $root = setup();
 load_app();
-my $sample = File::Basename::dirname(__FILE__) . '/../data/h2macos-memory-support.sample.json';
+my $sample = File::Basename::dirname(__FILE__) . '/../data/hell2pomegranate-memory-support.sample.json';
 my $bytes = read_file($sample);
 my $support = main::read_memory_support($bytes);
-is($support->{h2macos}, '0.1.0-dev', 'reads sample support file');
+is($support->{hell2pomegranate}, '0.1.0-dev', 'reads sample support file');
 ok(@{ $support->{mid_hooks} }, '...with mid_hooks');
 
 # Bad signature / format
 ok(!eval { main::read_memory_support('{'); 1 }, 'rejects damaged JSON');
-ok(!eval { main::read_memory_support('{"format":9,"h2macos":"1.0.0","commit":"x","functions":[],"patterns":[],"mid_hooks":[]}'); 1 },
+ok(!eval { main::read_memory_support('{"format":9,"hell2pomegranate":"1.0.0","commit":"x","functions":[],"patterns":[],"mid_hooks":[]}'); 1 },
     'rejects unsupported format');
 
 # Exact mid-hook match prevents Does not work for that file

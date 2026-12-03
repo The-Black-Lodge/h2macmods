@@ -86,13 +86,13 @@
     "the_app_will_save_a_checked_copy": "The app will save a checked copy of each file, then delete:"
   },
   "ask_to_install_h2macos": {
-    "find_hades_ii_before_you_install_h2macos": "Find Hades II before you install h2macos.",
+    "find_hades_ii_before_you_install_h2macos": "Find Hades II before you install Hell2Pomegranate.",
     "if_the_change_fails_the_app_puts": "If the change fails, the app puts the previous library back when it is safe.",
-    "install_h2macos_version": "Install h2macos {version}.",
-    "installed_h2macos_version": "Installed h2macos {version}.",
+    "install_h2macos_version": "Install Hell2Pomegranate {version}.",
+    "installed_h2macos_version": "Installed Hell2Pomegranate {version}.",
     "the_app_keeps_the_notices_and_the": "The app keeps the notices and the LGPL source location with the saved release.",
-    "the_h2macos_package_is_missing": "The h2macos package is missing.",
-    "there_is_no_h2macos_release_to_install": "There is no h2macos release to install. The signed list is not available yet."
+    "the_h2macos_package_is_missing": "The Hell2Pomegranate package is missing.",
+    "there_is_no_h2macos_release_to_install": "There is no Hell2Pomegranate release to install. The signed list is not available yet."
   },
   "ask_to_install_mod": {
     "canceled_the_app_did_not_install_the": "Canceled. The app did not install the mod.",
@@ -116,11 +116,11 @@
     "enter_the_path_of_a_troubleshooting_line": "Enter the path of a troubleshooting line file, then push Enter."
   },
   "ask_to_remove_h2macos": {
-    "find_hades_ii_before_you_remove_h2macos": "Find Hades II before you remove h2macos.",
-    "remove_h2macos_2": "Remove h2macos?",
+    "find_hades_ii_before_you_remove_h2macos": "Find Hades II before you remove Hell2Pomegranate.",
+    "remove_h2macos_2": "Remove Hell2Pomegranate?",
     "remove_the_extra_renamed_original": "Remove the extra renamed original?",
-    "removed_h2macos": "Removed h2macos.",
-    "replace_the_known_h2macos_library_with_the": "Replace the known h2macos library with the right original. Mods, settings, and saves stay.",
+    "removed_h2macos": "Removed Hell2Pomegranate.",
+    "replace_the_known_h2macos_library_with_the": "Replace the known Hell2Pomegranate library with the right original. Mods, settings, and saves stay.",
     "steam_already_restored_the_original_library_remove": "Steam already restored the original library. Remove only the extra renamed copy."
   },
   "ask_to_remove_mod": {
@@ -139,10 +139,10 @@
     "unused_suggestions_list": " Unused suggestions: {list}."
   },
   "ask_to_repair_h2macos": {
-    "find_hades_ii_before_you_repair_h2macos": "Find Hades II before you repair h2macos.",
-    "put_the_right_original_library_beside_the": "Put the right original library beside the installed h2macos library.",
+    "find_hades_ii_before_you_repair_h2macos": "Find Hades II before you repair Hell2Pomegranate.",
+    "put_the_right_original_library_beside_the": "Put the right original library beside the installed Hell2Pomegranate library.",
     "repair": "Repair",
-    "repaired_h2macos": "Repaired h2macos."
+    "repaired_h2macos": "Repaired Hell2Pomegranate."
   },
   "ask_to_save_imported_line": {
     "canceled_the_app_did_not_save_the": "Canceled. The app did not save the troubleshooting line.",
@@ -184,11 +184,11 @@
     "updated_h2macmods_to_to_version_open_the": "Updated h2macmods to {to_version}. Open the app again to use it."
   },
   "ask_to_update_h2macos": {
-    "find_hades_ii_before_you_update_h2macos": "Find Hades II before you update h2macos.",
+    "find_hades_ii_before_you_update_h2macos": "Find Hades II before you update Hell2Pomegranate.",
     "the_renamed_original_library_stays_in_place": "The renamed original library stays in place.",
-    "there_is_no_newer_h2macos_release": "There is no newer h2macos release.",
-    "update_h2macos_from_from_version_to_version": "Update h2macos from {from_version} to {version}.",
-    "updated_h2macos_to_version": "Updated h2macos to {version}."
+    "there_is_no_newer_h2macos_release": "There is no newer Hell2Pomegranate release.",
+    "update_h2macos_from_from_version_to_version": "Update Hell2Pomegranate from {from_version} to {version}.",
+    "updated_h2macos_to_version": "Updated Hell2Pomegranate to {version}."
   },
   "ask_to_update_mod": {
     "changed_and_added_files_are_saved_before_3": "Changed and added files are saved before the change when a prepared update runs.",
@@ -224,7 +224,7 @@
     "game_files_size_check_only": "game files size check only",
     "game_files_status": "game files {status}",
     "game_not_found": "game not found",
-    "h2macos_state": "h2macos {state}",
+    "h2macos_state": "Hell2Pomegranate {state}",
     "unfinished_change": "unfinished change"
   },
   "cancel_activity": {
@@ -251,16 +251,16 @@
     "the_steam_manifest_has_no_hash_for": "The Steam manifest has no hash for {path}."
   },
   "check_h2macos_app_version": {
-    "this_h2macos_release_needs_h2macmods_min_or": "This h2macos release needs h2macmods {min} or newer. Update h2macmods first."
+    "this_h2macos_release_needs_h2macmods_min_or": "This Hell2Pomegranate release needs h2macmods {min} or newer. Update h2macmods first."
   },
   "check_h2macos_package": {
-    "the_app_cannot_check_the_h2macos_dylib": "The app cannot check the h2macos dylib signature.",
-    "the_h2macos_dylib_checksum_is_not_correct": "The h2macos dylib checksum is not correct.",
-    "the_h2macos_dylib_signature_is_not_correct": "The h2macos dylib signature is not correct.",
-    "the_h2macos_lgpl_source_location_is_missing": "The h2macos LGPL source location is missing.",
-    "the_h2macos_notices_are_empty": "The h2macos notices are empty.",
-    "the_h2macos_package_folder_is_missing": "The h2macos package folder is missing.",
-    "the_h2macos_package_is_missing_h2macos_dylib": "The h2macos package is missing {h2macos_dylib_name}."
+    "the_app_cannot_check_the_h2macos_dylib": "The app cannot check the Hell2Pomegranate dylib signature.",
+    "the_h2macos_dylib_checksum_is_not_correct": "The Hell2Pomegranate dylib checksum is not correct.",
+    "the_h2macos_dylib_signature_is_not_correct": "The Hell2Pomegranate dylib signature is not correct.",
+    "the_h2macos_lgpl_source_location_is_missing": "The Hell2Pomegranate LGPL source location is missing.",
+    "the_h2macos_notices_are_empty": "The Hell2Pomegranate notices are empty.",
+    "the_h2macos_package_folder_is_missing": "The Hell2Pomegranate package folder is missing.",
+    "the_h2macos_package_is_missing_h2macos_dylib": "The Hell2Pomegranate package is missing {h2macos_dylib_name}."
   },
   "check_lists_for": {
     "it_uses_the_list_from_time": "It uses the list from {time}.",
@@ -316,12 +316,12 @@
   },
   "collect_problems": {
     "close_hades_ii_the_app_completes_or": "Close Hades II. The app completes or undoes the change.",
-    "modded_play_can_fail_until_h2macos_is": "Modded play can fail until h2macos is installed or repaired.",
+    "modded_play_can_fail_until_h2macos_is": "Modded play can fail until Hell2Pomegranate is installed or repaired.",
     "mods_with_folders_that_need_attention": "{mods} with folders that need attention.",
     "name_list_is_out_of_date": "{name} list is out of date.",
     "open_installed_mods_after_the_folder_is": "Open Installed mods after the folder is available, or push r to check lists.",
     "open_installed_mods_and_select_each_mod": "Open Installed mods and select each mod that needs attention.",
-    "open_setup_to_examine_the_libraries_then": "Open Setup to examine the libraries, then install or repair h2macos.",
+    "open_setup_to_examine_the_libraries_then": "Open Setup to examine the libraries, then install or repair Hell2Pomegranate.",
     "open_troubleshooting_if_the_problem_continues_safe": "Open Troubleshooting if the problem continues. Safe read-only actions still work.",
     "other_mod_changes_wait_until_this_is": "Other mod changes wait until this is complete or undone.",
     "push_r_to_check_for_a_new": "Push r to check for a new list. Safe actions still work offline with the saved list.",
@@ -334,10 +334,10 @@
   },
   "collect_updates": {
     "h2macmods_is_current_for_the_saved_release": "h2macmods is current for the saved release list.",
-    "h2macos": "h2macos",
-    "no_h2macos_release_is_ready_to_install": "No h2macos release is ready to install from the signed list.",
+    "h2macos": "Hell2Pomegranate",
+    "no_h2macos_release_is_ready_to_install": "No Hell2Pomegranate release is ready to install from the signed list.",
     "there_is_no_saved_h2macmods_release_list": "There is no saved h2macmods release list yet.",
-    "there_is_no_saved_list_of_tested": "There is no saved list of tested h2macos versions.",
+    "there_is_no_saved_list_of_tested": "There is no saved list of tested Hell2Pomegranate versions.",
     "this_release_has_a_known_problem_problem": "This release has a known problem: {problem}. Restore the previous version or install a correction.",
     "value_an_update_is_available_but_this": "{value}An update is available, but this copy is not the installed app at ~/.local/bin/h2macmods. Use the installer or open that installed copy to update."
   },
@@ -395,7 +395,7 @@
     "canceled_the_app_did_not_restore_the": "Canceled. The app did not restore the previous version.",
     "finish_or_undo_the_earlier_change_before_3": "Finish or undo the earlier change before you restore h2macmods.",
     "it_will_stop_offering_version_to_skip": "It will stop offering version {to_skip} until you select it.",
-    "mods_settings_saves_and_h2macos_stay_as": "Mods, settings, saves, and h2macos stay as they are.",
+    "mods_settings_saves_and_h2macos_stay_as": "Mods, settings, saves, and Hell2Pomegranate stay as they are.",
     "restore": "Restore",
     "restored_h2macmods_from_version_open_the_app": "Restored h2macmods {from_version}. Open the app again to use that version.",
     "the_app_will_replace_the_current_file": "The app will replace the current file with version {from_version}."
@@ -449,7 +449,7 @@
     "changed_and_added_files_are_saved_before": "Changed and added files are saved before the change. Settings in config/ stay in place.",
     "files_kept_in_place_by_a_tested": "Files kept in place by a tested rule:",
     "files_to_save_value": "Files to save ({value}):",
-    "saved_copies_go_in_the_h2macmods_folder": "Saved copies go in the h2macmods folder, where h2macos cannot load them.",
+    "saved_copies_go_in_the_h2macmods_folder": "Saved copies go in the h2macmods folder, where Hell2Pomegranate cannot load them.",
     "space_for_the_saved_copy_size": "Space for the saved copy: {size}.",
     "there_are_no_changed_or_added_files": "There are no changed or added files to save."
   },
@@ -493,13 +493,13 @@
     "the_app_is_checking_a_location_for": "The app is checking a location for Hades II"
   },
   "examine_game_libraries": {
-    "a_local_h2macos_build_is_installed_with": "A local h2macos build is installed with the right original.",
+    "a_local_h2macos_build_is_installed_with": "A local Hell2Pomegranate build is installed with the right original.",
     "close_hades_ii_before_the_app_examines": "Close Hades II before the app examines the game libraries.",
-    "h2macos_is_present_but_the_renamed_original": "h2macos is present, but the renamed original library is missing.",
-    "h2macos_is_present_but_the_renamed_original_2": "h2macos is present, but the renamed original library is not recognized. The app did not change either file.",
-    "h2macos_version_is_installed_with_the_right": "h2macos {version} is installed with the right original.",
+    "h2macos_is_present_but_the_renamed_original": "Hell2Pomegranate is present, but the renamed original library is missing.",
+    "h2macos_is_present_but_the_renamed_original_2": "Hell2Pomegranate is present, but the renamed original library is not recognized. The app did not change either file.",
+    "h2macos_version_is_installed_with_the_right": "Hell2Pomegranate {version} is installed with the right original.",
     "the_active_game_library_is_missing": "The active game library is missing.",
-    "the_active_library_is_the_right_original": "The active library is the right original. h2macos is not installed.",
+    "the_active_library_is_the_right_original": "The active library is the right original. Hell2Pomegranate is not installed.",
     "the_app_cannot_tell_what_the_game": "The app cannot tell what the game libraries are.",
     "the_app_does_not_recognize_the_active": "The app does not recognize the active game library. An old manual installation can stay unknown if its checksum is not in the signed data. The app did not change either file.",
     "the_library_check_needs_the_game_location": "The library check needs the game location and version."
@@ -549,12 +549,12 @@
   "first_run_items": {
     "find_hades_ii": "Find Hades II",
     "game_game": "Game: {game}",
-    "h2macos_needs_a_repair_before_setup_can": "h2macos needs a repair before setup can continue.",
-    "install_h2macos_is_not_available": "Install h2macos is not available.",
-    "the_app_must_read_the_game_files": "The app must read the game files before it can install h2macos.",
+    "h2macos_needs_a_repair_before_setup_can": "Hell2Pomegranate needs a repair before setup can continue.",
+    "install_h2macos_is_not_available": "Install Hell2Pomegranate is not available.",
+    "the_app_must_read_the_game_files": "The app must read the game files before it can install Hell2Pomegranate.",
     "the_app_needs_the_hades_ii_location": "The app needs the Hades II location before setup can continue.",
-    "the_game_files_are_ready_the_next": "The game files are ready. The next step is to install h2macos.",
-    "the_next_step_is_to_install_h2macos": "The next step is to install h2macos.",
+    "the_game_files_are_ready_the_next": "The game files are ready. The next step is to install Hell2Pomegranate.",
+    "the_next_step_is_to_install_h2macos": "The next step is to install Hell2Pomegranate.",
     "use_this_copy_name": "Use this copy: {name}"
   },
   "format_activity": {
@@ -605,14 +605,14 @@
     "cannot_find_if_hades_ii_is_open_2": "Cannot find if Hades II is open"
   },
   "game_session_banner": {
-    "hades_ii_is_open_extra_changes_to": "Hades II is open.{extra} Changes to mods and h2macos wait until it closes."
+    "hades_ii_is_open_extra_changes_to": "Hades II is open.{extra} Changes to mods and Hell2Pomegranate wait until it closes."
   },
   "h2macos_release_folder": {
-    "the_h2macos_release_folder_needs_a_version": "The h2macos release folder needs a version."
+    "the_h2macos_release_folder_needs_a_version": "The Hell2Pomegranate release folder needs a version."
   },
   "h2macos_setup_actions": {
-    "repair_h2macos_before_you_install_again": "Repair h2macos before you install again.",
-    "repair_h2macos_before_you_remove_it": "Repair h2macos before you remove it.",
+    "repair_h2macos_before_you_install_again": "Repair Hell2Pomegranate before you install again.",
+    "repair_h2macos_before_you_remove_it": "Repair Hell2Pomegranate before you remove it.",
     "scan_the_game_files_first": "Scan the game files first.",
     "the_active_library_is_missing": "The active library is missing.",
     "the_game_libraries_are_not_clear_the": "The game libraries are not clear. The app will not change them."
@@ -701,7 +701,7 @@
     "the_app_is_opening_the_saved_name": "The app is opening the saved {name}"
   },
   "load_local_h2macos_fixture": {
-    "the_local_h2macos_fixture_was_not_used": "The local h2macos fixture was not used. {error}"
+    "the_local_h2macos_fixture_was_not_used": "The local Hell2Pomegranate fixture was not used. {error}"
   },
   "lock_changes": {
     "a_different_copy_of_h2macmods_is_changing": "A different copy of h2macmods is changing mods. Wait until it is complete, and then try again.",
@@ -744,8 +744,8 @@
     "mod_support_failed_to_start": "Mod support failed to start.",
     "mod_support_is_on": "Mod support is on.",
     "mod_support_is_on_but_you_chose": "Mod support is on, but you chose an unmodded start. Quit before you load a save. The app did not close the game.",
-    "mods_are_off_but_you_chose_a": "Mods are off, but you chose a modded start. Quit before you load a save. h2macos stays loaded. The app did not close the game.",
-    "mods_are_off_h2macos_is_still_loaded": "Mods are off. h2macos is still loaded and could still affect the game."
+    "mods_are_off_but_you_chose_a": "Mods are off, but you chose a modded start. Quit before you load a save. Hell2Pomegranate stays loaded. The app did not close the game.",
+    "mods_are_off_h2macos_is_still_loaded": "Mods are off. Hell2Pomegranate is still loaded and could still affect the game."
   },
   "menu_items": {
     "active_find_results_value_value_2": "Active: {find}. Results: {value}{value_2}",
@@ -930,25 +930,25 @@
     "plan_install_mods_needs_a_mod": "plan_install_mods needs a mod."
   },
   "plan_library_change": {
-    "h2macos_does_not_need_this_repair": "h2macos does not need this repair.",
-    "h2macos_is_not_recognized_on_the_active": "h2macos is not recognized on the active library.",
-    "install_h2macos_over_the_right_original_library": "Install h2macos over the right original library",
-    "remove_h2macos_and_restore_the_right_original": "Remove h2macos and restore the right original library",
+    "h2macos_does_not_need_this_repair": "Hell2Pomegranate does not need this repair.",
+    "h2macos_is_not_recognized_on_the_active": "Hell2Pomegranate is not recognized on the active library.",
+    "install_h2macos_over_the_right_original_library": "Install Hell2Pomegranate over the right original library",
+    "remove_h2macos_and_restore_the_right_original": "Remove Hell2Pomegranate and restore the right original library",
     "remove_the_extra_renamed_original_after_steam": "Remove the extra renamed original after Steam restored the library",
-    "repair_h2macos_and_the_renamed_original_library": "Repair h2macos and the renamed original library",
+    "repair_h2macos_and_the_renamed_original_library": "Repair Hell2Pomegranate and the renamed original library",
     "the_app_cannot_change_these_game_libraries": "The app cannot change these game libraries.",
     "the_frameworks_folder_is_missing": "The Frameworks folder is missing.",
     "the_game_libraries_changed_make_a_new": "The game libraries changed. Make a new plan.",
     "the_library_change_action_is_not_known": "The library change action is not known.",
     "the_library_change_needs_the_game_location": "The library change needs the game location.",
-    "the_new_file_is_not_a_known": "The new file is not a known h2macos library.",
-    "the_new_h2macos_library_is_missing": "The new h2macos library is missing.",
+    "the_new_file_is_not_a_known": "The new file is not a known Hell2Pomegranate library.",
+    "the_new_h2macos_library_is_missing": "The new Hell2Pomegranate library is missing.",
     "the_renamed_original_is_not_recognized_the": "The renamed original is not recognized. The app did not change either file.",
     "the_renamed_original_is_not_the_right": "The renamed original is not the right original.",
     "the_right_original_is_not_available_for": "The right original is not available for repair.",
     "the_saved_original_is_missing": "The saved original is missing.",
     "the_saved_original_is_not_the_right": "The saved original is not the right original.",
-    "update_the_installed_h2macos_library": "Update the installed h2macos library"
+    "update_the_installed_h2macos_library": "Update the installed Hell2Pomegranate library"
   },
   "plan_mod_copies": {
     "a_mod_may_need_to_create_its": "A mod may need to create its data again.",
@@ -977,7 +977,7 @@
     "unchanged_path_line_in_settings": "Unchanged PATH line in {settings}"
   },
   "plan_remove_mods": {
-    "hell2modding_is_provided_by_h2macos_it_is_3": "Hell2Modding is provided by h2macos. It is not removed as a mod.",
+    "hell2modding_is_provided_by_h2macos_it_is_3": "Hell2Modding is provided by Hell2Pomegranate. It is not removed as a mod.",
     "name_needs_attention_before_removal_status_problem": "{name} needs attention before removal. {status_problem}",
     "plan_remove_mods_needs_a_mod": "plan_remove_mods needs a mod.",
     "plan_remove_mods_needs_a_mods_root": "plan_remove_mods needs a mods root.",
@@ -992,12 +992,12 @@
   "plan_start_game": {
     "a_stronger_risk_of_a_crash_or": "A stronger risk of a crash or save damage applies. Check Updates for a fix if one is available.",
     "an_earlier_steam_start_request_may_still": "An earlier Steam start request may still be open. Close that Steam message before you send another request.",
-    "an_unmodded_start_needs_the_right_original": "An unmodded start needs the right original library, or a known h2macos version with the right .orig.dylib.",
+    "an_unmodded_start_needs_the_right_original": "An unmodded start needs the right original library, or a known Hell2Pomegranate version with the right .orig.dylib.",
     "an_untested_or_unknown_version_can_crash": "An untested or unknown version can crash or damage saves.",
-    "continue_starts_this_session_with_mods_off": "Continue starts this session with mods off. h2macos still loads.",
+    "continue_starts_this_session_with_mods_off": "Continue starts this session with mods off. Hell2Pomegranate still loads.",
     "finish_or_undo_the_earlier_change_before": "Finish or undo the earlier change before a modded start.",
-    "h2macos_is_not_installed_a_modded_start": "h2macos is not installed. A modded start needs h2macos.",
-    "h2macos_needs_repair_before_a_modded_start": "h2macos needs repair before a modded start.",
+    "h2macos_is_not_installed_a_modded_start": "Hell2Pomegranate is not installed. A modded start needs Hell2Pomegranate.",
+    "h2macos_needs_repair_before_a_modded_start": "Hell2Pomegranate needs repair before a modded start.",
     "hades_ii_is_already_open_the_app": "Hades II is already open. The app did not send a start request.",
     "if_steam_asks_about_custom_launch_arguments": "If Steam asks about custom launch arguments, cancel. Do not change saved Steam options.",
     "if_steam_shows_different_launch_arguments_cancel": "If Steam shows different launch arguments, cancel in Steam. Do not change saved Steam options.",
@@ -1006,7 +1006,7 @@
     "the_game_libraries_are_not_safe_to": "The game libraries are not safe to start.",
     "this_game_version_has_a_known_failure": "This game version has a known failure with mods.",
     "this_game_version_is_untested_or_unknown": "This game version is untested or unknown.",
-    "this_h2macos_version_can_stop_an_unmodded": "This h2macos version can stop an unmodded start. Prefer an update or safe removal.",
+    "this_h2macos_version_can_stop_an_unmodded": "This Hell2Pomegranate version can stop an unmodded start. Prefer an update or safe removal.",
     "use_the_steam_file_check_steps_from": "Use the Steam file check steps from Setup, then examine the libraries again.",
     "use_the_steam_file_check_steps_from_2": "Use the Steam file check steps from Setup."
   },
@@ -1043,7 +1043,7 @@
   },
   "plan_update_mod": {
     "a_mod_that_is_not_on_thunderstore_2": "A mod that is not on Thunderstore cannot be updated.",
-    "hell2modding_is_provided_by_h2macos_it_is_2": "Hell2Modding is provided by h2macos. It is not updated as a mod.",
+    "hell2modding_is_provided_by_h2macos_it_is_2": "Hell2Modding is provided by Hell2Pomegranate. It is not updated as a mod.",
     "mod_version_from_version_for_comparison_only": "{mod} version {from_version} (for comparison only)",
     "mod_version_to_version": "{mod} version {to_version}",
     "name_needs_attention_before_an_update_status": "{name} needs attention before an update. {status_problem}",
@@ -1129,11 +1129,11 @@
     "cannot_read_the_dependencies_in_folder_manifest": "Cannot read the dependencies in {folder}/manifest.json"
   },
   "read_memory_support": {
-    "the_h2macos_support_data_format_is_not": "The h2macos support data format is not supported.",
-    "the_h2macos_support_data_is_damaged": "The h2macos support data is damaged.",
-    "the_h2macos_support_data_is_missing_a": "The h2macos support data is missing a version.",
-    "the_h2macos_support_data_is_missing_a_2": "The h2macos support data is missing a commit.",
-    "the_h2macos_support_data_is_missing_key": "The h2macos support data is missing {key}."
+    "the_h2macos_support_data_format_is_not": "The Hell2Pomegranate support data format is not supported.",
+    "the_h2macos_support_data_is_damaged": "The Hell2Pomegranate support data is damaged.",
+    "the_h2macos_support_data_is_missing_a": "The Hell2Pomegranate support data is missing a version.",
+    "the_h2macos_support_data_is_missing_a_2": "The Hell2Pomegranate support data is missing a commit.",
+    "the_h2macos_support_data_is_missing_key": "The Hell2Pomegranate support data is missing {key}."
   },
   "read_messages": {
     "the_message_is_not_valid": "The message is not valid",
@@ -1245,7 +1245,7 @@
     "to_try_again_push_r": "To try again, push r."
   },
   "remove_app_items": {
-    "if_you_also_want_to_remove_h2macos": "If you also want to remove h2macos, remove h2macos first from Setup.",
+    "if_you_also_want_to_remove_h2macos": "If you also want to remove Hell2Pomegranate, remove Hell2Pomegranate first from Setup.",
     "nothing_yet": "  (nothing yet)",
     "value_also_remove_mod_records": "{value} Also remove mod records",
     "value_remove_the_path_line_even_though": "{value} Remove the PATH line even though ~/.local/bin has other files",
@@ -1284,7 +1284,7 @@
   },
   "render_list": {
     "age_not_known": " (age not known)",
-    "h2macos_does_not_use_this_mod_folder_2": "h2macos does not use this mod folder | ",
+    "h2macos_does_not_use_this_mod_folder_2": "Hell2Pomegranate does not use this mod folder | ",
     "last_good_check_time_value": " | Last good check {time}{value}",
     "off_disabled": ", {off} disabled",
     "other_phrase_sort_phrase_2_filters_filters": "{other}{phrase} | Sort: {phrase_2} | Filters: {filters} | {rows} shown ({installed}){hidden}{checked}",
@@ -1312,8 +1312,8 @@
     "the_steam_start_address_is_not_allowed": "The Steam start address is not allowed."
   },
   "resolve_automatic_with_support": {
-    "h2macos_has_a_tested_replacement_for_this": "h2macos has a tested replacement for this exact mod file.",
-    "there_is_no_h2macos_support_data_for": "There is no h2macos support data for this version, so a Does not work result could not be confirmed as replaced."
+    "h2macos_has_a_tested_replacement_for_this": "Hell2Pomegranate has a tested replacement for this exact mod file.",
+    "there_is_no_h2macos_support_data_for": "There is no Hell2Pomegranate support data for this version, so a Does not work result could not be confirmed as replaced."
   },
   "restore_app_items": {
     "restore_the_previous_version": "Restore the previous version",
@@ -1347,7 +1347,7 @@
     "cannot_open_dev_null_error": "Cannot open /dev/null: {error}"
   },
   "save_h2macos_release": {
-    "a_different_h2macos_release_is_already_saved": "A different h2macos release is already saved for this version."
+    "a_different_h2macos_release_is_already_saved": "A different Hell2Pomegranate release is already saved for this version."
   },
   "save_library_original": {
     "a_different_original_is_already_saved_for": "A different original is already saved for this checksum."
@@ -1404,16 +1404,16 @@
     "save_backup": "Save backup",
     "save_backups": "Save backups",
     "setup": "Setup",
-    "setup_h2macos": "Set up h2macos",
+    "setup_h2macos": "Set up Hell2Pomegranate",
     "share_logs_warn": "Share logs warning",
     "steam_steps": "Steam file check",
     "troubleshooting": "Troubleshooting",
     "updates": "Updates"
   },
   "select_h2macos_release": {
-    "the_h2macos_release_is_missing_a_dylib": "The h2macos release is missing a dylib checksum.",
-    "the_signed_h2macos_list_is_missing": "The signed h2macos list is missing.",
-    "there_is_no_h2macos_release_to_install": "There is no h2macos release to install."
+    "the_h2macos_release_is_missing_a_dylib": "The Hell2Pomegranate release is missing a dylib checksum.",
+    "the_signed_h2macos_list_is_missing": "The signed Hell2Pomegranate list is missing.",
+    "there_is_no_h2macos_release_to_install": "There is no Hell2Pomegranate release to install."
   },
   "send_message": {
     "cannot_send_the_result_error": "Cannot send the result: {error}"
@@ -1460,7 +1460,7 @@
     "created_value": "Created: {value}",
     "delete": "Delete",
     "do_not_post_save_backups_in_public": "Do not post save backups in public places.",
-    "download_a_checked_h2macos_release_first_automatic": "Download a checked h2macos release first. Automatic download is not connected yet.",
+    "download_a_checked_h2macos_release_first_automatic": "Download a checked Hell2Pomegranate release first. Automatic download is not connected yet.",
     "enter_the_location_of_hades_ii_or": "Enter the location of Hades II or its Steam library",
     "error_path_path": "{error} Path: {path}",
     "esc_or_q_quit": "Esc or q: quit",
@@ -1469,19 +1469,19 @@
     "find_hades_ii_first": "Find Hades II first.",
     "find_nsfw": "NSFW",
     "finish_or_undo_the_earlier_change_before": "Finish or undo the earlier change before you install mods.",
-    "h2macos_and_its_notices_if_installed": "h2macos and its notices, if installed",
-    "h2macos_does_not_need_repair": "h2macos does not need repair.",
-    "h2macos_does_not_use_this_mod_folder": "h2macos does not use this mod folder",
-    "h2macos_h2macos": "h2macos: {h2macos}",
-    "h2macos_is_already_installed": "h2macos is already installed.",
-    "h2macos_is_not_installed": "h2macos is not installed.",
+    "h2macos_and_its_notices_if_installed": "Hell2Pomegranate and its notices, if installed",
+    "h2macos_does_not_need_repair": "Hell2Pomegranate does not need repair.",
+    "h2macos_does_not_use_this_mod_folder": "Hell2Pomegranate does not use this mod folder",
+    "h2macos_h2macos": "Hell2Pomegranate: {h2macos}",
+    "h2macos_is_already_installed": "Hell2Pomegranate is already installed.",
+    "h2macos_is_not_installed": "Hell2Pomegranate is not installed.",
     "hades_ii_is_not_in_its_steam": "Hades II is not in its Steam library now.",
     "hades_ii_opened_during_the_check_the": "Hades II opened during the check. The app discarded the result.",
     "hades_ii_saves_and_save_backups": "Hades II saves and save backups",
-    "hell2modding_is_provided_by_h2macos_it_is": "Hell2Modding is provided by h2macos. It is not installed as a mod.",
+    "hell2modding_is_provided_by_h2macos_it_is": "Hell2Modding is provided by Hell2Pomegranate. It is not installed as a mod.",
     "install": "Install",
-    "install_h2macos": "Install h2macos",
-    "install_h2macos_before_you_update_it": "Install h2macos before you update it.",
+    "install_h2macos": "Install Hell2Pomegranate",
+    "install_h2macos_before_you_update_it": "Install Hell2Pomegranate before you update it.",
     "installed_mods_and_mod_settings": "Installed mods and mod settings",
     "location_path": "Location: {path}",
     "matching_files_do_not_prove_that_a": "Matching files do not prove that a save will work with different mods.",
@@ -1501,15 +1501,15 @@
     "refusing_to_install_over_a_link_from": "Refusing to install over a link: {from}",
     "refusing_to_remove_a_link_path": "Refusing to remove a link: {path}",
     "remove": "Remove",
-    "remove_h2macos": "Remove h2macos",
+    "remove_h2macos": "Remove Hell2Pomegranate",
     "renamed_original_name": "Renamed original: {name}",
-    "repair_h2macos": "Repair h2macos",
+    "repair_h2macos": "Repair Hell2Pomegranate",
     "saves_and_backups": "Saves and backups",
     "scan_the_game_files": "Scan the game files",
     "size_size": "Size: {size}",
     "steam_is_ready": "Steam is ready.",
     "steam_updated_the_game_or_the_version": "Steam updated the game, or the version changed. The app did not change the new files. Make a new plan.",
-    "that_h2macos_library_is_already_installed": "That h2macos library is already installed.",
+    "that_h2macos_library_is_already_installed": "That Hell2Pomegranate library is already installed.",
     "the_app_can_open_only_http_and": "The app can open only http and https links.",
     "the_app_cannot_confirm_that_this_file": "The app cannot confirm that this file moved: {to}",
     "the_app_cannot_make_a_secure_connection": "The app cannot make a secure connection",
@@ -1546,7 +1546,7 @@
     "unknown": "unknown",
     "unknown_date": "unknown date",
     "update": "Update",
-    "update_h2macos": "Update h2macos",
+    "update_h2macos": "Update Hell2Pomegranate",
     "version_not_confirmed": " (version not confirmed)",
     "version_version": "Version: {version}",
     "warning_value": "Warning: {value}",
@@ -1577,8 +1577,8 @@
   },
   "start_game_file_check": {
     "find_hades_ii_before_the_app_checks": "Find Hades II before the app checks the game files.",
-    "message_h2macos_needs_repair_open_setup_to": "{message} h2macos needs repair. Open Setup to repair it.",
-    "message_steam_may_have_removed_h2macos_open": "{message} Steam may have removed h2macos. Open Setup to install it again.",
+    "message_h2macos_needs_repair_open_setup_to": "{message} Hell2Pomegranate needs repair. Open Setup to repair it.",
+    "message_steam_may_have_removed_h2macos_open": "{message} Steam may have removed Hell2Pomegranate. Open Setup to install it again.",
     "the_app_cannot_tell_if_the_game_3": "The app cannot tell if the game files are intact. {result} Open Setup and read the steps for the Steam file check.",
     "the_app_is_checking_the_hades_ii": "The app is checking the Hades II files",
     "the_check_was_not_complete": "The check was not complete.",
@@ -1586,8 +1586,8 @@
     "the_game_files_match_the_steam_manifest": "The game files match the Steam manifest. Last full check: {when}."
   },
   "start_game_scan": {
-    "message_h2macos_needs_repair": "{message} h2macos needs repair.",
-    "message_steam_may_have_removed_h2macos_install": "{message} Steam may have removed h2macos. Install it again if you need mods.",
+    "message_h2macos_needs_repair": "{message} Hell2Pomegranate needs repair.",
+    "message_steam_may_have_removed_h2macos_install": "{message} Steam may have removed Hell2Pomegranate. Install it again if you need mods.",
     "scan_complete_lib_line_check": "Scan complete. {lib_line} {check}",
     "scan_complete_lib_line_the_game_files": "Scan complete. {lib_line} The game files match the Steam manifest ({when}).",
     "scan_complete_lib_line_the_game_files_2": "Scan complete. {lib_line} The game files changed ({count}). Last check: {when}. Open the Steam file check steps if you need Steam to restore files.",
@@ -1595,7 +1595,7 @@
     "the_app_is_scanning_the_hades_ii": "The app is scanning the Hades II files"
   },
   "start_library_examine": {
-    "the_app_is_checking_the_h2macos_library": "The app is checking the h2macos library"
+    "the_app_is_checking_the_h2macos_library": "The app is checking the Hell2Pomegranate library"
   },
   "start_log_share": {
     "cannot_open_finder": "Cannot open Finder.",
@@ -1620,7 +1620,7 @@
     "return_to_this_app_select_that_steam": "Return to this app. Select that Steam is done, and then check the game files again.",
     "select_installed_files": "Select Installed Files.",
     "select_verify_integrity_of_game_files": "Select Verify integrity of game files.",
-    "wait_until_steam_finishes_steam_can_remove": "Wait until Steam finishes. Steam can remove h2macos during this check."
+    "wait_until_steam_finishes_steam_can_remove": "Wait until Steam finishes. Steam can remove Hell2Pomegranate during this check."
   },
   "steam_libraries": {
     "the_app_cannot_read_the_list_of": "The app cannot read the list of Steam libraries."
@@ -1631,7 +1631,7 @@
   "suggest_save_backup": {
     "a_save_backup_is_suggested_list_a": "A save backup is suggested: {list}. A backup does not make mod changes safe.{value}",
     "because_game_files_are_changed_or_unknown": "because game files are changed or unknown",
-    "before_the_next_modded_start_after_an": "before the next modded start after an h2macos or game update",
+    "before_the_next_modded_start_after_an": "before the next modded start after an Hell2Pomegranate or game update",
     "before_you_update_disable_or_remove_mods": "before you update, disable, or remove mods",
     "for_an_untested_mod_or_game_version": "for an untested mod or game version",
     "the_first_time_you_start_modded_or": "the first time you start modded or unmodded",
@@ -1657,17 +1657,17 @@
     "delete_this_save_backup": "Delete this save backup?",
     "delete_this_save_backup_for_sure": "Delete this save backup for sure?",
     "delete_this_saved_copy": "Delete this saved copy?",
-    "install_h2macos": "Install h2macos?",
+    "install_h2macos": "Install Hell2Pomegranate?",
     "install_name": "Install {name}?",
     "open_browser": "Open browser?",
     "remove_h2macmods": "Remove h2macmods?",
     "remove_name": "Remove {name}?",
-    "repair_h2macos": "Repair h2macos?",
+    "repair_h2macos": "Repair Hell2Pomegranate?",
     "restore_the_previous_h2macmods_version": "Restore the previous h2macmods version?",
     "save_the_troubleshooting_line": "Save the troubleshooting line?",
     "scan_the_game_files": "Scan the game files?",
     "update_h2macmods": "Update h2macmods?",
-    "update_h2macos": "Update h2macos?",
+    "update_h2macos": "Update Hell2Pomegranate?",
     "update_name": "Update {name}?",
     "update_the_selected_mods": "Update the selected mods?"
   },
@@ -1718,7 +1718,7 @@
     "current_version_current_last_list_check_app": "Current version: {current}. Last list check: {app_when}.",
     "disabled": " (disabled)",
     "does_not_work_on_mac_unless_you": " (Does not work on Mac unless you include it)",
-    "h2macos_is_current_for_this_app_version": "h2macos is current for this app version.",
+    "h2macos_is_current_for_this_app_version": "Hell2Pomegranate is current for this app version.",
     "last_check_failed_at_app_when_a": "Last check failed at {app_when}. A failed check does not mean there are no updates.",
     "last_mod_list_check_failed_at_ts": "Last mod list check failed at {ts_when}. A failed check does not mean there are no updates.",
     "last_mod_list_check_ts_when": "Last mod list check: {ts_when}.",
@@ -1726,11 +1726,11 @@
     "no_mod_updates_in_the_saved_list": "No mod updates in the saved list.",
     "update_all_selected_mods": "Update all selected mods",
     "update_h2macmods_to_available": "Update h2macmods to {available}",
-    "update_h2macos_to_available": "Update h2macos to {available}",
+    "update_h2macos_to_available": "Update Hell2Pomegranate to {available}",
     "update_only_label": "  Update only {label}"
   },
   "updates_summary_line": {
-    "h2_h2macos": "{h2} h2macos",
+    "h2_h2macos": "{h2} Hell2Pomegranate",
     "updates_list_may_be_available_open_updates": "Updates: {list} may be available. Open Updates.",
     "updates_none_found_in_the_saved_lists": "Updates: none found in the saved lists.",
     "updates_the_last_list_check_failed_open": "Updates: the last list check failed. Open Updates for details."

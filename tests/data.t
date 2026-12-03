@@ -173,7 +173,7 @@ for my $name (special_names()) {
 }
 
 # ---- A different mod folder ----
-my $loader = "$root/home/Library/Application Support/h2macos";
+my $loader = "$root/home/Library/Application Support/Hell2Pomegranate";
 ok(!main::uses_other_mod_root($loader, $loader), 'the usual folder, before it exists');
 ok(!main::uses_other_mod_root("$loader/", $loader), '...even with an extra slash');
 ok(main::uses_other_mod_root("$root/mods", $loader), 'a different folder');
@@ -185,7 +185,7 @@ for my $other (0, 1) {
     for my $screen (qw(landing browse)) {
     my $state = main::new_state(other_root => $other, screens => [{ name => $screen }]);
     my $shown = join ' ', main::render_screen($state, 100, 10);
-    is($shown =~ /h2macos does not use this mod folder/ ? 1 : 0, $other, ($other ? 'the app shows it: ' : 'the usual folder has no warning: ') . $screen);
+    is($shown =~ /Hell2Pomegranate does not use this mod folder/ ? 1 : 0, $other, ($other ? 'the app shows it: ' : 'the usual folder has no warning: ') . $screen);
     }
 }
 

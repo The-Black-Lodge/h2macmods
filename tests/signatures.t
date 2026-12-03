@@ -84,18 +84,27 @@ sub fixture_signed {
     is_deeply([$found->{releases}[0]{version}, $number, $date], ['0.1.0', 1, '2026-12-01'], 'the real release key verifies sample data');
     ($found, $number, $date) = main::read_release_data(fixture_signed('sec03-sample-backup'), 'h2macmods');
     is_deeply([$found->{releases}[0]{version}, $number, $date], ['0.1.0', 1, '2026-12-01'], 'the real backup key verifies sample data');
-    is(error(fixture_signed('sec03-h2macos-sample-release'), 'h2macos'), 'no error', 'the real release key verifies h2macos sample data');
     my $tampered = fixture_signed('sec03-sample-release');
     $tampered =~ s/"number":1/"number":2/;
     like(error($tampered), qr/signature is not correct/, 'rejects changed data signed by the real key');
 }
-{
+# The loader fixture needs a new signature after the rename to Hell2Pomegranate. Only the maintainer can sign it:
+#   ssh-keygen -Y sign -f RELEASE-KEY -n hell2pomegranate-release tests/data/sec03-hell2pomegranate-sample-release.json
+my $loader_fixture = 'sec03-hell2pomegranate-sample-release';
+my $loader_signed  = -f ($INC{'SafeTest.pm'} =~ s{tests/lib/SafeTest\.pm\z}{}r) . "tests/data/$loader_fixture.json.sig";
+my $resign = 'the maintainer must sign tests/data/sec03-hell2pomegranate-sample-release.json with the release key';
+TODO: {
+    todo_skip $resign, 1 unless $loader_signed;
+    is(error(fixture_signed($loader_fixture), 'hell2pomegranate'), 'no error', 'the real release key verifies Hell2Pomegranate sample data');
+}
+TODO: {
+    todo_skip $resign, 2 unless $loader_signed;
     my $fixture_root = "$home/fixture-data";
     File::Path::make_path("$fixture_root/local-fixture");
-    write_file("$fixture_root/local-fixture/h2macos.signed", fixture_signed('sec03-h2macos-sample-release'));
+    write_file("$fixture_root/local-fixture/h2macos.signed", fixture_signed($loader_fixture));
     my $state = main::new_state(root => "$root/mods", data_root => $fixture_root, cache_root => "$home/cache");
     main::load_local_h2macos_fixture($state);
-    is($state->{info}{tested}{data}{releases}[0]{version}, '0.1.0', 'a local signed fixture fills the h2macos list');
+    is($state->{info}{tested}{data}{releases}[0]{version}, '0.1.0', 'a local signed fixture fills the Hell2Pomegranate list');
     is($state->{info}{tested}{source}, 'local fixture', '...and records the source');
 }
 
@@ -116,7 +125,7 @@ my $json = $encode->encode(list());
 my %bad = (
     'a different key'        => sign($json, 'stranger'),
     'the wrong kind of key'  => sign($json, 'rsa'),
-    'a different project'    => sign($json, 'release', 'h2macos-release'),
+    'a different project'    => sign($json, 'release', 'hell2pomegranate-release'),
     'a different use'        => sign($json, 'release', 'file'),
     'changed data'           => $good =~ s/0\.1\.0/0.1.1/r,
     'a changed number'       => $good =~ s/"number":5/"number":9/r,
@@ -149,21 +158,21 @@ for my $code ('exit 1;', 'kill "KILL", $$;') {
 }
 
 # ---- The right project ----
-my $loader = { %{ list() }, project => 'h2macos', releases => [release('0.2.0', project => 'h2macos',
+my $loader = { %{ list() }, project => 'hell2pomegranate', releases => [release('0.2.0', project => 'hell2pomegranate',
     dylib_sha256 => 'c' x 64, min_h2macmods => '0.1.0', extra => ['ok'])],
-    games => [{ h2macos => '0.2.0', depot => '1145355', manifest => '123', result => 'works', build => '100', game_version => '1.0' }],
+    games => [{ hell2pomegranate => '0.2.0', depot => '1145355', manifest => '123', result => 'works', build => '100', game_version => '1.0' }],
     originals => [{ depot => '1145355', manifest => '123', size => 1000, sha256 => 'd' x 64 }],
 };
-is(error(signed($loader), 'h2macos'), 'no error', 'data for h2macos works, with tested games and originals');
+is(error(signed($loader), 'hell2pomegranate'), 'no error', 'data for h2macos works, with tested games and originals');
 like(error(signed($loader), 'h2macmods'), qr/signature is not correct/, "...but not as h2macmods data");
 like(error(sign($encode->encode($loader), 'release', 'h2macmods-release')), qr/different project/, '...even if it was signed for the wrong project');
-my $bad_game = { %{ $loader }, games => [{ h2macos => '0.2.0', depot => '1145355', manifest => '123', result => 'does_not_work' }] };
-like(error(signed($bad_game), 'h2macos'), qr/reason/, 'a does_not_work game needs a reason');
+my $bad_game = { %{ $loader }, games => [{ hell2pomegranate => '0.2.0', depot => '1145355', manifest => '123', result => 'does_not_work' }] };
+like(error(signed($bad_game), 'hell2pomegranate'), qr/reason/, 'a does_not_work game needs a reason');
 my $bad_orig = { %{ $loader }, originals => [{ depot => '1', manifest => '2', size => 1, sha256 => 'd' x 64 },
     { depot => '1', manifest => '2', size => 2, sha256 => 'e' x 64 }] };
-like(error(signed($bad_orig), 'h2macos'), qr/more than once/, 'duplicate originals are rejected');
-my $wrong_dylib = { %{ list() }, project => 'h2macos', releases => [release('0.2.0', project => 'h2macos', dylib_sha256 => 'zz')] };
-like(error(signed($wrong_dylib), 'h2macos'), qr/dylib checksum/, 'a bad dylib checksum is rejected');
+like(error(signed($bad_orig), 'hell2pomegranate'), qr/more than once/, 'duplicate originals are rejected');
+my $wrong_dylib = { %{ list() }, project => 'hell2pomegranate', releases => [release('0.2.0', project => 'hell2pomegranate', dylib_sha256 => 'zz')] };
+like(error(signed($wrong_dylib), 'hell2pomegranate'), qr/dylib checksum/, 'a bad dylib checksum is rejected');
 
 # ---- Bad data with a good signature ----
 for my $test (
@@ -181,7 +190,7 @@ for my $test (
     map({ [qr/checksum/, list(releases => [release('0.1.0', sha256 => $_)])] } 'b' x 63, 'B' x 64, undef, []),
     map({ [qr/size/, list(releases => [release('0.1.0', size => $_)])] } 0, -1, 1.5, '1e3', 256 * 1024 * 1024 + 1, undef),
     map({ [qr/address/, list(releases => [release('0.1.0', url => $_)])] } undef, 'http://github.com/The-Black-Lodge/h2macmods/releases/download/v0.1.0/x',
-        map({ "https://github.com/$_" } 'Other/h2macmods/releases/download/v0.1.0/x', 'The-Black-Lodge/h2macos/releases/download/v0.1.0/x',
+        map({ "https://github.com/$_" } 'Other/h2macmods/releases/download/v0.1.0/x', 'The-Black-Lodge/hell2pomegranate/releases/download/v0.1.0/x',
             'The-Black-Lodge/h2macmods/releases/download/v0.2.0/x', 'The-Black-Lodge/h2macmods/releases/download/v0.1.0/../x',
             'The-Black-Lodge/h2macmods/releases/download/v0.1.0/', 'The-Black-Lodge/h2macmods/releases/download/v0.1.0/x?y')),
     map({ [qr/problem/, list(releases => [release('0.1.0', bad => $_)])] } undef, '', ' ', [], 'x' x 501),

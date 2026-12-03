@@ -6,7 +6,7 @@ Volunteers can stop at any time.
 
 ## Purpose
 
-Check the published test builds of h2macmods and h2macos with clear safety steps and a private way to send results.
+Check the published test builds of h2macmods and Hell2Pomegranate with clear safety steps and a private way to send results.
 
 ## Risks
 
@@ -35,7 +35,7 @@ Check the published test builds of h2macmods and h2macos with clear safety steps
 1. Follow the private install steps for this test build. Read the installer before you run it.
 2. Open the app. Confirm the version matches the test build.
 3. Open **Setup** and find Hades II.
-4. Install or repair h2macos only as the private steps say. Cancel is selected first.
+4. Install or repair Hell2Pomegranate only as the private steps say. Cancel is selected first.
 
 ## Tests to run
 
@@ -46,13 +46,13 @@ Complete each step that Jowday assigns. Typical set:
 3. Enable and disable that mod. Back up saves when the app warns you.
 4. Update that mod if an update is offered.
 5. Remove that mod. Delete leftover settings only if the app offers them and you choose them.
-6. Repair or remove h2macos only if the private plan includes that step.
+6. Repair or remove Hell2Pomegranate only if the private plan includes that step.
 7. Special characters: only if assigned. Use a path or name that Jowday supplies. Do not invent paths under your home folder that you cannot remove safely.
 
 ## Data removal after the test
 
 1. Remove test mods with the app when possible.
-2. Remove h2macos and h2macmods only if the private plan says to.
+2. Remove Hell2Pomegranate and h2macmods only if the private plan says to.
 3. Delete the test profile saves if you do not need them. Do not delete other profiles.
 4. You may keep the app installed if Jowday asks for a follow-up.
 
@@ -62,7 +62,7 @@ Send results only by the private method Jowday gives you. Include:
 
 - Mac model class (for example MacBook Pro) and macOS version
 - Terminal app name
-- h2macmods and h2macos versions
+- h2macmods and Hell2Pomegranate versions
 - Steam library location type (internal or external), not your user name
 - Pass, fail, or skipped for each assigned step
 - Any blocked action and the on-screen reason

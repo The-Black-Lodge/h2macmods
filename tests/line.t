@@ -99,7 +99,7 @@ sub state_with {
     my ($gf) = grep { $_->{kind} eq 'game_files' } @{ $shown->{problems} };
     like($gf->{text}, qr/size check/, 'size check is not called intact');
     unlike($gf->{text}, qr/intact/i, '...never says intact');
-    ok((grep { $_->{text} =~ /h2macos damaged/ } @{ $shown->{problems} }), 'h2macos state');
+    ok((grep { $_->{text} =~ /Hell2Pomegranate damaged/ } @{ $shown->{problems} }), 'h2macos state');
     ok((grep { $_->{kind} eq 'duplicate' } @{ $shown->{problems} }), 'duplicate status');
     ok((grep { $_->{kind} eq 'dependency' } @{ $shown->{problems} }), 'known dependency problem');
 
@@ -134,7 +134,7 @@ sub state_with {
     ));
     my @preview = main::troubleshooting_preview_lines($built);
     ok((grep { /h2macmods:/ } @preview), 'preview shows app');
-    ok((grep { /h2macos: 1\.0\.0/ } @preview), 'preview shows loader');
+    ok((grep { /Hell2Pomegranate: 1\.0\.0/ } @preview), 'preview shows loader');
     ok((grep { /Depot: d/ } @preview), 'preview shows depot');
     ok((grep { /Problems:/ } @preview), 'preview lists problems');
 }

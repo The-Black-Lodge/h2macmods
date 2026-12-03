@@ -138,7 +138,7 @@ like($state->{message}, qr/deprecated/i, '...and says why it does not work');
 card('Hell2Modding-Hell2Modding');
 press('left', 'left');
 use_choice();
-like($state->{message}, qr/h2macos/, 'Hell2Modding cannot be installed as a mod');
+like($state->{message}, qr/Hell2Pomegranate/, 'Hell2Modding cannot be installed as a mod');
 
 # ---- A mod that is not on Thunderstore ----
 card('G-Local');

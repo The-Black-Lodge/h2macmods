@@ -118,7 +118,7 @@ for my $call (grep { $_->{keys} } @calls) {
 my %KEEP = map { $_ => 1 } (
     'The app cannot start again: $!\n',
     '$ENV{HOME}/Library/Application Support/h2macmods', '$ENV{HOME}/Library/Application Support/Steam',
-    '$ENV{HOME}/Library/Application Support/h2macos', 'Library/Application Support/Supergiant Games/Hades II',
+    '$ENV{HOME}/Library/Application Support/Hell2Pomegranate', 'Library/Application Support/Supergiant Games/Hades II',
     '$library/steamapps/common/$folder/Hades II.app', '$app/Contents/MacOS/Hades II', 'Hades II',
     # The words of the compatibility list and of the library check. They are data values, not text.
     'Not tested', 'Partly works', 'Does not work', 'No category', 'Needs review', 'cannot tell', 'local build', 'not known',

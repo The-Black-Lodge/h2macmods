@@ -8,7 +8,7 @@ my $root = setup();
 my $home = "$root/home";
 my $data = "$home/data";
 my $loader = "$home/Library/Application Support/h2macos";
-my $probe = "$home/Library/Logs/h2macos";
+my $probe = "$home/Library/Logs/Hell2Pomegranate";
 load_app(
     pgrep => make_command('pgrep', 'exit 1;'),
     open  => make_command('open', 'open my $f, ">>", "$ENV{HOME}/opened"; print $f "@ARGV\n";'),

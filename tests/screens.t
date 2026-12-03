@@ -112,7 +112,7 @@ for my $screen (qw(landing updates setup troubleshooting)) {
 $state = main::new_state(root => $mods, data_root => "$root/home/data", cache_root => "$root/home/cache", first_start => 1);
 is_deeply([ids()], [qw(game_status why find location help)], 'before setup, Landing shows the find step and Help');
 like((grep { $_->{id} eq 'why' } main::menu_items($state))[0]{text}, qr/needs the Hades II location/, '...and says why');
-like(shown(), qr/Set up h2macos/, '...and the title says this is setup');
+like(shown(), qr/Set up Hell2Pomegranate/, '...and the title says this is setup');
 $state->{game} = { app => '/tmp/Hades II.app', version => '1', build => '1', flags => '4' };
 is_deeply([ids()], [qw(game_status game why scan help)], 'when the game is found, the next step is the scan');
 like((grep { $_->{id} eq 'why' } main::menu_items($state))[0]{text}, qr/read the game files before it can install/, '...and says the scan is for install');

@@ -12,7 +12,7 @@ my @steps = main::steam_file_check_steps();
 ok(@steps >= 5, 'Steam file check has several steps');
 ok(!grep({ /steam:\/\//i } @steps), '...and never uses steam://validate');
 like(join(' ', @steps), qr/Verify integrity/i, '...and names Verify integrity of game files');
-like(join(' ', @steps), qr/Steam can remove h2macos/i, '...and warns that Steam can remove h2macos');
+like(join(' ', @steps), qr/Steam can remove Hell2Pomegranate/i, '...and warns that Steam can remove Hell2Pomegranate');
 
 # ---- Action availability by library state ----
 sub actions {

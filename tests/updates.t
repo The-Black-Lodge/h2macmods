@@ -80,7 +80,7 @@ ok((grep { $_->{name} eq 'B-Off' } @{ $u->{mods} }), 'old list still lists mod u
 $state->{screens} = [{ name => 'updates' }];
 my @ids = map { $_->{id} } main::menu_items($state);
 ok((grep { $_ eq 'sec h2macmods' } @ids), 'h2macmods section');
-ok((grep { $_ eq 'sec h2macos' } @ids), 'h2macos section');
+ok((grep { $_ eq 'sec Hell2Pomegranate' } @ids), 'Hell2Pomegranate section');
 ok((grep { $_ eq 'sec Mods' } @ids), 'mods section');
 ok((grep { $_ eq 'update_all' } @ids), 'Update all selected mods');
 ok((grep { $_ eq 'h2_update' } @ids), 'h2macos update action');

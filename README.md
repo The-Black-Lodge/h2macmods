@@ -2,7 +2,7 @@
 
 Created by Jowday.
 
-h2macmods is a Terminal app for Mac. Use it to browse [Thunderstore](https://thunderstore.io/c/hades-ii/) Hades II mods, install and remove mods with h2macos, and start the game modded or unmodded.
+h2macmods is a Terminal app for Mac. Use it to browse [Thunderstore](https://thunderstore.io/c/hades-ii/) Hades II mods, install and remove mods with Hell2Pomegranate, and start the game modded or unmodded.
 
 The app is one Perl script. It uses only the tools that macOS includes. You do not have to install other software.
 
@@ -40,7 +40,7 @@ The app opens immediately. Then it opens the saved mod list and checks for a new
 
 ## Installer
 
-`install-h2macmods` installs a checked app release at `~/.local/bin/h2macmods`. Read it before you run it. Run `./install-h2macmods --help` for offline help. It checks the Mac and macOS version before it changes any file. It checks the release SHA-256 that is built into the installer. It does not replace an unknown file or a link at that path. When it replaces a recognized app, it keeps one checked previous copy. Run `./install-h2macmods --restore` or use **Setup > Restore the previous h2macmods version** to put that copy back without the internet. After a restore, the app does not offer the skipped version again unless you select it. If `~/.local/bin` is not on PATH, it asks before it changes zsh or bash settings. It reads that answer from the Terminal, not from a `curl` pipe. If you refuse or it cannot ask, it still installs the app and shows the full path. Run `./install-h2macmods --remove` or use **Setup > Remove h2macmods** to remove the app file. Removal keeps mods, saves, backups, and h2macos by default. The public install command is not in this README yet.
+`install-h2macmods` installs a checked app release at `~/.local/bin/h2macmods`. Read it before you run it. Run `./install-h2macmods --help` for offline help. It checks the Mac and macOS version before it changes any file. It checks the release SHA-256 that is built into the installer. It does not replace an unknown file or a link at that path. When it replaces a recognized app, it keeps one checked previous copy. Run `./install-h2macmods --restore` or use **Setup > Restore the previous h2macmods version** to put that copy back without the internet. After a restore, the app does not offer the skipped version again unless you select it. If `~/.local/bin` is not on PATH, it asks before it changes zsh or bash settings. It reads that answer from the Terminal, not from a `curl` pipe. If you refuse or it cannot ask, it still installs the app and shows the full path. Run `./install-h2macmods --remove` or use **Setup > Remove h2macmods** to remove the app file. Removal keeps mods, saves, backups, and Hell2Pomegranate by default. The public install command is not in this README yet.
 
 | Key | Function |
 |---|---|
@@ -77,7 +77,7 @@ The app turns on mouse reporting while it is open. It turns mouse reporting off 
 
 The first screen is Landing. From there, you can go to these screens:
 
-- **Start modded** and **Start unmodded** appear on Landing only when that start is allowed. Selecting one sends one Steam start request. There is no question first. When setup is complete, the app checks the two library files after it finds the game. An unsafe result hides that start. A version warning alone does not block a modded start. After the request, the app waits without claiming the game opened. It matches only this start's log and process. `rom: boot done` alone never proves that mods are on. While the game is open, changes to mods and h2macos wait.
+- **Start modded** and **Start unmodded** appear on Landing only when that start is allowed. Selecting one sends one Steam start request. There is no question first. When setup is complete, the app checks the two library files after it finds the game. An unsafe result hides that start. A version warning alone does not block a modded start. After the request, the app waits without claiming the game opened. It matches only this start's log and process. `rom: boot done` alone never proves that mods are on. While the game is open, changes to mods and Hell2Pomegranate wait.
 - **Installed mods** shows all your installed mods, with or without Thunderstore data. It also shows mods that were removed outside the app.
 - **Browse mods** shows all mods that the app does not hide.
 - **Mod card** opens when you push Enter or click a mod row. The header shows the name, the version, and the author. The text shows the downloads and the description. The buttons are **Install** or **Uninstall**, **Update**, **Enable** or **Disable**, **Thunderstore**, and **Cancel**. **Uninstall**, **Update**, and **Enable** or **Disable** show only for an installed mod. **Update** shows only if a newer version can exist. **Thunderstore** shows only if the mod has a page. Each button opens its own question, with Cancel selected first. The card never changes a mod.
@@ -85,7 +85,7 @@ The first screen is Landing. From there, you can go to these screens:
 - **Update** keeps enabled or disabled and settings. It explains which downloads Thunderstore will see. After you confirm, the app downloads the new package from Thunderstore and checks it before it changes the mod.
 - **Uninstall** also removes every installed mod that needs it, including disabled ones, keeps settings, and only suggests unused mods. After removal, leftover settings with an exact mod ID link can be deleted one by one. None are selected automatically.
 - **Setup** finds Hades II. Its other functions are not available at this time.
-- **Updates** shows h2macmods, h2macos, and mod update sections from saved lists. You can select mod updates and use **Update all** for selected mods only. Each update asks first. The installed copy at `~/.local/bin/h2macmods` can update itself after a checked download and a check mode that cannot change mods or settings. Other copies only explain how to install. Mod install from this screen is not available in this build. h2macos can update through Setup when a newer signed release exists.
+- **Updates** shows h2macmods, Hell2Pomegranate, and mod update sections from saved lists. You can select mod updates and use **Update all** for selected mods only. Each update asks first. The installed copy at `~/.local/bin/h2macmods` can update itself after a checked download and a check mode that cannot change mods or settings. Other copies only explain how to install. Mod install from this screen is not available in this build. Hell2Pomegranate can update through Setup when a newer signed release exists.
 - **Troubleshooting** lets you see problems, copy or compare a line, share logs, and back up saves. Setup and Troubleshooting show game file problems after a check finds a change.
 - **Activity** shows the tasks from this session, with their results and errors. If you can cancel a task, select it and push Enter.
 
@@ -93,7 +93,7 @@ Home shows Discord and GitHub at the bottom left. The app asks before it opens a
 
 In a mod list, push Enter to open the card of a mod. Each list keeps its position and sort order until you close the app. If the selected mod leaves the list, the app tells you and selects the nearest mod.
 
-When a task is complete, the app does not move you to a different screen. Until h2macos is installed, the title is Set up h2macos. Landing shows the next setup step, why that step is next, and Help. The steps are find the game, scan the files, then install h2macos. Esc or q still quits.
+When a task is complete, the app does not move you to a different screen. Until Hell2Pomegranate is installed, the title is Set up Hell2Pomegranate. Landing shows the next setup step, why that step is next, and Help. The steps are find the game, scan the files, then install Hell2Pomegranate. Esc or q still quits.
 
 After setup, Home shows a light green mark at the top right. The 2 in that mark is light orange. The buttons are centered, and their borders and text are light green. Start modded is marked first, with a right arrow, when that start is allowed. Before you choose a line, the mark moves there if that start appears later. The buttons are Start modded, Start unmodded, and Browse and manage mods. Browse and manage mods opens Browse mods. Home does not show a status line.
 
@@ -115,9 +115,9 @@ Setup shows the Hades II location first. When the game is found, that line shows
 
 One scan does both jobs. It identifies `libsdkencryptedappticket.dylib` and `libsdkencryptedappticket.orig.dylib`. It also compares the install with the cached Steam manifest for the installed depot and manifest IDs. It does not change any file. It does not need the internet or a Steam sign-in.
 
-The library result unlocks install, update, repair, and remove. The file result is **intact**, **changed**, or **cannot tell**. Extra files, a `Mods/` folder, and `.orig.dylib` are not reasons to warn. A known h2macos library with the right renamed original is an expected replacement.
+The library result unlocks install, update, repair, and remove. The file result is **intact**, **changed**, or **cannot tell**. Extra files, a `Mods/` folder, and `.orig.dylib` are not reasons to warn. A known Hell2Pomegranate library with the right renamed original is an expected replacement.
 
-The right original comes from the Steam manifest, or from the signed list for the same IDs. If the sources disagree, the result is **cannot tell**, and the app does not offer a change. A h2macos library is recognized only by a checksum from the signed list. A developer can set `H2_LOCAL_DYLIB_SHA256` to one exact local build checksum. That setting does not skip the original check.
+The right original comes from the Steam manifest, or from the signed list for the same IDs. If the sources disagree, the result is **cannot tell**, and the app does not offer a change. A Hell2Pomegranate library is recognized only by a checksum from the signed list. A developer can set `H2_LOCAL_DYLIB_SHA256` to one exact local build checksum. That setting does not skip the original check.
 
 If Steam is busy, or if the game opens or a file changes during the scan, the app discards the result. The last full check date is saved for Setup. A later full scan reuses a saved SHA-1 when the file size and file identity are unchanged. The first full scan reads every file. A size-only check does not use those saved hashes and is not called intact.
 
@@ -125,23 +125,23 @@ If Steam is busy, or if the game opens or a file changes during the scan, the ap
 
 The app can change only the two approved library files. It records each step before it runs. It copies a new file into `Frameworks` under a temporary name, checks it, and uses Perl `rename` so the active library is never missing. It saves each right original under the app data folder for that exact game version and never replaces a saved original.
 
-If a step fails or the app stops, it undoes safe changes. If Steam updated the game, the app does not change the new files and asks for a new plan. If macOS stops a change, the app undoes what it can and explains the step. An Operation not permitted error does not prove that App Management is the cause. After a complete change, the app checks both library files, their signatures, quarantine status, and the game version before it shows the new h2macos state.
+If a step fails or the app stops, it undoes safe changes. If Steam updated the game, the app does not change the new files and asks for a new plan. If macOS stops a change, the app undoes what it can and explains the step. An Operation not permitted error does not prove that App Management is the cause. After a complete change, the app checks both library files, their signatures, quarantine status, and the game version before it shows the new Hell2Pomegranate state.
 
-### Install or repair h2macos
+### Install or repair Hell2Pomegranate
 
-Open **Setup** and select **Install h2macos** or **Repair h2macos**. The app shows every file path, selects Cancel first, and asks you to close the game and Steam. Installation needs a checked release package with the dylib, `NOTICE.txt`, and `LGPL-SOURCE.txt` (with an https address). The package dylib must match the signed `dylib_sha256`. If this app is older than `min_h2macmods`, installation stops.
+Open **Setup** and select **Install Hell2Pomegranate** or **Repair Hell2Pomegranate**. The app shows every file path, selects Cancel first, and asks you to close the game and Steam. Installation needs a checked release package with the dylib, `NOTICE.txt`, and `LGPL-SOURCE.txt` (with an https address). The package dylib must match the signed `dylib_sha256`. If this app is older than `min_h2macmods`, installation stops.
 
-The public signed list is not connected yet. To try Install on this Mac, run `./make-local-fixture` in a Terminal window and enter the release key passphrase. Then start the app again, scan the game files, and select **Install h2macos**.
+The public signed list is not connected yet. To try Install on this Mac, run `./make-local-fixture` in a Terminal window and enter the release key passphrase. Then start the app again, scan the game files, and select **Install Hell2Pomegranate**.
 
-The app keeps a checked copy of the installed release, its notices, and the LGPL source location for offline repair. If a saved copy fails a check, the app does not use it. Repair can place a missing renamed original beside a known h2macos library. An unknown `.orig.dylib` is left alone. If the game file check is changed or cannot tell, the app shows a warning and still requires the original library check.
+The app keeps a checked copy of the installed release, its notices, and the LGPL source location for offline repair. If a saved copy fails a check, the app does not use it. Repair can place a missing renamed original beside a known Hell2Pomegranate library. An unknown `.orig.dylib` is left alone. If the game file check is changed or cannot tell, the app shows a warning and still requires the original library check.
 
-### Update or remove h2macos
+### Update or remove Hell2Pomegranate
 
-**Update** replaces only the active h2macos library. The renamed original stays. The new version must be newer than the installed one.
+**Update** replaces only the active Hell2Pomegranate library. The renamed original stays. The new version must be newer than the installed one.
 
-**Remove** replaces a known h2macos library with the right original. Mods, settings, saves, and backups stay. If Steam already restored the original, the app keeps it and can remove only a recognized extra `.orig.dylib` that has a checked backup. Unknown files are not removed.
+**Remove** replaces a known Hell2Pomegranate library with the right original. Mods, settings, saves, and backups stay. If Steam already restored the original, the app keeps it and can remove only a recognized extra `.orig.dylib` that has a checked backup. Unknown files are not removed.
 
-Setup shows a reason when an h2macos action is not available. Open **Read the steps for the Steam file check** for offline Steam menu steps. The app does not open a `steam://validate` link. After you select that Steam is done, the app checks the game files again and can offer repair if Steam removed h2macos.
+Setup shows a reason when an Hell2Pomegranate action is not available. Open **Read the steps for the Steam file check** for offline Steam menu steps. The app does not open a `steam://validate` link. After you select that Steam is done, the app checks the game files again and can offer repair if Steam removed Hell2Pomegranate.
 
 If macOS shows **Possible malware, Paste blocked** for an install command from the official page, make sure that the command is from that page. Select **Paste Anyway** only if you trust the command. If macOS shows **Malware Detected, Paste Blocked**, stop and report the problem. Do not bypass **Malware Detected**.
 
@@ -179,9 +179,9 @@ The app hides deprecated mods and NSFW mods that are not installed. The top line
 
 ## The mods folder
 
-The app uses this folder: `~/Library/Application Support/h2macos`. To use a different folder, set `H2_MOD_ROOT`.
+The app uses this folder: `~/Library/Application Support/Hell2Pomegranate`. To use a different folder, set `H2_MOD_ROOT`.
 
-An installed mod has a folder in `plugins/` or `disabled/plugins/`. The name of the folder is the Thunderstore `Namespace-Name`. The list also shows mods that are not on Thunderstore. It does not show `Hell2Modding-GLOBAL`, because h2macos makes this folder.
+An installed mod has a folder in `plugins/` or `disabled/plugins/`. The name of the folder is the Thunderstore `Namespace-Name`. The list also shows mods that are not on Thunderstore. It does not show `Hell2Modding-GLOBAL`, because Hell2Pomegranate makes this folder.
 
 The app examines these folders when it starts, when you push r, and when you enable or disable a mod. This quick check does not show if files are unchanged. If the app cannot read the folders, it does not say that mods were removed.
 
@@ -195,11 +195,11 @@ The app cannot confirm the version of a mod that it did not install. It uses onl
 
 If you remove a mod outside the app, the app keeps its record. If the mod comes back, its version is not confirmed until you update the mod. If the two copies of the records are damaged, the app keeps them with new names. Then it makes new records.
 
-h2macos does not use `H2_MOD_ROOT`. If you set it to a different folder, the top line of the app shows this.
+Hell2Pomegranate does not use `H2_MOD_ROOT`. If you set it to a different folder, the top line of the app shows this.
 
 ## App data
 
-The app has a private folder for its data: `~/Library/Application Support/h2macmods`. This folder is separate from the mods, h2macos, and the game. Only your Mac user can open it. The app saves this data:
+The app has a private folder for its data: `~/Library/Application Support/h2macmods`. This folder is separate from the mods, Hell2Pomegranate, and the game. Only your Mac user can open it. The app saves this data:
 
 - The mod records
 - The steps of a mod change, so it can complete or undo the change
@@ -212,7 +212,7 @@ The app saves each record in one step. It keeps a backup of the last good copy. 
 
 ### Saved mod copies
 
-When the app updates or removes a mod, it can save a copy of changed and added files first. Settings in `config/` stay in place. The copies are in the h2macmods folder, so h2macos cannot load them. Each copy has a mod name, version, and date.
+When the app updates or removes a mod, it can save a copy of changed and added files first. Settings in `config/` stay in place. The copies are in the h2macmods folder, so Hell2Pomegranate cannot load them. Each copy has a mod name, version, and date.
 
 Before a change, the app lists the files, their locations, and the space that the copy needs. It warns that the new version may not use the changes and that a mod may need to create its data again. If there is not enough space, the app does not change the mod. It never skips a copy to save space.
 
@@ -232,9 +232,9 @@ The app can read a compatibility list of Mac test results. The sample list is in
 
 Each result applies to an exact mod version. The statuses are **Works**, **Partly works**, **Does not work**, and **Not tested**. **Needs review** is a separate label. **Not a game mod** marks a separate app, such as an installer. It is not a compatibility status.
 
-Works and Partly works need the exact h2macos and game versions from the test. After a mod, h2macos, or game update, the status is Not tested unless a new result or check applies. The app can show an older result for reference. Automatic checks can add Does not work, but they cannot give Works or Partly works.
+Works and Partly works need the exact Hell2Pomegranate and game versions from the test. After a mod, Hell2Pomegranate, or game update, the status is Not tested unless a new result or check applies. The app can show an older result for reference. Automatic checks can add Does not work, but they cannot give Works or Partly works.
 
-If a needed mod does not work, this mod does not work, unless the list has an exception for those exact versions. If a needed mod partly works, the app shows a warning and keeps the status. A missing needed mod is a setup problem. The app ignores Hell2Modding as a dependency, because h2macos replaces it.
+If a needed mod does not work, this mod does not work, unless the list has an exception for those exact versions. If a needed mod partly works, the app shows a warning and keeps the status. A missing needed mod is a setup problem. The app ignores Hell2Modding as a dependency, because Hell2Pomegranate replaces it.
 
 To delete the saved lists, open **Troubleshooting** and select **Clear saved lists**. This does not delete the data that the app needs for safety. It also does not delete lists that a different app version saved in a different format.
 
@@ -257,7 +257,7 @@ When you disable a mod, the app moves its folders to these locations:
 - From `plugins/` to `disabled/plugins/`
 - From `plugins_data/` to `disabled/plugins_data/`
 
-h2macos uses files from the two original locations, so the app must move both folders. When you enable a mod, the app moves its folders back. It does not move the settings in `config/`.
+Hell2Pomegranate uses files from the two original locations, so the app must move both folders. When you enable a mod, the app moves its folders back. It does not move the settings in `config/`.
 
 ### Other mods in the change
 
@@ -353,7 +353,7 @@ Use `prepare_package` in a background task to check and unpack a mod package. It
 
 The app can examine package and installed mod files for Windows PE programs and libraries by their contents, not only by extension. It can also mark Lua bytecode, program starts, and native module loads for review. A result with no problem does not mean Works. The use of `rom.memory` alone is not a problem.
 
-When h2macos support data is available, an exact tested replacement can clear a Does not work result for that mod file. Missing or unclear support data stays Needs review. Support data never assigns Works.
+When Hell2Pomegranate support data is available, an exact tested replacement can clear a Does not work result for that mod file. Missing or unclear support data stays Needs review. Support data never assigns Works.
 
 Use `run_change` for each set of changes to installed mods. It completes all the changes or undoes all of them. It never replaces a file. Before each step, it saves the data that it needs to undo the change. It deletes an old file only after the change is complete, and only if the file did not change. If it is not safe to continue, it keeps all copies.
 
@@ -404,7 +404,7 @@ If the app must run a new program, add the program to `%COMMANDS`. The tests rep
 The form and the private report page are not available to the public at this time. They will be available after the repositories become public.
 
 - If you need help, use [Discord](https://discord.gg/KuMbyrN).
-- To report a problem or a mod test result, use the [report form](https://github.com/The-Black-Lodge/h2macmods/issues/new?template=report.yml). You can also use it to request an accessibility feature. Use this form for h2macmods and h2macos.
+- To report a problem or a mod test result, use the [report form](https://github.com/The-Black-Lodge/h2macmods/issues/new?template=report.yml). You can also use it to request an accessibility feature. Use this form for h2macmods and Hell2Pomegranate.
 - For a security problem, read the [security instructions](SECURITY.md). Do not make the details public.
 
 Reports on GitHub are public. Do not include logs, saves, or private data. The app does not send reports. It was not tested with screen readers.

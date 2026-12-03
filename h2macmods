@@ -30,7 +30,7 @@ my $USER_AGENT = 'mod-browser';
 my $DATA_ROOT  = "$ENV{HOME}/Library/Application Support/h2macmods";
 my $CACHE_ROOT = "$ENV{HOME}/Library/Caches/h2macmods";
 my $STEAM_ROOT = "$ENV{HOME}/Library/Application Support/Steam";
-my $LOADER_ROOT = "$ENV{HOME}/Library/Application Support/h2macos";    # h2macos always uses this mod folder
+my $LOADER_ROOT = "$ENV{HOME}/Library/Application Support/Hell2Pomegranate";    # Hell2Pomegranate always uses this mod folder
 my $MOD_ROOT   = $ENV{H2_MOD_ROOT} || $LOADER_ROOT;
 
 # This app's version, using SemVer. Test builds end with -test.1, -test.2 and so on. Copies run from the
@@ -82,7 +82,7 @@ our %LISTS = (
     tested => {
         name => 'list.tested', max => 8 * 1024 * 1024, old => 7 * 24 * 3600, format => 1,
         numbered => 1, keep => 1,
-        read => sub { read_release_data($_[0], 'h2macos') },
+        read => sub { read_release_data($_[0], 'hell2pomegranate') },
         # No url yet: connect the public address when the signed list is published.
     },
     app => {
@@ -1801,7 +1801,7 @@ sub absorb_skipped_version_marker {
 # docs/release-data.md explains the format and its limits. Keep them the same.
 
 my $SIGNED_START = "H2-SIGNED-1\n";
-my %PROJECTS     = map { $_ => 1 } qw(h2macmods h2macos);
+my %PROJECTS     = map { $_ => 1 } qw(h2macmods hell2pomegranate);
 my $MAX_SIGNED   = 8 * 1024 * 1024;
 my $MAX_RELEASES = 1000;
 my $MAX_DOWNLOAD = 256 * 1024 * 1024;
@@ -1894,7 +1894,7 @@ sub read_release_data {
             unless is_text($url) && $url =~ /\A\Q$start\E[A-Za-z0-9_][A-Za-z0-9._-]{0,99}\z/;
         $bad->(phrase('read_release_data.the_problem_with_version_version_is_not', version => $version))
             if exists $release->{bad} && !(is_text($problem) && $problem =~ /\S/ && length $problem <= 500);
-        if ($project eq 'h2macos') {
+        if ($project eq 'hell2pomegranate') {
             my ($dylib, $min, $blocks) = @$release{qw(dylib_sha256 min_h2macmods blocks_unmodded)};
             $bad->(phrase('read_release_data.the_dylib_checksum_of_version_version_is', version => $version))
                 if exists $release->{dylib_sha256} && !(is_text($dylib) && $dylib =~ /\A[0-9a-f]{64}\z/);
@@ -1905,12 +1905,12 @@ sub read_release_data {
                 && !($blocks =~ /\A[01]\z/);
         }
     }
-    if ($project eq 'h2macos') {
+    if ($project eq 'hell2pomegranate') {
         if (exists $data->{games}) {
             $bad->(phrase('read_release_data.the_list_of_tested_games_is_damaged')) unless ref $data->{games} eq 'ARRAY' && @{ $data->{games} } <= 10_000;
             for my $game (@{ $data->{games} }) {
                 $bad->(phrase('read_release_data.a_tested_game_entry_is_damaged')) unless ref $game eq 'HASH';
-                my ($ver, $depot, $manifest, $result, $reason) = @$game{qw(h2macos depot manifest result reason)};
+                my ($ver, $depot, $manifest, $result, $reason) = @$game{qw(hell2pomegranate depot manifest result reason)};
                 $bad->(phrase('read_release_data.a_tested_game_version_is_not_correct')) unless is_text($ver) && parse_version($ver);
                 $bad->(phrase('read_release_data.a_tested_game_depot_is_not_correct')) unless is_text($depot) && $depot =~ /\A[1-9][0-9]{0,11}\z/;
                 $bad->(phrase('read_release_data.a_tested_game_manifest_is_not_correct')) unless is_text($manifest) && $manifest =~ /\A[1-9][0-9]{0,19}\z/;
@@ -2488,7 +2488,7 @@ sub plan_install_mods {
         bytes => $bytes,
         warnings => \@warnings,
         ask_enable => \@ask_enable,
-        keep => [phrase('plan_install_mods.mods_not_in_this_plan'), phrase('shared.saves_and_backups'), 'h2macos'],
+        keep => [phrase('plan_install_mods.mods_not_in_this_plan'), phrase('shared.saves_and_backups'), 'Hell2Pomegranate'],
     };
 }
 
@@ -2955,7 +2955,7 @@ sub plan_remove_mods {
         remove => \@remove,
         suggest => \@suggest,
         keep_settings => 1,
-        keep => [phrase('plan_remove_mods.settings_in_config'), phrase('screen.copies'), phrase('shared.saves_and_backups'), 'h2macos'],
+        keep => [phrase('plan_remove_mods.settings_in_config'), phrase('screen.copies'), phrase('shared.saves_and_backups'), 'Hell2Pomegranate'],
     };
 }
 
@@ -5066,7 +5066,7 @@ sub read_memory_support {
     die phrase('read_memory_support.the_h2macos_support_data_is_damaged') . "\n" unless ref $data eq 'HASH';
     die phrase('read_memory_support.the_h2macos_support_data_format_is_not') . "\n"
         unless is_text($data->{format}) && $data->{format} =~ /\A[1-9][0-9]{0,8}\z/ && $data->{format} == 1;
-    die phrase('read_memory_support.the_h2macos_support_data_is_missing_a') . "\n" unless is_text($data->{h2macos}) && parse_version($data->{h2macos});
+    die phrase('read_memory_support.the_h2macos_support_data_is_missing_a') . "\n" unless is_text($data->{hell2pomegranate}) && parse_version($data->{hell2pomegranate});
     die phrase('read_memory_support.the_h2macos_support_data_is_missing_a_2') . "\n" unless is_text($data->{commit}) && length $data->{commit};
     for my $key (qw(functions patterns mid_hooks)) {
         die phrase('read_memory_support.the_h2macos_support_data_is_missing_key', key => $key) . "\n" unless ref $data->{$key} eq 'ARRAY';
@@ -6741,7 +6741,7 @@ sub collect_updates {
     my $h2 = {
         id => phrase('collect_updates.h2macos'),
         kind => 'h2macos',
-        label => 'h2macos',
+        label => 'Hell2Pomegranate',
         current => $libs->{h2macos_version} || (($libs->{state} || '') eq 'not_installed' ? phrase('shared.not_installed') : 'unknown'),
         available => undef,
         status => 'none',
@@ -6910,7 +6910,7 @@ sub updates_menu_items {
     else {
         push @h2_items, { id => 'h2_current', text => phrase('updates_menu_items.h2macos_is_current_for_this_app_version') };
     }
-    $section->('h2macos', \@h2_items);
+    $section->('Hell2Pomegranate', \@h2_items);
 
     my @mod_items;
     my $ts_when = $u->{thunderstore_checked} ? format_time($u->{thunderstore_checked}) : phrase('shared.not_checked');
@@ -7535,7 +7535,7 @@ sub troubleshooting_preview_lines {
         phrase('troubleshooting_preview_lines.troubleshooting_line_preview'),
         'Created: ' . format_time($data->{created} || 0),
         "h2macmods: $data->{app}",
-        "h2macos: $data->{h2macos}",
+        "Hell2Pomegranate: $data->{h2macos}",
         "Game: $data->{game}",
         "macOS: $data->{macos}",
         "Depot: $data->{depot}",
@@ -7755,7 +7755,7 @@ sub compare_troubleshooting_data {
         };
     }
     my @version_fields = (
-        [h2macos => 'h2macos'],
+        [h2macos => 'Hell2Pomegranate'],
         [game => 'Game'],
         [macos => 'macOS'],
         [depot => 'Depot'],
@@ -7876,7 +7876,7 @@ sub loader_logs_root {
 sub probe_logs_root {
     my (%args) = @_;
     my $home = $args{home} // $ENV{HOME};
-    return "$home/Library/Logs/h2macos";
+    return "$home/Library/Logs/Hell2Pomegranate";
 }
 
 # True for recognized LogOutput backup names in the backup folder.
@@ -9559,7 +9559,7 @@ sub load_local_h2macos_fixture {
         $state->{message} = clean($@) if $@;
         return;
     }
-    my ($data, $number, $date) = eval { read_release_data($bytes, 'h2macos') };
+    my ($data, $number, $date) = eval { read_release_data($bytes, 'hell2pomegranate') };
     if ($@) {
         $state->{message} = clean(phrase('load_local_h2macos_fixture.the_local_h2macos_fixture_was_not_used', error => $@));
         return;

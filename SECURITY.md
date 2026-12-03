@@ -21,6 +21,6 @@ If the page is not available, do not put the details in a public location. On [D
 
 Use your own files for tests. Do not use the accounts or data of other people. Do not make the details public before there is a correction.
 
-If you do not know which project has the problem, report it to h2macmods or h2macos. You do not have to report it to the two projects.
+If you do not know which project has the problem, report it to h2macmods or Hell2Pomegranate. You do not have to report it to the two projects.
 
 For other problems, use the [report form](https://github.com/The-Black-Lodge/h2macmods/issues/new?template=report.yml).
