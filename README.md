@@ -61,7 +61,7 @@ You can also use the mouse.
 - Use the wheel to scroll the list or the question text. The selected row or button stays selected.
 - Move the pointer onto a Home button to highlight it. The button text turns white.
 
-Wait a short time after the last click. Then click Confirm one time. Clicks on Confirm that arrive together do nothing.
+Wait a short time after the last click. Then click Confirm one time. Clicks on Confirm that arrive together do nothing. Moving the pointer does not restart the wait.
 
 The app turns on mouse reporting while it is open. It turns mouse reporting off when it closes. In Terminal, hold Fn to select text. To select text for longer, turn off Allow Mouse Reporting in the View menu. Other terminal apps are not tested.
 
@@ -86,7 +86,7 @@ When a task is complete, the app does not move you to a different screen. Until 
 
 After setup, Home shows a light green mark at the top right. The 2 in that mark is light orange. The buttons are centered, and their borders and text are light green. Start modded is marked first, with a right arrow, when that start is allowed. Before you choose a line, the mark moves there if that start appears later. The buttons are Start modded, Start unmodded, and Browse and manage mods.
 
-Discord and GitHub sit between two light green lines, above the keys. A narrow window stacks a pair of buttons. The keys use arrows for move. A click uses the button under the pointer. Moving the pointer turns that button text white. Each start appears only when it is allowed.
+Discord and GitHub sit between two light green lines, above the keys. A narrow window stacks a pair of buttons. The keys use arrows for move. A click uses the button under the pointer. Moving the pointer turns that button text white. Each start appears only when it is allowed. After a start, the buttons return when the game closes.
 
 ### Find Hades II
 

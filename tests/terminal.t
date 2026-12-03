@@ -290,6 +290,30 @@ press($app, 'q');
 press($app, 'q');
 is(finish($app), 0, 'the confirm click test closes');
 
+# Moving the pointer onto Confirm must not count as the last input.
+$app = start(24, 100);
+open_browse($app);
+$before = main::inspect_mods("$root/mods")->{'A-First'};
+press($app, ' ');
+$asked = wait_for($app, qr/\xe2\x86\x92 Cancel/);
+$plain = $asked =~ s/\e\[[0-9;]*m//gr;
+utf8::decode($plain);
+($word) = $plain =~ /\x{2502} {3}(Enable|Disable) /;
+$click = $word && button_click($asked, "\x{2502}   $word");
+ok($click, 'the Confirm button has a position after pointer movement');
+my ($mark_x, $mark_y) = $click =~ /<0;(\d+);(\d+)M/;
+select undef, undef, undef, 0.5;
+press($app, sprintf("\e[<35;%d;%dM", $mark_x - 3, $mark_y));
+press($app, sprintf("\e[<35;%d;%dM", $mark_x, $mark_y));
+select undef, undef, undef, 0.05;
+press($app, $click);
+ok(wait_for($app, qr/(?:Enabled|Disabled) A-First/), 'a click right after the pointer moved still confirms');
+isnt(main::inspect_mods("$root/mods")->{'A-First'}, $before, '...and the mod changes');
+press($app, 'q');
+press($app, 'q');
+press($app, 'q');
+is(finish($app), 0, 'the pointer movement test closes');
+
 $app = start(24, 100);
 open_browse($app);
 press($app, '/');
@@ -319,6 +343,14 @@ like($app->{out}, qr/\e\[\?1003l\e\[\?1006l\e\[\?1000l/, 'the app turns mouse re
     is($main::MOUSE_REPORTING, 0, 'mouse reporting is off');
     is($buffer, '', 'a click is consumed when mouse reporting is off');
     is_deeply(\@events, ['q'], 'a click after mouse reporting is off does nothing');
+}
+
+{
+    is_deeply(main::mouse_event(35, 7, 5, 0), { kind => 'hover', x => 7, y => 5 }, 'movement with no button is a hover');
+    is(main::mouse_event(32, 7, 5, 0), undef, 'a drag with the left button is not a hover');
+    is_deeply(main::mouse_event(0, 7, 5, 0), { kind => 'click', x => 7, y => 5 }, 'a left press is a click');
+    is(main::mouse_event(0, 7, 5, 1), undef, 'a release is not a click');
+    is_deeply(main::mouse_event(64, 7, 5, 0), { kind => 'wheel', way => 'up', x => 7, y => 5 }, 'the wheel still scrolls');
 }
 
 # Start the real script, not just its functions. Without a terminal it must stop before it does anything, and

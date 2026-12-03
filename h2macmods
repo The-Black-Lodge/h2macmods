@@ -12263,6 +12263,7 @@ sub ask_to_start_game {
             }
             eval { record_game_start($state->{data_root}, $mode) };
             $state->{prior_steam_request} = 1;
+            $state->{requested_start_mode} = $mode;
             $state->{message} = 'The start request was sent to Steam. The app does not know if the game opened.';
             start_follow_game_wait($state, mode => $mode, sent_at => time);
         },
@@ -12383,6 +12384,30 @@ sub refresh_game_session {
         mod_state => $match->{mod_state},
     };
     return $state->{game_session};
+}
+
+# Follows a start until the game closes, as START-09 asks. Call this from the main loop.
+# It also sees a game that opens after the wait ended. When the game closes, Home can offer a start again.
+# Returns true when something changed. It looks at most one time each second.
+sub watch_game_session {
+    my ($state, $now) = @_;
+    my $session = $state->{game_session} || {};
+    return 0 if !$state->{prior_steam_request} && !$session->{open};
+    return 0 if defined $state->{game_looked} && $now - $state->{game_looked} < 1;
+    $state->{game_looked} = $now;
+    my $open = eval { game_running() ? 1 : 0 };
+    return 0 if !defined $open;
+    return 0 if !$open && !$session->{open};    # the request is sent, and the game is not open yet
+    my $was = JSON::PP->new->canonical->encode([$state->{game_session}, $state->{prior_steam_request}]);
+    if ($open && !$session->{open}) {
+        $state->{game_session} = {
+            open => 1, mode => $state->{requested_start_mode}, opened_at => int($now),
+            message => 'Cannot confirm mods yet. The app is matching this start log.',
+        };
+    }
+    refresh_game_session($state);
+    my $is = JSON::PP->new->canonical->encode([$state->{game_session}, $state->{prior_steam_request}]);
+    return $was ne $is ? 1 : 0;
 }
 
 sub ask_to_install_mod {
@@ -13849,8 +13874,11 @@ sub mouse_event {
         return if $release;
         return { kind => 'wheel', way => $bare == 64 ? 'up' : 'down', x => $x, y => $y };
     }
-    return if $bare != 0 || $release || $x < 1 || $y < 1;
-    return { kind => ($motion ? 'hover' : 'click'), x => $x, y => $y };
+    return if $release || $x < 1 || $y < 1;
+    # A terminal reports movement with no button held as button 3 plus the motion bit (35). A drag is not a hover.
+    return { kind => 'hover', x => $x, y => $y } if $motion && $bare == 3;
+    return if $motion || $bare != 0;
+    return { kind => 'click', x => $x, y => $y };
 }
 
 # Takes complete keys out of the buffer. A mouse report is removed even when mouse reporting is off, so its
@@ -13937,6 +13965,7 @@ sub read_keys {
     }
     my $now    = Time::HiRes::time();
     my $waited = $now - $last_key >= $CONFIRM_WAIT && !length $$buffer;
+    my $before = $last_key;
     $last_key = $now;
 
     my $got = sysread STDIN, $$buffer, 1024, length $$buffer;
@@ -13945,7 +13974,10 @@ sub read_keys {
     return unless $got;
 
     my @keys = drain_buffer($buffer);
-    $$deliberate = $waited && @keys == 1 && !$pasting;
+    # Moving the pointer is not a choice. It must not restart the wait, or a click on Confirm would not count.
+    my @input = grep { !(ref $_ eq 'HASH' && ($_->{kind} || '') eq 'hover') } @keys;
+    $last_key = $before if !@input && !length $$buffer && !$pasting;
+    $$deliberate = $waited && @input == 1 && !$pasting;
     return @keys;
 }
 
@@ -14095,6 +14127,7 @@ sub run {
         $redraw = 1 if check_tasks($state->{tasks});
         check_clock($state, time);
         $redraw = 1 if watch_change($state, time);
+        $redraw = 1 if watch_game_session($state, Time::HiRes::time());
         my $now = int(Time::HiRes::time() * 4);
         if (@{ $state->{tasks} } && $now != $state->{spin}) {
             $state->{spin} = $now;

@@ -128,6 +128,40 @@ like($banner->{text}, qr/Hades II is open/, 'the game-open line says the game is
 ok(main::game_running(), 'game_running is true while the marker exists');
 unlink "$home/game-open";
 
+# Start can be offered again after the game closes
+{
+    my $libs = {
+        status => 'intact', state => 'installed', can_change => 1,
+        h2macos_version => '0.1.0',
+        active => { kind => 'known_h2macos', version => '0.1.0' },
+        orig => { kind => 'right_original' },
+    };
+    my $watch = main::new_state(root => "$root/mods", data_root => $data, cache_root => "$home/cache");
+    $watch->{libraries} = $libs;
+    my %ids = map { $_->{id} => 1 } main::menu_items($watch);
+    ok($ids{modded} && $ids{unmodded}, 'both starts show before a request');
+
+    $watch->{prior_steam_request} = 1;
+    $watch->{requested_start_mode} = 'modded';
+    %ids = map { $_->{id} => 1 } main::menu_items($watch);
+    ok(!$ids{modded} && !$ids{unmodded}, 'both starts are hidden while a request may be open');
+    ok(!main::watch_game_session($watch, 100), 'nothing changes while the game has not opened');
+    ok($watch->{prior_steam_request}, '...and the request stays open');
+
+    write_file("$home/game-open", '');
+    ok(main::watch_game_session($watch, 200), 'the watcher sees a game that opens after the wait');
+    ok($watch->{game_session}{open}, '...and records that the game is open');
+    is($watch->{game_session}{mode}, 'modded', '...with the mode that was requested');
+    ok(!main::watch_game_session($watch, 200.5), 'the watcher looks only once each second');
+    unlink "$home/game-open";
+    ok(main::watch_game_session($watch, 300), 'the watcher sees the game close');
+    ok($watch->{game_session}{closed} && !$watch->{game_session}{open}, '...and records that it closed');
+    ok(!$watch->{prior_steam_request}, '...and the earlier request is no longer open');
+    %ids = map { $_->{id} => 1 } main::menu_items($watch);
+    ok($ids{modded} && $ids{unmodded}, 'both starts show again after the game closes');
+    ok(!main::watch_game_session($watch, 400), 'the watcher stops when nothing is open');
+}
+
 # Load state from a probe log file
 write_file("$probe/probe-20260101-120000-1.log", $state_text . "rom: boot done\n");
 my $from_file = main::read_start_state_file("$probe/probe-20260101-120000-1.log");
