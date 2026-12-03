@@ -10,9 +10,9 @@ The app is one Perl script. It uses only the tools that macOS includes. You do n
 
 The text of screens, menus, dialogs, help, and status lines is in `localization.en.json`. The text of errors stays in English in the code. A release has this English text inside the one app file. A checkout reads the file from the folder of the script.
 
-To add a language, make `localization.<code>.json` in `~/Library/Application Support/h2macmods/languages`. Use the same keys as the English file. The app uses the first language in the macOS language setting. A missing key uses the English text. A key also uses English when its text drops a `{value}` of the English text or asks for another value. A bad language file does not stop the app. A missing or damaged English text stops the app before it changes any data.
+To add a language, make `localization.<code>.json` in `~/Library/Application Support/h2macmods/languages`. Use the same groups and names as the English file. A group holds texts, and a group can hold other groups. Each name has only the characters a to z, 0 to 9, and an underscore. The app uses the first language in the macOS language setting. A missing key uses the English text. A key also uses English when its text drops a `{value}` of the English text or asks for another value. A bad language file does not stop the app. A missing or damaged English text stops the app before it changes any data.
 
-A count text has `one` and `other`. A value has the form `{name}`. Commands, file names, product names, and the status words of the compatibility list stay in English.
+A count text is a group that has only `one` and `other`. A value has the form `{name}`. Commands, file names, product names, and the status words of the compatibility list stay in English.
 
 **User summary:** supported on Apple silicon, macOS 13.3 or later, Steam Hades II. Install from a checked `install-h2macmods` release when Jowday publishes one. The public install command is not in this README yet (SHIP-04 / SHIP-07). Update and remove from **Setup** or the installer. Privacy: the app does not send your installed mod list. License: [MIT](LICENSE). Links: [Discord](https://discord.gg/KuMbyrN), [wiki](https://sgg-modding.github.io/Hades2ModWiki/), [repository](https://github.com/The-Black-Lodge/h2macmods). Full draft steps: [docs/draft-guide.md](docs/draft-guide.md).
 

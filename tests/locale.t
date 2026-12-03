@@ -10,11 +10,33 @@ my $root = setup();
 my $repo = $INC{'SafeTest.pm'} =~ s{/tests/lib/SafeTest\.pm\z}{}r;
 load_app();
 
-my $english = JSON::PP->new->utf8->decode(read_file("$repo/localization.en.json"));
+my $english = main::parse_phrases(read_file("$repo/localization.en.json"), 1);
+
+# The file has groups inside groups. This turns a hash of paths, with dots, into that form.
+sub nest {
+    my ($flat) = @_;
+    my %tree;
+    for my $key (keys %$flat) {
+        my @path = split /\./, $key;
+        my $leaf = pop @path;
+        my $node = \%tree;
+        $node = $node->{$_} //= {} for @path;
+        $node->{$leaf} = $flat->{$key};
+    }
+    return \%tree;
+}
+sub language_bytes { return JSON::PP->new->utf8->canonical->encode(nest($_[0])) }
 my $code = read_file("$repo/h2macmods");
 
+# ---- The English file has groups, not names with dots ----
+my $raw = JSON::PP->new->utf8->decode(read_file("$repo/localization.en.json"));
+is_deeply(nest($english), $raw, 'the English file is the nested form of its paths');
+is_deeply([ grep { /\./ } keys %$raw ], [], 'no top-level name has a dot');
+cmp_ok(scalar(keys %$raw), '<', 100, 'the top level has few groups');
+
 # ---- The code and the English file use the same keys ----
-my $PREFIX = qr/(?:error|text|title|column|list|screen|sort|help|home|mods)/;
+# The groups of the tables. Every other text is named in a phrase(...) call.
+my $PREFIX = qr/(?:title|column|list|screen|sort|help|home|mods)/;
 for my $key (sort keys %$english) {
     ok(index($code, $key) >= 0, "the app uses $key");
 }
@@ -54,7 +76,7 @@ sub calls_in {
             $i++;
         }
         $first = substr($source, $at, $i - $at) if !defined $first;
-        my @keys = $first =~ /'($PREFIX\.[a-z0-9_.]+)'/g;
+        my @keys = $first =~ /'([a-z0-9_]+(?:\.[a-z0-9_]+)+)'/g;
         my $line = 1 + (substr($source, 0, $at) =~ tr/\n//);
         if ($kind eq 'english') {
             next if $first !~ /\A\s*'((?:[^'\\]|\\.)*)'\s*\z/;
@@ -76,7 +98,7 @@ for my $call (grep { defined $_->{text} } @calls) {
 for my $call (grep { $_->{keys} } @calls) {
     for my $key (@{ $call->{keys} }) {
         my $text = $english->{$key};
-        next if !defined $text;
+        ok(defined $text, "line $call->{line} uses $key, which is in the English file") or next;
         my %need = ref $text eq 'HASH' ? (count => 1, map { values_in($_) } @$text{qw(one other)}) : values_in($text);
         is_deeply($call->{names}, [ sort keys %need ], "line $call->{line} gives the values of $key") or diag("needs: " . join ', ', sort keys %need);
     }
@@ -138,10 +160,10 @@ is(main::phrase('mods.count', count => 1), '1 mod', 'one mod uses the single for
 is(main::phrase('mods.count', count => 2), '2 mods', 'more than one mod uses the other form');
 is(main::phrase('mods.count', count => 0), '0 mods', 'no mods uses the other form');
 is(main::phrase('screen.mods'), 'Mods', 'a screen title comes from the English file');
-is(main::phrase('text.created_by_author', author => 'Ann'), 'Created by Ann', 'a value goes into its place');
-is(main::phrase('text.files_changed', count => 1), '1 file changed', 'a count text uses the single form');
-is(main::phrase('text.files_changed', count => 3), '3 files changed', '...and the other form, with the number');
-ok(!eval { main::phrase('text.created_by_author'); 1 }, 'a missing value is an error');
+is(main::phrase('menu_items.created_by_author', author => 'Ann'), 'Created by Ann', 'a value goes into its place');
+is(main::phrase('describe_check.files_changed', count => 1), '1 file changed', 'a count text uses the single form');
+is(main::phrase('describe_check.files_changed', count => 3), '3 files changed', '...and the other form, with the number');
+ok(!eval { main::phrase('menu_items.created_by_author'); 1 }, 'a missing value is an error');
 like($@, qr/no value for \{author\}/, '...that names the value');
 ok(!eval { main::phrase('mods.count'); 1 }, 'a count text without a count is an error');
 ok(!eval { main::phrase('text.not_a_real_key'); 1 }, 'an unknown key is an error');
@@ -153,7 +175,7 @@ write_file("$folder/localization.en.json", read_file("$repo/localization.en.json
 my %french = %$english;
 $french{'screen.mods'} = 'Modules';
 delete $french{'screen.help'};
-write_file("$folder/localization.fr.json", JSON::PP->new->utf8->canonical->encode(\%french));
+write_file("$folder/localization.fr.json", language_bytes(\%french));
 local $ENV{H2_LANGUAGE_DIR} = $folder;
 local $ENV{H2_LANGUAGE} = 'fr';
 main::load_phrases(1);
@@ -169,29 +191,29 @@ is(main::phrase('screen.mods'), 'Modules', 'a region code uses the language file
 {
     my %bad = (
         %french,
-        'text.created_by_author' => 'Créé',                       # drops {author}
-        'text.name_state' => '{name}: {state} {extra}',           # asks for a value that the app does not give
+        'menu_items.created_by_author' => 'Créé',                       # drops {author}
+        'detail_needs_items.name_state' => '{name}: {state} {extra}',           # asks for a value that the app does not give
         'mods.count' => 'mods',                                   # not a count text
-        'text.files_changed' => { one => 'un fichier', other => 'des fichiers' },    # drops {count} from other
+        'describe_check.files_changed' => { one => 'un fichier', other => 'des fichiers' },    # drops {count} from other
         'text.not_a_real_key' => 'inconnu',                       # not in English
         'screen.help' => 'Aide',
     );
-    write_file("$folder/localization.fr.json", JSON::PP->new->utf8->canonical->encode(\%bad));
+    write_file("$folder/localization.fr.json", language_bytes(\%bad));
     main::load_phrases(1);
-    is(main::phrase('text.created_by_author', author => 'Ann'), 'Created by Ann', 'a translation that drops a value uses English');
-    is(main::phrase('text.name_state', name => 'A', state => 'B'), 'A: B', 'a translation that asks for another value uses English');
+    is(main::phrase('menu_items.created_by_author', author => 'Ann'), 'Created by Ann', 'a translation that drops a value uses English');
+    is(main::phrase('detail_needs_items.name_state', name => 'A', state => 'B'), 'A: B', 'a translation that asks for another value uses English');
     is(main::phrase('mods.count', count => 2), '2 mods', 'a translation with a different shape uses English');
-    is(main::phrase('text.files_changed', count => 2), '2 files changed', 'a count translation that drops {count} uses English');
+    is(main::phrase('describe_check.files_changed', count => 2), '2 files changed', 'a count translation that drops {count} uses English');
     is(main::phrase('screen.help'), 'Aide', '...and a good key in the same file is used');
-    is_deeply(\@main::PHRASE_SKIPPED, [sort qw(text.created_by_author text.name_state mods.count text.files_changed text.not_a_real_key)],
+    is_deeply(\@main::PHRASE_SKIPPED, [sort qw(menu_items.created_by_author detail_needs_items.name_state mods.count describe_check.files_changed text.not_a_real_key)],
         'the skipped keys are recorded');
 }
 {
-    my %good = (%french, 'text.files_changed' => { one => '{count} fichier modifié', other => '{count} fichiers modifiés' });
-    write_file("$folder/localization.fr.json", JSON::PP->new->utf8->canonical->encode(\%good));
+    my %good = (%french, 'describe_check.files_changed' => { one => '{count} fichier modifié', other => '{count} fichiers modifiés' });
+    write_file("$folder/localization.fr.json", language_bytes(\%good));
     main::load_phrases(1);
-    is(main::phrase('text.files_changed', count => 2), '2 fichiers modifiés', 'a good count translation is used');
-    is(main::phrase('text.files_changed', count => 1), '1 fichier modifié', '...in each form');
+    is(main::phrase('describe_check.files_changed', count => 2), '2 fichiers modifiés', 'a good count translation is used');
+    is(main::phrase('describe_check.files_changed', count => 1), '1 fichier modifié', '...in each form');
 }
 
 # The other languages are in the languages folder of the data folder, unless a test sets another folder.
@@ -215,6 +237,10 @@ like($@, qr/empty/, '...and says the file is empty');
 
 write_file("$folder/localization.en.json", '{"a": ["b"]}');
 ok(!eval { main::load_phrases(1); 1 }, 'English text with a wrong shape stops the app');
+for my $bad ('{"a.b": "x"}', '{"A": "x"}', '{"a": {"B": "x"}}', '{"a": null}', '{}', '{"a": {}}', '[]', '{"a": {"one": "x", "other": ["y"]}}') {
+    write_file("$folder/localization.en.json", $bad);
+    ok(!eval { main::load_phrases(1); 1 }, "English text $bad stops the app");
+}
 
 unlink "$folder/localization.en.json" or die $!;
 ok(!eval { main::load_phrases(1); 1 }, 'a missing English file stops the app');
@@ -231,7 +257,7 @@ unlink "$folder/localization.en.json" or die $!;
     local $main::EMBEDDED_ENGLISH = read_file("$repo/localization.en.json");
     ok(eval { main::load_phrases(1); 1 }, 'the app uses the English text inside it, with no file beside it');
     is(main::phrase('screen.mods'), 'Mods', '...and the text is correct');
-    write_file("$folder/localization.en.json", '{"screen.mods": "Changed"}');
+    write_file("$folder/localization.en.json", '{"screen": {"mods": "Changed"}}');
     main::load_phrases(1);
     is(main::phrase('screen.mods'), 'Mods', 'a file beside the app does not replace the text inside it');
     unlink "$folder/localization.en.json" or die $!;

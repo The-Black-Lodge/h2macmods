@@ -618,14 +618,14 @@ sub describe_find {
     my ($find) = @_;
     $find ||= default_find_state();
     my @parts;
-    push @parts, phrase('text.find_search') if length normalize_search($find->{search});
-    push @parts, phrase('text.find_status') if %{ $find->{status} || {} };
-    push @parts, phrase('text.find_category') if %{ $find->{categories} || {} } || %{ $find->{hide_categories} || {} };
-    push @parts, phrase('text.find_mac') if $find->{mac};
-    push @parts, phrase('text.find_needs_review') if $find->{needs_review_only};
-    push @parts, phrase('text.find_deprecated') if $find->{show_deprecated};
-    push @parts, phrase('text.find_nsfw') if $find->{show_nsfw};
-    return @parts ? join(', ', @parts) : phrase('text.find_defaults');
+    push @parts, phrase('describe_find.find_search') if length normalize_search($find->{search});
+    push @parts, phrase('describe_find.find_status') if %{ $find->{status} || {} };
+    push @parts, phrase('describe_find.find_category') if %{ $find->{categories} || {} } || %{ $find->{hide_categories} || {} };
+    push @parts, phrase('describe_find.find_mac') if $find->{mac};
+    push @parts, phrase('describe_find.find_needs_review') if $find->{needs_review_only};
+    push @parts, phrase('shared.find_deprecated') if $find->{show_deprecated};
+    push @parts, phrase('shared.find_nsfw') if $find->{show_nsfw};
+    return @parts ? join(', ', @parts) : phrase('describe_find.find_defaults');
 }
 
 sub restore_find_defaults {
@@ -1226,14 +1226,14 @@ sub ask_to_open_link {
             my ($url) = @_;
             return {
                 title  => phrase('title.open_browser'),
-                action => phrase('text.open'),
+                action => phrase('ask_to_open_link.open'),
                 text   => [$url],
             };
         },
         run => sub {
             my ($url) = @_;
             $state->{message} = eval { open_link($url); 1 }
-                ? phrase('text.the_app_sent_the_link_to_your') : clean($@);
+                ? phrase('ask_to_open_link.the_app_sent_the_link_to_your') : clean($@);
         },
         canceled => '',
     );
@@ -1537,7 +1537,7 @@ sub _start_table_no_log {
         && (($libs->{active}{kind} || '') eq 'right_original')) {
         return {
             status => 'not_installed',
-            message => phrase('text.h2macos_is_not_installed'),
+            message => phrase('shared.h2macos_is_not_installed'),
         };
     }
     return {
@@ -4221,16 +4221,16 @@ sub examine_game_libraries {
 # Short status text for the landing screen.
 sub describe_h2macos {
     my ($state) = @_;
-    return phrase('text.the_app_is_checking_it') if $state->{examining};
-    my $lib = $state->{libraries} or return phrase('text.not_examined');
+    return phrase('describe_h2macos.the_app_is_checking_it') if $state->{examining};
+    my $lib = $state->{libraries} or return phrase('shared.not_examined');
     my $state_name = $lib->{state} || '';
-    return phrase('text.version_h2macos_version_installed', h2macos_version => $lib->{h2macos_version}) if $state_name eq 'installed' && $lib->{h2macos_version};
-    return phrase('text.not_installed') if $state_name eq 'not_installed';
-    return phrase('text.needs_repair') if $state_name eq 'needs_repair';
-    return phrase('text.unknown_files') if $state_name eq 'unknown';
+    return phrase('describe_h2macos.version_h2macos_version_installed', h2macos_version => $lib->{h2macos_version}) if $state_name eq 'installed' && $lib->{h2macos_version};
+    return phrase('shared.not_installed') if $state_name eq 'not_installed';
+    return phrase('describe_h2macos.needs_repair') if $state_name eq 'needs_repair';
+    return phrase('describe_h2macos.unknown_files') if $state_name eq 'unknown';
     return 'cannot tell' if ($lib->{status} || '') eq 'cannot tell' || $state_name eq 'cannot_tell';
     return 'changed' if ($lib->{status} || '') eq 'changed';
-    return phrase('text.not_examined');
+    return phrase('shared.not_examined');
 }
 
 # Offline Steam file check steps (GAME-10, DOC-04). Never includes steam://validate.
@@ -4254,19 +4254,19 @@ sub h2macos_setup_actions {
         my ($reason) = @_;
         return { map { $_ => { ok => 0, reason => $reason } } qw(install update repair remove) };
     };
-    return $unavailable->(phrase('text.find_hades_ii_first')) unless $state->{game};
+    return $unavailable->(phrase('shared.find_hades_ii_first')) unless $state->{game};
     my $libs = $state->{libraries};
-    return $unavailable->(phrase('text.scan_the_game_files_first')) unless $libs;
+    return $unavailable->(phrase('h2macos_setup_actions.scan_the_game_files_first')) unless $libs;
     my $state_name = $libs->{state} || '';
     my %out = (
-        install => { ok => 0, reason => phrase('text.h2macos_is_already_installed') },
-        update  => { ok => 0, reason => phrase('text.install_h2macos_before_you_update_it') },
-        repair  => { ok => 0, reason => phrase('text.h2macos_does_not_need_repair') },
-        remove  => { ok => 0, reason => phrase('text.h2macos_is_not_installed') },
+        install => { ok => 0, reason => phrase('shared.h2macos_is_already_installed') },
+        update  => { ok => 0, reason => phrase('shared.install_h2macos_before_you_update_it') },
+        repair  => { ok => 0, reason => phrase('shared.h2macos_does_not_need_repair') },
+        remove  => { ok => 0, reason => phrase('shared.h2macos_is_not_installed') },
     );
     if ($state_name eq 'unknown' || ($state_name eq 'needs_repair' && !$libs->{can_change})
         || $state_name eq 'cannot_tell') {
-        my $reason = $libs->{reason} || phrase('text.the_game_libraries_are_not_clear_the');
+        my $reason = $libs->{reason} || phrase('h2macos_setup_actions.the_game_libraries_are_not_clear_the');
         return $unavailable->($reason);
     }
     if ($state_name eq 'not_installed') {
@@ -4278,15 +4278,15 @@ sub h2macos_setup_actions {
     elsif ($state_name eq 'installed') {
         $out{update} = { ok => 1, reason => '' };
         $out{remove} = { ok => 1, reason => '' };
-        $out{install}{reason} = phrase('text.h2macos_is_already_installed');
+        $out{install}{reason} = phrase('shared.h2macos_is_already_installed');
     }
     elsif ($state_name eq 'needs_repair' && $libs->{can_change}) {
         $out{repair} = { ok => 1, reason => '' };
-        $out{remove}{reason} = phrase('text.repair_h2macos_before_you_remove_it');
-        $out{install}{reason} = phrase('text.repair_h2macos_before_you_install_again');
+        $out{remove}{reason} = phrase('h2macos_setup_actions.repair_h2macos_before_you_remove_it');
+        $out{install}{reason} = phrase('h2macos_setup_actions.repair_h2macos_before_you_install_again');
     }
     elsif (($libs->{status} || '') eq 'changed') {
-        return $unavailable->($libs->{reason} || phrase('text.the_active_library_is_missing'));
+        return $unavailable->($libs->{reason} || phrase('h2macos_setup_actions.the_active_library_is_missing'));
     }
     return \%out;
 }
@@ -4500,7 +4500,7 @@ sub plan_library_change {
     my (@moves, $space, $expect_state, $describe);
 
     if ($action eq 'install') {
-        die phrase('text.h2macos_is_already_installed') . "\n" unless ($exam->{state} || '') eq 'not_installed';
+        die phrase('shared.h2macos_is_already_installed') . "\n" unless ($exam->{state} || '') eq 'not_installed';
         die 'The new h2macos library is missing.' . "\n" unless defined $new_dylib && -f $new_dylib && !-l $new_dylib;
         my $new_hash = hash_library_file($new_dylib);
         my $known = known_dylib_versions($tested, $args{local_dylib_sha256});
@@ -4527,7 +4527,7 @@ sub plan_library_change {
         $describe = 'Install h2macos over the right original library';
     }
     elsif ($action eq 'update') {
-        die phrase('text.h2macos_is_not_installed') . "\n" unless ($exam->{state} || '') eq 'installed';
+        die phrase('shared.h2macos_is_not_installed') . "\n" unless ($exam->{state} || '') eq 'installed';
         die 'The new h2macos library is missing.' . "\n" unless defined $new_dylib && -f $new_dylib && !-l $new_dylib;
         my $new_hash = hash_library_file($new_dylib);
         my $known = known_dylib_versions($tested, $args{local_dylib_sha256});
@@ -4562,7 +4562,7 @@ sub plan_library_change {
             $describe = 'Remove the extra renamed original after Steam restored the library';
         }
         else {
-            die phrase('text.h2macos_is_not_installed') . "\n" unless ($exam->{state} || '') eq 'installed';
+            die phrase('shared.h2macos_is_not_installed') . "\n" unless ($exam->{state} || '') eq 'installed';
             die 'The renamed original is not the right original.' . "\n"
                 unless ($exam->{orig}{kind} || '') eq 'right_original';
             if (!$preview) {
@@ -5911,20 +5911,20 @@ sub plan_mod_copies {
 sub describe_copy_plan {
     my ($plan, $folder) = @_;
     my @lines = (
-        phrase('text.changed_and_added_files_are_saved_before'),
-        phrase('text.saved_copies_go_in_the_h2macmods_folder'),
+        phrase('describe_copy_plan.changed_and_added_files_are_saved_before'),
+        phrase('describe_copy_plan.saved_copies_go_in_the_h2macmods_folder'),
     );
-    push @lines, phrase('text.location_folder', folder => $folder) if defined $folder && length $folder;
-    push @lines, phrase('text.space_for_the_saved_copy_size', size => format_size($plan->{bytes}));
+    push @lines, phrase('describe_copy_plan.location_folder', folder => $folder) if defined $folder && length $folder;
+    push @lines, phrase('describe_copy_plan.space_for_the_saved_copy_size', size => format_size($plan->{bytes}));
     if (@{ $plan->{save} }) {
-        push @lines, '', phrase('text.files_to_save_value', value => scalar(@{ $plan->{save} }));
+        push @lines, '', phrase('describe_copy_plan.files_to_save_value', value => scalar(@{ $plan->{save} }));
         push @lines, map { '  ' . display_name($_) } @{ $plan->{save} };
     }
     else {
-        push @lines, '', phrase('text.there_are_no_changed_or_added_files');
+        push @lines, '', phrase('describe_copy_plan.there_are_no_changed_or_added_files');
     }
     if (@{ $plan->{keep} }) {
-        push @lines, '', phrase('text.files_kept_in_place_by_a_tested');
+        push @lines, '', phrase('describe_copy_plan.files_kept_in_place_by_a_tested');
         push @lines, map { '  ' . display_name($_) } @{ $plan->{keep} };
     }
     push @lines, '', map { "Warning: $_" } @{ $plan->{warnings} };
@@ -6757,7 +6757,7 @@ sub collect_updates {
         id => 'h2macos',
         kind => 'h2macos',
         label => 'h2macos',
-        current => $libs->{h2macos_version} || (($libs->{state} || '') eq 'not_installed' ? phrase('text.not_installed') : 'unknown'),
+        current => $libs->{h2macos_version} || (($libs->{state} || '') eq 'not_installed' ? phrase('shared.not_installed') : 'unknown'),
         available => undef,
         status => 'none',
         checked => ($state->{info}{tested} || {})->{checked},
@@ -6887,35 +6887,35 @@ sub updates_menu_items {
     };
 
     my $app = $u->{app};
-    my $app_when = $app->{checked} ? format_time($app->{checked}) : phrase('text.not_checked');
+    my $app_when = $app->{checked} ? format_time($app->{checked}) : phrase('shared.not_checked');
     my @app_items = (
         { id => 'app_status', text => $app->{failed}
-            ? phrase('text.last_check_failed_at_app_when_a', app_when => $app_when)
-            : phrase('text.current_version_current_last_list_check_app', current => $app->{current}, app_when => $app_when) },
+            ? phrase('updates_menu_items.last_check_failed_at_app_when_a', app_when => $app_when)
+            : phrase('updates_menu_items.current_version_current_last_list_check_app', current => $app->{current}, app_when => $app_when) },
     );
     push @app_items, { id => 'app_note', text => $app->{note} } if $app->{note};
     if (($app->{status} || '') eq 'update' && $app->{release}) {
         push @app_items, {
             id => 'app_update',
-            text => phrase('text.update_h2macmods_to_available', available => $app->{available}),
+            text => phrase('updates_menu_items.update_h2macmods_to_available', available => $app->{available}),
             run => sub { ask_to_update_h2macmods($state, $app->{release}) },
         };
     }
-    push @app_items, { id => 'app_link', text => phrase('text.open_the_h2macmods_repository'),
+    push @app_items, { id => 'app_link', text => phrase('shared.open_the_h2macmods_repository'),
         run => sub { ask_to_open_link($state, $LINKS{repo}) } };
     $section->('h2macmods', \@app_items);
 
     my $h2 = $u->{h2macos};
-    my $h2_when = $h2->{checked} ? format_time($h2->{checked}) : phrase('text.not_checked');
+    my $h2_when = $h2->{checked} ? format_time($h2->{checked}) : phrase('shared.not_checked');
     my @h2_items = (
         { id => 'h2_status', text => $h2->{failed}
-            ? phrase('text.last_check_failed_at_h2_when_a', h2_when => $h2_when)
-            : phrase('text.current_current_last_signed_list_check_h2', current => $h2->{current}, h2_when => $h2_when) },
+            ? phrase('updates_menu_items.last_check_failed_at_h2_when_a', h2_when => $h2_when)
+            : phrase('updates_menu_items.current_current_last_signed_list_check_h2', current => $h2->{current}, h2_when => $h2_when) },
     );
     if (($h2->{status} || '') eq 'update') {
         push @h2_items, {
             id => 'h2_update',
-            text => phrase('text.update_h2macos_to_available', available => $h2->{available}),
+            text => phrase('updates_menu_items.update_h2macos_to_available', available => $h2->{available}),
             run => sub { ask_to_update_h2macos($state) },
         };
     }
@@ -6923,25 +6923,25 @@ sub updates_menu_items {
         push @h2_items, { id => 'h2_note', text => $h2->{note} };
     }
     else {
-        push @h2_items, { id => 'h2_current', text => phrase('text.h2macos_is_current_for_this_app_version') };
+        push @h2_items, { id => 'h2_current', text => phrase('updates_menu_items.h2macos_is_current_for_this_app_version') };
     }
     $section->('h2macos', \@h2_items);
 
     my @mod_items;
-    my $ts_when = $u->{thunderstore_checked} ? format_time($u->{thunderstore_checked}) : phrase('text.not_checked');
+    my $ts_when = $u->{thunderstore_checked} ? format_time($u->{thunderstore_checked}) : phrase('shared.not_checked');
     push @mod_items, {
         id => 'mods_check',
         text => $u->{thunderstore_failed}
-            ? phrase('text.last_mod_list_check_failed_at_ts', ts_when => $ts_when)
-            : phrase('text.last_mod_list_check_ts_when', ts_when => $ts_when),
+            ? phrase('updates_menu_items.last_mod_list_check_failed_at_ts', ts_when => $ts_when)
+            : phrase('updates_menu_items.last_mod_list_check_ts_when', ts_when => $ts_when),
     };
     for my $mod (@{ $u->{mods} }) {
         next unless ($mod->{update_status} || '') =~ /^(?:update|maybe|not confirmed)$/ || $mod->{available};
         next unless ($mod->{update_status} || '') eq 'update' || !$mod->{confirmed} || $mod->{stops_working};
         my $mark = $mod->{selected} ? '[x]' : '[ ]';
-        my $extra = !$mod->{confirmed} ? phrase('text.version_not_confirmed')
-            : $mod->{stops_working} ? phrase('text.does_not_work_on_mac_unless_you')
-            : $mod->{enabled} ? '' : phrase('text.disabled');
+        my $extra = !$mod->{confirmed} ? phrase('shared.version_not_confirmed')
+            : $mod->{stops_working} ? phrase('updates_menu_items.does_not_work_on_mac_unless_you')
+            : $mod->{enabled} ? '' : phrase('updates_menu_items.disabled');
         push @mod_items, {
             id => $mod->{id},
             text => "$mark $mod->{label}: $mod->{current} -> $mod->{available}$extra",
@@ -6956,21 +6956,21 @@ sub updates_menu_items {
             my $url = $mod->{link};
             push @mod_items, {
                 id => "link $mod->{id}",
-                text => phrase('text.more_data_url', url => $url),
+                text => phrase('updates_menu_items.more_data_url', url => $url),
                 run => sub { ask_to_open_link($state, $url) },
             };
         }
         push @mod_items, {
             id => "one $mod->{id}",
-            text => phrase('text.update_only_label', label => $mod->{label}),
+            text => phrase('updates_menu_items.update_only_label', label => $mod->{label}),
             run => sub { ask_to_update_one_mod($state, $mod) },
         };
     }
-    push @mod_items, { id => 'mods_none', text => phrase('text.no_mod_updates_in_the_saved_list') }
+    push @mod_items, { id => 'mods_none', text => phrase('updates_menu_items.no_mod_updates_in_the_saved_list') }
         unless grep { $_->{id} =~ /\Amod:/ } @mod_items;
     push @mod_items, {
         id => 'update_all',
-        text => phrase('text.update_all_selected_mods'),
+        text => phrase('updates_menu_items.update_all_selected_mods'),
         run => sub { ask_to_update_selected_mods($state) },
     };
     $section->(phrase('screen.mods'), \@mod_items);
@@ -6999,11 +6999,11 @@ sub ask_to_update_h2macmods {
             my ($plan) = @_;
             return {
                 title => phrase('title.update_h2macmods'),
-                action => phrase('text.update'),
+                action => phrase('shared.update'),
                 text => [
-                    phrase('text.current_version_from_version_new_version_to', from_version => $plan->{from_version}, to_version => $plan->{to_version}),
-                    phrase('text.the_app_checks_the_download_runs_a'),
-                    phrase('text.cancel_is_selected_first_the_app_never'),
+                    phrase('ask_to_update_h2macmods.current_version_from_version_new_version_to', from_version => $plan->{from_version}, to_version => $plan->{to_version}),
+                    phrase('ask_to_update_h2macmods.the_app_checks_the_download_runs_a'),
+                    phrase('ask_to_update_h2macmods.cancel_is_selected_first_the_app_never'),
                 ],
             };
         },
@@ -7018,7 +7018,7 @@ sub ask_to_update_h2macmods {
                     $folder = new_download_folder($state->{data_root});
                     $package = "$folder/h2macmods";
                     fetch_file($plan->{release}{url}, $package,
-                        what => phrase('text.the_h2macmods_update'),
+                        what => phrase('ask_to_update_h2macmods.the_h2macmods_update'),
                         max => $plan->{release}{size},
                         seconds => 120);
                 }
@@ -7037,10 +7037,10 @@ sub ask_to_update_h2macmods {
                 return;
             };
             eval { remove_download_folder($state->{data_root}, $folder) } if $folder;
-            $state->{message} = phrase('text.updated_h2macmods_to_to_version_open_the', to_version => $plan->{to_version});
+            $state->{message} = phrase('ask_to_update_h2macmods.updated_h2macmods_to_to_version_open_the', to_version => $plan->{to_version});
             request_quit($state);
         },
-        canceled => phrase('text.canceled_the_app_did_not_update_h2macmods'),
+        canceled => phrase('ask_to_update_h2macmods.canceled_the_app_did_not_update_h2macmods'),
     );
 }
 
@@ -7066,11 +7066,11 @@ sub restore_app_items {
         return { id => 'error', text => clean($@) };
     }
     return (
-        { id => 'from', text => phrase('text.restore_version_from_version', from_version => $plan->{from_version}) },
-        { id => 'skip', text => phrase('text.then_stop_offering_to_skip_until_you', to_skip => $plan->{to_skip}) },
-        { id => 'keep_header', text => phrase('text.will_keep') },
+        { id => 'from', text => phrase('restore_app_items.restore_version_from_version', from_version => $plan->{from_version}) },
+        { id => 'skip', text => phrase('restore_app_items.then_stop_offering_to_skip_until_you', to_skip => $plan->{to_skip}) },
+        { id => 'keep_header', text => phrase('shared.will_keep') },
         (map { { id => "keep $_", text => "  $_" } } @{ $plan->{keep} }),
-        { id => 'confirm', text => phrase('text.restore_the_previous_version'),
+        { id => 'confirm', text => phrase('restore_app_items.restore_the_previous_version'),
             run => sub { confirm_restore_h2macmods($state, $opts) } },
     );
 }
@@ -7088,12 +7088,12 @@ sub confirm_restore_h2macmods {
             my ($plan) = @_;
             return {
                 title => phrase('title.restore_the_previous_h2macmods_version'),
-                action => phrase('text.restore'),
+                action => phrase('confirm_restore_h2macmods.restore'),
                 text => [
-                    phrase('text.the_app_will_replace_the_current_file', from_version => $plan->{from_version}),
-                    phrase('text.it_will_stop_offering_version_to_skip', to_skip => $plan->{to_skip}),
-                    phrase('text.mods_settings_saves_and_h2macos_stay_as'),
-                    phrase('text.cancel_is_selected_first'),
+                    phrase('confirm_restore_h2macmods.the_app_will_replace_the_current_file', from_version => $plan->{from_version}),
+                    phrase('confirm_restore_h2macmods.it_will_stop_offering_version_to_skip', to_skip => $plan->{to_skip}),
+                    phrase('confirm_restore_h2macmods.mods_settings_saves_and_h2macos_stay_as'),
+                    phrase('shared.cancel_is_selected_first'),
                 ],
             };
         },
@@ -7104,10 +7104,10 @@ sub confirm_restore_h2macmods {
                 return;
             };
             $state->{message}
-                = phrase('text.restored_h2macmods_from_version_open_the_app', from_version => $plan->{from_version});
+                = phrase('confirm_restore_h2macmods.restored_h2macmods_from_version_open_the_app', from_version => $plan->{from_version});
             request_quit($state);
         },
-        canceled => phrase('text.canceled_the_app_did_not_restore_the'),
+        canceled => phrase('confirm_restore_h2macmods.canceled_the_app_did_not_restore_the'),
     );
 }
 
@@ -7140,23 +7140,23 @@ sub remove_app_items {
         return { id => 'error', text => clean($@) };
     }
     my @items = (
-        { id => 'warn', text => phrase('text.if_you_also_want_to_remove_h2macos') },
-        { id => 'records', text => phrase('text.value_also_remove_mod_records', value => scalar(($opts->{remove_records} ? '[x]' : '[ ]'))),
+        { id => 'warn', text => phrase('remove_app_items.if_you_also_want_to_remove_h2macos') },
+        { id => 'records', text => phrase('remove_app_items.value_also_remove_mod_records', value => scalar(($opts->{remove_records} ? '[x]' : '[ ]'))),
             run => sub { $opts->{remove_records} = !$opts->{remove_records} } },
-        { id => 'path', text => phrase('text.value_remove_the_unchanged_path_line_from', value => scalar(($opts->{remove_path_line} ? '[x]' : '[ ]'))),
+        { id => 'path', text => phrase('remove_app_items.value_remove_the_unchanged_path_line_from', value => scalar(($opts->{remove_path_line} ? '[x]' : '[ ]'))),
             run => sub { $opts->{remove_path_line} = !$opts->{remove_path_line} } },
     );
     if ($plan->{others_in_bin} && $opts->{remove_path_line}) {
         push @items, {
             id => 'force_path',
-            text => phrase('text.value_remove_the_path_line_even_though', value => scalar(($opts->{force_path_line} ? '[x]' : '[ ]'))),
+            text => phrase('remove_app_items.value_remove_the_path_line_even_though', value => scalar(($opts->{force_path_line} ? '[x]' : '[ ]'))),
             run => sub { $opts->{force_path_line} = !$opts->{force_path_line} },
         };
     }
-    push @items, { id => 'remove_header', text => phrase('text.will_remove') };
+    push @items, { id => 'remove_header', text => phrase('remove_app_items.will_remove') };
     push @items, { id => "rm $_->{text}", text => "  $_->{text}" } for @{ $plan->{remove} };
-    push @items, { id => 'rm none', text => phrase('text.nothing_yet') } unless @{ $plan->{remove} };
-    push @items, { id => 'keep_header', text => phrase('text.will_keep') };
+    push @items, { id => 'rm none', text => phrase('remove_app_items.nothing_yet') } unless @{ $plan->{remove} };
+    push @items, { id => 'keep_header', text => phrase('shared.will_keep') };
     push @items, { id => "keep $_", text => "  $_" } for @{ $plan->{keep} };
     push @items, {
         id => 'confirm',
@@ -7178,13 +7178,13 @@ sub confirm_remove_h2macmods {
             my ($plan) = @_;
             return {
                 title => phrase('title.remove_h2macmods'),
-                action => phrase('text.remove'),
+                action => phrase('shared.remove'),
                 text => [
-                    phrase('text.the_app_will_remove'),
+                    phrase('confirm_remove_h2macmods.the_app_will_remove'),
                     (map { "- $_->{text}" } @{ $plan->{remove} }),
-                    phrase('text.the_app_will_keep'),
+                    phrase('confirm_remove_h2macmods.the_app_will_keep'),
                     (map { "- $_" } @{ $plan->{keep} }),
-                    phrase('text.never_deletes_saves_cancel_is_selected_first'),
+                    phrase('confirm_remove_h2macmods.never_deletes_saves_cancel_is_selected_first'),
                 ],
             };
         },
@@ -7194,10 +7194,10 @@ sub confirm_remove_h2macmods {
                 $state->{message} = clean($@);
                 return;
             };
-            $state->{message} = phrase('text.h2macmods_was_removed_from_this_mac_the');
+            $state->{message} = phrase('confirm_remove_h2macmods.h2macmods_was_removed_from_this_mac_the');
             request_quit($state);
         },
-        canceled => phrase('text.canceled_the_app_did_not_remove_h2macmods'),
+        canceled => phrase('confirm_remove_h2macmods.canceled_the_app_did_not_remove_h2macmods'),
     );
 }
 
@@ -7209,18 +7209,18 @@ sub ask_to_update_one_mod {
             my ($plan) = @_;
             return {
                 title => phrase('title.update_label', label => $mod->{label}),
-                action => phrase('text.update'),
+                action => phrase('shared.update'),
                 text => [
-                    phrase('text.current_version_current_new_version_to', current => $mod->{current}, to => $plan->{to}),
-                    phrase('text.mod_download_and_install_from_updates_is'),
-                    phrase('text.cancel_is_selected_first_a_game_start'),
+                    phrase('ask_to_update_one_mod.current_version_current_new_version_to', current => $mod->{current}, to => $plan->{to}),
+                    phrase('shared.mod_download_and_install_from_updates_is'),
+                    phrase('ask_to_update_one_mod.cancel_is_selected_first_a_game_start'),
                 ],
             };
         },
         run => sub {
-            $state->{message} = phrase('text.mod_updates_from_this_screen_are_not');
+            $state->{message} = phrase('shared.mod_updates_from_this_screen_are_not');
         },
-        canceled => phrase('text.canceled_the_app_did_not_update_the'),
+        canceled => phrase('shared.canceled_the_app_did_not_update_the'),
     );
 }
 
@@ -7237,20 +7237,20 @@ sub ask_to_update_selected_mods {
             my ($plan) = @_;
             return {
                 title => phrase('title.update_the_selected_mods'),
-                action => phrase('text.update'),
+                action => phrase('shared.update'),
                 text => [
-                    phrase('text.update_all_applies_only_to_mods_you'),
-                    phrase('text.it_skips_unconfirmed_versions_and_mods_that'),
-                    phrase('text.mods_list', list => join(', ', map { display_name($_) } @{ $plan->{mods} })),
-                    phrase('text.mod_download_and_install_from_updates_is'),
-                    phrase('text.a_game_start_never_installs_an_update'),
+                    phrase('ask_to_update_selected_mods.update_all_applies_only_to_mods_you'),
+                    phrase('ask_to_update_selected_mods.it_skips_unconfirmed_versions_and_mods_that'),
+                    phrase('ask_to_update_selected_mods.mods_list', list => join(', ', map { display_name($_) } @{ $plan->{mods} })),
+                    phrase('shared.mod_download_and_install_from_updates_is'),
+                    phrase('ask_to_update_selected_mods.a_game_start_never_installs_an_update'),
                 ],
             };
         },
         run => sub {
-            $state->{message} = phrase('text.mod_updates_from_this_screen_are_not');
+            $state->{message} = phrase('shared.mod_updates_from_this_screen_are_not');
         },
-        canceled => phrase('text.canceled_the_app_did_not_update_any'),
+        canceled => phrase('ask_to_update_selected_mods.canceled_the_app_did_not_update_any'),
     );
 }
 
@@ -7366,7 +7366,7 @@ sub collect_problems {
         push @items, {
             id => 'h2macos',
             kind => 'h2macos',
-            text => phrase('text.h2macos_h2macos', h2macos => scalar(describe_h2macos($state))),
+            text => phrase('shared.h2macos_h2macos', h2macos => scalar(describe_h2macos($state))),
             effect => 'Modded play can fail until h2macos is installed or repaired.',
             next => 'Open Setup to examine the libraries, then install or repair h2macos.',
             safety => 1,
@@ -7444,7 +7444,7 @@ sub build_troubleshooting_data {
         $h2 = 'local build' if $opts{local_h2macos} || ($libs->{active}{local} // 0);
     }
     elsif (($libs->{state} || '') eq 'not_installed') {
-        $h2 = phrase('text.not_installed');
+        $h2 = phrase('shared.not_installed');
     }
     elsif ($libs->{state}) {
         $h2 = $libs->{state};
@@ -7562,7 +7562,7 @@ sub troubleshooting_preview_lines {
     }
     push @lines, 'Mods:';
     for my $mod (@{ $data->{mods} || [] }) {
-        my $conf = $mod->{confirmed} ? '' : phrase('text.version_not_confirmed');
+        my $conf = $mod->{confirmed} ? '' : phrase('shared.version_not_confirmed');
         push @lines, "  $mod->{name} $mod->{version}$conf [$mod->{state}]";
     }
     push @lines, 'Mods: none' unless @{ $data->{mods} || [] };
@@ -7797,7 +7797,7 @@ sub compare_troubleshooting_data {
         my $l = $local_mods{$name};
         my $r = $remote_mods{$name};
         my $other = $r ? _mod_summary($r) : 'not listed';
-        my $here = $l ? _mod_summary($l) : phrase('text.not_installed');
+        my $here = $l ? _mod_summary($l) : phrase('shared.not_installed');
         my $status = !_known($other) || !_known($here) ? 'unknown'
             : $other eq $here ? 'same' : 'different';
         if ($status eq 'same') {
@@ -7826,7 +7826,7 @@ sub compare_troubleshooting_data {
 sub _known {
     my ($value) = @_;
     return defined $value && length $value && $value ne 'unknown' && $value ne 'not listed'
-        && $value ne phrase('text.not_installed');
+        && $value ne phrase('shared.not_installed');
 }
 
 sub _compare_values {
@@ -8199,8 +8199,8 @@ sub make_save_backup {
         my $record = {
             kind => 'save-backup', format => $SAVE_BACKUP_FORMAT, complete => $complete ? JSON::PP::true() : JSON::PP::false(),
             created => time, source => $source, files => $saved || {},
-            note => phrase('text.matching_files_do_not_prove_that_a'),
-            warning => phrase('text.do_not_post_save_backups_in_public'),
+            note => phrase('shared.matching_files_do_not_prove_that_a'),
+            warning => phrase('shared.do_not_post_save_backups_in_public'),
             mods_note => 'The listed mods might not have been used with these saves.',
             (map { $_ => $meta->{$_} } grep { exists $meta->{$_} } qw(h2macos game mods last_start)),
             ($error ? (error => clean($error)) : ()),
@@ -9043,13 +9043,28 @@ sub parse_phrases {
     return $stop->('The English language text is empty.') if !defined $bytes || !length $bytes;
     return $stop->('The English language text is too large.') if length $bytes > 1_000_000;
     my $data = eval { JSON::PP->new->utf8->decode($bytes) };
-    return $stop->('The English language text is damaged.') if !$data || ref $data ne 'HASH';
-    for my $value (values %$data) {
-        my $ok = !ref $value || (ref $value eq 'HASH' && !ref $value->{one} && !ref $value->{other}
-            && defined $value->{one} && defined $value->{other});
-        return $stop->('The English language text is damaged.') if !$ok;
+    my %flat;
+    return $stop->('The English language text is damaged.') if !$data || ref $data ne 'HASH' || !flatten_phrases($data, '', \%flat) || !%flat;
+    return \%flat;
+}
+
+# The file has groups inside groups. The app names a text by its path, with dots between the group names.
+# A text is a string. A count text is a group that has only the strings "one" and "other".
+# This puts every text in %$flat under its path. It returns 0 for a name or a value that is not correct.
+sub flatten_phrases {
+    my ($node, $path, $flat) = @_;
+    for my $name (keys %$node) {
+        return 0 if $name !~ /\A[a-z0-9_]+\z/;
+        my $value = $node->{$name};
+        my $key = length $path ? "$path.$name" : $name;
+        if (!defined $value || JSON::PP::is_bool($value)) { return 0 }
+        elsif (!ref $value) { $flat->{$key} = $value }
+        elsif (ref $value ne 'HASH') { return 0 }
+        elsif (join(',', sort keys %$value) eq 'one,other' && !ref $value->{one} && !ref $value->{other}
+            && defined $value->{one} && defined $value->{other}) { $flat->{$key} = $value }
+        else { return 0 if !flatten_phrases($value, $key, $flat) }
     }
-    return $data;
+    return 1;
 }
 
 sub read_phrase_file {
@@ -9346,12 +9361,12 @@ sub enter_game_location {
 sub describe_game {
     my ($state) = @_;
     my ($game, $found) = @$state{qw(game found)};
-    return phrase('text.the_app_is_looking_for_it') if $state->{finding};
-    return phrase('text.version_version_steam_build_build_value', version => $game->{version}, build => $game->{build}, value => scalar((game_busy($game) || phrase('text.steam_is_ready')))) if $game;
-    return phrase('text.not_examined') if !$found;
-    return phrase('text.there_is_more_than_one_copy_open') if @{ $found->{games} } > 1;
-    return phrase('text.the_app_found_a_copy_but_could') if @{ $found->{games} };
-    return phrase('text.not_found_open_setup_to_enter_its');
+    return phrase('describe_game.the_app_is_looking_for_it') if $state->{finding};
+    return phrase('describe_game.version_version_steam_build_build_value', version => $game->{version}, build => $game->{build}, value => scalar((game_busy($game) || phrase('shared.steam_is_ready')))) if $game;
+    return phrase('shared.not_examined') if !$found;
+    return phrase('describe_game.there_is_more_than_one_copy_open') if @{ $found->{games} } > 1;
+    return phrase('describe_game.the_app_found_a_copy_but_could') if @{ $found->{games} };
+    return phrase('describe_game.not_found_open_setup_to_enter_its');
 }
 
 # Short Setup line for the combined file and library scan.
@@ -9362,32 +9377,32 @@ sub describe_game_scan {
     my $last = eval { last_game_check($state->{data_root}) };
     if ($libs && $check && ($check->{status} || '') eq 'intact'
         && ($libs->{state} || '') =~ /^(?:installed|not_installed)$/) {
-        return phrase('text.ok_scan_the_game_files_h2macos', h2macos => scalar(describe_h2macos($state)));
+        return phrase('describe_game_scan.ok_scan_the_game_files_h2macos', h2macos => scalar(describe_h2macos($state)));
     }
     if ($libs || $check || ($last && $last->{time})) {
-        my @parts = (phrase('text.scan_the_game_files_again'));
-        push @parts, phrase('text.h2macos_h2macos', h2macos => describe_h2macos($state)) if $libs;
+        my @parts = (phrase('describe_game_scan.scan_the_game_files_again'));
+        push @parts, phrase('shared.h2macos_h2macos', h2macos => describe_h2macos($state)) if $libs;
         if ($check && $check->{checked}) {
-            push @parts, phrase('text.last_file_check_time', time => POSIX::strftime('%Y-%m-%d %H:%M UTC', gmtime($check->{checked})));
+            push @parts, phrase('describe_game_scan.last_file_check_time', time => POSIX::strftime('%Y-%m-%d %H:%M UTC', gmtime($check->{checked})));
         }
         elsif ($last && $last->{time}) {
-            push @parts, phrase('text.last_file_check_time', time => POSIX::strftime('%Y-%m-%d %H:%M UTC', gmtime($last->{time})));
+            push @parts, phrase('describe_game_scan.last_file_check_time', time => POSIX::strftime('%Y-%m-%d %H:%M UTC', gmtime($last->{time})));
         }
         return join('. ', @parts);
     }
-    return phrase('text.scan_the_game_files');
+    return phrase('shared.scan_the_game_files');
 }
 
 # Asks before reading the game files. Cancel is selected first. On confirm, starts the scan.
 sub ask_to_scan_game {
     my ($state) = @_;
     my $game = $state->{game} or do {
-        $state->{message} = phrase('text.find_hades_ii_before_the_app_scans');
+        $state->{message} = phrase('shared.find_hades_ii_before_the_app_scans');
         return;
     };
     ask($state,
         plan => sub {
-            my $now = $state->{game} or die phrase('text.find_hades_ii_before_the_app_scans') . "\n";
+            my $now = $state->{game} or die phrase('shared.find_hades_ii_before_the_app_scans') . "\n";
             return {
                 app => $now->{app},
                 depot => $now->{depot},
@@ -9398,16 +9413,16 @@ sub ask_to_scan_game {
             my ($plan) = @_;
             return {
                 title  => phrase('title.scan_the_game_files'),
-                action => phrase('text.scan'),
+                action => phrase('ask_to_scan_game.scan'),
                 text   => [
                     display_name($plan->{app}),
-                    phrase('text.the_app_will_read_the_files_in'),
-                    phrase('text.it_will_not_change_any_file'),
+                    phrase('ask_to_scan_game.the_app_will_read_the_files_in'),
+                    phrase('ask_to_scan_game.it_will_not_change_any_file'),
                 ],
             };
         },
         run => sub { start_game_scan($state) },
-        canceled => phrase('text.canceled_the_app_did_not_scan_the'),
+        canceled => phrase('ask_to_scan_game.canceled_the_app_did_not_scan_the'),
     );
 }
 
@@ -9427,7 +9442,7 @@ sub offer_setup_scan {
 sub start_game_scan {
     my ($state, %options) = @_;
     my $game = $state->{game} or do {
-        $state->{message} = phrase('text.find_hades_ii_before_the_app_scans');
+        $state->{message} = phrase('shared.find_hades_ii_before_the_app_scans');
         return;
     };
     start_activity($state,
@@ -9500,41 +9515,41 @@ sub game_items {
     if ($game) {
         push @items, {
             id   => 'game',
-            text => phrase('text.ok_hades_ii_name', name => display_name($game->{app})),
+            text => phrase('shared.ok_hades_ii_name', name => display_name($game->{app})),
         };
         push @items, {
             id   => 'game_detail',
-            text => phrase('text.version_value_steam_build_build_value_2', value => scalar(($game->{version} || game_version($game))), build => $game->{build}, value_2 => scalar((game_busy($game) || phrase('text.steam_is_ready')))),
+            text => phrase('game_items.version_value_steam_build_build_value_2', value => scalar(($game->{version} || game_version($game))), build => $game->{build}, value_2 => scalar((game_busy($game) || phrase('shared.steam_is_ready')))),
         };
         push @items, {
             id   => 'find',
-            text => phrase('text.find_hades_ii_again'),
+            text => phrase('game_items.find_hades_ii_again'),
             run  => sub { find_game($state) },
         };
     }
     else {
         push @items, {
             id   => 'find',
-            text => phrase('text.find_hades_ii_game', game => scalar(describe_game($state))),
+            text => phrase('game_items.find_hades_ii_game', game => scalar(describe_game($state))),
             run  => sub { find_game($state) },
         };
     }
     for my $copy ($found ? grep { !$game || $_->{id} ne $game->{id} } @{ $found->{games} } : ()) {
         push @items, {
             id   => "copy $copy->{id}",
-            text => phrase('text.use_this_copy_name_version', name => display_name($copy->{app}), version => $copy->{version}),
+            text => phrase('game_items.use_this_copy_name_version', name => display_name($copy->{app}), version => $copy->{version}),
             run  => sub { choose_game($state, $copy) },
         };
     }
     if ($found) {
         my $number = 0;
-        push @items, { id => 'missing ' . ++$number, text => phrase('text.this_steam_library_is_not_available_name', name => display_name($_)) }
+        push @items, { id => 'missing ' . ++$number, text => phrase('game_items.this_steam_library_is_not_available_name', name => display_name($_)) }
             for @{ $found->{unavailable} };
-        push @items, { id => 'problem ' . ++$number, text => phrase('text.problem_value', value => $_) } for @{ $found->{problems} };
+        push @items, { id => 'problem ' . ++$number, text => phrase('game_items.problem_value', value => $_) } for @{ $found->{problems} };
     }
     push @items, {
         id   => 'location',
-        text => phrase('text.enter_the_location_of_hades_ii_or'),
+        text => phrase('shared.enter_the_location_of_hades_ii_or'),
         run  => sub { enter_game_location($state) },
     };
     if ($game) {
@@ -9547,8 +9562,8 @@ sub game_items {
     else {
         push @items, {
             id    => 'scan',
-            text  => phrase('text.scan_the_game_files'),
-            error => phrase('text.find_hades_ii_first'),
+            text  => phrase('shared.scan_the_game_files'),
+            error => phrase('shared.find_hades_ii_first'),
         };
     }
     return @items;
@@ -9696,17 +9711,17 @@ sub describe_list {
     my ($list, $info) = ($LISTS{$name}, $state->{info}{$name});
     my $what = ucfirst list_name($list);
     if (!$info->{checked}) {
-        return phrase('text.what_not_available_at_this_time', what => $what) if !$list->{url};
-        return phrase('text.what_status', what => $what, status => ($info->{working} ? phrase('text.the_app_is_checking') : phrase('text.not_available_to_try_again_push_r')));
+        return phrase('describe_list.what_not_available_at_this_time', what => $what) if !$list->{url};
+        return phrase('describe_list.what_status', what => $what, status => ($info->{working} ? phrase('describe_list.the_app_is_checking') : phrase('describe_list.not_available_to_try_again_push_r')));
     }
     my $age  = list_age($info, $now);
-    my @text = (phrase('text.what_last_good_check_time', what => $what, time => format_time($info->{checked})));
-    push @text, phrase('text.list_date_date', date => $info->{date}) if defined $info->{date};
-    push @text, phrase('text.list_number_number', number => $info->{number}) if defined $info->{number};
-    push @text, phrase('text.this_is_the_earlier_saved_copy_because') if ($info->{source} || '') eq 'previous';
-    push @text, phrase('text.the_app_cannot_tell_how_old_this') if !defined $age;
-    push @text, phrase('text.this_list_is_out_of_date_it') if defined $age && $age >= $list->{old};
-    push @text, phrase('text.the_last_check_failed_there_may_be') if $info->{failed};
+    my @text = (phrase('describe_list.what_last_good_check_time', what => $what, time => format_time($info->{checked})));
+    push @text, phrase('describe_list.list_date_date', date => $info->{date}) if defined $info->{date};
+    push @text, phrase('describe_list.list_number_number', number => $info->{number}) if defined $info->{number};
+    push @text, phrase('describe_list.this_is_the_earlier_saved_copy_because') if ($info->{source} || '') eq 'previous';
+    push @text, phrase('describe_list.the_app_cannot_tell_how_old_this') if !defined $age;
+    push @text, phrase('describe_list.this_list_is_out_of_date_it') if defined $age && $age >= $list->{old};
+    push @text, phrase('describe_list.the_last_check_failed_there_may_be') if $info->{failed};
     return join ' ', @text;
 }
 
@@ -9747,12 +9762,12 @@ sub ask_to_clear_lists {
     my ($state) = @_;
     ask($state,
         plan     => sub { [clearable_lists($state)] },
-        question => sub { return { title => phrase('title.clear_saved_lists'), action => phrase('text.clear'), text => [
-            phrase('text.the_app_needs_the_internet_to_get'),
-            phrase('text.this_does_not_change_your_mods_settings'),
+        question => sub { return { title => phrase('title.clear_saved_lists'), action => phrase('ask_to_clear_lists.clear'), text => [
+            phrase('ask_to_clear_lists.the_app_needs_the_internet_to_get'),
+            phrase('ask_to_clear_lists.this_does_not_change_your_mods_settings'),
         ] } },
-        run => sub { $state->{message} = eval { clear_lists($state); 1 } ? phrase('text.the_app_cleared_the_saved_lists') : clean($@) },
-        canceled => phrase('text.canceled_the_app_did_not_clear_the'),
+        run => sub { $state->{message} = eval { clear_lists($state); 1 } ? phrase('ask_to_clear_lists.the_app_cleared_the_saved_lists') : clean($@) },
+        canceled => phrase('ask_to_clear_lists.canceled_the_app_did_not_clear_the'),
     );
 }
 
@@ -9769,14 +9784,14 @@ sub ask_to_delete_copy {
             my ($copy) = @_;
             return {
                 title  => phrase('title.delete_this_saved_copy'),
-                action => phrase('text.delete'),
+                action => phrase('shared.delete'),
                 text   => [
-                    phrase('text.mod_mod', mod => $copy->{mod}),
-                    phrase('text.version_version', version => $copy->{version}),
-                    phrase('text.size_size', size => format_size($copy->{bytes})),
-                    phrase('text.location_path', path => $copy->{path}),
+                    phrase('shared.mod_mod', mod => $copy->{mod}),
+                    phrase('shared.version_version', version => $copy->{version}),
+                    phrase('shared.size_size', size => format_size($copy->{bytes})),
+                    phrase('shared.location_path', path => $copy->{path}),
                     '',
-                    phrase('text.the_app_never_deletes_saved_copies_automatically'),
+                    phrase('ask_to_delete_copy.the_app_never_deletes_saved_copies_automatically'),
                 ],
             };
         },
@@ -9795,10 +9810,10 @@ sub ask_to_delete_copy {
                     my ($again) = @_;
                     return {
                         title  => phrase('title.delete_it_permanently'),
-                        action => phrase('text.delete'),
+                        action => phrase('shared.delete'),
                         text   => [
-                            phrase('text.this_cannot_be_undone'),
-                            phrase('text.location_path', path => $again->{path}),
+                            phrase('ask_to_delete_copy.this_cannot_be_undone'),
+                            phrase('shared.location_path', path => $again->{path}),
                         ],
                     };
                 },
@@ -9806,17 +9821,17 @@ sub ask_to_delete_copy {
                     my ($again) = @_;
                     my $ok = eval { delete_mod_copy($state->{data_root}, $again->{path}); 1 };
                     if ($ok) {
-                        $state->{message} = phrase('text.the_app_deleted_the_saved_copy');
+                        $state->{message} = phrase('ask_to_delete_copy.the_app_deleted_the_saved_copy');
                         go_back($state) if screen($state)->{name} eq 'copy_details';
                     }
                     else {
                         $state->{message} = clean($@);
                     }
                 },
-                canceled => phrase('text.canceled_the_app_did_not_delete_the'),
+                canceled => phrase('ask_to_delete_copy.canceled_the_app_did_not_delete_the'),
             );
         },
-        canceled => phrase('text.canceled_the_app_did_not_delete_the'),
+        canceled => phrase('ask_to_delete_copy.canceled_the_app_did_not_delete_the'),
     );
 }
 
@@ -10024,9 +10039,9 @@ sub run_protected {
 
 sub describe_result {
     my ($result) = @_;
-    my @text = $result->{status} eq 'undone' ? (phrase('text.the_app_undid_the_change')) : ();
+    my @text = $result->{status} eq 'undone' ? (phrase('describe_result.the_app_undid_the_change')) : ();
     push @text, $result->{message} if length $result->{message};
-    push @text, phrase('text.the_app_kept_files_that_changed_or', list => join(', ', @{ $result->{kept} })) if @{ $result->{kept} };
+    push @text, phrase('describe_result.the_app_kept_files_that_changed_or', list => join(', ', @{ $result->{kept} })) if @{ $result->{kept} };
     return join ' ', @text;
 }
 
@@ -10202,11 +10217,11 @@ sub check_mod_files {
 sub describe_check {
     my ($state, $row) = @_;
     my $record = $state->{records}{ $row->{package}{full_name} };
-    return phrase('text.not_checked') unless $record && $record->{checked};
+    return phrase('shared.not_checked') unless $record && $record->{checked};
     my ($time, $changed) = @{ $record->{checked} }{qw(time changed)};
-    my $start = !$changed ? phrase('text.no_files_changed') : phrase('text.files_changed', count => $changed);
-    my $since = $record->{source} eq 'thunderstore' ? phrase('text.since_the_app_installed_this_mod') : phrase('text.since_the_app_found_this_mod');
-    return phrase('text.start_since_last_check_time_the_files', start => $start, since => $since, time => format_time($time), value => scalar(($changed ? phrase('text.mods_can_change_their_own_files_so') : '')));
+    my $start = !$changed ? phrase('describe_check.no_files_changed') : phrase('describe_check.files_changed', count => $changed);
+    my $since = $record->{source} eq 'thunderstore' ? phrase('describe_check.since_the_app_installed_this_mod') : phrase('describe_check.since_the_app_found_this_mod');
+    return phrase('describe_check.start_since_last_check_time_the_files', start => $start, since => $since, time => format_time($time), value => scalar(($changed ? phrase('describe_check.mods_can_change_their_own_files_so') : '')));
 }
 
 # Describes what the app knows about an installed or removed mod.
@@ -10215,25 +10230,25 @@ sub describe_mod {
     my $name   = $row->{package}{full_name};
     my $record = $state->{records}{$name};
     my $status = $row->{status} // '';
-    return phrase('text.removed_from_the_mod_folders') if $status eq 'removed';
-    return phrase('text.not_installed') if !$row->{installed};
+    return phrase('describe_mod.removed_from_the_mod_folders') if $status eq 'removed';
+    return phrase('shared.not_installed') if !$row->{installed};
     my $problem = status_problem($status);
-    return phrase('text.this_mod_needs_attention_problem', problem => $problem) if $problem;
-    my $text = phrase($status eq 'off' ? 'text.state_disabled' : 'text.state_enabled');
-    return phrase('text.text_not_tracked_yet', text => $text) if !$record || !$record->{files};
-    return $text . ($record->{chosen} ? phrase('text.your_choice') : phrase('text.because_a_different_mod_needs_it'));
+    return phrase('describe_mod.this_mod_needs_attention_problem', problem => $problem) if $problem;
+    my $text = phrase($status eq 'off' ? 'shared.state_disabled' : 'describe_mod.state_enabled');
+    return phrase('describe_mod.text_not_tracked_yet', text => $text) if !$record || !$record->{files};
+    return $text . ($record->{chosen} ? phrase('describe_mod.your_choice') : phrase('describe_mod.because_a_different_mod_needs_it'));
 }
 
 sub describe_version {
     my ($state, $row) = @_;
     my $record = $state->{records}{ $row->{package}{full_name} };
     my ($version, $confirmed) = record_version($record);
-    my $text = (length $version ? $version : 'not known') . ($confirmed ? '' : phrase('text.version_not_confirmed'));
+    my $text = (length $version ? $version : 'not known') . ($confirmed ? '' : phrase('shared.version_not_confirmed'));
     my $known  = $state->{info}{thunderstore}{checked};
     my $status = update_status($record, $row->{local} ? undef : $row->{version});
     my %notes  = (
-        update => phrase('text.an_update_is_available'), maybe => phrase('text.an_update_may_be_available'),
-        'not listed' => $known ? phrase('text.this_mod_is_not_on_thunderstore_so') : phrase('text.the_mod_list_is_not_available'),
+        update => phrase('describe_version.an_update_is_available'), maybe => phrase('describe_version.an_update_may_be_available'),
+        'not listed' => $known ? phrase('describe_version.this_mod_is_not_on_thunderstore_so') : phrase('describe_version.the_mod_list_is_not_available'),
     );
     return $text . ($notes{$status} || '');
 }
@@ -10314,57 +10329,57 @@ sub order_rows {
 sub first_run_items {
     my ($state, $change_items, $go) = @_;
     my ($game, $found) = @$state{qw(game found)};
-    my @items = (@$change_items, { id => 'game_status', text => phrase('text.game_game', game => scalar(describe_game($state))) });
+    my @items = (@$change_items, { id => 'game_status', text => phrase('first_run_items.game_game', game => scalar(describe_game($state))) });
     if ($game) {
-        push @items, { id => 'game', text => phrase('text.ok_hades_ii_name', name => display_name($game->{app})) };
+        push @items, { id => 'game', text => phrase('shared.ok_hades_ii_name', name => display_name($game->{app})) };
     }
     if (!$game) {
-        push @items, { id => 'why', text => phrase('text.the_app_needs_the_hades_ii_location') };
+        push @items, { id => 'why', text => phrase('first_run_items.the_app_needs_the_hades_ii_location') };
         push @items, {
-            id => 'find', text => phrase('text.find_hades_ii'),
+            id => 'find', text => phrase('first_run_items.find_hades_ii'),
             run => sub { find_game($state) },
         };
         for my $copy ($found ? @{ $found->{games} } : ()) {
             push @items, {
                 id => "copy $copy->{id}",
-                text => phrase('text.use_this_copy_name', name => display_name($copy->{app})),
+                text => phrase('first_run_items.use_this_copy_name', name => display_name($copy->{app})),
                 run => sub { choose_game($state, $copy) },
             };
         }
         push @items, {
             id => 'location',
-            text => phrase('text.enter_the_location_of_hades_ii_or'),
+            text => phrase('shared.enter_the_location_of_hades_ii_or'),
             run => sub { enter_game_location($state) },
         };
     }
     elsif (!$state->{libraries}) {
-        push @items, { id => 'why', text => phrase('text.the_app_must_read_the_game_files') };
+        push @items, { id => 'why', text => phrase('first_run_items.the_app_must_read_the_game_files') };
         push @items, {
-            id => 'scan', text => phrase('text.scan_the_game_files'),
+            id => 'scan', text => phrase('shared.scan_the_game_files'),
             run => sub { ask_to_scan_game($state) },
         };
     }
     else {
         my $actions = h2macos_setup_actions($state);
         if ($actions->{install}{ok}) {
-            push @items, { id => 'why', text => phrase('text.the_game_files_are_ready_the_next') };
+            push @items, { id => 'why', text => phrase('first_run_items.the_game_files_are_ready_the_next') };
             push @items, {
-                id => 'install', text => phrase('text.install_h2macos'),
+                id => 'install', text => phrase('shared.install_h2macos'),
                 run => sub { ask_to_install_h2macos($state) },
             };
         }
         elsif ($actions->{repair}{ok}) {
-            push @items, { id => 'why', text => phrase('text.h2macos_needs_a_repair_before_setup_can') };
+            push @items, { id => 'why', text => phrase('first_run_items.h2macos_needs_a_repair_before_setup_can') };
             push @items, {
-                id => 'repair', text => phrase('text.repair_h2macos'),
+                id => 'repair', text => phrase('shared.repair_h2macos'),
                 run => sub { ask_to_repair_h2macos($state) },
             };
         }
         else {
-            push @items, { id => 'why', text => phrase('text.the_next_step_is_to_install_h2macos') };
+            push @items, { id => 'why', text => phrase('first_run_items.the_next_step_is_to_install_h2macos') };
             push @items, {
-                id => 'install', text => phrase('text.install_h2macos'),
-                error => $actions->{install}{reason} || phrase('text.install_h2macos_is_not_available'),
+                id => 'install', text => phrase('shared.install_h2macos'),
+                error => $actions->{install}{reason} || phrase('first_run_items.install_h2macos_is_not_available'),
             };
         }
     }
@@ -10405,9 +10420,9 @@ sub menu_items {
 
     if ($name eq 'landing') {
         my @change_items = (
-            ($state->{change} ? { id => 'change', text => $state->{change}{text} . ($state->{changing} ? phrase('text.the_app_is_working') : '') } : ()),
+            ($state->{change} ? { id => 'change', text => $state->{change}{text} . ($state->{changing} ? phrase('menu_items.the_app_is_working') : '') } : ()),
             ($state->{change} && $state->{change}{kind} eq 'stuck'
-                ? { id => 'recover', text => phrase('text.try_to_undo_the_earlier_change_again'), run => sub { start_recovery($state, 1) } } : ()),
+                ? { id => 'recover', text => phrase('menu_items.try_to_undo_the_earlier_change_again'), run => sub { start_recovery($state, 1) } } : ()),
         );
         # Until setup is complete, Landing shows only the next setup step.
         if ($state->{first_start}) {
@@ -10417,19 +10432,19 @@ sub menu_items {
     }
     if ($name eq 'mods') {
         my $count = grep { $_->{installed} } @{ $state->{lists}{installed}{rows} };
-        my $mods = $state->{mods_error} ? phrase('text.the_app_cannot_check_them') : " ($count)";
+        my $mods = $state->{mods_error} ? phrase('menu_items.the_app_cannot_check_them') : " ($count)";
         return (
-            { id => 'installed', text => phrase('text.installed_mods_mods', mods => $mods), run => $go->('installed') },
+            { id => 'installed', text => phrase('menu_items.installed_mods_mods', mods => $mods), run => $go->('installed') },
             { id => 'browse', text => phrase('screen.browse'), run => $go->('browse') },
         );
     }
     if ($name eq 'help') {
         return (
-            $link->('discord', phrase('text.open_discord')),
-            $link->('wiki', phrase('text.open_the_wiki')),
-            $link->('repo', phrase('text.open_the_h2macmods_repository')),
-            { id => 'author', text => phrase('text.created_by_author', author => $AUTHOR) },
-            { id => 'version', text => phrase('text.h2macmods_app_version_value', app_version => $APP_VERSION, value => scalar((release_type($APP_VERSION) eq 'test' ? phrase('text.test_build') : ''))) },
+            $link->('discord', phrase('menu_items.open_discord')),
+            $link->('wiki', phrase('menu_items.open_the_wiki')),
+            $link->('repo', phrase('shared.open_the_h2macmods_repository')),
+            { id => 'author', text => phrase('menu_items.created_by_author', author => $AUTHOR) },
+            { id => 'version', text => phrase('menu_items.h2macmods_app_version_value', app_version => $APP_VERSION, value => scalar((release_type($APP_VERSION) eq 'test' ? phrase('menu_items.test_build') : ''))) },
         );
     }
     if ($name eq 'advanced') {
@@ -10437,10 +10452,10 @@ sub menu_items {
         return (
             { id => 'setup', text => phrase('screen.setup'), run => $go->('setup') },
             { id => 'troubleshooting', text => phrase('screen.troubleshooting'), run => $go->('troubleshooting') },
-            { id => 'backup', text => phrase('text.back_up_saves'), run => sub { ask_to_backup_saves($state) } },
-            { id => 'save_backups', text => phrase('text.open_save_backups'), run => $go->('save_backups') },
-            { id => 'activity', text => phrase('text.activity_working_in_progress', working => $working), run => $go->('activity') },
-            { id => 'refresh', text => phrase('text.check_for_new_lists'), run => sub { refresh_lists($state) } },
+            { id => 'backup', text => phrase('menu_items.back_up_saves'), run => sub { ask_to_backup_saves($state) } },
+            { id => 'save_backups', text => phrase('menu_items.open_save_backups'), run => $go->('save_backups') },
+            { id => 'activity', text => phrase('menu_items.activity_working_in_progress', working => $working), run => $go->('activity') },
+            { id => 'refresh', text => phrase('menu_items.check_for_new_lists'), run => sub { refresh_lists($state) } },
         );
     }
     if ($name eq 'updates') {
@@ -10459,17 +10474,17 @@ sub menu_items {
         return game_items($state),
             ($gf ? { id => 'game_files_warn', text => "$gf->{text} $gf->{effect}",
                 run => sub { go_to($state, 'steam_steps') } } : ()),
-            $h2->('install', phrase('text.install_h2macos'), sub { ask_to_install_h2macos($state) }),
-            $h2->('update', phrase('text.update_h2macos'), sub { ask_to_update_h2macos($state) }),
-            $h2->('repair', phrase('text.repair_h2macos'), sub { ask_to_repair_h2macos($state) }),
-            $h2->('remove', phrase('text.remove_h2macos'), sub { ask_to_remove_h2macos($state) }),
-            { id => 'steps', text => phrase('text.read_the_steps_for_the_steam_file'),
+            $h2->('install', phrase('shared.install_h2macos'), sub { ask_to_install_h2macos($state) }),
+            $h2->('update', phrase('shared.update_h2macos'), sub { ask_to_update_h2macos($state) }),
+            $h2->('repair', phrase('shared.repair_h2macos'), sub { ask_to_repair_h2macos($state) }),
+            $h2->('remove', phrase('shared.remove_h2macos'), sub { ask_to_remove_h2macos($state) }),
+            { id => 'steps', text => phrase('menu_items.read_the_steps_for_the_steam_file'),
                 run => sub { go_to($state, 'steam_steps') } },
             (eval { read_previous_app(install_path => h2macmods_install_path()); 1 }
-                ? { id => 'restore', text => phrase('text.restore_the_previous_h2macmods_version'),
+                ? { id => 'restore', text => phrase('menu_items.restore_the_previous_h2macmods_version'),
                     run => sub { ask_to_restore_h2macmods($state) } }
-                : { id => 'restore', text => phrase('text.restore_the_previous_h2macmods_version'),
-                    error => phrase('text.there_is_no_checked_previous_version_to') }),
+                : { id => 'restore', text => phrase('menu_items.restore_the_previous_h2macmods_version'),
+                    error => phrase('menu_items.there_is_no_checked_previous_version_to') }),
             { id => 'uninstall', text => phrase('screen.remove_app'),
                 run => sub { ask_to_remove_h2macmods($state) } };
     }
@@ -10478,19 +10493,19 @@ sub menu_items {
         return (
             (map { { id => 'step ' . ++$n, text => $_ } } steam_file_check_steps()),
             { id => 'appmgmt', text =>
-                phrase('text.if_macos_stops_a_library_change_open') },
+                phrase('menu_items.if_macos_stops_a_library_change_open') },
             { id => 'paste1', text =>
-                phrase('text.if_macos_shows_possible_malware_paste_blocked') },
+                phrase('menu_items.if_macos_shows_possible_malware_paste_blocked') },
             { id => 'paste2', text =>
-                phrase('text.if_macos_shows_malware_detected_paste_blocked') },
-            { id => 'done', text => phrase('text.steam_is_done_scan_the_game_files'), run => sub {
+                phrase('menu_items.if_macos_shows_malware_detected_paste_blocked') },
+            { id => 'done', text => phrase('menu_items.steam_is_done_scan_the_game_files'), run => sub {
                 $state->{after_steam_check} = 1;
                 go_back($state);
                 if ($state->{game}) {
                     start_game_scan($state);
                 }
                 else {
-                    $state->{message} = phrase('text.find_hades_ii_before_the_app_scans');
+                    $state->{message} = phrase('shared.find_hades_ii_before_the_app_scans');
                 }
             } },
         );
@@ -10502,61 +10517,61 @@ sub menu_items {
         my $count  = @{ $listed->{copies} };
         my $gf = game_file_problem($state);
         return (
-            { id => 'problems', text => phrase('text.see_problems_and_changes_that_are_not'),
+            { id => 'problems', text => phrase('menu_items.see_problems_and_changes_that_are_not'),
                 run => sub { go_to($state, 'problems') } },
             ($gf ? { id => 'game_files', text => $gf->{text}, run => sub { go_to($state, 'steam_steps') } } : ()),
-            { id => 'compare', text => phrase('text.compare_a_troubleshooting_line'),
+            { id => 'compare', text => phrase('menu_items.compare_a_troubleshooting_line'),
                 run => sub { open_compare_line_menu($state) } },
-            { id => 'copy', text => phrase('text.copy_a_troubleshooting_line'),
+            { id => 'copy', text => phrase('menu_items.copy_a_troubleshooting_line'),
                 run => sub { ask_to_copy_troubleshooting_line($state) } },
             { id => 'logs', text => phrase('screen.logs'), run => sub { open_logs_screen($state) } },
-            { id => 'backup', text => phrase('text.back_up_saves'), run => sub { ask_to_backup_saves($state) } },
-            { id => 'save_backups', text => phrase('text.open_save_backups'), run => $go->('save_backups') },
-            { id => 'steps', text => phrase('text.read_the_steps_for_the_steam_file'),
+            { id => 'backup', text => phrase('menu_items.back_up_saves'), run => sub { ask_to_backup_saves($state) } },
+            { id => 'save_backups', text => phrase('menu_items.open_save_backups'), run => $go->('save_backups') },
+            { id => 'steps', text => phrase('menu_items.read_the_steps_for_the_steam_file'),
                 run => sub { go_to($state, 'steam_steps') } },
-            { id => 'copies', text => phrase('text.saved_mod_copies_count_size', count => $count, size => format_size($bytes)),
+            { id => 'copies', text => phrase('menu_items.saved_mod_copies_count_size', count => $count, size => format_size($bytes)),
                 run => sub { go_to($state, 'copies') } },
-            { id => 'clear', text => phrase('text.clear_saved_lists_size_in_use', size => format_size(saved_lists_size($state))),
+            { id => 'clear', text => phrase('menu_items.clear_saved_lists_size_in_use', size => format_size(saved_lists_size($state))),
                 run => sub { ask_to_clear_lists($state) } },
-            $link->('discord', phrase('text.get_help_on_discord')));
+            $link->('discord', phrase('menu_items.get_help_on_discord')));
     }
     if ($name eq 'save_backups') {
         my ($backups, $damaged) = eval { list_save_backups($state->{data_root}) };
         if (!$backups) {
-            return { id => 'error', text => phrase('text.the_app_cannot_read_the_save_backups', error => clean($@)) };
+            return { id => 'error', text => phrase('menu_items.the_app_cannot_read_the_save_backups', error => clean($@)) };
         }
         my @items = (
-            { id => 'make', text => phrase('text.back_up_saves'), run => sub { ask_to_backup_saves($state) } },
-            { id => 'warning', text => phrase('text.do_not_post_save_backups_in_public_2') },
+            { id => 'make', text => phrase('menu_items.back_up_saves'), run => sub { ask_to_backup_saves($state) } },
+            { id => 'warning', text => phrase('menu_items.do_not_post_save_backups_in_public_2') },
         );
-        push @items, { id => "damaged $_->{path}", text => phrase('text.damaged_backup_name', name => display_name($_->{path})) }
+        push @items, { id => "damaged $_->{path}", text => phrase('menu_items.damaged_backup_name', name => display_name($_->{path})) }
             for @{ $damaged || [] };
         for my $backup (@$backups) {
-            my $when = $backup->{created} ? format_time($backup->{created}) : phrase('text.unknown_date');
+            my $when = $backup->{created} ? format_time($backup->{created}) : phrase('shared.unknown_date');
             push @items, {
                 id   => "backup $backup->{path}",
-                text => phrase('text.label_backup_when_size_name', label => $backup->{label}, when => $when, size => format_size($backup->{bytes}), name => display_name($backup->{path})),
+                text => phrase('menu_items.label_backup_when_size_name', label => $backup->{label}, when => $when, size => format_size($backup->{bytes}), name => display_name($backup->{path})),
                 run  => sub { go_to($state, 'save_backup', backup => $backup->{path}) },
             };
         }
-        push @items, { id => 'none', text => phrase('text.there_are_no_save_backups_yet') } unless @$backups || @{ $damaged || [] };
+        push @items, { id => 'none', text => phrase('menu_items.there_are_no_save_backups_yet') } unless @$backups || @{ $damaged || [] };
         return @items;
     }
     if ($name eq 'save_backup') {
         my $path = screen($state)->{backup};
         my $backup = eval { read_save_backup($path) };
         if (!$backup) {
-            return { id => 'missing', text => phrase('text.this_save_backup_is_not_available_error', error => clean($@)) };
+            return { id => 'missing', text => phrase('menu_items.this_save_backup_is_not_available_error', error => clean($@)) };
         }
         return (
-            { id => 'status', text => phrase('text.status_label', label => $backup->{label}) },
-            { id => 'when', text => phrase('text.created_value', value => scalar(($backup->{created} ? format_time($backup->{created}) : phrase('text.unknown')))) },
-            { id => 'size', text => phrase('text.size_size', size => format_size($backup->{bytes})) },
-            { id => 'location', text => phrase('text.location_name', name => display_name($backup->{path})) },
-            { id => 'open', text => phrase('text.open_this_folder'), run => sub {
-                $state->{message} = eval { open_path($backup->{path}); 1 } ? phrase('text.the_folder_is_open') : clean($@);
+            { id => 'status', text => phrase('menu_items.status_label', label => $backup->{label}) },
+            { id => 'when', text => phrase('shared.created_value', value => scalar(($backup->{created} ? format_time($backup->{created}) : phrase('shared.unknown')))) },
+            { id => 'size', text => phrase('shared.size_size', size => format_size($backup->{bytes})) },
+            { id => 'location', text => phrase('shared.location_name', name => display_name($backup->{path})) },
+            { id => 'open', text => phrase('menu_items.open_this_folder'), run => sub {
+                $state->{message} = eval { open_path($backup->{path}); 1 } ? phrase('shared.the_folder_is_open') : clean($@);
             } },
-            { id => 'delete', text => phrase('text.delete_this_save_backup'), run => sub {
+            { id => 'delete', text => phrase('menu_items.delete_this_save_backup'), run => sub {
                 ask_to_delete_save_backup($state, $backup->{path});
             } },
         );
@@ -10564,42 +10579,42 @@ sub menu_items {
     if ($name eq 'copies') {
         my $listed = eval { list_mod_copies($state->{data_root}) };
         if (!$listed) {
-            return { id => 'error', text => phrase('text.the_app_cannot_read_the_saved_copies', error => clean($@)) };
+            return { id => 'error', text => phrase('menu_items.the_app_cannot_read_the_saved_copies', error => clean($@)) };
         }
         my @items;
-        push @items, { id => "damaged $_->{path}", text => phrase('text.damaged_copy_name', name => display_name($_->{path})) }
+        push @items, { id => "damaged $_->{path}", text => phrase('menu_items.damaged_copy_name', name => display_name($_->{path})) }
             for @{ $listed->{damaged} };
         for my $copy (@{ $listed->{copies} }) {
-            my $when = $copy->{created} ? POSIX::strftime('%Y-%m-%d %H:%M UTC', gmtime($copy->{created})) : phrase('text.unknown_date');
+            my $when = $copy->{created} ? POSIX::strftime('%Y-%m-%d %H:%M UTC', gmtime($copy->{created})) : phrase('shared.unknown_date');
             push @items, {
                 id   => "copy $copy->{path}",
                 text => "$copy->{mod} $copy->{version} ($when, " . format_size($copy->{bytes}) . ')',
                 run  => sub { go_to($state, 'copy_details', copy => $copy->{path}) },
             };
         }
-        return { id => 'none', text => phrase('text.there_are_no_saved_mod_copies') } unless @items;
+        return { id => 'none', text => phrase('menu_items.there_are_no_saved_mod_copies') } unless @items;
         return @items;
     }
     if ($name eq 'copy_details') {
         my $path = screen($state)->{copy};
         my $copy = eval { read_mod_copy($path) };
         if (!$copy) {
-            return { id => 'missing', text => phrase('text.this_saved_copy_is_not_available_error', error => clean($@)) };
+            return { id => 'missing', text => phrase('menu_items.this_saved_copy_is_not_available_error', error => clean($@)) };
         }
         return (
-            { id => 'mod', text => phrase('text.mod_mod', mod => $copy->{mod}) },
-            { id => 'version', text => phrase('text.version_version', version => $copy->{version}) },
-            { id => 'size', text => phrase('text.size_size', size => format_size($copy->{bytes})) },
-            { id => 'location', text => phrase('text.location_path', path => $copy->{path}) },
-            { id => 'open', text => phrase('text.open_this_folder'), run => sub {
+            { id => 'mod', text => phrase('shared.mod_mod', mod => $copy->{mod}) },
+            { id => 'version', text => phrase('shared.version_version', version => $copy->{version}) },
+            { id => 'size', text => phrase('shared.size_size', size => format_size($copy->{bytes})) },
+            { id => 'location', text => phrase('shared.location_path', path => $copy->{path}) },
+            { id => 'open', text => phrase('menu_items.open_this_folder'), run => sub {
                 my $error = eval { open_path($copy->{path}); 1 } ? undef : clean($@);
-                $state->{message} = $error || phrase('text.the_folder_is_open');
+                $state->{message} = $error || phrase('shared.the_folder_is_open');
             } },
-            { id => 'delete', text => phrase('text.delete_this_saved_copy'), run => sub { ask_to_delete_copy($state, $copy->{path}) } },
+            { id => 'delete', text => phrase('menu_items.delete_this_saved_copy'), run => sub { ask_to_delete_copy($state, $copy->{path}) } },
         );
     }
     if ($name eq 'activity') {
-        return { id => 'none', text => phrase('text.there_are_no_tasks_from_this_session') } unless @{ $state->{activity} };
+        return { id => 'none', text => phrase('menu_items.there_are_no_tasks_from_this_session') } unless @{ $state->{activity} };
         return map { my $entry = $_; { id => "task $entry->{id}", text => format_activity($entry),
             ($entry->{status} =~ /^(?:working|waiting)$/ ? (run => sub { cancel_activity($state, $entry) }) : ()) } } @{ $state->{activity} };
     }
@@ -10641,45 +10656,45 @@ sub menu_items {
         my $list = $state->{lists}{$list_name} || $state->{lists}{browse};
         my $find = $list->{find} ||= default_find_state();
         my $apply = sub { update_lists($state) };
-        my $mark = sub { phrase($_[0] ? 'text.on' : 'text.off') };
+        my $mark = sub { phrase($_[0] ? 'shared.on' : 'shared.off') };
         my @status = (
-            [not_installed => phrase('text.not_installed_2')],
-            [enabled => phrase('text.enabled')],
-            [disabled => phrase('text.disabled_2')],
-            [update_available => phrase('text.update_available')],
+            [not_installed => phrase('menu_items.not_installed_2')],
+            [enabled => phrase('menu_items.enabled')],
+            [disabled => phrase('menu_items.disabled_2')],
+            [update_available => phrase('menu_items.update_available')],
         );
         my @mac = (
-            ['' => phrase('text.all_mac_statuses')],
+            ['' => phrase('menu_items.all_mac_statuses')],
             [works => 'Works'],
             [partly_works => 'Partly works'],
             [does_not_work => 'Does not work'],
             [not_tested => 'Not tested'],
         );
         my @items = (
-            { id => 'summary', text => phrase('text.active_find_results_value_value_2', find => scalar(describe_find($find)), value => scalar(@{ $list->{rows} }), value_2 => scalar(($list_name eq 'browse' ? phrase('text.value_hidden_by_nsfw_or_deprecated', value => scalar(($state->{hidden} || 0))) : ''))) },
-            { id => 'restore', text => phrase('text.restore_the_default_search_and_filters'), run => sub {
+            { id => 'summary', text => phrase('menu_items.active_find_results_value_value_2', find => scalar(describe_find($find)), value => scalar(@{ $list->{rows} }), value_2 => scalar(($list_name eq 'browse' ? phrase('menu_items.value_hidden_by_nsfw_or_deprecated', value => scalar(($state->{hidden} || 0))) : ''))) },
+            { id => 'restore', text => phrase('menu_items.restore_the_default_search_and_filters'), run => sub {
                 restore_find_defaults($list);
                 $apply->();
-                $state->{message} = phrase('text.the_app_restored_the_default_search_and');
+                $state->{message} = phrase('menu_items.the_app_restored_the_default_search_and');
             } },
-            { id => 'search', text => phrase('text.search_value', value => scalar((length normalize_search($find->{search}) ? $find->{search} : phrase('text.none_in_parentheses')))),
+            { id => 'search', text => phrase('menu_items.search_value', value => scalar((length normalize_search($find->{search}) ? $find->{search} : phrase('menu_items.none_in_parentheses')))),
                 run => sub {
                     go_back($state);
                     start_list_search($state);
                 } },
-            { id => 'show deprecated', text => phrase('text.show_deprecated_mods_mark', mark => scalar($mark->($find->{show_deprecated}))), run => sub {
+            { id => 'show deprecated', text => phrase('menu_items.show_deprecated_mods_mark', mark => scalar($mark->($find->{show_deprecated}))), run => sub {
                 $find->{show_deprecated} = !$find->{show_deprecated}; $apply->();
             } },
-            { id => 'show nsfw', text => phrase('text.show_nsfw_mods_mark', mark => scalar($mark->($find->{show_nsfw}))), run => sub {
+            { id => 'show nsfw', text => phrase('menu_items.show_nsfw_mods_mark', mark => scalar($mark->($find->{show_nsfw}))), run => sub {
                 $find->{show_nsfw} = !$find->{show_nsfw}; $apply->();
             } },
-            { id => 'needs review', text => phrase('text.needs_review_only_mark', mark => scalar($mark->($find->{needs_review_only}))), run => sub {
+            { id => 'needs review', text => phrase('menu_items.needs_review_only_mark', mark => scalar($mark->($find->{needs_review_only}))), run => sub {
                 $find->{needs_review_only} = !$find->{needs_review_only}; $apply->();
             } },
         );
         for my $pair (@status) {
             my ($key, $label) = @$pair;
-            push @items, { id => "status $key", text => phrase('text.status_label_mark', label => $label, mark => scalar($mark->($find->{status}{$key}))), run => sub {
+            push @items, { id => "status $key", text => phrase('menu_items.status_label_mark', label => $label, mark => scalar($mark->($find->{status}{$key}))), run => sub {
                 if ($find->{status}{$key}) { delete $find->{status}{$key} }
                 else { $find->{status}{$key} = 1 }
                 $apply->();
@@ -10688,18 +10703,18 @@ sub menu_items {
         for my $pair (@mac) {
             my ($key, $label) = @$pair;
             my $on = ($find->{mac} || '') eq $key;
-            push @items, { id => 'mac ' . ($key || 'all'), text => phrase('text.mac_label_value', label => $label, value => scalar(($on ? phrase('text.selected') : ''))), run => sub {
+            push @items, { id => 'mac ' . ($key || 'all'), text => phrase('menu_items.mac_label_value', label => $label, value => scalar(($on ? phrase('menu_items.selected') : ''))), run => sub {
                 $find->{mac} = $key;
                 $apply->();
             } };
         }
         for my $cat (all_list_categories($state)) {
-            push @items, { id => "include $cat", text => phrase('text.include_category_cat_mark', cat => $cat, mark => scalar($mark->($find->{categories}{$cat}))), run => sub {
+            push @items, { id => "include $cat", text => phrase('menu_items.include_category_cat_mark', cat => $cat, mark => scalar($mark->($find->{categories}{$cat}))), run => sub {
                 if ($find->{categories}{$cat}) { delete $find->{categories}{$cat} }
                 else { $find->{categories}{$cat} = 1 }
                 $apply->();
             } };
-            push @items, { id => "hide $cat", text => phrase('text.hide_category_cat_mark', cat => $cat, mark => scalar($mark->($find->{hide_categories}{$cat}))), run => sub {
+            push @items, { id => "hide $cat", text => phrase('menu_items.hide_category_cat_mark', cat => $cat, mark => scalar($mark->($find->{hide_categories}{$cat}))), run => sub {
                 if ($find->{hide_categories}{$cat}) { delete $find->{hide_categories}{$cat} }
                 else { $find->{hide_categories}{$cat} = 1 }
                 $apply->();
@@ -10753,8 +10768,8 @@ sub detail_categories_text {
 sub detail_labels_text {
     my ($package) = @_;
     my @labels;
-    push @labels, phrase('text.find_deprecated') if $package && $package->{is_deprecated};
-    push @labels, phrase('text.find_nsfw') if $package && $package->{has_nsfw_content};
+    push @labels, phrase('shared.find_deprecated') if $package && $package->{is_deprecated};
+    push @labels, phrase('shared.find_nsfw') if $package && $package->{has_nsfw_content};
     return @labels ? join(', ', @labels) : 'none';
 }
 
@@ -10763,21 +10778,21 @@ sub detail_version_items {
     my ($row) = @_;
     my $package = $row->{package} || {};
     my @versions = ref $package->{versions} eq 'ARRAY' ? @{ $package->{versions} } : ();
-    return { id => 'versions_none', text => phrase('text.versions_unknown') } unless @versions;
+    return { id => 'versions_none', text => phrase('detail_version_items.versions_unknown') } unless @versions;
     my @items;
     my $n = 0;
     for my $ver (@versions) {
         $n++;
         last if $n > 20;
-        my $number = detail_label($ver->{version_number} || phrase('text.unknown'));
-        my $date = detail_label($ver->{date_created} || $ver->{date_updated} || phrase('text.unknown'));
+        my $number = detail_label($ver->{version_number} || phrase('shared.unknown'));
+        my $date = detail_label($ver->{date_created} || $ver->{date_updated} || phrase('shared.unknown'));
         my $size = defined $ver->{file_size} && $ver->{file_size} =~ /\A[0-9]+\z/
-            ? format_size($ver->{file_size}) : phrase('text.unknown_size');
-        my $downloads = defined $ver->{downloads} ? format_number($ver->{downloads}) : phrase('text.unknown');
-        my $tag = $n == 1 ? phrase('text.latest') : '';
-        push @items, { id => "version $number", text => phrase('text.version_number_tag_date_size_downloads_downloads', number => $number, tag => $tag, date => $date, size => $size, downloads => $downloads) };
+            ? format_size($ver->{file_size}) : phrase('detail_version_items.unknown_size');
+        my $downloads = defined $ver->{downloads} ? format_number($ver->{downloads}) : phrase('shared.unknown');
+        my $tag = $n == 1 ? phrase('detail_version_items.latest') : '';
+        push @items, { id => "version $number", text => phrase('detail_version_items.version_number_tag_date_size_downloads_downloads', number => $number, tag => $tag, date => $date, size => $size, downloads => $downloads) };
     }
-    push @items, { id => 'versions_more', text => phrase('text.more_versions_are_not_shown_here') } if @versions > 20;
+    push @items, { id => 'versions_more', text => phrase('detail_version_items.more_versions_are_not_shown_here') } if @versions > 20;
     return @items;
 }
 
@@ -10788,8 +10803,8 @@ sub detail_compatibility_items {
     my $info = $state->{info}{compatibility} || {};
     my $list = $info->{data};
     return (
-        { id => 'compat', text => phrase('text.mac_compatibility_unknown_the_compatibility_list_is') },
-        { id => 'compat_note', text => phrase('text.if_this_mod_was_not_downloaded_with') },
+        { id => 'compat', text => phrase('detail_compatibility_items.mac_compatibility_unknown_the_compatibility_list_is') },
+        { id => 'compat_note', text => phrase('detail_compatibility_items.if_this_mod_was_not_downloaded_with') },
     ) unless $list && length($row->{version} || '');
     my $compat = eval {
         compatibility_status(
@@ -10799,16 +10814,16 @@ sub detail_compatibility_items {
         );
     };
     if (!$compat) {
-        return { id => 'compat', text => phrase('text.mac_compatibility_unknown_error', error => clean($@ || phrase('text.the_app_could_not_read_the_result'))) };
+        return { id => 'compat', text => phrase('detail_compatibility_items.mac_compatibility_unknown_error', error => clean($@ || phrase('detail_compatibility_items.the_app_could_not_read_the_result'))) };
     }
     my @items = (
-        { id => 'compat', text => phrase('text.mac_compatibility_label_value', label => detail_label($compat->{status}), value => scalar(($compat->{needs_review} ? phrase('text.needs_review') : ''))) },
+        { id => 'compat', text => phrase('detail_compatibility_items.mac_compatibility_label_value', label => detail_label($compat->{status}), value => scalar(($compat->{needs_review} ? phrase('detail_compatibility_items.needs_review') : ''))) },
     );
-    push @items, { id => 'compat_reason', text => phrase('text.reason_label', label => detail_label($compat->{reason})) }
+    push @items, { id => 'compat_reason', text => phrase('detail_compatibility_items.reason_label', label => detail_label($compat->{reason})) }
         if length($compat->{reason} || '');
     push @items, { id => 'compat_list', text => describe_list($state, 'compatibility', time) };
     push @items, { id => 'compat_files', text =>
-        phrase('text.if_this_mod_was_not_downloaded_with') };
+        phrase('detail_compatibility_items.if_this_mod_was_not_downloaded_with') };
     return @items;
 }
 
@@ -10818,8 +10833,8 @@ sub detail_needs_items {
     my $package = $row->{package} || {};
     my $latest = ref $package->{versions} eq 'ARRAY' ? $package->{versions}[0] : undef;
     my @deps = $latest && ref $latest->{dependencies} eq 'ARRAY' ? @{ $latest->{dependencies} } : ();
-    return { id => 'needs_none', text => phrase('text.mods_this_version_needs_none_listed') } unless @deps;
-    my @items = { id => 'needs_header', text => phrase('text.mods_the_latest_version_needs') };
+    return { id => 'needs_none', text => phrase('detail_needs_items.mods_this_version_needs_none_listed') } unless @deps;
+    my @items = { id => 'needs_header', text => phrase('detail_needs_items.mods_the_latest_version_needs') };
     for my $dep (@deps) {
         next unless is_text($dep);
         my $name = clean($dep);
@@ -10828,19 +10843,19 @@ sub detail_needs_items {
             my $ok = ($libs->{state} || '') eq 'installed';
             push @items, {
                 id   => "need $name",
-                text => phrase($ok ? 'text.name_provided_by_h2macos_installed' : 'text.name_provided_by_h2macos_repair', name => $name),
+                text => phrase($ok ? 'detail_needs_items.name_provided_by_h2macos_installed' : 'detail_needs_items.name_provided_by_h2macos_repair', name => $name),
                 ($ok ? () : (run => sub { go_to($state, 'setup') })),
             };
             next;
         }
         my $status = $state->{mods}{$name};
-        my $label = !$status ? phrase('text.state_missing')
-            : status_problem($status) ? phrase('text.needs_attention')
-            : $status eq 'off' ? phrase('text.state_disabled')
-            : phrase('text.state_installed');
+        my $label = !$status ? phrase('detail_needs_items.state_missing')
+            : status_problem($status) ? phrase('detail_needs_items.needs_attention')
+            : $status eq 'off' ? phrase('shared.state_disabled')
+            : phrase('detail_needs_items.state_installed');
         push @items, {
             id   => "need $name",
-            text => phrase('text.name_state', name => $name, state => $label),
+            text => phrase('detail_needs_items.name_state', name => $name, state => $label),
             run  => sub { go_to($state, 'details', mod => $name) },
         };
     }
@@ -10944,24 +10959,24 @@ sub document_items {
     my ($state) = @_;
     my $screen = screen($state);
     my $kind = $screen->{kind} || 'readme';
-    my $label = phrase($kind eq 'changelog' ? 'text.changelog' : 'text.readme');
+    my $label = phrase($kind eq 'changelog' ? 'shared.changelog' : 'shared.readme');
     my @items = (
-        { id => 'about', text => phrase('text.mod_mod_label_from_value_value_2', mod => $screen->{mod}, label => $label, value => scalar(($screen->{source} eq 'thunderstore' ? phrase('text.thunderstore') : phrase('text.this_mac'))), value_2 => scalar((length($screen->{version} || '') ? phrase('text.version_version_2', version => $screen->{version}) : ''))) },
+        { id => 'about', text => phrase('document_items.mod_mod_label_from_value_value_2', mod => $screen->{mod}, label => $label, value => scalar(($screen->{source} eq 'thunderstore' ? phrase('document_items.thunderstore') : phrase('document_items.this_mac'))), value_2 => scalar((length($screen->{version} || '') ? phrase('document_items.version_version_2', version => $screen->{version}) : ''))) },
     );
     push @items, { id => 'note', text => $screen->{note} } if length($screen->{note} || '');
     push @items, { id => 'error', text => $screen->{error} } if length($screen->{error} || '');
     if (length($screen->{text} || '')) {
-        push @items, { id => 'truncated', text => phrase('text.this_text_is_too_large_the_app') }
+        push @items, { id => 'truncated', text => phrase('document_items.this_text_is_too_large_the_app') }
             if $screen->{truncated};
         my $n = 0;
         for my $line (split /\n/, $screen->{text}, -1) {
             push @items, { id => 'line ' . ++$n, text => length $line ? $line : ' ' };
             last if $n >= 2000;
         }
-        push @items, { id => 'more', text => phrase('text.more_lines_are_not_shown_here') } if $n >= 2000;
+        push @items, { id => 'more', text => phrase('document_items.more_lines_are_not_shown_here') } if $n >= 2000;
     }
     elsif (!length($screen->{error} || '')) {
-        push @items, { id => 'empty', text => phrase('text.this_label_is_empty', label => $label) };
+        push @items, { id => 'empty', text => phrase('document_items.this_label_is_empty', label => $label) };
     }
     return @items;
 }
@@ -10971,19 +10986,19 @@ sub show_local_mod_document {
     my $mod = $row->{package}{full_name};
     my $folder = mod_folder_for($state, $mod, $row->{off});
     my $path = find_mod_document($folder, $kind);
-    my $label = phrase($kind eq 'changelog' ? 'text.changelog' : 'text.readme');
+    my $label = phrase($kind eq 'changelog' ? 'shared.changelog' : 'shared.readme');
     unless ($path) {
         open_mod_document($state, mod => $mod, kind => $kind, source => 'local',
             version => (record_version($state->{records}{$mod}))[0],
-            error => phrase('text.there_is_no_label_file_in_the', label => $label),
-            note => phrase('text.installed_files_can_be_different_from_the'));
+            error => phrase('show_local_mod_document.there_is_no_label_file_in_the', label => $label),
+            note => phrase('show_local_mod_document.installed_files_can_be_different_from_the'));
         return;
     }
     my ($raw, $truncated) = eval { read_mod_document_file($path) };
     if ($@) {
         open_mod_document($state, mod => $mod, kind => $kind, source => 'local',
             error => clean($@),
-            note => phrase('text.installed_files_can_be_different_from_the'));
+            note => phrase('show_local_mod_document.installed_files_can_be_different_from_the'));
         return;
     }
     my $text = format_mod_document($raw);
@@ -10992,7 +11007,7 @@ sub show_local_mod_document {
         text => $text, version => $version, truncated => $truncated, path => $path);
     open_mod_document($state, mod => $mod, kind => $kind, source => 'local', version => $version,
         text => $text, truncated => $truncated,
-        note => phrase('text.this_text_is_from_the_installed_files'));
+        note => phrase('show_local_mod_document.this_text_is_from_the_installed_files'));
 }
 
 # Thunderstore experimental package JSON. Tests can set H2_DOC_URL_TEMPLATE.
@@ -11027,7 +11042,7 @@ sub start_thunderstore_document {
     die 'The app does not know the Thunderstore name for this mod.' . "\n"
         unless is_text($owner) && is_text($name);
     my $version = $row->{version} || 'unknown';
-    my $label = phrase($kind eq 'changelog' ? 'text.changelog' : 'text.readme');
+    my $label = phrase($kind eq 'changelog' ? 'shared.changelog' : 'shared.readme');
     my $run = sub {
         my $cached = cached_mod_document($state, $mod, $kind, 'thunderstore');
         if ($cached) {
@@ -11088,7 +11103,7 @@ sub start_thunderstore_document {
                 text => [
                     english('Thunderstore will see that you asked for the {label} of {mod} version {version}.', label => $label, mod => $mod, version => $version),
                     'The app does not save this text after it closes.',
-                    phrase('text.cancel_is_selected_first'),
+                    phrase('shared.cancel_is_selected_first'),
                 ],
             };
         },
@@ -11108,20 +11123,20 @@ sub detail_action_items {
         # Hell2Modding and separate apps: no install as a mod. Deprecated not installed can still show Install with warning later.
     }
     if (is_hell2modding($mod)) {
-        push @items, { id => 'install', text => phrase('text.install_this_mod'),
+        push @items, { id => 'install', text => phrase('detail_action_items.install_this_mod'),
             error => 'Hell2Modding is provided by h2macos. It is not installed as a mod.' };
         return @items;
     }
 
     my $problem = status_problem($row->{status});
     if ($problem) {
-        push @items, { id => 'problem', text => phrase('text.this_mod_needs_attention_problem_2', problem => $problem) };
-        push @items, { id => 'toggle', text => phrase('text.enable_or_disable_this_mod'), error => $problem };
+        push @items, { id => 'problem', text => phrase('detail_action_items.this_mod_needs_attention_problem_2', problem => $problem) };
+        push @items, { id => 'toggle', text => phrase('detail_action_items.enable_or_disable_this_mod'), error => $problem };
     }
     elsif ($row->{installed}) {
         push @items, {
             id   => 'toggle',
-            text => $row->{off} ? phrase('text.enable_this_mod') : phrase('text.disable_this_mod'),
+            text => $row->{off} ? phrase('detail_action_items.enable_this_mod') : phrase('detail_action_items.disable_this_mod'),
             run  => sub { ask_to_toggle($state, $mod, $row->{off} ? 'enable' : 'disable') },
         };
         push @items, {
@@ -11131,69 +11146,69 @@ sub detail_action_items {
         };
         push @items, {
             id => 'remove',
-            text => phrase('text.remove_this_mod'),
+            text => phrase('detail_action_items.remove_this_mod'),
             run => sub { ask_to_remove_mod($state, $mod) },
         };
     }
     else {
         if ($row->{package} && $row->{package}{is_deprecated}) {
-            push @items, { id => 'install', text => phrase('text.install_this_mod'),
-                error => phrase('text.this_mod_is_deprecated_installation_is_not') };
+            push @items, { id => 'install', text => phrase('detail_action_items.install_this_mod'),
+                error => phrase('detail_action_items.this_mod_is_deprecated_installation_is_not') };
         }
         elsif ($row->{local}) {
-            push @items, { id => 'install', text => phrase('text.install_this_mod'),
+            push @items, { id => 'install', text => phrase('detail_action_items.install_this_mod'),
                 error => 'A mod that is not on Thunderstore cannot be installed.' };
         }
         else {
-            push @items, { id => 'install', text => phrase('text.install_this_mod'),
+            push @items, { id => 'install', text => phrase('detail_action_items.install_this_mod'),
                 run => sub { ask_to_install_mod($state, $mod) } };
         }
     }
 
     my $page = package_page_url($row->{package});
     push @items, $page ? {
-        id => 'page', text => phrase('text.open_the_thunderstore_page_page', page => $page),
+        id => 'page', text => phrase('detail_action_items.open_the_thunderstore_page_page', page => $page),
         run => sub { ask_to_open_link($state, $page) },
-    } : { id => 'page', text => phrase('text.open_the_thunderstore_page'), error => phrase('text.the_package_page_is_unknown') };
+    } : { id => 'page', text => phrase('detail_action_items.open_the_thunderstore_page'), error => phrase('detail_action_items.the_package_page_is_unknown') };
 
     my $site = package_website_url($row->{package});
     push @items, {
-        id => 'website', text => $site ? phrase('text.open_the_mod_website_site', site => $site) : phrase('text.open_the_mod_website'),
+        id => 'website', text => $site ? phrase('detail_action_items.open_the_mod_website_site', site => $site) : phrase('detail_action_items.open_the_mod_website'),
         ($site ? (run => sub { ask_to_open_link($state, $site) })
-            : (error => phrase('text.this_mod_has_no_safe_website_link'))),
+            : (error => phrase('detail_action_items.this_mod_has_no_safe_website_link'))),
     };
 
     if ($row->{installed} && !$problem) {
         my $folder = mod_folder_for($state, $mod, $row->{off});
         push @items, $folder ? {
-            id => 'folder', text => phrase('text.open_the_mod_folder_folder', folder => $folder), run => sub {
-                $state->{message} = eval { open_path($folder); 1 } ? phrase('text.the_folder_is_open') : clean($@);
+            id => 'folder', text => phrase('detail_action_items.open_the_mod_folder_folder', folder => $folder), run => sub {
+                $state->{message} = eval { open_path($folder); 1 } ? phrase('shared.the_folder_is_open') : clean($@);
             }
-        } : { id => 'folder', text => phrase('text.open_the_mod_folder'), error => phrase('text.the_mod_folder_is_not_clear') };
+        } : { id => 'folder', text => phrase('detail_action_items.open_the_mod_folder'), error => phrase('detail_action_items.the_mod_folder_is_not_clear') };
     }
-    push @items, { id => 'copies', text => phrase('text.open_saved_copies_of_this_mod'),
+    push @items, { id => 'copies', text => phrase('detail_action_items.open_saved_copies_of_this_mod'),
         run => sub { go_to($state, 'copies') } };
 
     if ($row->{installed}) {
         push @items, {
-            id => 'readme local', text => phrase('text.open_the_installed_readme'),
+            id => 'readme local', text => phrase('detail_action_items.open_the_installed_readme'),
             run => sub { show_local_mod_document($state, $row, 'readme') },
         };
         push @items, {
-            id => 'changelog local', text => phrase('text.open_the_installed_changelog'),
+            id => 'changelog local', text => phrase('detail_action_items.open_the_installed_changelog'),
             run => sub { show_local_mod_document($state, $row, 'changelog') },
         };
     }
     unless ($row->{local}) {
         push @items, {
-            id => 'readme thunderstore', text => phrase('text.load_readme_from_thunderstore'),
+            id => 'readme thunderstore', text => phrase('detail_action_items.load_readme_from_thunderstore'),
             run => sub {
                 eval { start_thunderstore_document($state, $row, 'readme'); 1 }
                     or $state->{message} = clean($@);
             },
         };
         push @items, {
-            id => 'changelog thunderstore', text => phrase('text.load_changelog_from_thunderstore'),
+            id => 'changelog thunderstore', text => phrase('detail_action_items.load_changelog_from_thunderstore'),
             run => sub {
                 eval { start_thunderstore_document($state, $row, 'changelog'); 1 }
                     or $state->{message} = clean($@);
@@ -11216,40 +11231,40 @@ sub mod_folder_for {
 sub detail_items {
     my ($state) = @_;
     my $mod = screen($state)->{mod};
-    my $row = current_row($state) or return { id => 'missing', text => phrase('text.there_is_no_data_for_mod_now', mod => $mod) };
+    my $row = current_row($state) or return { id => 'missing', text => phrase('detail_items.there_is_no_data_for_mod_now', mod => $mod) };
     my $package = $row->{package} || {};
-    my $unknown = sub { my ($label, $value) = @_; return length($value // '') ? $value : phrase('text.unknown') };
+    my $unknown = sub { my ($label, $value) = @_; return length($value // '') ? $value : phrase('shared.unknown') };
 
     my @basic = (
-        { id => 'name', text => phrase('text.name_label', label => detail_label($row->{name} || $unknown->('name'))) },
-        { id => 'author', text => phrase('text.author_label', label => detail_label($row->{author} || phrase('text.unknown'))) },
-        { id => 'description', text => phrase('text.description_label', label => detail_label(length($row->{description} // '') ? $row->{description} : phrase('text.unknown'))) },
+        { id => 'name', text => phrase('detail_items.name_label', label => detail_label($row->{name} || $unknown->('name'))) },
+        { id => 'author', text => phrase('detail_items.author_label', label => detail_label($row->{author} || phrase('shared.unknown'))) },
+        { id => 'description', text => phrase('detail_items.description_label', label => detail_label(length($row->{description} // '') ? $row->{description} : phrase('shared.unknown'))) },
     );
     unless ($row->{local}) {
         push @basic, (
-            { id => 'categories', text => phrase('text.categories_categories_text', categories_text => scalar(detail_categories_text($package))) },
-            { id => 'labels', text => phrase('text.labels_labels_text', labels_text => scalar(detail_labels_text($package))) },
-            { id => 'downloads', text => phrase('text.downloads_all_versions_number', number => format_number($row->{downloads} || 0)) },
-            { id => 'rating', text => phrase('text.rating_value', value => scalar(($row->{rating} || 0))) },
-            { id => 'updated', text => phrase('text.last_updated_label', label => detail_label($row->{updated} || phrase('text.unknown'))) },
-            { id => 'latest', text => phrase('text.latest_version_label', label => detail_label($row->{version} || phrase('text.unknown'))) },
+            { id => 'categories', text => phrase('detail_items.categories_categories_text', categories_text => scalar(detail_categories_text($package))) },
+            { id => 'labels', text => phrase('detail_items.labels_labels_text', labels_text => scalar(detail_labels_text($package))) },
+            { id => 'downloads', text => phrase('detail_items.downloads_all_versions_number', number => format_number($row->{downloads} || 0)) },
+            { id => 'rating', text => phrase('detail_items.rating_value', value => scalar(($row->{rating} || 0))) },
+            { id => 'updated', text => phrase('detail_items.last_updated_label', label => detail_label($row->{updated} || phrase('shared.unknown'))) },
+            { id => 'latest', text => phrase('detail_items.latest_version_label', label => detail_label($row->{version} || phrase('shared.unknown'))) },
         );
     }
     else {
-        push @basic, { id => 'local', text => phrase('text.this_mod_is_not_on_the_saved') };
+        push @basic, { id => 'local', text => phrase('detail_items.this_mod_is_not_on_the_saved') };
     }
 
     my @on_mac = (
-        { id => 'status', text => phrase('text.on_this_mac_value', value => scalar(($state->{mods_error} || describe_mod($state, $row)))) },
+        { id => 'status', text => phrase('detail_items.on_this_mac_value', value => scalar(($state->{mods_error} || describe_mod($state, $row)))) },
     );
     if ($row->{installed}) {
         push @on_mac, (
-            { id => 'installed_version', text => phrase('text.installed_version_version', version => describe_version($state, $row)) },
-            { id => 'checked', text => phrase('text.mod_files_check', check => scalar(describe_check($state, $row))) },
-            { id => 'check', text => phrase('text.check_the_files_of_this_mod'), run => sub {
+            { id => 'installed_version', text => phrase('detail_items.installed_version_version', version => describe_version($state, $row)) },
+            { id => 'checked', text => phrase('detail_items.mod_files_check', check => scalar(describe_check($state, $row))) },
+            { id => 'check', text => phrase('detail_items.check_the_files_of_this_mod'), run => sub {
                 my $failed = sub { $state->{message} = clean($_[0]) };
                 check_mod_files($state, $mod, sub {
-                    $state->{message} = phrase('text.the_file_check_is_complete_open_the');
+                    $state->{message} = phrase('detail_items.the_file_check_is_complete_open_the');
                 }, $failed);
             } },
         );
@@ -11271,7 +11286,7 @@ sub menu_lines {
     my ($state, $width) = @_;
     my @lines;
     for my $item (menu_items($state)) {
-        my $text = $item->{text} . ($item->{error} ? phrase('text.not_available') : '');
+        my $text = $item->{text} . ($item->{error} ? phrase('menu_lines.not_available') : '');
         my @text = wrap(clean($text), $width > 4 ? $width - 2 : 2);
         push @lines, map { { item => $item, part => $_, text => $text[$_] } } 0 .. $#text;
     }
@@ -11367,8 +11382,8 @@ sub ask_to_quit {
         quits    => 1,
         previous => $previous,
         plan     => sub { 1 },
-        question => sub { return { title => phrase('title.close_h2macmods'), action => phrase('text.close'),
-            text => [phrase('text.this_stops_tasks_that_are_in_progress')] } },
+        question => sub { return { title => phrase('title.close_h2macmods'), action => phrase('ask_to_quit.close'),
+            text => [phrase('ask_to_quit.this_stops_tasks_that_are_in_progress')] } },
         run      => sub { request_quit($state) },
         canceled => '',
     );
@@ -11450,19 +11465,19 @@ sub toggle_selected {
 sub ask_to_install_h2macos {
     my ($state, %args) = @_;
     my $game = $state->{game} or do {
-        $state->{message} = phrase('text.find_hades_ii_before_you_install_h2macos');
+        $state->{message} = phrase('ask_to_install_h2macos.find_hades_ii_before_you_install_h2macos');
         return;
     };
     my $tested = ($state->{info}{tested} || {})->{data};
     if (!$args{package}) {
         my $release = eval { select_h2macos_release($tested, undef, $APP_VERSION) };
         if ($@ || !$release) {
-            $state->{message} = clean($@ || phrase('text.there_is_no_h2macos_release_to_install'));
+            $state->{message} = clean($@ || phrase('ask_to_install_h2macos.there_is_no_h2macos_release_to_install'));
             return;
         }
         my $saved = load_saved_h2macos_release($state->{data_root}, $release);
         if (!$saved) {
-            $state->{message} = phrase('text.download_a_checked_h2macos_release_first_automatic');
+            $state->{message} = phrase('shared.download_a_checked_h2macos_release_first_automatic');
             return;
         }
         $args{package} = h2macos_release_folder($state->{data_root}, $release->{version});
@@ -11489,23 +11504,23 @@ sub ask_to_install_h2macos {
             return {
                 title => phrase('title.install_h2macos'),
                 text  => [
-                    (map { (phrase('text.warning_value', value => $_), '') } @{ $plan->{warnings} }),
-                    phrase('text.close_hades_ii_and_wait_until_steam'),
+                    (map { (phrase('shared.warning_value', value => $_), '') } @{ $plan->{warnings} }),
+                    phrase('shared.close_hades_ii_and_wait_until_steam'),
                     '',
-                    phrase('text.install_h2macos_version', version => $plan->{release}{version}),
-                    phrase('text.active_library_name', name => display_name(game_file_path($game->{app}, $LIBRARY_REL))),
-                    phrase('text.renamed_original_name', name => display_name(game_file_path($game->{app}, $LIBRARY_ORIG_REL))),
+                    phrase('ask_to_install_h2macos.install_h2macos_version', version => $plan->{release}{version}),
+                    phrase('shared.active_library_name', name => display_name(game_file_path($game->{app}, $LIBRARY_REL))),
+                    phrase('shared.renamed_original_name', name => display_name(game_file_path($game->{app}, $LIBRARY_ORIG_REL))),
                     '',
-                    phrase('text.the_app_keeps_the_notices_and_the'),
-                    phrase('text.if_the_change_fails_the_app_puts'),
+                    phrase('ask_to_install_h2macos.the_app_keeps_the_notices_and_the'),
+                    phrase('ask_to_install_h2macos.if_the_change_fails_the_app_puts'),
                 ],
-                action => phrase('text.install'),
+                action => phrase('shared.install'),
             };
         },
         run => sub {
             my ($plan) = @_;
             start_change($state,
-                text => $plan->{text} || phrase('text.install_h2macos'),
+                text => $plan->{text} || phrase('shared.install_h2macos'),
                 plan => sub {
                     save_h2macos_release($state->{data_root}, $plan->{release}, $plan->{package});
                     my $next = plan_library_change(
@@ -11524,7 +11539,7 @@ sub ask_to_install_h2macos {
                         local_dylib_sha256 => local_dylib_sha256(),
                     );
                     update_setup_prompt($state);
-                    $state->{message} = phrase('text.installed_h2macos_version', version => $plan->{release}{version});
+                    $state->{message} = phrase('ask_to_install_h2macos.installed_h2macos_version', version => $plan->{release}{version});
                 },
             );
         },
@@ -11535,7 +11550,7 @@ sub ask_to_install_h2macos {
 sub ask_to_update_h2macos {
     my ($state, %args) = @_;
     my $game = $state->{game} or do {
-        $state->{message} = phrase('text.find_hades_ii_before_you_update_h2macos');
+        $state->{message} = phrase('ask_to_update_h2macos.find_hades_ii_before_you_update_h2macos');
         return;
     };
     my $tested = ($state->{info}{tested} || {})->{data};
@@ -11545,18 +11560,18 @@ sub ask_to_update_h2macos {
         local_dylib_sha256 => local_dylib_sha256(),
     );
     unless (($exam->{state} || '') eq 'installed') {
-        $state->{message} = clean($exam->{reason} || phrase('text.install_h2macos_before_you_update_it'));
+        $state->{message} = clean($exam->{reason} || phrase('shared.install_h2macos_before_you_update_it'));
         return;
     }
     if (!$args{package}) {
         my $release = eval { select_h2macos_release($tested, $exam->{h2macos_version}, $APP_VERSION) };
         if ($@ || !$release) {
-            $state->{message} = clean($@ || phrase('text.there_is_no_newer_h2macos_release'));
+            $state->{message} = clean($@ || phrase('ask_to_update_h2macos.there_is_no_newer_h2macos_release'));
             return;
         }
         my $saved = load_saved_h2macos_release($state->{data_root}, $release);
         if (!$saved) {
-            $state->{message} = phrase('text.download_a_checked_h2macos_release_first_automatic');
+            $state->{message} = phrase('shared.download_a_checked_h2macos_release_first_automatic');
             return;
         }
         $args{package} = h2macos_release_folder($state->{data_root}, $release->{version});
@@ -11585,20 +11600,20 @@ sub ask_to_update_h2macos {
             return {
                 title => phrase('title.update_h2macos'),
                 text  => [
-                    (map { (phrase('text.warning_value', value => $_), '') } @{ $plan->{warnings} }),
-                    phrase('text.close_hades_ii_and_wait_until_steam'),
+                    (map { (phrase('shared.warning_value', value => $_), '') } @{ $plan->{warnings} }),
+                    phrase('shared.close_hades_ii_and_wait_until_steam'),
                     '',
-                    phrase('text.update_h2macos_from_from_version_to_version', from_version => $plan->{from_version}, version => $plan->{release}{version}),
-                    phrase('text.the_renamed_original_library_stays_in_place'),
-                    phrase('text.active_library_name', name => display_name(game_file_path($game->{app}, $LIBRARY_REL))),
+                    phrase('ask_to_update_h2macos.update_h2macos_from_from_version_to_version', from_version => $plan->{from_version}, version => $plan->{release}{version}),
+                    phrase('ask_to_update_h2macos.the_renamed_original_library_stays_in_place'),
+                    phrase('shared.active_library_name', name => display_name(game_file_path($game->{app}, $LIBRARY_REL))),
                 ],
-                action => phrase('text.update'),
+                action => phrase('shared.update'),
             };
         },
         run => sub {
             my ($plan) = @_;
             start_change($state,
-                text => $plan->{text} || phrase('text.update_h2macos'),
+                text => $plan->{text} || phrase('shared.update_h2macos'),
                 plan => sub {
                     save_h2macos_release($state->{data_root}, $plan->{release}, $plan->{package});
                     my $next = plan_library_change(
@@ -11618,7 +11633,7 @@ sub ask_to_update_h2macos {
                         local_dylib_sha256 => local_dylib_sha256(),
                     );
                     update_setup_prompt($state);
-                    $state->{message} = phrase('text.updated_h2macos_to_version', version => $plan->{release}{version});
+                    $state->{message} = phrase('ask_to_update_h2macos.updated_h2macos_to_version', version => $plan->{release}{version});
                 },
             );
         },
@@ -11629,7 +11644,7 @@ sub ask_to_update_h2macos {
 sub ask_to_remove_h2macos {
     my ($state, %args) = @_;
     my $game = $state->{game} or do {
-        $state->{message} = phrase('text.find_hades_ii_before_you_remove_h2macos');
+        $state->{message} = phrase('ask_to_remove_h2macos.find_hades_ii_before_you_remove_h2macos');
         return;
     };
     my $tested = ($state->{info}{tested} || {})->{data};
@@ -11647,24 +11662,24 @@ sub ask_to_remove_h2macos {
             my ($plan) = @_;
             my $restored = ($plan->{text} || '') =~ /Steam restored/;
             return {
-                title => $restored ? phrase('text.remove_the_extra_renamed_original') : phrase('text.remove_h2macos_2'),
+                title => $restored ? phrase('ask_to_remove_h2macos.remove_the_extra_renamed_original') : phrase('ask_to_remove_h2macos.remove_h2macos_2'),
                 text  => [
-                    (map { (phrase('text.warning_value', value => $_), '') } @{ $plan->{warnings} }),
-                    phrase('text.close_hades_ii_and_wait_until_steam'),
+                    (map { (phrase('shared.warning_value', value => $_), '') } @{ $plan->{warnings} }),
+                    phrase('shared.close_hades_ii_and_wait_until_steam'),
                     '',
                     ($restored
-                        ? phrase('text.steam_already_restored_the_original_library_remove')
-                        : phrase('text.replace_the_known_h2macos_library_with_the')),
-                    phrase('text.active_library_name', name => display_name(game_file_path($game->{app}, $LIBRARY_REL))),
-                    phrase('text.renamed_original_name', name => display_name(game_file_path($game->{app}, $LIBRARY_ORIG_REL))),
+                        ? phrase('ask_to_remove_h2macos.steam_already_restored_the_original_library_remove')
+                        : phrase('ask_to_remove_h2macos.replace_the_known_h2macos_library_with_the')),
+                    phrase('shared.active_library_name', name => display_name(game_file_path($game->{app}, $LIBRARY_REL))),
+                    phrase('shared.renamed_original_name', name => display_name(game_file_path($game->{app}, $LIBRARY_ORIG_REL))),
                 ],
-                action => phrase('text.remove'),
+                action => phrase('shared.remove'),
             };
         },
         run => sub {
             my ($plan) = @_;
             start_change($state,
-                text => $plan->{text} || phrase('text.remove_h2macos'),
+                text => $plan->{text} || phrase('shared.remove_h2macos'),
                 plan => sub {
                     my $next = plan_library_change(
                         action => 'remove', game => $game, data_root => $state->{data_root},
@@ -11681,7 +11696,7 @@ sub ask_to_remove_h2macos {
                         local_dylib_sha256 => local_dylib_sha256(),
                     );
                     update_setup_prompt($state);
-                    $state->{message} = phrase('text.removed_h2macos');
+                    $state->{message} = phrase('ask_to_remove_h2macos.removed_h2macos');
                 },
             );
         },
@@ -11692,7 +11707,7 @@ sub ask_to_remove_h2macos {
 sub ask_to_repair_h2macos {
     my ($state, %args) = @_;
     my $game = $state->{game} or do {
-        $state->{message} = phrase('text.find_hades_ii_before_you_repair_h2macos');
+        $state->{message} = phrase('ask_to_repair_h2macos.find_hades_ii_before_you_repair_h2macos');
         return;
     };
     my $tested = ($state->{info}{tested} || {})->{data};
@@ -11704,7 +11719,7 @@ sub ask_to_repair_h2macos {
                 manifest => $game->{manifest}, tested => $tested,
                 local_dylib_sha256 => local_dylib_sha256(),
             );
-            die clean($exam->{reason} || phrase('text.h2macos_does_not_need_repair')) . "\n"
+            die clean($exam->{reason} || phrase('shared.h2macos_does_not_need_repair')) . "\n"
                 unless ($exam->{state} || '') eq 'needs_repair' && $exam->{can_change};
             my $new_dylib = $args{package}
                 ? check_h2macos_package($args{package}, $args{release} || select_h2macos_release(
@@ -11731,20 +11746,20 @@ sub ask_to_repair_h2macos {
             return {
                 title => phrase('title.repair_h2macos'),
                 text  => [
-                    (map { (phrase('text.warning_value', value => $_), '') } @{ $plan->{warnings} }),
-                    phrase('text.close_hades_ii_and_wait_until_steam'),
+                    (map { (phrase('shared.warning_value', value => $_), '') } @{ $plan->{warnings} }),
+                    phrase('shared.close_hades_ii_and_wait_until_steam'),
                     '',
-                    phrase('text.put_the_right_original_library_beside_the'),
-                    phrase('text.active_library_name', name => display_name(game_file_path($game->{app}, $LIBRARY_REL))),
-                    phrase('text.renamed_original_name', name => display_name(game_file_path($game->{app}, $LIBRARY_ORIG_REL))),
+                    phrase('ask_to_repair_h2macos.put_the_right_original_library_beside_the'),
+                    phrase('shared.active_library_name', name => display_name(game_file_path($game->{app}, $LIBRARY_REL))),
+                    phrase('shared.renamed_original_name', name => display_name(game_file_path($game->{app}, $LIBRARY_ORIG_REL))),
                 ],
-                action => phrase('text.repair'),
+                action => phrase('ask_to_repair_h2macos.repair'),
             };
         },
         run => sub {
             my ($plan) = @_;
             start_change($state,
-                text => $plan->{text} || phrase('text.repair_h2macos'),
+                text => $plan->{text} || phrase('shared.repair_h2macos'),
                 plan => sub {
                     my $next = plan_library_change(
                         action => 'repair', game => $game, data_root => $state->{data_root},
@@ -11762,7 +11777,7 @@ sub ask_to_repair_h2macos {
                         local_dylib_sha256 => local_dylib_sha256(),
                     );
                     update_setup_prompt($state);
-                    $state->{message} = phrase('text.repaired_h2macos');
+                    $state->{message} = phrase('ask_to_repair_h2macos.repaired_h2macos');
                 },
             );
         },
@@ -11778,7 +11793,7 @@ sub problems_menu_items {
     my $problems = collect_problems($state);
     my @items;
     if (!@$problems) {
-        push @items, { id => 'none', text => phrase('text.no_problems_need_attention_right_now') };
+        push @items, { id => 'none', text => phrase('problems_menu_items.no_problems_need_attention_right_now') };
     }
     for my $problem (@$problems) {
         push @items, {
@@ -11789,22 +11804,22 @@ sub problems_menu_items {
                 go_to($state, $problem->{go});
             } : undef,
         };
-        push @items, { id => "e $problem->{id}", text => phrase('text.effect_effect', effect => $problem->{effect}) };
-        push @items, { id => "n $problem->{id}", text => phrase('text.next_next', next => $problem->{next}) };
+        push @items, { id => "e $problem->{id}", text => phrase('problems_menu_items.effect_effect', effect => $problem->{effect}) };
+        push @items, { id => "n $problem->{id}", text => phrase('problems_menu_items.next_next', next => $problem->{next}) };
         if ($problem->{dismissable}) {
             push @items, {
                 id => "hide $problem->{id}",
-                text => phrase('text.hide_this_warning_for_this_session'),
+                text => phrase('problems_menu_items.hide_this_warning_for_this_session'),
                 run => sub {
                     $state->{dismissed_problems}{ $problem->{id} } = 1;
-                    $state->{message} = phrase('text.the_warning_is_hidden_for_this_session');
+                    $state->{message} = phrase('problems_menu_items.the_warning_is_hidden_for_this_session');
                 },
             };
         }
     }
     push @items, {
         id => 'discord',
-        text => phrase('text.get_help_on_discord_discord', discord => $LINKS{discord}),
+        text => phrase('problems_menu_items.get_help_on_discord_discord', discord => $LINKS{discord}),
         run => sub { ask_to_open_link($state, $LINKS{discord}) },
     };
     return @items;
@@ -11818,15 +11833,15 @@ sub open_compare_line_menu {
 sub compare_line_menu_items {
     my ($state) = @_;
     return (
-        { id => 'paste', text => phrase('text.paste_a_troubleshooting_line'), run => sub { ask_to_paste_troubleshooting_line($state) } },
-        { id => 'file', text => phrase('text.read_a_troubleshooting_line_from_a_file'), run => sub { ask_to_read_troubleshooting_line_file($state) } },
-        { id => 'note', text => phrase('text.the_app_does_not_install_mods_open') },
+        { id => 'paste', text => phrase('compare_line_menu_items.paste_a_troubleshooting_line'), run => sub { ask_to_paste_troubleshooting_line($state) } },
+        { id => 'file', text => phrase('compare_line_menu_items.read_a_troubleshooting_line_from_a_file'), run => sub { ask_to_read_troubleshooting_line_file($state) } },
+        { id => 'note', text => phrase('compare_line_menu_items.the_app_does_not_install_mods_open') },
     );
 }
 
 sub ask_to_paste_troubleshooting_line {
     my ($state) = @_;
-    $state->{message} = phrase('text.paste_the_troubleshooting_line_then_push_enter');
+    $state->{message} = phrase('ask_to_paste_troubleshooting_line.paste_the_troubleshooting_line_then_push_enter');
     open_field($state, '', sub { }, sub {
         my ($text) = @_;
         return if !length $text;
@@ -11841,7 +11856,7 @@ sub ask_to_paste_troubleshooting_line {
 
 sub ask_to_read_troubleshooting_line_file {
     my ($state) = @_;
-    $state->{message} = phrase('text.enter_the_path_of_a_troubleshooting_line');
+    $state->{message} = phrase('ask_to_read_troubleshooting_line_file.enter_the_path_of_a_troubleshooting_line');
     open_field($state, '', sub { }, sub {
         my ($path) = @_;
         return if !length $path;
@@ -11865,7 +11880,7 @@ sub show_line_comparison {
         show_matches => 0,
         local => $local,
     );
-    $state->{message} = phrase('text.comparison_only_the_app_did_not_change');
+    $state->{message} = phrase('show_line_comparison.comparison_only_the_app_did_not_change');
 }
 
 sub line_compare_items {
@@ -11875,7 +11890,7 @@ sub line_compare_items {
     my @items = map { { id => "c $_", text => $_ } } troubleshooting_compare_lines($report);
     push @items, {
         id => 'matches',
-        text => $screen->{show_matches} ? phrase('text.hide_matching_data') : phrase('text.show_matching_data'),
+        text => $screen->{show_matches} ? phrase('line_compare_items.hide_matching_data') : phrase('line_compare_items.show_matching_data'),
         run => sub {
             $screen->{show_matches} = !$screen->{show_matches};
             $screen->{report} = compare_troubleshooting_data(
@@ -11886,7 +11901,7 @@ sub line_compare_items {
     };
     push @items, {
         id => 'save',
-        text => phrase('text.save_this_troubleshooting_line_in_a_private'),
+        text => phrase('line_compare_items.save_this_troubleshooting_line_in_a_private'),
         run => sub { ask_to_save_imported_line($state) },
     };
     return @items;
@@ -11896,7 +11911,7 @@ sub ask_to_save_imported_line {
     my ($state) = @_;
     my $screen = screen($state);
     my $line = $screen->{decoded}{line} or do {
-        $state->{message} = phrase('text.there_is_no_troubleshooting_line_to_save');
+        $state->{message} = phrase('ask_to_save_imported_line.there_is_no_troubleshooting_line_to_save');
         return;
     };
     ask($state,
@@ -11904,10 +11919,10 @@ sub ask_to_save_imported_line {
         question => sub {
             return {
                 title => phrase('title.save_the_troubleshooting_line'),
-                action => phrase('text.save'),
+                action => phrase('ask_to_save_imported_line.save'),
                 text => [
-                    phrase('text.the_app_saves_the_full_line_in'),
-                    phrase('text.it_does_not_upload_the_line_or'),
+                    phrase('ask_to_save_imported_line.the_app_saves_the_full_line_in'),
+                    phrase('ask_to_save_imported_line.it_does_not_upload_the_line_or'),
                 ],
             };
         },
@@ -11918,9 +11933,9 @@ sub ask_to_save_imported_line {
                 return;
             }
             eval { system($COMMANDS{open}, '-R', $path); 1 };
-            $state->{message} = phrase('text.the_troubleshooting_line_is_saved_path_path', path => $path);
+            $state->{message} = phrase('ask_to_save_imported_line.the_troubleshooting_line_is_saved_path_path', path => $path);
         },
-        canceled => phrase('text.canceled_the_app_did_not_save_the'),
+        canceled => phrase('ask_to_save_imported_line.canceled_the_app_did_not_save_the'),
     );
 }
 
@@ -11938,8 +11953,8 @@ sub line_preview_items {
     push @items, {
         id => 'hide',
         text => ($screen->{hide_local_names}
-            ? phrase('text.include_names_of_mods_that_are_not')
-            : phrase('text.hide_names_of_mods_that_are_not')),
+            ? phrase('line_preview_items.include_names_of_mods_that_are_not')
+            : phrase('line_preview_items.hide_names_of_mods_that_are_not')),
         run => sub {
             $screen->{hide_local_names} = !$screen->{hide_local_names};
             $screen->{data} = build_troubleshooting_data($state, hide_local_names => $screen->{hide_local_names});
@@ -11947,7 +11962,7 @@ sub line_preview_items {
     };
     push @items, {
         id => 'copy',
-        text => phrase('text.copy_the_troubleshooting_line'),
+        text => phrase('line_preview_items.copy_the_troubleshooting_line'),
         run => sub { confirm_copy_troubleshooting_line($state, $screen->{data}) },
     };
     return @items;
@@ -11965,18 +11980,18 @@ sub confirm_copy_troubleshooting_line {
         question => sub {
             my ($plan) = @_;
             my @text = (
-                phrase('text.the_copied_text_is_readable_anyone_with'),
-                phrase('text.if_you_paste_it_in_a_public'),
-                phrase('text.copying_replaces_what_is_on_the_clipboard'),
-                phrase('text.the_line_uses_format_line_label_and', line_label => $LINE_LABEL, length => $plan->{length}),
+                phrase('confirm_copy_troubleshooting_line.the_copied_text_is_readable_anyone_with'),
+                phrase('confirm_copy_troubleshooting_line.if_you_paste_it_in_a_public'),
+                phrase('confirm_copy_troubleshooting_line.copying_replaces_what_is_on_the_clipboard'),
+                phrase('confirm_copy_troubleshooting_line.the_line_uses_format_line_label_and', line_label => $LINE_LABEL, length => $plan->{length}),
             );
             if ($plan->{length} > $LINE_DISCORD_MAX) {
-                push @text, phrase('text.this_line_is_too_long_for_one');
+                push @text, phrase('confirm_copy_troubleshooting_line.this_line_is_too_long_for_one');
             }
             else {
-                push @text, phrase('text.if_discord_changes_the_text_paste_it');
+                push @text, phrase('confirm_copy_troubleshooting_line.if_discord_changes_the_text_paste_it');
             }
-            return { title => phrase('title.copy_the_troubleshooting_line'), action => phrase('text.copy'), text => \@text };
+            return { title => phrase('title.copy_the_troubleshooting_line'), action => phrase('confirm_copy_troubleshooting_line.copy'), text => \@text };
         },
         run => sub {
             my ($plan) = @_;
@@ -11987,21 +12002,21 @@ sub confirm_copy_troubleshooting_line {
                     return;
                 }
                 eval { system($COMMANDS{open}, '-R', $path); 1 }
-                    or $state->{message} = phrase('text.error_path_path', error => clean($@), path => $path);
+                    or $state->{message} = phrase('shared.error_path_path', error => clean($@), path => $path);
                 eval { copy_text_to_clipboard($plan->{line}); 1 };
                 $state->{message} = join ' ',
-                    phrase('text.the_full_troubleshooting_line_is_in_a'),
-                    phrase('text.path_path', path => $path),
-                    phrase('text.it_is_too_long_for_one_discord');
+                    phrase('confirm_copy_troubleshooting_line.the_full_troubleshooting_line_is_in_a'),
+                    phrase('confirm_copy_troubleshooting_line.path_path', path => $path),
+                    phrase('confirm_copy_troubleshooting_line.it_is_too_long_for_one_discord');
             }
             else {
                 eval { copy_text_to_clipboard($plan->{line}); 1 }
                     or do { $state->{message} = clean($@); return };
-                $state->{message} = phrase('text.the_troubleshooting_line_is_on_the_clipboard');
+                $state->{message} = phrase('confirm_copy_troubleshooting_line.the_troubleshooting_line_is_on_the_clipboard');
             }
             go_back($state) if screen($state)->{name} eq 'line_preview';
         },
-        canceled => phrase('text.canceled_the_app_did_not_copy_the'),
+        canceled => phrase('confirm_copy_troubleshooting_line.canceled_the_app_did_not_copy_the'),
     );
 }
 
@@ -12012,7 +12027,7 @@ sub open_logs_screen {
         list_shareable_logs(loader_root => $LOADER_ROOT, home => $ENV{HOME});
     };
     if (!$logs) {
-        $state->{message} = phrase('text.the_app_cannot_list_logs_error', error => clean($@));
+        $state->{message} = phrase('open_logs_screen.the_app_cannot_list_logs_error', error => clean($@));
         return;
     }
     my %selected = map { $_->{path} => 1 } @{ default_log_selection($logs) };
@@ -12025,26 +12040,26 @@ sub logs_menu_items {
     my $logs = $screen->{logs} || [];
     my $selected = $screen->{selected} ||= {};
     my @items = (
-        { id => 'hint', text => phrase('text.select_logs_that_match_the_time_of') },
-        { id => 'share', text => phrase('text.share_the_selected_logs'), run => sub {
+        { id => 'hint', text => phrase('logs_menu_items.select_logs_that_match_the_time_of') },
+        { id => 'share', text => phrase('logs_menu_items.share_the_selected_logs'), run => sub {
             my @chosen = grep { $selected->{ $_->{path} } } @$logs;
             if (!@chosen) {
-                $state->{message} = phrase('text.select_at_least_one_log');
+                $state->{message} = phrase('logs_menu_items.select_at_least_one_log');
                 return;
             }
             go_to($state, 'share_logs_warn', chosen => \@chosen);
         } },
-        { id => 'extra', text => ($screen->{show_extra} ? phrase('text.hide_older_logs') : phrase('text.show_the_remaining_older_logs')),
+        { id => 'extra', text => ($screen->{show_extra} ? phrase('logs_menu_items.hide_older_logs') : phrase('logs_menu_items.show_the_remaining_older_logs')),
             run => sub { $screen->{show_extra} = !$screen->{show_extra} } },
     );
     for my $log (@$logs) {
         next if $log->{extra} && !$screen->{show_extra};
-        my $mark = phrase($selected->{ $log->{path} } ? 'text.on' : 'text.off');
-        my $when = $log->{mtime} ? format_time($log->{mtime}) : phrase('text.unknown_date');
+        my $mark = phrase($selected->{ $log->{path} } ? 'shared.on' : 'shared.off');
+        my $when = $log->{mtime} ? format_time($log->{mtime}) : phrase('shared.unknown_date');
         my $size = format_size($log->{size} || 0);
         my $status = $log->{status} eq 'ok' ? ''
-            : $log->{status} eq phrase('text.empty') ? phrase('text.empty_2')
-            : $log->{status} eq 'missing' ? phrase('text.not_found')
+            : $log->{status} eq phrase('logs_menu_items.empty') ? phrase('logs_menu_items.empty_2')
+            : $log->{status} eq 'missing' ? phrase('logs_menu_items.not_found')
             : " ($log->{status})";
         push @items, {
             id => "log $log->{path}",
@@ -12064,19 +12079,19 @@ sub share_logs_warn_items {
     my $chosen = screen($state)->{chosen} || [];
     my @names = map { $_->{id} } @$chosen;
     return (
-        { id => 'warn', text => phrase('text.these_logs_can_contain_your_mac_user') },
-        { id => 'list', text => phrase('text.selected_list', list => join(', ', @names)) },
-        { id => 'open', text => phrase('text.open_logs'), run => sub {
+        { id => 'warn', text => phrase('share_logs_warn_items.these_logs_can_contain_your_mac_user') },
+        { id => 'list', text => phrase('share_logs_warn_items.selected_list', list => join(', ', @names)) },
+        { id => 'open', text => phrase('share_logs_warn_items.open_logs'), run => sub {
             for my $log (@$chosen) {
                 next if $log->{status} eq 'missing';
                 system($COMMANDS{open}, '-R', $log->{path});
             }
-            $state->{message} = phrase('text.open_the_selected_logs_and_check_them');
+            $state->{message} = phrase('share_logs_warn_items.open_the_selected_logs_and_check_them');
         } },
-        { id => 'continue', text => phrase('text.continue'), run => sub { start_log_share($state, $chosen) } },
-        { id => 'cancel', text => phrase('text.cancel'), run => sub {
+        { id => 'continue', text => phrase('shared.continue'), run => sub { start_log_share($state, $chosen) } },
+        { id => 'cancel', text => phrase('shared.cancel'), run => sub {
             go_back($state);
-            $state->{message} = phrase('text.canceled_the_app_did_not_share_logs');
+            $state->{message} = phrase('share_logs_warn_items.canceled_the_app_did_not_share_logs');
         } },
     );
 }
@@ -12110,7 +12125,7 @@ sub start_log_share {
                 $state->{message} = join(' ', 'Ready to share.', @{ $result->{warnings} || [] });
             }
             else {
-                $state->{message} = phrase('text.error_path_path', error => clean($@), path => $path);
+                $state->{message} = phrase('shared.error_path_path', error => clean($@), path => $path);
             }
             go_back($state) while screen($state)->{name} =~ /^(?:share_logs_warn|logs)$/;
         },
@@ -12124,11 +12139,11 @@ sub ask_to_backup_saves {
     my ($state, %opts) = @_;
     my $folders = find_save_folders(home => $ENV{HOME});
     if (!@$folders) {
-        $state->{message} = phrase('text.the_app_did_not_find_the_hades');
+        $state->{message} = phrase('ask_to_backup_saves.the_app_did_not_find_the_hades');
         return;
     }
     if (@$folders > 1) {
-        $state->{message} = phrase('text.there_is_more_than_one_save_folder');
+        $state->{message} = phrase('ask_to_backup_saves.there_is_more_than_one_save_folder');
         return;
     }
     my $source = $folders->[0];
@@ -12144,13 +12159,13 @@ sub ask_to_backup_saves {
             );
             return {
                 title  => phrase('title.back_up_saves'),
-                action => phrase('text.back_up'),
+                action => phrase('ask_to_backup_saves.back_up'),
                 text   => [
-                    phrase('text.the_app_will_copy_source_into_a', source => $source),
-                    phrase('text.close_the_game_first_confirm_that_steam'),
-                    phrase('text.matching_files_do_not_prove_that_a'),
-                    phrase('text.do_not_post_save_backups_in_public'),
-                    (map { (phrase('text.warning_value', value => $_), '') } @warnings),
+                    phrase('ask_to_backup_saves.the_app_will_copy_source_into_a', source => $source),
+                    phrase('ask_to_backup_saves.close_the_game_first_confirm_that_steam'),
+                    phrase('shared.matching_files_do_not_prove_that_a'),
+                    phrase('shared.do_not_post_save_backups_in_public'),
+                    (map { (phrase('shared.warning_value', value => $_), '') } @warnings),
                     ($opts{suggestion} ? ($opts{suggestion}, '') : ()),
                 ],
             };
@@ -12158,7 +12173,7 @@ sub ask_to_backup_saves {
         run => sub {
             my ($plan) = @_;
             start_activity($state,
-                text => phrase('text.backing_up_hades_ii_saves'),
+                text => phrase('ask_to_backup_saves.backing_up_hades_ii_saves'),
                 work => sub {
                     return make_save_backup(
                         data_root => $state->{data_root}, source => $plan->{source}, sync_ok => 1,
@@ -12173,7 +12188,7 @@ sub ask_to_backup_saves {
                 },
                 done => sub {
                     my ($info) = @_;
-                    $state->{message} = phrase('text.save_backup_complete_size_at_name', size => format_size($info->{bytes}), name => display_name($info->{path}));
+                    $state->{message} = phrase('ask_to_backup_saves.save_backup_complete_size_at_name', size => format_size($info->{bytes}), name => display_name($info->{path}));
                     $opts{after}->($info) if $opts{after};
                 },
                 failed => sub {
@@ -12183,7 +12198,7 @@ sub ask_to_backup_saves {
                 },
             );
         },
-        canceled => phrase('text.canceled_the_app_did_not_back_up'),
+        canceled => phrase('ask_to_backup_saves.canceled_the_app_did_not_back_up'),
     );
 }
 
@@ -12192,7 +12207,7 @@ sub ask_to_delete_save_backup {
     my ($state, $path) = @_;
     my $backup = eval { read_save_backup($path) };
     if (!$backup) {
-        $state->{message} = clean($@ || phrase('text.this_save_backup_is_not_available'));
+        $state->{message} = clean($@ || phrase('ask_to_delete_save_backup.this_save_backup_is_not_available'));
         return;
     }
     ask($state,
@@ -12200,12 +12215,12 @@ sub ask_to_delete_save_backup {
         question => sub {
             return {
                 title => phrase('title.delete_this_save_backup'),
-                action => phrase('text.continue'),
+                action => phrase('shared.continue'),
                 text => [
-                    phrase('text.this_is_the_first_confirmation_cancel_is'),
-                    phrase('text.created_value', value => scalar(($backup->{created} ? format_time($backup->{created}) : phrase('text.unknown')))),
-                    phrase('text.location_name', name => display_name($path)),
-                    phrase('text.the_app_deletes_only_a_complete_backup'),
+                    phrase('ask_to_delete_save_backup.this_is_the_first_confirmation_cancel_is'),
+                    phrase('shared.created_value', value => scalar(($backup->{created} ? format_time($backup->{created}) : phrase('shared.unknown')))),
+                    phrase('shared.location_name', name => display_name($path)),
+                    phrase('ask_to_delete_save_backup.the_app_deletes_only_a_complete_backup'),
                 ],
             };
         },
@@ -12215,24 +12230,24 @@ sub ask_to_delete_save_backup {
                 question => sub {
                     return {
                         title => phrase('title.delete_this_save_backup_for_sure'),
-                        action => phrase('text.delete'),
+                        action => phrase('shared.delete'),
                         text => [
-                            phrase('text.this_is_the_second_confirmation_cancel_is'),
-                            phrase('text.location_name', name => display_name($path)),
-                            phrase('text.the_app_will_not_restore_this_backup'),
+                            phrase('ask_to_delete_save_backup.this_is_the_second_confirmation_cancel_is'),
+                            phrase('shared.location_name', name => display_name($path)),
+                            phrase('ask_to_delete_save_backup.the_app_will_not_restore_this_backup'),
                         ],
                     };
                 },
                 run => sub {
                     eval { delete_save_backup($state->{data_root}, $path); 1 }
                         or do { $state->{message} = clean($@); return };
-                    $state->{message} = phrase('text.the_save_backup_was_deleted');
+                    $state->{message} = phrase('ask_to_delete_save_backup.the_save_backup_was_deleted');
                     go_back($state) if screen($state)->{name} eq 'save_backup';
                 },
-                canceled => phrase('text.canceled_the_save_backup_is_still_there'),
+                canceled => phrase('ask_to_delete_save_backup.canceled_the_save_backup_is_still_there'),
             );
         },
-        canceled => phrase('text.canceled_the_save_backup_is_still_there'),
+        canceled => phrase('ask_to_delete_save_backup.canceled_the_save_backup_is_still_there'),
     );
 }
 
@@ -12300,7 +12315,7 @@ sub ask_to_start_game {
                     # Keep the plan so the confirm text can list alternatives; run will not start.
                     return $plan;
                 }
-                die join(' ', @{ $plan->{errors} || [phrase('text.the_app_cannot_start_the_game')] }) . "\n";
+                die join(' ', @{ $plan->{errors} || [phrase('ask_to_start_game.the_app_cannot_start_the_game')] }) . "\n";
             }
             return $plan;
         },
@@ -12309,25 +12324,25 @@ sub ask_to_start_game {
             if ($plan->{block} && $plan->{needs_h2macos}) {
                 return {
                     title => phrase('title.h2macos_is_required_for_a_modded_start'),
-                    action => phrase('text.open_setup'),
+                    action => phrase('ask_to_start_game.open_setup'),
                     text => [
                         @{ $plan->{errors} || [] },
-                        phrase('text.choose_install_or_repair_in_setup_or'),
-                        phrase('text.the_app_does_not_select_an_unmodded'),
-                        phrase('text.cancel_is_selected_first'),
+                        phrase('ask_to_start_game.choose_install_or_repair_in_setup_or'),
+                        phrase('ask_to_start_game.the_app_does_not_select_an_unmodded'),
+                        phrase('shared.cancel_is_selected_first'),
                     ],
                 };
             }
-            my $title = $mode eq 'modded' ? phrase('text.start_hades_ii_modded') : phrase('text.start_hades_ii_unmodded');
+            my $title = $mode eq 'modded' ? phrase('ask_to_start_game.start_hades_ii_modded') : phrase('ask_to_start_game.start_hades_ii_unmodded');
             my $action = $mode eq 'modded' ? phrase('home.modded') : phrase('home.unmodded');
             return {
                 title => $title,
                 action => $action,
                 text => [
                     (@{ $plan->{warnings} } ? (@{ $plan->{warnings} }, '') : ()),
-                    phrase('text.the_app_will_send_open_command', command => $plan->{command}),
-                    phrase('text.if_steam_shows_different_arguments_cancel_in'),
-                    phrase('text.cancel_is_selected_first'),
+                    phrase('ask_to_start_game.the_app_will_send_open_command', command => $plan->{command}),
+                    phrase('ask_to_start_game.if_steam_shows_different_arguments_cancel_in'),
+                    phrase('shared.cancel_is_selected_first'),
                 ],
             };
         },
@@ -12335,7 +12350,7 @@ sub ask_to_start_game {
             my ($plan) = @_;
             if ($plan->{block} && $plan->{needs_h2macos}) {
                 go_to($state, 'setup');
-                $state->{message} = phrase('text.open_install_or_repair_for_h2macos_or');
+                $state->{message} = phrase('ask_to_start_game.open_install_or_repair_for_h2macos_or');
                 return;
             }
             my $ok = eval { request_steam_start($plan->{command}); 1 };
@@ -12346,10 +12361,10 @@ sub ask_to_start_game {
             eval { record_game_start($state->{data_root}, $mode) };
             $state->{prior_steam_request} = 1;
             $state->{requested_start_mode} = $mode;
-            $state->{message} = phrase('text.the_start_request_was_sent_to_steam');
+            $state->{message} = phrase('ask_to_start_game.the_start_request_was_sent_to_steam');
             start_follow_game_wait($state, mode => $mode, sent_at => time);
         },
-        canceled => phrase('text.canceled_the_app_did_not_send_a'),
+        canceled => phrase('ask_to_start_game.canceled_the_app_did_not_send_a'),
     );
 }
 
@@ -12513,23 +12528,23 @@ sub ask_to_install_mod {
             my $mb = sprintf '%.1f', ($plan->{bytes} || 0) / (1024 * 1024);
             return {
                 title => phrase('title.install_name', name => display_name($mod)),
-                action => phrase('text.install'),
+                action => phrase('shared.install'),
                 text => [
-                    phrase('text.the_app_will_install_or_change'),
+                    phrase('ask_to_install_mod.the_app_will_install_or_change'),
                     (map { "- $_->{label}: $_->{action} $_->{version}" } @{ $plan->{steps} }),
-                    phrase('text.total_download_size_about_mb_mib_from', mb => $mb),
+                    phrase('shared.total_download_size_about_mb_mib_from', mb => $mb),
                     (@{ $plan->{ask_enable} } ? (
-                        phrase('text.these_disabled_mods_would_be_enabled_list', list => join(', ', map { display_name($_) } @{ $plan->{ask_enable} }))
+                        phrase('shared.these_disabled_mods_would_be_enabled_list', list => join(', ', map { display_name($_) } @{ $plan->{ask_enable} }))
                     ) : ()),
-                    (@{ $plan->{warnings} } ? (phrase('text.warnings'), map { "- $_" } @{ $plan->{warnings} }) : ()),
-                    phrase('text.the_app_downloads_and_checks_each_package'),
+                    (@{ $plan->{warnings} } ? (phrase('shared.warnings'), map { "- $_" } @{ $plan->{warnings} }) : ()),
+                    phrase('ask_to_install_mod.the_app_downloads_and_checks_each_package'),
                 ],
             };
         },
         run => sub {
             my ($plan) = @_;
             start_activity($state,
-                text => phrase('text.the_app_is_downloading_and_installing_the'),
+                text => phrase('ask_to_install_mod.the_app_is_downloading_and_installing_the'),
                 work => sub {
                     my ($report) = @_;
                     return install_downloaded_packages(state => $state, plan => $plan, report => $report);
@@ -12538,12 +12553,12 @@ sub ask_to_install_mod {
                     check_mods($state);
                     $state->{message} = $state->{mods_error}
                         ? $state->{mods_error}
-                        : phrase('text.installed_the_mod_and_the_mods_it');
+                        : phrase('ask_to_install_mod.installed_the_mod_and_the_mods_it');
                 },
                 failed => sub { $state->{message} = clean($_[0]); },
             );
         },
-        canceled => phrase('text.canceled_the_app_did_not_install_the'),
+        canceled => phrase('ask_to_install_mod.canceled_the_app_did_not_install_the'),
     );
 }
 
@@ -12560,7 +12575,7 @@ sub update_mod_items {
     my ($state) = @_;
     my $screen = screen($state);
     my $opts = $screen->{options} || {};
-    my $mod = $opts->{mod} or return { id => 'error', text => phrase('text.no_mod_was_selected_for_update') };
+    my $mod = $opts->{mod} or return { id => 'error', text => phrase('update_mod_items.no_mod_was_selected_for_update') };
     my @packages = map { $_->{package} } grep { $_->{package} && !$_->{local} } @{ $state->{all} || [] };
     my $plan = eval {
         plan_update_mod(
@@ -12576,29 +12591,29 @@ sub update_mod_items {
         return { id => 'error', text => clean($@) };
     }
     my @items = (
-        { id => 'versions', text => phrase('text.current_value_new_value_2', value => scalar(($plan->{from_version} || phrase('text.unknown'))), value_2 => scalar(($plan->{to_version} || phrase('text.unknown')))) },
+        { id => 'versions', text => phrase('update_mod_items.current_value_new_value_2', value => scalar(($plan->{from_version} || phrase('shared.unknown'))), value_2 => scalar(($plan->{to_version} || phrase('shared.unknown')))) },
         { id => 'state', text => $plan->{enabled}
-            ? phrase('text.this_mod_stays_enabled_after_the_update')
-            : phrase('text.this_mod_stays_disabled_after_the_update') },
+            ? phrase('update_mod_items.this_mod_stays_enabled_after_the_update')
+            : phrase('update_mod_items.this_mod_stays_disabled_after_the_update') },
     );
     if ($plan->{offer_old}) {
         push @items, {
             id => 'compare',
-            text => phrase('text.value_also_download_the_old_version_for', value => scalar(($opts->{download_old} ? '[x]' : '[ ]'))),
+            text => phrase('update_mod_items.value_also_download_the_old_version_for', value => scalar(($opts->{download_old} ? '[x]' : '[ ]'))),
             run => sub { $opts->{download_old} = !$opts->{download_old} },
         };
     }
     push @items, { id => "note $_", text => $_ } for @{ $plan->{notes} || [] };
-    push @items, { id => 'sees_header', text => phrase('text.thunderstore_will_see_downloads_of') };
+    push @items, { id => 'sees_header', text => phrase('shared.thunderstore_will_see_downloads_of') };
     push @items, { id => "sees $_", text => "  $_" } for @{ $plan->{thunderstore_sees} || [] };
     if (@{ $plan->{steps} || [] }) {
-        push @items, { id => 'steps_header', text => phrase('text.the_app_will_change') };
+        push @items, { id => 'steps_header', text => phrase('update_mod_items.the_app_will_change') };
         push @items, {
             id => "step $_->{mod}",
             text => "  $_->{label}: $_->{action} $_->{version}",
         } for @{ $plan->{steps} };
     }
-    push @items, { id => "warn $_", text => phrase('text.warning_value', value => $_) } for @{ $plan->{warnings} || [] };
+    push @items, { id => "warn $_", text => phrase('shared.warning_value', value => $_) } for @{ $plan->{warnings} || [] };
     push @items, {
         id => 'confirm',
         text => phrase('screen.update_mod'),
@@ -12626,19 +12641,19 @@ sub ask_to_remove_mod {
             my ($plan) = @_;
             return {
                 title => phrase('title.remove_name', name => display_name($mod)),
-                action => phrase('text.remove'),
+                action => phrase('shared.remove'),
                 text => [
-                    phrase('text.the_app_will_remove_these_mods_from'),
+                    phrase('ask_to_remove_mod.the_app_will_remove_these_mods_from'),
                     (map { '- ' . display_name($_) } @{ $plan->{remove} }),
-                    phrase('text.settings_in_config_stay_unless_you_delete'),
+                    phrase('ask_to_remove_mod.settings_in_config_stay_unless_you_delete'),
                     (@{ $plan->{suggest} } ? (
-                        phrase('text.these_mods_may_be_unused_after_this'),
+                        phrase('ask_to_remove_mod.these_mods_may_be_unused_after_this'),
                         (map { '- ' . display_name($_) } @{ $plan->{suggest} }),
                     ) : ()),
                     ($suggestion->{needed} ? ($suggestion->{message},
-                        phrase('text.you_can_back_up_saves_from_landing')) : ()),
-                    phrase('text.changed_and_added_files_are_saved_before_2'),
-                    phrase('text.cancel_is_selected_first'),
+                        phrase('shared.you_can_back_up_saves_from_landing')) : ()),
+                    phrase('ask_to_remove_mod.changed_and_added_files_are_saved_before_2'),
+                    phrase('shared.cancel_is_selected_first'),
                 ],
             };
         },
@@ -12670,10 +12685,10 @@ sub ask_to_remove_mod {
             update_lists($state);
             my $count = scalar @{ $plan->{remove} };
             $state->{message} = $count == 1
-                ? phrase('text.removed_name', name => display_name($plan->{remove}[0]))
-                : phrase('text.removed_count_mods', count => $count);
+                ? phrase('ask_to_remove_mod.removed_name', name => display_name($plan->{remove}[0]))
+                : phrase('ask_to_remove_mod.removed_count_mods', count => $count);
             if (@{ $plan->{suggest} }) {
-                $state->{message} .= phrase('text.unused_suggestions_list', list => join(', ', map { display_name($_) } @{ $plan->{suggest} }));
+                $state->{message} .= phrase('ask_to_remove_mod.unused_suggestions_list', list => join(', ', map { display_name($_) } @{ $plan->{suggest} }));
             }
             go_back($state) if (screen($state) || {})->{name} eq 'details';
             # Offer exact settings deletion for the first removed mod that still has linked settings.
@@ -12696,11 +12711,11 @@ sub ask_to_remove_mod {
                     record => $rec,
                     items => $listed->{items},
                 });
-                $state->{message} .= phrase('text.review_leftover_settings_next_nothing_is_selected');
+                $state->{message} .= phrase('ask_to_remove_mod.review_leftover_settings_next_nothing_is_selected');
                 last;
             }
         },
-        canceled => phrase('text.canceled_the_app_did_not_remove_any'),
+        canceled => phrase('ask_to_remove_mod.canceled_the_app_did_not_remove_any'),
     );
 }
 
@@ -12726,18 +12741,18 @@ sub delete_settings_items {
     }
     $opts->{items} = $listed->{items};
     my @items = (
-        { id => 'intro', text => phrase('text.only_settings_with_an_exact_link_to') },
+        { id => 'intro', text => phrase('delete_settings_items.only_settings_with_an_exact_link_to') },
     );
     if ($listed->{duplicate}) {
         push @items, {
             id => 'dup',
-            text => phrase('text.another_installed_mod_uses_the_same_mod'),
+            text => phrase('delete_settings_items.another_installed_mod_uses_the_same_mod'),
         };
     }
     elsif (!defined $opts->{mod_id} || !length $opts->{mod_id}) {
         push @items, {
             id => 'noid',
-            text => phrase('text.the_mod_id_is_not_confirmed_only'),
+            text => phrase('delete_settings_items.the_mod_id_is_not_confirmed_only'),
         };
     }
     for my $i (0 .. $#{ $listed->{items} }) {
@@ -12749,20 +12764,20 @@ sub delete_settings_items {
             run => sub { $item->{selected} = !$item->{selected} },
         };
     }
-    push @items, { id => 'none', text => phrase('text.no_exact_settings_were_found') } unless @{ $listed->{items} };
+    push @items, { id => 'none', text => phrase('delete_settings_items.no_exact_settings_were_found') } unless @{ $listed->{items} };
     push @items, {
         id => 'open',
-        text => phrase('text.open_the_settings_folder'),
+        text => phrase('delete_settings_items.open_the_settings_folder'),
         run => sub {
             my $folder = "$state->{root}/config";
             $state->{message} = eval { open_path($folder); 1 }
-                ? phrase('text.the_app_opened_the_settings_folder')
+                ? phrase('delete_settings_items.the_app_opened_the_settings_folder')
                 : clean($@);
         },
     };
     push @items, {
         id => 'delete',
-        text => phrase('text.delete_selected_settings'),
+        text => phrase('delete_settings_items.delete_selected_settings'),
         run => sub { ask_to_delete_settings($state, $opts) },
     };
     return @items;
@@ -12783,12 +12798,12 @@ sub ask_to_delete_settings {
             my ($plan) = @_;
             return {
                 title => phrase('title.delete_selected_settings'),
-                action => phrase('text.delete'),
+                action => phrase('shared.delete'),
                 text => [
-                    phrase('text.the_app_will_save_a_checked_copy'),
+                    phrase('ask_to_delete_settings.the_app_will_save_a_checked_copy'),
                     (map { '- ' . $_->{label} } @{ $plan->{selected} }),
-                    phrase('text.if_a_copy_cannot_be_saved_or'),
-                    phrase('text.cancel_is_selected_first'),
+                    phrase('ask_to_delete_settings.if_a_copy_cannot_be_saved_or'),
+                    phrase('shared.cancel_is_selected_first'),
                 ],
             };
         },
@@ -12806,7 +12821,7 @@ sub ask_to_delete_settings {
                 $state->{message} = clean($@);
                 return;
             }
-            $state->{message} = phrase('text.deleted_count_settings_files', count => $plan->{count});
+            $state->{message} = phrase('ask_to_delete_settings.deleted_count_settings_files', count => $plan->{count});
             # Refresh listed items after deletion.
             my $listed = eval {
                 list_exact_settings(
@@ -12821,7 +12836,7 @@ sub ask_to_delete_settings {
             $opts->{items} = $listed ? $listed->{items} : [];
             go_back($state) unless @{ $opts->{items} };
         },
-        canceled => phrase('text.canceled_the_app_did_not_delete_any'),
+        canceled => phrase('ask_to_delete_settings.canceled_the_app_did_not_delete_any'),
     );
 }
 
@@ -12848,29 +12863,29 @@ sub ask_to_update_mod {
             my $mb = sprintf '%.1f', ($plan->{bytes} || 0) / (1024 * 1024);
             return {
                 title => phrase('title.update_name', name => display_name($mod)),
-                action => phrase('text.update'),
+                action => phrase('shared.update'),
                 text => [
-                    phrase('text.current_version_value_new_version_value_2', value => scalar(($plan->{from_version} || phrase('text.unknown'))), value_2 => scalar(($plan->{to_version} || phrase('text.unknown')))),
+                    phrase('ask_to_update_mod.current_version_value_new_version_value_2', value => scalar(($plan->{from_version} || phrase('shared.unknown'))), value_2 => scalar(($plan->{to_version} || phrase('shared.unknown')))),
                     $plan->{enabled}
-                        ? phrase('text.the_mod_stays_enabled_settings_stay_in')
-                        : phrase('text.the_mod_stays_disabled_settings_stay_in'),
-                    phrase('text.thunderstore_will_see_downloads_of'),
+                        ? phrase('ask_to_update_mod.the_mod_stays_enabled_settings_stay_in')
+                        : phrase('ask_to_update_mod.the_mod_stays_disabled_settings_stay_in'),
+                    phrase('shared.thunderstore_will_see_downloads_of'),
                     (map { "- $_" } @{ $plan->{thunderstore_sees} || [] }),
-                    phrase('text.total_download_size_about_mb_mib_from', mb => $mb),
+                    phrase('shared.total_download_size_about_mb_mib_from', mb => $mb),
                     (@{ $plan->{ask_enable} } ? (
-                        phrase('text.these_disabled_mods_would_be_enabled_list', list => join(', ', map { display_name($_) } @{ $plan->{ask_enable} }))
+                        phrase('shared.these_disabled_mods_would_be_enabled_list', list => join(', ', map { display_name($_) } @{ $plan->{ask_enable} }))
                     ) : ()),
                     (@{ $plan->{notes} } ? (@{ $plan->{notes} }) : ()),
-                    (@{ $plan->{warnings} } ? (phrase('text.warnings'), map { "- $_" } @{ $plan->{warnings} }) : ()),
-                    phrase('text.changed_and_added_files_are_saved_before_3'),
-                    phrase('text.cancel_is_selected_first'),
+                    (@{ $plan->{warnings} } ? (phrase('shared.warnings'), map { "- $_" } @{ $plan->{warnings} }) : ()),
+                    phrase('ask_to_update_mod.changed_and_added_files_are_saved_before_3'),
+                    phrase('shared.cancel_is_selected_first'),
                 ],
             };
         },
         run => sub {
             my ($plan) = @_;
             start_activity($state,
-                text => phrase('text.the_app_is_downloading_and_updating_the'),
+                text => phrase('ask_to_update_mod.the_app_is_downloading_and_updating_the'),
                 work => sub {
                     my ($report) = @_;
                     return install_downloaded_packages(state => $state, plan => $plan, report => $report);
@@ -12878,15 +12893,15 @@ sub ask_to_update_mod {
                 done => sub {
                     my ($result) = @_;
                     check_mods($state);
-                    my $saved = $result && $result->{saved_old} ? phrase('text.the_old_version_is_saved_for_comparison') : '';
+                    my $saved = $result && $result->{saved_old} ? phrase('ask_to_update_mod.the_old_version_is_saved_for_comparison') : '';
                     $state->{message} = $state->{mods_error}
                         ? $state->{mods_error}
-                        : phrase('text.updated_the_mod_settings_stayed_in_place', saved => $saved);
+                        : phrase('ask_to_update_mod.updated_the_mod_settings_stayed_in_place', saved => $saved);
                 },
                 failed => sub { $state->{message} = clean($_[0]); },
             );
         },
-        canceled => phrase('text.canceled_the_app_did_not_update_the'),
+        canceled => phrase('shared.canceled_the_app_did_not_update_the'),
     );
 }
 
@@ -12909,19 +12924,19 @@ sub ask_to_toggle {
             my @others = map { '  ' . display_name($_) } @{ $plan->{others} };
             my $count  = count_mods(scalar @others);
             my @also   = $action eq 'enable'
-                ? (@others ? (phrase('text.this_also_enables_count_that_it_needs', count => $count), @others) : (phrase('text.this_does_not_enable_other_mods')))
-                : (@others ? (phrase('text.this_also_disables_count_that_cannot_work', count => $count), @others) : (phrase('text.this_does_not_disable_other_mods')));
+                ? (@others ? (phrase('ask_to_toggle.this_also_enables_count_that_it_needs', count => $count), @others) : (phrase('ask_to_toggle.this_does_not_enable_other_mods')))
+                : (@others ? (phrase('ask_to_toggle.this_also_disables_count_that_cannot_work', count => $count), @others) : (phrase('ask_to_toggle.this_does_not_disable_other_mods')));
             return {
                 title  => "$word $shown?",
                 text   => [
                     @also, '',
                     ($action eq 'disable'
-                        ? (phrase('text.warning_if_a_save_uses_these_mods'), '')
+                        ? (phrase('ask_to_toggle.warning_if_a_save_uses_these_mods'), '')
                         : ()),
                     ($suggestion->{needed} ? ($suggestion->{message},
-                        phrase('text.you_can_back_up_saves_from_landing'), '') : ()),
-                    (map { (phrase('text.warning_value', value => $_), '') } @{ $plan->{warnings} }),
-                    phrase('text.this_change_does_not_download_files_or'),
+                        phrase('shared.you_can_back_up_saves_from_landing'), '') : ()),
+                    (map { (phrase('shared.warning_value', value => $_), '') } @{ $plan->{warnings} }),
+                    phrase('ask_to_toggle.this_change_does_not_download_files_or'),
                 ],
                 action => $word,
             };
@@ -12936,8 +12951,8 @@ sub ask_to_toggle {
                     my ($result) = @_;
                     return if $result->{status} ne 'complete' || length $result->{message} || @{ $result->{kept} };
                     $state->{message} = clean("$past $shown" . (!@others ? ''
-                        : $action eq 'enable' ? phrase('text.and_mods_that_it_needs', mods => count_mods(scalar @others))
-                        :                       phrase('text.and_mods_that_cannot_work_without_it', mods => count_mods(scalar @others))));
+                        : $action eq 'enable' ? phrase('ask_to_toggle.and_mods_that_it_needs', mods => count_mods(scalar @others))
+                        :                       phrase('ask_to_toggle.and_mods_that_cannot_work_without_it', mods => count_mods(scalar @others))));
                 },
                 failed => sub {
                     my ($error) = @_;
@@ -12946,7 +12961,7 @@ sub ask_to_toggle {
                 },
             );
         },
-        canceled => phrase('text.canceled_the_app_did_not_action_any', action => $action),
+        canceled => phrase('ask_to_toggle.canceled_the_app_did_not_action_any', action => $action),
     );
 }
 
@@ -13147,12 +13162,12 @@ sub render_footer {
     return (
         paint('message', fit(length $status ? $status : $task ? format_task($task, $state->{spin}) : '', $width)),
         paint('help', fit(
-              $state->{help}   ? phrase('text.up_down_scroll_esc_or_q_close')
-            : $state->{dialog} ? phrase('text.left_right_select_enter_confirm_up_down')
-            : $state->{field}  ? phrase('text.type_the_text_enter_or_esc_close')
-            : landing_board($state) ? phrase('text.move_enter_select_esc_or_q_quit')
-            : $list ? phrase('text.place_a_activity_help_esc_or_q', place => "${place}")
-            : phrase('text.a_activity_r_check_lists_help_value', value => scalar(($first ? phrase('text.esc_or_q_quit') : phrase('text.esc_or_q_back')))),
+              $state->{help}   ? phrase('render_footer.up_down_scroll_esc_or_q_close')
+            : $state->{dialog} ? phrase('render_footer.left_right_select_enter_confirm_up_down')
+            : $state->{field}  ? phrase('render_footer.type_the_text_enter_or_esc_close')
+            : landing_board($state) ? phrase('render_footer.move_enter_select_esc_or_q_quit')
+            : $list ? phrase('render_footer.place_a_activity_help_esc_or_q', place => "${place}")
+            : phrase('render_footer.a_activity_r_check_lists_help_value', value => scalar(($first ? phrase('shared.esc_or_q_quit') : phrase('render_footer.esc_or_q_back')))),
             $width)),
     );
 }
@@ -13412,7 +13427,7 @@ sub render_landing {
     my @head = map { logo_line($_, $width) } @logo;
     push @head, '' if $gap;
     if ($state->{other_root}) {
-        my $warning = paint('message', fit(phrase('text.h2macos_does_not_use_this_mod_folder'), $width));
+        my $warning = paint('message', fit(phrase('shared.h2macos_does_not_use_this_mod_folder'), $width));
         push @head, $warning;
     }
 
@@ -13583,7 +13598,7 @@ sub render_menu {
     my $at     = menu_position($screen, @items);
     keep_selected_visible($screen, $at, $page, scalar @items);
     my $top    = $screen->{top};
-    my $other = $state->{other_root} ? phrase('text.h2macos_does_not_use_this_mod_folder') : '';
+    my $other = $state->{other_root} ? phrase('shared.h2macos_does_not_use_this_mod_folder') : '';
     my $title = phrase($SCREENS{ $screen->{name} });
     $title = phrase('screen.setup_h2macos') if $screen->{name} eq 'landing' && $state->{first_start};
     my @lines = (paint('title', fit($title, $width)), paint('message', fit($other, $width)));
@@ -13606,19 +13621,19 @@ sub render_list {
     my $name = screen($state)->{name};
     my $find = $list->{find} || default_find_state();
     my $filters = describe_find($find);
-    my $hidden = $name eq 'browse' ? phrase('text.value_hidden', value => scalar(($state->{hidden} || 0))) : '';
+    my $hidden = $name eq 'browse' ? phrase('render_list.value_hidden', value => scalar(($state->{hidden} || 0))) : '';
     my $installed = grep { $_->{installed} } @$rows;
     my $off = grep { $_->{off} } @$rows;
-    $installed .= " installed" . ($off ? phrase('text.off_disabled', off => $off) : '');
+    $installed .= " installed" . ($off ? phrase('render_list.off_disabled', off => $off) : '');
 
     my $sort = $SORTS[ $list->{sort} ];
-    my $other = $state->{other_root} ? phrase('text.h2macos_does_not_use_this_mod_folder_2') : '';
+    my $other = $state->{other_root} ? phrase('render_list.h2macos_does_not_use_this_mod_folder_2') : '';
     my $info  = $state->{info}{thunderstore};
     my $age   = list_age($info, time);
-    my $checked = !$info->{checked} ? '' : phrase('text.last_good_check_time_value', time => format_time($info->{checked}), value => scalar((!defined $age ? phrase('text.age_not_known') : $age >= $LISTS{thunderstore}{old} ? phrase('text.out_of_date') : '')));
+    my $checked = !$info->{checked} ? '' : phrase('render_list.last_good_check_time_value', time => format_time($info->{checked}), value => scalar((!defined $age ? phrase('render_list.age_not_known') : $age >= $LISTS{thunderstore}{old} ? phrase('render_list.out_of_date') : '')));
     my $layout = [lay_out($width, $sort->{column})];
     my @lines = (
-        paint('title', fit(phrase('text.other_phrase_sort_phrase_2_filters_filters', other => $other, phrase => phrase($SCREENS{$name}), phrase_2 => phrase($sort->{title}), filters => $filters, rows => scalar(@$rows), installed => $installed, hidden => $hidden, checked => $checked), $width)),
+        paint('title', fit(phrase('render_list.other_phrase_sort_phrase_2_filters_filters', other => $other, phrase => phrase($SCREENS{$name}), phrase_2 => phrase($sort->{title}), filters => $filters, rows => scalar(@$rows), installed => $installed, hidden => $hidden, checked => $checked), $width)),
         format_headings($layout, $width, $sort->{column}),
     );
     for my $i ($list->{top} .. $list->{top} + $page - 1) {
@@ -13658,7 +13673,7 @@ sub render_box {
     my $max_top = @text - $rows;
     $box->{top} = $max_top if $box->{top} > $max_top;
     my ($first, $last) = ($box->{top}, $box->{top} + $rows - 1);
-    my $range = $max_top ? phrase('text.lines_first_last_of_total_up_down', first => $first + 1, last => $last + 1, total => scalar(@text)) : '';
+    my $range = $max_top ? phrase('render_box.lines_first_last_of_total_up_down', first => $first + 1, last => $last + 1, total => scalar(@text)) : '';
 
     my @button_lines;
     my %spans;
@@ -13667,7 +13682,7 @@ sub render_box {
         @button_lines = @$drawn;
     }
     else {
-        my $buttons = phrase('text.close_esc');
+        my $buttons = phrase('render_box.close_esc');
         my $length = length $buttons;
         @button_lines = ($buttons . ' ' x ($length < $inner ? $inner - $length : 0));
     }
@@ -13699,13 +13714,13 @@ sub render_box {
 sub dialog_button_width {
     my ($action) = @_;
     $action = '' if !defined $action;
-    return text_width(phrase('text.cancel')) + text_width($action) + 14;
+    return text_width(phrase('shared.cancel')) + text_width($action) + 14;
 }
 
 # Cancel and the action, drawn like Home buttons. Returns the three lines and the click spans.
 sub dialog_button_lines {
     my ($dialog, $inner) = @_;
-    my $cancel = phrase('text.cancel');
+    my $cancel = phrase('shared.cancel');
     my $action = defined $dialog->{action} ? $dialog->{action} : '';
     my $cancel_w = text_width($cancel);
     my $action_w = text_width($action);
@@ -13760,8 +13775,8 @@ sub render_too_small {
     my $hidden = $state->{dialog} && $state->{dialog}{hidden} && !$state->{help};
     return unless $state->{too_small} || $hidden;
     my @text = $state->{too_small}
-        ? (phrase('text.esc_or_q_quit'), phrase('text.make_the_window_larger_to_continue'))
-        : (phrase('text.esc_or_q_cancel'), phrase('text.make_the_window_larger_to_read_this'));
+        ? (phrase('shared.esc_or_q_quit'), phrase('render_too_small.make_the_window_larger_to_continue'))
+        : (phrase('render_too_small.esc_or_q_cancel'), phrase('render_too_small.make_the_window_larger_to_read_this'));
     my @lines = map { wrap($_, $width) } @text;
     $#lines = $height - 1 if @lines > $height;
     return map { fit($_, $width) } @lines;

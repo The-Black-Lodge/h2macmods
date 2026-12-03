@@ -47,7 +47,7 @@ our $RELEASE_URL    = '';
 our $RELEASE_SHA256 = '';
 print "installer\n";
 INST
-write_file("$root/repo/localization.en.json", qq({\n  "screen.mods": "Mods",\n  "mods.count": {"one": "1 mod", "other": "{count} mods"}\n}\n));
+write_file("$root/repo/localization.en.json", qq({\n  "mods": {"count": {"one": "1 mod", "other": "{count} mods"}},\n  "screen": {"mods": "Mods"}\n}\n));
 write_file("$root/repo/LICENSE", "MIT\n");
 write_file("$root/repo/run-tests", "#!/bin/sh\necho ok\nexit 0\n");
 chmod 0755, "$root/repo/run-tests" or die $!;

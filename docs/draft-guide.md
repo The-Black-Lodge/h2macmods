@@ -24,7 +24,7 @@ Do not edit the public wiki until Jowday approves it (SHIP-07).
 
 You need an Apple silicon Mac with macOS 13.3 or later. You need the Steam version of Hades II. The public install command is not published yet.
 
-The text of screens, menus, dialogs, help, and status lines is in `localization.en.json`. The text of errors stays in English in the code. A release has this English text inside the one app file. To add a language, make `localization.<code>.json` in `~/Library/Application Support/h2macmods/languages`. Use the same keys as the English file. A missing key uses the English text. A key also uses English when its text drops a `{value}` of the English text. The app chooses the language from the macOS language setting.
+The text of screens, menus, dialogs, help, and status lines is in `localization.en.json`. The text of errors stays in English in the code. A release has this English text inside the one app file. To add a language, make `localization.<code>.json` in `~/Library/Application Support/h2macmods/languages`. Use the same groups and names as the English file. A group holds texts, and a group can hold other groups. A missing key uses the English text. A key also uses English when its text drops a `{value}` of the English text. The app chooses the language from the macOS language setting.
 
 ## 2. Installation
 
