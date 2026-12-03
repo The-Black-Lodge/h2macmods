@@ -131,7 +131,7 @@ If a step fails or the app stops, it undoes safe changes. If Steam updated the g
 
 Open **Setup** and select **Install Hell2Pomegranate** or **Repair Hell2Pomegranate**. The app shows every file path, selects Cancel first, and asks you to close the game and Steam. Installation needs a checked release package with the dylib, `NOTICE.txt`, and `LGPL-SOURCE.txt` (with an https address). The package dylib must match the signed `dylib_sha256`. If this app is older than `min_h2macmods`, installation stops.
 
-The public signed list is not connected yet. To try Install on this Mac, run `./make-local-fixture` in a Terminal window and enter the release key passphrase. Then start the app again, scan the game files, and select **Install Hell2Pomegranate**.
+The app reads the signed release list from the Hell2Pomegranate repository on GitHub. Automatic download of a release is not connected yet.
 
 The app keeps a checked copy of the installed release, its notices, and the LGPL source location for offline repair. If a saved copy fails a check, the app does not use it. Repair can place a missing renamed original beside a known Hell2Pomegranate library. An unknown `.orig.dylib` is left alone. If the game file check is changed or cannot tell, the app shows a warning and still requires the original library check.
 

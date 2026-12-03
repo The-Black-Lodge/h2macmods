@@ -98,12 +98,17 @@ TODO: {
     is(error(fixture_signed($loader_fixture), 'hell2pomegranate'), 'no error', 'the real release key verifies Hell2Pomegranate sample data');
 }
 TODO: {
-    todo_skip $resign, 2 unless $loader_signed;
+    todo_skip $resign, 3 unless $loader_signed;
     my $fixture_root = "$home/fixture-data";
     File::Path::make_path("$fixture_root/local-fixture");
     write_file("$fixture_root/local-fixture/h2macos.signed", fixture_signed($loader_fixture));
     my $state = main::new_state(root => "$root/mods", data_root => $fixture_root, cache_root => "$home/cache");
     main::load_local_h2macos_fixture($state);
+    ok(!$state->{info}{tested}{data}, q{the public list address turns the local fixture off});
+    {
+        local $main::LISTS{tested}{url};
+        main::load_local_h2macos_fixture($state);
+    }
     is($state->{info}{tested}{data}{releases}[0]{version}, '0.1.0', 'a local signed fixture fills the Hell2Pomegranate list');
     is($state->{info}{tested}{source}, 'local fixture', '...and records the source');
 }

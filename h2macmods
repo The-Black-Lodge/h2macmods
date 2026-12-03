@@ -81,9 +81,9 @@ our %LISTS = (
     },
     tested => {
         name => 'list.tested', max => 8 * 1024 * 1024, old => 7 * 24 * 3600, format => 1,
+        url => 'https://raw.githubusercontent.com/The-Black-Lodge/Hell2Pomegranate/main/release-data/hell2pomegranate.signed',
         numbered => 1, keep => 1,
         read => sub { read_release_data($_[0], 'hell2pomegranate') },
-        # No url yet: connect the public address when the signed list is published.
     },
     app => {
         name => 'list.app', max => 8 * 1024 * 1024, old => 7 * 24 * 3600, format => 1,
@@ -9552,8 +9552,8 @@ sub game_items {
     return @items;
 }
 
-# A signed file the maintainer can place before the public h2macos list has an address.
-# The signature is still checked. A published list address replaces this file.
+# A signed file the maintainer can place when the list has no public address, such as in tests.
+# The signature is still checked. The public list address turns this file off.
 sub local_h2macos_fixture_path {
     my ($data_root) = @_;
     return "$data_root/local-fixture/h2macos.signed";
