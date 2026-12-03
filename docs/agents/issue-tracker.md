@@ -9,9 +9,9 @@ The h2macmods issues are in `The-Black-Lodge/h2macmods`. Use the `gh` command. T
 - Text from the log of a person
 - Opinions about other mod authors
 
-Before the release, do not write about this repository or h2macos in public locations.
+Before the release, do not write about this repository or Hell2Pomegranate in public locations.
 
-Put changes for h2macos in an issue in the h2macos repository. Add a link to that issue here.
+Put changes for Hell2Pomegranate in an issue in the Hell2Pomegranate repository. Add a link to that issue here.
 
 ## Commands
 
