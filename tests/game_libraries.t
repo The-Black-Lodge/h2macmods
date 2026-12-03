@@ -218,7 +218,7 @@ ok((grep { $_ eq 'modded' } @start_ids) && (grep { $_ eq 'unmodded' } @start_ids
 $ui->{first_start} = 1;
 delete $ui->{libraries};
 $ui->{examining} = 0;
-ok(!main::start_library_examine($ui), 'the first-run screen still waits for the scan question');
+ok(main::start_library_examine($ui), q{the first open also checks the library, without a scan question});
 
 # ---- GAME-07: check_game_files treats that replacement as intact ----
 my $check = main::check_game_files(

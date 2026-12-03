@@ -548,13 +548,7 @@
   },
   "first_run_items": {
     "find_hades_ii": "Find Hades II",
-    "game_game": "Game: {game}",
-    "h2macos_needs_a_repair_before_setup_can": "Hell2Pomegranate needs a repair before setup can continue.",
-    "install_h2macos_is_not_available": "Install Hell2Pomegranate is not available.",
-    "the_app_must_read_the_game_files": "The app must read the game files before it can install Hell2Pomegranate.",
-    "the_app_needs_the_hades_ii_location": "The app needs the Hades II location before setup can continue.",
-    "the_game_files_are_ready_the_next": "The game files are ready. The next step is to install Hell2Pomegranate.",
-    "the_next_step_is_to_install_h2macos": "The next step is to install Hell2Pomegranate.",
+    "the_app_needs_the_hades_ii_location": "The app needs the Hades II location for a modded start.",
     "use_this_copy_name": "Use this copy: {name}"
   },
   "format_activity": {
@@ -992,7 +986,6 @@
   "plan_start_game": {
     "a_stronger_risk_of_a_crash_or": "A stronger risk of a crash or save damage applies. Check Updates for a fix if one is available.",
     "an_earlier_steam_start_request_may_still": "An earlier Steam start request may still be open. Close that Steam message before you send another request.",
-    "an_unmodded_start_needs_the_right_original": "An unmodded start needs the right original library, or a known Hell2Pomegranate version with the right .orig.dylib.",
     "an_untested_or_unknown_version_can_crash": "An untested or unknown version can crash or damage saves.",
     "continue_starts_this_session_with_mods_off": "Continue starts this session with mods off. Hell2Pomegranate still loads.",
     "finish_or_undo_the_earlier_change_before": "Finish or undo the earlier change before a modded start.",
@@ -1003,12 +996,9 @@
     "if_steam_shows_different_launch_arguments_cancel": "If Steam shows different launch arguments, cancel in Steam. Do not change saved Steam options.",
     "plan_start_game_needs_mode_modded_or": "plan_start_game needs mode modded or unmodded.",
     "the_first_unmodded_start_modded_saves_may": "The first unmodded start: modded saves may have problems without their mods.",
-    "the_game_libraries_are_not_safe_to": "The game libraries are not safe to start.",
     "this_game_version_has_a_known_failure": "This game version has a known failure with mods.",
     "this_game_version_is_untested_or_unknown": "This game version is untested or unknown.",
-    "this_h2macos_version_can_stop_an_unmodded": "This Hell2Pomegranate version can stop an unmodded start. Prefer an update or safe removal.",
-    "use_the_steam_file_check_steps_from": "Use the Steam file check steps from Setup, then examine the libraries again.",
-    "use_the_steam_file_check_steps_from_2": "Use the Steam file check steps from Setup."
+    "this_h2macos_version_can_stop_an_unmodded": "This Hell2Pomegranate version can stop an unmodded start. Prefer an update or safe removal."
   },
   "plan_start_wait": {
     "still_waiting_check_steam_for_a_message": "Still waiting. Check Steam for a message, update, or sign-in. Stopping this wait does not cancel Steam.",
@@ -1404,7 +1394,6 @@
     "save_backup": "Save backup",
     "save_backups": "Save backups",
     "setup": "Setup",
-    "setup_h2macos": "Set up Hell2Pomegranate",
     "share_logs_warn": "Share logs warning",
     "steam_steps": "Steam file check",
     "troubleshooting": "Troubleshooting",

@@ -70,20 +70,33 @@ $plan = main::plan_start_game(
 ok(!$plan->{block}, 'unmodded can proceed with incomplete mod change when library is safe');
 ok($plan->{command}, '...and still has a command');
 
-# Unsafe library blocks both
+# An unknown library blocks modded only. Unmodded needs no scan.
 $plan = main::plan_start_game(
     mode => 'modded',
     libraries => { status => 'cannot tell', state => 'unknown', can_change => 0, reason => 'unknown' },
     data_root => $data,
 );
-ok($plan->{block}, 'unsafe library blocks modded');
+ok($plan->{block}, q{an unknown library blocks modded});
 $plan = main::plan_start_game(
     mode => 'unmodded',
     libraries => { status => 'cannot tell', state => 'unknown', can_change => 0, reason => 'unknown' },
     data_root => $data,
 );
-ok($plan->{block}, 'unsafe library blocks unmodded');
-like(join(' ', @{ $plan->{errors} || [] }), qr/Steam file check|file check/i, '...recommends Steam file check');
+ok(!$plan->{block}, q{an unknown library does not block unmodded});
+ok($plan->{command}, q{...and unmodded has a command});
+$plan = main::plan_start_game(mode => q{unmodded}, data_root => $data);
+ok(!$plan->{block}, q{unmodded needs no library check});
+is($plan->{command}, 'steam://run/1145350//--rom_enabled%20false/',
+    q{...and without a check, unmodded turns the loader off, because it can be there});
+$plan = main::plan_start_game(mode => q{unmodded}, data_root => $data,
+    libraries => libs(state => 'not_installed', h2macos_version => undef, active => { kind => 'right_original' }));
+is($plan->{command}, 'steam://rungameid/1145350', q{only the original library gives the plain unmodded start});
+$plan = main::plan_start_game(mode => q{unmodded}, data_root => $data, present => 1);
+is($plan->{command}, 'steam://run/1145350//--rom_enabled%20false/', q{a present loader gives the loader-off start});
+$plan = main::plan_start_game(mode => q{modded}, data_root => $data);
+ok($plan->{block} && $plan->{needs_h2macos}, q{modded without a library check needs Hell2Pomegranate});
+$plan = main::plan_start_game(mode => q{modded}, data_root => $data, present => 1);
+ok(!$plan->{block}, q{modded can start when Hell2Pomegranate is present, without a scan});
 
 # h2macos missing: modded offers alternatives, never auto-selects unmodded
 $plan = main::plan_start_game(
@@ -140,11 +153,12 @@ unlink $opened;
 main::request_steam_start(main::steam_start_url('unmodded', h2macos => 1));
 like(read_file($opened), qr{steam://run/1145350//--rom_enabled%20false/}, 'request sends unmodded URL');
 
-# Landing wires Start actions only when a start is allowed
+# Home always shows both starts. A blocked start is dimmed and does not run.
 my $state = main::new_state(root => "$root/mods", data_root => $data, cache_root => "$home/cache");
 $state->{screens} = [{ name => 'landing' }];
 my %ids = map { $_->{id} => $_ } main::menu_items($state);
-ok(!$ids{modded} && !$ids{unmodded}, 'Home hides Start when the libraries are not examined');
+ok($ids{modded} && $ids{modded}{error} && !$ids{modded}{run}, q{without a library check, Start modded is dimmed});
+ok($ids{unmodded}{run}, q{...and Start unmodded can start});
 $state->{libraries} = libs();
 %ids = map { $_->{id} => $_ } main::menu_items($state);
 ok($ids{modded}{run}, 'Home shows Start modded when the libraries are safe');
@@ -159,7 +173,8 @@ ok(!$ids{unmodded}, 'Advanced does not repeat Start unmodded');
 $state->{screens} = [{ name => 'landing' }];
 $state->{libraries} = libs(state => 'unknown', status => 'cannot tell', reason => 'not safe');
 %ids = map { $_->{id} => $_ } main::menu_items($state);
-ok(!$ids{modded}, 'Home hides Start modded when the libraries are not safe');
+ok($ids{modded}{error} && !$ids{modded}{run}, q{Start modded is dimmed when the libraries are not safe});
+ok($ids{unmodded}{run}, q{...and Start unmodded can still start});
 $state->{libraries} = libs();
 %ids = map { $_->{id} => $_ } main::menu_items($state);
 unlink $opened if -e $opened;

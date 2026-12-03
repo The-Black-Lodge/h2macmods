@@ -171,18 +171,16 @@ The scan identifies the two library files and checks the install against the Ste
 
 ### Install Hell2Pomegranate
 
-Until Hell2Pomegranate is installed, the title is Set up Hell2Pomegranate. Landing shows the next step, why that step is next, and Help. q still quits. The steps are find the game, scan the files, then install Hell2Pomegranate.
-
-After that, Home shows a light green mark at the top right and centered buttons. The 2 in the mark is light orange. Button text is light green, and it is white when highlighted. The buttons are Start modded, Start unmodded, and Browse and manage mods. Browse and manage mods opens Browse mods. Discord and GitHub sit between two light green lines at the bottom left. A narrow window stacks a pair.
+Home shows a light green mark at the top right and centered buttons. The 2 in the mark is light orange. Button text is light green, and it is white when highlighted. The buttons are Start modded, Start unmodded, and Browse and manage mods. Browse and manage mods opens Browse mods. Discord and GitHub sit between two light green lines at the bottom left. A narrow window stacks a pair. Start modded is gray until Hell2Pomegranate is installed.
 
 1. Close Hades II. Wait until Steam is ready.
-2. On Landing, find Hades II if the app has not found it.
-3. When the scan question opens, read the location. Cancel is selected first. Select **Scan**.
+2. On Home, find Hades II if the app has not found it.
+3. Open **Setup**. Scan the game files if the app asks. Cancel is selected first.
 4. Select **Install Hell2Pomegranate**.
 5. Read every path and warning. Cancel is selected first.
 6. Select **Install**.
 
-The app keeps the notices and the LGPL source location with the saved release. If the game files are changed or unknown, the app warns you. That warning does not skip the original library check. After a successful install, the setup line leaves Landing.
+The app keeps the notices and the LGPL source location with the saved release. If the game files are changed or unknown, the app warns you. That warning does not skip the original library check. After a successful install, Start modded is no longer gray.
 
 ### Repair Hell2Pomegranate
 

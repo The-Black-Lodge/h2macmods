@@ -121,16 +121,16 @@ sub finish {
     return -1;
 }
 
-# Goes from Home straight to Browse. Browse has the full list.
+# Goes from Home to Browse. Home starts on Start unmodded, and Browse is below it.
 sub open_browse {
     my ($app) = @_;
-    wait_for($app, qr/manage mods/) or return;
-    press($app, "\r");
+    wait_for($app, qr/Start unmodded/) or return;
+    press($app, "\e[B\r");
     return wait_for($app, qr/1\/3/);
 }
 
 File::Path::make_path("$root/home/Library/Application Support", "$root/home/Library/Caches");
-# These checks use the full Landing. Mark setup complete so the first-run menu does not hide Browse.
+# Mark setup complete, like a normal open.
 main::private_folder("$root/home/Library/Application Support/h2macmods");
 main::set_setup_complete("$root/home/Library/Application Support/h2macmods", 1);
 my $app = start(24, 100);
@@ -171,9 +171,9 @@ is(finish($app), 0, 'the app closes when this is confirmed');
 is(settings($app->{pty}), $app->{before}, '...and puts back the terminal settings');
 
 $app = start(6, 30);
-ok(wait_for($app, qr/h2macmods|manage mods/), 'a small window still opens');
+ok(wait_for($app, qr/Start unmodded/), q{a small window still opens});
 select undef, undef, undef, 0.7;
-press($app, "\r");
+press($app, "\e[B\r");
 ok(wait_for($app, qr/1\/3/), '...and opens Browse mods');
 press($app, ' ');
 ok(wait_for($app, qr/Make the window larger/), 'a window too small for the question hides it');

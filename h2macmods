@@ -1315,23 +1315,10 @@ sub plan_start_game {
         };
     }
 
+    # A scan of the game files is not necessary. Hell2Pomegranate counts as installed if the last library check
+    # says so, or if loader_present found it in the game.
     my $state_name = $libs ? ($libs->{state} || '') : '';
-    my $h2macos = $state_name eq 'installed' ? 1 : 0;
-    my $safe_unmodded = $libs && (
-        $state_name eq 'not_installed'
-        || ($state_name eq 'installed' && ($libs->{orig}{kind} || '') eq 'right_original')
-    );
-
-    if (!$libs || ($libs->{status} || '') eq 'cannot tell' || $state_name =~ /^(?:unknown|cannot_tell|changed)$/) {
-        push @errors, ($libs && $libs->{reason})
-            ? $libs->{reason}
-            : phrase('plan_start_game.the_game_libraries_are_not_safe_to');
-        push @errors, phrase('plan_start_game.use_the_steam_file_check_steps_from');
-        return {
-            mode => $mode, block => 1, errors => \@errors, warnings => \@warnings,
-            command => undef, h2macos => $h2macos,
-        };
-    }
+    my $h2macos = ($state_name eq 'installed' || $args{present}) ? 1 : 0;
 
     if ($mode eq 'modded' && $args{change_open}) {
         return {
@@ -1359,18 +1346,6 @@ sub plan_start_game {
         };
     }
 
-    if ($mode eq 'unmodded' && !$safe_unmodded) {
-        push @errors, phrase('plan_start_game.an_unmodded_start_needs_the_right_original');
-        push @errors, phrase('plan_start_game.use_the_steam_file_check_steps_from_2');
-        if ($h2macos && $args{blocks_unmodded}) {
-            push @alternatives, 'update', 'remove';
-        }
-        return {
-            mode => $mode, block => 1, errors => \@errors, warnings => \@warnings,
-            alternatives => \@alternatives, command => undef, h2macos => $h2macos,
-        };
-    }
-
     # START-04: version warnings never block modded by themselves.
     if (($args{version_status} || '') eq 'untested' || ($args{version_status} || '') eq 'unknown') {
         push @warnings, $args{version_detail} || phrase('plan_start_game.this_game_version_is_untested_or_unknown');
@@ -1389,15 +1364,19 @@ sub plan_start_game {
         push @warnings, phrase('plan_start_game.the_first_unmodded_start_modded_saves_may');
     }
 
-    if ($mode eq 'unmodded' && $h2macos) {
+    # Unmodded turns the loader off unless a library check found only the original library. Without a check,
+    # Hell2Pomegranate can be there, so the app does not send a start that loads mods.
+    my $loader_off = ($h2macos || $state_name ne q{not_installed}) ? 1 : 0;
+
+    if ($mode eq 'unmodded' && $loader_off) {
         push @warnings, phrase('plan_start_game.continue_starts_this_session_with_mods_off');
         push @warnings, phrase('plan_start_game.if_steam_shows_different_launch_arguments_cancel');
     }
-    elsif ($mode eq 'modded' || ($mode eq 'unmodded' && !$h2macos)) {
+    elsif ($mode eq 'modded' || ($mode eq 'unmodded' && !$loader_off)) {
         push @warnings, phrase('plan_start_game.if_steam_asks_about_custom_launch_arguments');
     }
 
-    my $command = steam_start_url($mode, h2macos => $h2macos);
+    my $command = steam_start_url($mode, h2macos => $loader_off);
     return {
         mode => $mode, block => 0, errors => \@errors, warnings => \@warnings,
         command => $command, h2macos => $h2macos, needs_h2macos => 0, alternatives => [],
@@ -3967,6 +3946,49 @@ sub local_dylib_sha256 {
     return $value;
 }
 
+# True if the game has a Hell2Pomegranate library, with the renamed original beside it. The loader cannot start
+# without that original. This needs no scan: it reads the active library for the version mark that every
+# Hell2Pomegranate build has. It changes no file, and it never follows a link. The result is kept until either
+# file changes, so drawing a screen does not read the library again.
+my $LOADER_MARK = 'hell2pomegranate-version:';
+sub loader_present {
+    my ($state) = @_;
+    my $game = $state->{game} or return 0;
+    my $active = game_file_path($game->{app}, $LIBRARY_REL);
+    my $orig   = game_file_path($game->{app}, $LIBRARY_ORIG_REL);
+    my @key;
+    for my $path ($active, $orig) {
+        my @info = lstat $path;
+        return 0 unless @info && -f _;
+        push @key, @info[0, 1, 7, 9];
+    }
+    my $key = join ':', @key;
+    my $saved = $state->{loader_present};
+    return $saved->{present} if $saved && $saved->{key} eq $key;
+    my $present = file_has_text($active, $LOADER_MARK) ? 1 : 0;
+    $state->{loader_present} = { key => $key, present => $present };
+    return $present;
+}
+
+# True if the file has the text. Reads in parts, so a large file does not use much memory. Stops after 512 MiB.
+sub file_has_text {
+    my ($path, $text) = @_;
+    return 0 if -l $path;
+    open my $fh, '<:raw', $path or return 0;
+    my ($tail, $read) = ('', 0);
+    my $keep = length($text) - 1;
+    while ($read < 512 * 1024 * 1024) {
+        my $got = sysread $fh, my $chunk, 1024 * 1024;
+        last unless $got;
+        $read += $got;
+        my $part = $tail . $chunk;
+        if (index($part, $text) >= 0) { close $fh; return 1 }
+        $tail = $keep <= 0 ? '' : length($part) > $keep ? substr($part, -$keep) : $part;
+    }
+    close $fh;
+    return 0;
+}
+
 # Maps known h2macos dylib checksums to a version label. A local build is labeled only when it is not a release.
 sub known_dylib_versions {
     my ($tested, $local) = @_;
@@ -4282,7 +4304,7 @@ sub h2macos_setup_actions {
 sub start_library_examine {
     my ($state, %options) = @_;
     my $game = $state->{game} or return 0;
-    return 0 if !$options{force} && ($state->{examining} || $state->{libraries} || $state->{first_start});
+    return 0 if !$options{force} && ($state->{examining} || $state->{libraries});
     $state->{examining} = 1;
     start_activity($state,
         text => $options{text} || phrase('start_library_examine.the_app_is_checking_the_h2macos_library'),
@@ -9399,18 +9421,6 @@ sub ask_to_scan_game {
     );
 }
 
-# During setup, a found game asks to scan once. Cancel stays selected. A later Scan line can ask again.
-sub offer_setup_scan {
-    my ($state) = @_;
-    return 0 if $state->{scan_offered} || !$state->{first_start};
-    return 0 if !$state->{game} || $state->{libraries};
-    return 0 if $state->{dialog} || $state->{field} || $state->{help};
-    return 0 if screen($state)->{name} ne 'landing';
-    $state->{scan_offered} = 1;
-    ask_to_scan_game($state);
-    return $state->{dialog} ? 1 : 0;
-}
-
 # One background scan: library identify, then full file check. Shows progress for the file check.
 sub start_game_scan {
     my ($state, %options) = @_;
@@ -10198,73 +10208,37 @@ sub order_rows {
 #   run   => what Enter does, or
 #   error => why it can't be used
 # A line with neither is only information.
-# First-run Landing: one next step, then Help. q still quits.
-sub first_run_items {
-    my ($state, $change_items, $go) = @_;
-    my ($game, $found) = @$state{qw(game found)};
-    my @items = (@$change_items, { id => 'game_status', text => phrase('first_run_items.game_game', game => scalar(describe_game($state))) });
-    if ($game) {
-        push @items, { id => 'game', text => phrase('shared.ok_hades_ii_name', name => display_name($game->{app})) };
-    }
-    if (!$game) {
-        push @items, { id => 'why', text => phrase('first_run_items.the_app_needs_the_hades_ii_location') };
+
+# Lines to find Hades II, when the app does not have its location. Home shows them under the buttons.
+sub game_location_items {
+    my ($state) = @_;
+    return () if $state->{game};
+    my $found = $state->{found};
+    my @items = { id => 'why', text => phrase('first_run_items.the_app_needs_the_hades_ii_location') };
+    push @items, {
+        id => 'find', text => phrase('first_run_items.find_hades_ii'),
+        run => sub { find_game($state) },
+    };
+    for my $copy ($found ? @{ $found->{games} } : ()) {
         push @items, {
-            id => 'find', text => phrase('first_run_items.find_hades_ii'),
-            run => sub { find_game($state) },
-        };
-        for my $copy ($found ? @{ $found->{games} } : ()) {
-            push @items, {
-                id => "copy $copy->{id}",
-                text => phrase('first_run_items.use_this_copy_name', name => display_name($copy->{app})),
-                run => sub { choose_game($state, $copy) },
-            };
-        }
-        push @items, {
-            id => 'location',
-            text => phrase('shared.enter_the_location_of_hades_ii_or'),
-            run => sub { enter_game_location($state) },
+            id => "copy $copy->{id}",
+            text => phrase('first_run_items.use_this_copy_name', name => display_name($copy->{app})),
+            run => sub { choose_game($state, $copy) },
         };
     }
-    elsif (!$state->{libraries}) {
-        push @items, { id => 'why', text => phrase('first_run_items.the_app_must_read_the_game_files') };
-        push @items, {
-            id => 'scan', text => phrase('shared.scan_the_game_files'),
-            run => sub { ask_to_scan_game($state) },
-        };
-    }
-    else {
-        my $actions = h2macos_setup_actions($state);
-        if ($actions->{install}{ok}) {
-            push @items, { id => 'why', text => phrase('first_run_items.the_game_files_are_ready_the_next') };
-            push @items, {
-                id => 'install', text => phrase('shared.install_h2macos'),
-                run => sub { ask_to_install_h2macos($state) },
-            };
-        }
-        elsif ($actions->{repair}{ok}) {
-            push @items, { id => 'why', text => phrase('first_run_items.h2macos_needs_a_repair_before_setup_can') };
-            push @items, {
-                id => 'repair', text => phrase('shared.repair_h2macos'),
-                run => sub { ask_to_repair_h2macos($state) },
-            };
-        }
-        else {
-            push @items, { id => 'why', text => phrase('first_run_items.the_next_step_is_to_install_h2macos') };
-            push @items, {
-                id => 'install', text => phrase('shared.install_h2macos'),
-                error => $actions->{install}{reason} || phrase('first_run_items.install_h2macos_is_not_available'),
-            };
-        }
-    }
-    push @items, { id => 'help', text => phrase('screen.help'), run => $go->('help') };
+    push @items, {
+        id => 'location',
+        text => phrase('shared.enter_the_location_of_hades_ii_or'),
+        run => sub { enter_game_location($state) },
+    };
     return @items;
 }
 
-# Home after setup. Start modded only when that start is allowed.
+# Home. It needs no setup or scan first. Both starts are there, and a blocked start is dimmed.
 # A change that is not finished stays first. The other lines are not on Home.
 sub home_items {
     my ($state, $change_items, $go) = @_;
-    # Both starts, modded first. landing_start_items only lists a start that is allowed.
+    # Both starts, modded first. A start that the app would block has an error.
     my @starts = landing_start_items($state);
     my $open = sub {
         my ($id, $text) = @_;
@@ -10276,6 +10250,7 @@ sub home_items {
         { id => 'mods', text => phrase('home.mods'), run => $go->('browse') },
         $open->('discord', phrase('home.discord')),
         $open->('repo', phrase('home.github')),
+        game_location_items($state),
     );
 }
 
@@ -10297,10 +10272,6 @@ sub menu_items {
             ($state->{change} && $state->{change}{kind} eq 'stuck'
                 ? { id => 'recover', text => phrase('menu_items.try_to_undo_the_earlier_change_again'), run => sub { start_recovery($state, 1) } } : ()),
         );
-        # Until setup is complete, Landing shows only the next setup step.
-        if ($state->{first_start}) {
-            return first_run_items($state, \@change_items, $go);
-        }
         return home_items($state, \@change_items, $go);
     }
     if ($name eq 'mods') {
@@ -11702,6 +11673,7 @@ sub current_start_plan {
     return plan_start_game(
         mode => $mode,
         libraries => $state->{libraries},
+        present => loader_present($state),
         data_root => $state->{data_root},
         steam_busy => $busy,
         change_open => ($state->{change} || $state->{changing}) ? 1 : 0,
@@ -11714,16 +11686,26 @@ sub current_start_plan {
     );
 }
 
-# Landing start lines. Omit a mode when the app would block it.
+# Landing start lines. Both are always there. A start that the app would block has an error, so it is dimmed, and
+# selecting it shows the reason.
 sub landing_start_items {
     my ($state) = @_;
     my @items;
     for my $mode (qw(modded unmodded)) {
         my $plan = eval { current_start_plan($state, $mode) };
-        next if !$plan || $plan->{block};
+        my $text = $mode eq 'modded' ? phrase('home.modded') : phrase('home.unmodded');
+        if (!$plan || $plan->{block}) {
+            my $why = $plan ? join(' ', @{ $plan->{errors} || [] }) : '';
+            # Without the game location, the app cannot look for Hell2Pomegranate. Say that instead.
+            $why = phrase('first_run_items.the_app_needs_the_hades_ii_location')
+                if $mode eq 'modded' && !$state->{game} && $plan && $plan->{needs_h2macos};
+            push @items, { id => $mode, text => $text,
+                error => $why || phrase('ask_to_start_game.the_app_cannot_start_the_game') };
+            next;
+        }
         push @items, {
             id   => $mode,
-            text => $mode eq 'modded' ? phrase('home.modded') : phrase('home.unmodded'),
+            text => $text,
             run  => sub { ask_to_start_game($state, $mode) },
         };
     }
@@ -12509,11 +12491,11 @@ sub render_footer {
     return @lines;
 }
 
-# Home after setup. The mark stays at the top right. The buttons are centered.
+# Home. The mark stays at the top right. The buttons are centered.
 sub landing_board {
     my ($state) = @_;
     my $screen = eval { screen($state) } or return 0;
-    return $screen->{name} eq 'landing' && !$state->{first_start};
+    return $screen->{name} eq 'landing';
 }
 
 # The Home mark. Three rows, drawn with the same line characters as a question box.
@@ -12582,9 +12564,11 @@ sub paint_label {
 }
 
 # $row is 0, 1, or 2. Borders stay light green. The label is white when the button is highlighted.
+# A button that cannot be used ($off) is dim, with no green. The arrow still shows when it is selected.
 sub paint_box_line {
-    my ($line, $row, $on) = @_;
+    my ($line, $row, $on, $off) = @_;
     return paint('selected', $line) if $on && $ENV{NO_COLOR};
+    return ($ENV{NO_COLOR} ? $line : paint('disabled', $line)) if $off;
     return paint_edge($line) if $row != 1;
     my @chars = $line =~ /\X/g;
     return $line if @chars < 2;
@@ -12592,11 +12576,18 @@ sub paint_box_line {
     return paint_edge($chars[0]) . paint_label($text, $on) . paint_edge($chars[-1]);
 }
 
-# The first Home button to mark when the screen has no selection yet.
+# A Home button label. A dimmed button is gray. With NO_COLOR there is no gray, so it keeps the
+# words that say it is not available.
+sub landing_label {
+    my ($line) = @_;
+    return $ENV{NO_COLOR} ? $line->{text} : $line->{item}{text};
+}
+
+# The first Home button to mark when the screen has no selection yet. A dimmed start is not marked first.
 sub landing_default_id {
     my (@items) = @_;
     for my $id (qw(modded unmodded mods)) {
-        return $id if grep { $_->{item}{id} eq $id && !$_->{part} } @items;
+        return $id if grep { $_->{item}{id} eq $id && !$_->{part} && !$_->{item}{error} } @items;
     }
     return @items ? $items[0]{item}{id} : undef;
 }
@@ -12646,7 +12637,7 @@ sub landing_rows {
             next;
         }
         my $group = $group_of{ $item->{id} };
-        my $fits = $group && text_width($lines->[ $item->{index} ]{item}{text}) <= $max_inner;
+        my $fits = $group && text_width(landing_label($lines->[ $item->{index} ])) <= $max_inner;
         if (!$fits) {
             push @rows, map { { indices => [$_], button => 0 } }
                 grep { $lines->[$_]{item}{id} eq $item->{id} } 0 .. $#$lines;
@@ -12658,14 +12649,14 @@ sub landing_rows {
         while ($n <= $#first) {
             my $next = $first[$n];
             my $same = $group_of{ $next->{id} } && $group_of{ $next->{id} } == $group;
-            my $next_fits = $same && text_width($lines->[ $next->{index} ]{item}{text}) <= $max_inner;
+            my $next_fits = $same && text_width(landing_label($lines->[ $next->{index} ])) <= $max_inner;
             last if !$next_fits;
             push @run, $next;
             $n++;
         }
         my $inner = 0;
         for my $one (@run) {
-            my $size = text_width($lines->[ $one->{index} ]{item}{text});
+            my $size = text_width(landing_label($lines->[ $one->{index} ]));
             $inner = $size if $size > $inner;
         }
         $inner = $max_inner if $inner > $max_inner;
@@ -12675,7 +12666,7 @@ sub landing_rows {
         for my $chunk (@chunks) {
             my $chunk_inner = $inner;
             if (@$chunk == 1 && !$side) {
-                $chunk_inner = text_width($lines->[ $chunk->[0]{index} ]{item}{text});
+                $chunk_inner = text_width(landing_label($lines->[ $chunk->[0]{index} ]));
                 $chunk_inner = $max_inner if $chunk_inner > $max_inner;
                 $chunk_inner = 1 if $chunk_inner < 1;
             }
@@ -12823,10 +12814,10 @@ sub render_landing {
         my $row_w = 0;
         for my $i (@{ $part->{row}{indices} }) {
             my $chosen = $i == $at;
-            my @shape = button_box($items[$i]{item}{text}, $part->{row}{inner}, $chosen);
+            my @shape = button_box(landing_label($items[$i]), $part->{row}{inner}, $chosen);
             my $box_w = text_width($shape[0]);
             my $on = $i == $at || (defined $hover && $hover == $i);
-            push @boxes, { lines => \@shape, w => $box_w, index => $i, on => $on };
+            push @boxes, { lines => \@shape, w => $box_w, index => $i, on => $on, off => $items[$i]{item}{error} ? 1 : 0 };
             $row_w += $box_w;
         }
         $row_w += 2 * (@boxes - 1) if @boxes > 1;
@@ -12840,7 +12831,7 @@ sub render_landing {
             my $pad = $x - 1 - $used;
             $pad = 0 if $pad < 0;
             for my $r (0 .. 2) {
-                $out[$r] .= (' ' x $pad) . paint_box_line($box->{lines}[$r], $r, $box->{on});
+                $out[$r] .= (' ' x $pad) . paint_box_line($box->{lines}[$r], $r, $box->{on}, $box->{off});
             }
             push @hits, { x1 => $x, x2 => $x + $box->{w} - 1, index => $box->{index} };
             $used = $x + $box->{w} - 1;
@@ -12938,7 +12929,6 @@ sub render_menu {
     my $top    = $screen->{top};
     my $other = $state->{other_root} ? phrase('shared.h2macos_does_not_use_this_mod_folder') : '';
     my $title = phrase($SCREENS{ $screen->{name} });
-    $title = phrase('screen.setup_h2macos') if $screen->{name} eq 'landing' && $state->{first_start};
     my @lines = (paint('title', fit($title, $width)), paint('message', fit($other, $width)));
     for my $number ($top .. $top + $page - 1) {
         my $line = $number < @items ? $items[$number] : undef;
@@ -13554,7 +13544,6 @@ sub run {
     until ($state->{quit}) {
         if ($redraw) {
             $redraw = 0;
-            offer_setup_scan($state);
             ($width, $height) = terminal_size();
             fit_screen($state, $width, $height);
             my $list = current_list($state);

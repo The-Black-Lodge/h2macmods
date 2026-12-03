@@ -93,11 +93,11 @@ Home shows Discord and GitHub at the bottom left. The app asks before it opens a
 
 In a mod list, push Enter to open the card of a mod. Each list keeps its position and sort order until you close the app. If the selected mod leaves the list, the app tells you and selects the nearest mod.
 
-When a task is complete, the app does not move you to a different screen. Until Hell2Pomegranate is installed, the title is Set up Hell2Pomegranate. Landing shows the next setup step, why that step is next, and Help. The steps are find the game, scan the files, then install Hell2Pomegranate. Esc or q still quits.
+When a task is complete, the app does not move you to a different screen. Esc or q quits from Home.
 
-After setup, Home shows a light green mark at the top right. The 2 in that mark is light orange. The buttons are centered, and their borders and text are light green. Start modded is marked first, with a right arrow, when that start is allowed. Before you choose a line, the mark moves there if that start appears later. The buttons are Start modded, Start unmodded, and Browse and manage mods. Browse and manage mods opens Browse mods. Home does not show a status line.
+Home shows a light green mark at the top right. The 2 in that mark is light orange. The buttons are centered, and their borders and text are light green. A start that the app cannot do now is gray. Select it to see the reason. Without color (NO_COLOR), its label says not available. The first start that is not gray is marked first, with a right arrow. Before you choose a line, the mark moves to Start modded if that start becomes available. The buttons are Start modded, Start unmodded, and Browse and manage mods. Browse and manage mods opens Browse mods. Home does not show a status line.
 
-Discord and GitHub sit between two light green lines, above the keys. A narrow window stacks a pair of buttons. The keys use arrows for move. A click uses the button under the pointer. Moving the pointer turns that button text white. Each start appears only when it is allowed. After a start, the buttons return when the game closes.
+Discord and GitHub sit between two light green lines, above the keys. A narrow window stacks a pair of buttons. The keys use arrows for move. A click uses the button under the pointer. Moving the pointer turns that button text white. Both starts are always on Home. You do not have to scan the game first. Start modded is gray until the app finds Hell2Pomegranate in the game. Start unmodded turns Hell2Pomegranate off, unless a library check found only the original library. After a start, both starts are gray until the game closes. If the app does not have the Hades II location, Home shows the steps to find it below the buttons.
 
 ### Find Hades II
 

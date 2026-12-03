@@ -144,7 +144,9 @@ unlink "$home/game-open";
     $watch->{prior_steam_request} = 1;
     $watch->{requested_start_mode} = 'modded';
     %ids = map { $_->{id} => 1 } main::menu_items($watch);
-    ok(!$ids{modded} && !$ids{unmodded}, 'both starts are hidden while a request may be open');
+    my %items = map { $_->{id} => $_ } main::menu_items($watch);
+ok($items{modded}{error} && $items{unmodded}{error}, q{both starts are dimmed while a request may be open});
+ok(!$items{modded}{run} && !$items{unmodded}{run}, q{...and do not start});
     ok(!main::watch_game_session($watch, 100), 'nothing changes while the game has not opened');
     ok($watch->{prior_steam_request}, '...and the request stays open');
 

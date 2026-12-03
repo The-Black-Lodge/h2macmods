@@ -110,27 +110,22 @@ for my $screen (qw(landing updates setup troubleshooting)) {
     }
 }
 $state = main::new_state(root => $mods, data_root => "$root/home/data", cache_root => "$root/home/cache", first_start => 1);
-is_deeply([ids()], [qw(game_status why find location help)], 'before setup, Landing shows the find step and Help');
-like((grep { $_->{id} eq 'why' } main::menu_items($state))[0]{text}, qr/needs the Hades II location/, '...and says why');
-like(shown(), qr/Set up Hell2Pomegranate/, '...and the title says this is setup');
-$state->{game} = { app => '/tmp/Hades II.app', version => '1', build => '1', flags => '4' };
-is_deeply([ids()], [qw(game_status game why scan help)], 'when the game is found, the next step is the scan');
-like((grep { $_->{id} eq 'why' } main::menu_items($state))[0]{text}, qr/read the game files before it can install/, '...and says the scan is for install');
-ok(main::offer_setup_scan($state), 'a found game asks to scan immediately');
-is($state->{dialog}{choice}, 'cancel', '...with Cancel selected');
-is($state->{dialog}{action}, 'Scan', '...and Scan as the action');
-like(join("\n", @{ $state->{dialog}{text} }), qr{\A/tmp/Hades II\.app\n}, '...and the question starts with that location');
-$state->{dialog} = undef;
-ok(!main::offer_setup_scan($state), 'Cancel does not ask again during this open');
+is_deeply([ids()], [qw(modded unmodded mods discord repo why find location)],
+    q{before setup, Home has both starts, the links, and the find step});
+my %first = map { $_->{id} => $_ } main::menu_items($state);
+like($first{modded}{error}, qr/needs the Hades II location/, q{...and Start modded is dimmed with the reason});
+ok(!$first{modded}{run}, q{...and does not start});
+unlike(shown(), qr/Set up/, q{...and the title is not a setup title});
+like(shown(), qr/Find Hades II/, q{...and the find step shows on Home});
+$state->{game} = { app => q{/tmp/Hades II.app}, version => q{1}, build => q{1}, flags => q{4} };
+is_deeply([ids()], [qw(modded unmodded mods discord repo)], q{when the game is found, the find step goes});
+ok(!$state->{dialog}, q{...and the app does not ask to scan});
 delete $state->{game};
-$state->{scan_offered} = 0;
-press('top');
-ok(choose('help'), 'Help is on the first-run screen');
-is(name(), 'help', '...and opens Help');
-ok((grep { $_ eq 'discord' } ids()), '...with Discord');
-press('escape');
-is(name(), 'landing', '...and Esc returns');
-ok(!select_item('browse'), '...and Browse is not on Landing yet');
+press(q{top});
+ok(choose(q{mods}), q{Mods is on Home before setup});
+is(name(), q{browse}, q{...and opens the mod list});
+press(q{escape});
+is(name(), q{landing}, q{...and Esc returns});
 
 my $data = "$root/home/data";
 ok(main::first_start($data), 'setup is not complete on the first open');
@@ -161,6 +156,10 @@ is(main::landing_default_id(
     { item => { id => 'unmodded' }, part => 0 },
     { item => { id => 'mods' }, part => 0 },
 ), 'modded', 'Home marks Start modded when it is shown');
+is(main::landing_default_id(
+    { item => { id => q{modded}, error => q{no} }, part => 0 },
+    { item => { id => q{unmodded} }, part => 0 },
+), q{unmodded}, q{...but not when Start modded is dimmed});
 like($home[0], qr/\e\[92m/, 'the Home mark is light green');
 like($home[0], qr/\e\[38;5;215m\x{250C}\x{2500}\x{2510}/, 'the 2 in the Home mark is light orange');
 like($home[0], qr/\x{2510}\e\[0m\z/, 'the Home mark stays at the top right');
@@ -172,7 +171,7 @@ like($box, qr/\A *\x{250C}/, 'a Home button uses the question border');
 my ($lead) = $box =~ /\A( *)/;
 my ($trail) = $box =~ /( *)\z/;
 ok(abs(length($lead) - length($trail)) <= 1, 'the Home button is centered');
-ok((grep { /\x{2502} \x{2192} Browse and manage mods/ } @bare), 'the selected button leaves a space before the right arrow');
+ok((grep { /\x{2502} \x{2192} Start unmodded/ } @bare), q{the selected button leaves a space before the right arrow});
 my $strip = sub { $_[0] =~ s/\e\[[\d;]*m//gr };
 like($home[-4], qr/\e\[92m/, 'the line above Discord and GitHub is light green');
 like($strip->($home[-4]), qr/\A\x{2500}+\z/, 'that line crosses the whole window');
@@ -181,15 +180,21 @@ like($strip->($home[-3]), qr/\A {2}Discord {4}GitHub/, 'Discord and GitHub sit a
 like($strip->($home[-2]), qr/\A\x{2500}+\z/, 'a line crosses below Discord and GitHub');
 like($home[-2], qr/\e\[92m/, 'the line below Discord and GitHub is light green');
 unlike($home[-1], qr/Hades II is open/, 'Home does not show the status line');
-is(current_id(), 'mods', 'Home starts on Browse when the starts are hidden');
-press('down');
-is(current_id(), 'discord', 'Down moves from Browse to Discord');
-press('right');
-is(current_id(), 'repo', 'Right moves from Discord to GitHub');
-press('up');
-is(current_id(), 'mods', 'Up returns to Browse');
-press('down');
-is(current_id(), 'repo', 'Down keeps the column and lands on GitHub');
+is(current_id(), q{unmodded}, q{without the game, Home starts on Start unmodded});
+ok((grep { /Start modded/ && /\e\[2m/ } @home), q{...and Start modded is gray});
+# With the game location, the find lines go, so Down from Browse reaches the links.
+$state->{game} = { app => q{/tmp/Hades II.app}, version => q{1}, build => q{1}, flags => q{4} };
+press(q{down});
+is(current_id(), q{mods}, q{Down moves to Browse});
+press(q{down});
+is(current_id(), q{repo}, q{Down keeps the column of Start unmodded and lands on GitHub});
+press(q{left});
+is(current_id(), q{discord}, q{Left moves from GitHub to Discord});
+press(q{up});
+is(current_id(), q{mods}, q{Up returns to Browse});
+press(q{down});
+is(current_id(), q{discord}, q{Down keeps the column and lands on Discord});
+press(q{right});
 {
     my $libs = {
         status => 'intact', state => 'installed', can_change => 1,
@@ -200,7 +205,7 @@ is(current_id(), 'repo', 'Down keeps the column and lands on GitHub');
     my $waiting = main::new_state(root => $mods, data_root => "$root/home/data", cache_root => "$root/home/cache");
     $waiting->{width} = 100;
     main::render_screen($waiting, 100, 30);
-    is(main::screen($waiting)->{item}, 'mods', 'Home waits on Browse until a start is allowed');
+    is(main::screen($waiting)->{item}, q{unmodded}, q{Home waits on Start unmodded until Start modded is allowed});
     $waiting->{libraries} = $libs;
     main::render_screen($waiting, 100, 30);
     is(main::screen($waiting)->{item}, 'modded', 'Home marks Start modded when that start becomes allowed');
@@ -210,7 +215,7 @@ is(current_id(), 'repo', 'Down keeps the column and lands on GitHub');
     main::handle_action($held, 'down', 20);
     $held->{libraries} = { %$libs };
     main::render_screen($held, 100, 30);
-    is(main::screen($held)->{item}, 'discord', 'a chosen Home line stays put when Start modded appears');
+    is(main::screen($held)->{item}, q{mods}, q{a chosen Home line stays put when Start modded is allowed});
 }
 my $top = qr/\A *\x{250C}\x{2500}+\x{2510}/;
 my @wide_raw = main::render_screen($state, 80, 30);
@@ -218,9 +223,8 @@ ok((grep { (my $plain = $_) =~ s/\e\[[\d;]*m//g; $plain =~ /\A *\x{250C}\x{2500}
     'an unselected button keeps a light green border');
 ok((grep { (my $plain = $_) =~ s/\e\[[\d;]*m//g; $plain =~ /\x{2502}/ && $plain !~ /\x{2192}/ } @wide_raw),
     'an unselected button leaves the arrow slot empty');
-my @narrow = grep { /$top/ } map { s/\e\[[\d;]*m//gr } main::render_screen($state, 20, 30);
-is(scalar(grep { /$top/ } map { s/\e\[[\d;]*m//gr } @wide_raw), 1, 'Home shows the Browse button on its own row');
-is(scalar @narrow, 0, 'a narrow window keeps a long label as text');
+is(scalar(grep { /$top/ } map { s/\e\[[\d;]*m//gr } @wide_raw), 2, q{Home shows the starts on one row and Browse on its own row});
+ok(!(grep { /\x{2502}.*Browse/ } map { s/\e\[[\d;]*m//gr } main::render_screen($state, 20, 30)), q{a narrow window keeps a long label as text});
 my $narrow_text = join "\n", map { s/\e\[[\d;]*m//gr } main::render_screen($state, 20, 30);
 like($narrow_text, qr/Browse and manage/, 'a narrow window shows the full Browse label');
 $state->{width} = 80;
@@ -461,6 +465,7 @@ for my $size ([20, 5], [40, 9], [200, 60]) {
         my $page = main::page_size($size->[1]);
         my $seen = '';
         my @all  = main::menu_lines($state, $size->[0]);
+        main::handle_action($state, q{top}, $page);
         for (0 .. @all) {
             my $now = shown(@$size);
             $seen .= "$now\n";
