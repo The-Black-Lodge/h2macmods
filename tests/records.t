@@ -24,7 +24,6 @@ sub check { my $ok = main::check_mods($state); finish(); return $ok }
 sub record { return $state->{records}{ $_[0] } }
 sub manifest { my ($folder, $version, @needs) = @_; write_file("$folder/manifest.json", JSON::PP->new->utf8->encode({ name => 'x', version_number => $version, dependencies => \@needs })) }
 sub row { my ($name) = @_; my ($row) = grep { $_->{package}{full_name} eq $name } @{ $state->{lists}{installed}{rows} }; return $row }
-sub details { my ($name) = @_; $state->{screens} = [{ name => 'details', mod => $name }]; return join "\n", map { $_->{text} } main::menu_items($state) }
 sub list { my (@packages) = @_; $state->{info}{thunderstore}{checked} = time; $state->{all} = main::prepare_rows(\@packages); main::update_lists($state) }
 # Runs some code, and checks that no mod file changed.
 sub same_files { my ($name, $code) = @_; my $before = tree($mods); $code->(); is_deeply(tree($mods), $before, "$name: no mod files changed") }
@@ -88,13 +87,8 @@ is(row('A-On')->{version}, '2.0.0', 'mods on Thunderstore use its data');
 my $local = row('B-Off');
 is_deeply([@$local{qw(name author version local off)}], ['Off', 'B', '1.0.0', 1, 1], 'a mod that is not on Thunderstore is in the list');
 ok((grep { $_->{package}{full_name} eq 'B-Off' } @{ $state->{lists}{browse}{rows} }), '...and in Browse mods');
-like(details('A-On'), qr/enabled, your choice.*1\.0\.0 \(version not confirmed\)\. An update may be available/s, 'a newer version may be an update for an existing mod');
-like(details('B-Off'), qr/disabled, your choice.*not on Thunderstore, so the app does not check for updates/s, '...but not if it is not on Thunderstore');
-unlike(details('B-Off'), qr/Latest version/, '...which has no latest version');
 list(package_data('A-On', version => '1.0.0'));
-like(details('A-On'), qr/1\.0\.0 \(version not confirmed\)$/m, 'the same version number is still not confirmed');
 $state->{info}{thunderstore}{checked} = undef;
-like(details('B-Off'), qr/The mod list is not available/, 'without a list, the app does not say a mod is not on Thunderstore');
 
 my %existing = (version => '1.0.0', confirmed => 0);
 my %known    = (version => '1.0.0', confirmed => 1);
@@ -120,16 +114,13 @@ same_files('installed mod', sub { check() });
 is_deeply(record('C-New'), $new, "a wrong version in the installed manifest doesn't change the record");
 is_deeply([main::record_version(record('C-New'))], ['1.2.2', 1], '...so the version stays confirmed');
 list(package_data('C-New', version => '1.2.2'));
-like(details('C-New'), qr/because a different mod needs it.*Installed version: 1\.2\.2$/ms, 'the app shows why it is there, and its version');
 list(package_data('C-New', version => '1.3.0'));
-like(details('C-New'), qr/1\.2\.2\. An update is available/, '...and a real update');
 
 # ---- A different version from outside the app ----
 manifest("$mods/plugins/C-New", '0.6.0');
 same_files('a different version', sub { check() });
 is_deeply(record('C-New')->{found}, { manifest => '0.6.0', mod_id => 'C-New' }, 'a different version is noticed');
 is_deeply({ %{ record('C-New') }, found => undef }, { %$new, found => undef }, '...and the old record stays');
-like(details('C-New'), qr/0\.6\.0 \(version not confirmed\)/, '...but its version is not confirmed');
 manifest("$mods/plugins/C-New", '0.5.0');
 check();
 is_deeply(record('C-New'), $new, 'putting it back goes back to the old record');
@@ -148,7 +139,7 @@ rename "$root/home/plugins-C", "$mods/plugins/C-New" or die $!;
 rename "$root/home/data-C", "$mods/plugins_data/C-New" or die $!;
 check();
 is_deeply(record('C-New'), { %$new, returned => 1 }, 'if it comes back, its record stays');
-is_deeply([main::record_version(record('C-New'))], ['1.2.2', 0], "...but isn't trusted until its files are checked");
+is_deeply([main::record_version(record('C-New'))], ['1.2.2', 0], "...but isn't trusted");
 check();
 is(record('C-New')->{returned}, 1, '...even after another quick check');
 
@@ -164,8 +155,10 @@ for my $test (
     is($state->{mods}{'A-On'}, $status, "finds $status");
     is_deeply(record('A-On'), $before, '...and keeps its record');
     is(row('A-On')->{mark}, '!', '...and marks it');
-    like(details('A-On'), qr/needs attention\. .*$text/, '...and says why');
     like(main::problem_summary_line($state), qr/Problems: \d+ need attention/, 'the problem summary names the count');
+    $state->{screens} = [{ name => 'installed' }];
+    my $rows = $state->{lists}{installed}{rows};
+    ($state->{lists}{installed}{selected}) = grep { $rows->[$_]{package}{full_name} eq 'A-On' } 0 .. $#$rows;
     same_files("toggling $status", sub { main::toggle_selected($state) });
     like($state->{message}, qr/did not change this mod/, '...and the app never picks a copy');
     main::remove_folder($mods, "$mods/$_") for @made;
@@ -202,7 +195,6 @@ for my $test (
     ok(!check(), "$name can't be checked");
     is_deeply([$state->{records}, $state->{mods}], [$records, $statuses], '...so nothing is called removed');
     is(read_file("$data/mods.json"), $bytes, '...and the saved records stay');
-    like(details('A-On'), qr/cannot check the installed mods/, '...and the app says so');
     ok(!-e $mods, '...without making the folder') if $name =~ /missing/;
     new_app();
     ok(!check(), '...also when the app starts');
@@ -220,7 +212,6 @@ make_mod($mods, $_) for qw(D-Bad E-Good);
 chmod 0000, "$mods/plugins/D-Bad/main.lua" or die $!;
 check();
 ok(!record('D-Bad')->{files}, "a mod that can't be read isn't recorded");
-like(details('D-Bad'), qr/not tracked yet/, '...so it is not tracked yet');
 like($state->{message}, qr/cannot record the files of D-Bad/, '...and the app says so');
 ok(record('E-Good')->{files}, '...but other mods still are');
 my $tasks = @{ $state->{activity} };
@@ -275,7 +266,6 @@ ok(record('C-New') && !$state->{records_error}, 'if one copy is damaged, the bac
 write_file("$data/mods.json$_", "damaged$_") for '', '.backup';
 new_app();
 same_files('two damaged records', sub { main::check_mods($state) });
-like(details('A-On'), qr/not tracked yet/, 'with two damaged copies, mods are not tracked yet');
 is_deeply([@{ record('C-New') }{qw(source chosen confirmed)}], ['existing', 1, 0], '...and start again as existing mods');
 my $files = tree($data);
 is_deeply([sort map { $files->{$_} } grep { /\.damaged-\d+$/ } keys %$files], ['damaged', 'damaged.backup'], 'both damaged copies are kept');
@@ -294,7 +284,6 @@ for my $test (['too new', sub { write_file("$data/mods.json", '{"kind":"mods","f
     same_files("$name records", sub { check() });
     like($state->{records_error}, $error, "$name records: the app says why");
     is_deeply([$state->{records}, scalar @{ $state->{activity} }], [{}, 0], '...and changes no records');
-    like(details('A-On'), qr/enabled, not tracked yet/, '...but still shows the mods');
     is((stat "$data/mods.json")[2] & 07777, $mode, '...and the file stays the same');
     chmod 0600, "$data/mods.json" or die $!;
     write_file("$data/mods.json", $good);

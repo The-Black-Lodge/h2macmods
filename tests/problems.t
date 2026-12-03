@@ -68,7 +68,6 @@ ok(!grep({ $_->{id} eq 'stale_thunderstore' } @{ main::collect_problems($state) 
 ok(grep({ $_->{id} eq 'game_files' } @{ main::collect_problems($state) }), '...safety problem remains');
 
 # ---- Offline list text and try again ----
-like(main::describe_list($state, 'thunderstore', time), qr/out of date|last good check/i, 'offline list has date guidance');
 $state->{screens} = [{ name => 'advanced' }];
 ok((grep { $_->{id} eq 'refresh' } main::menu_items($state)), 'Advanced can try list check again');
 ok((grep { $_->{id} eq 'backup' } main::menu_items($state)), 'safe backup stays available');

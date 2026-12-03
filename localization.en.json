@@ -269,11 +269,6 @@
     "there_is_no_saved_list_so_the": "There is no saved list, so the game version is Not tested.",
     "this_needs_a_new_name_errors": "This needs a new {name}. {errors}"
   },
-  "check_mod_files": {
-    "the_app_is_checking_the_files_of": "The app is checking the files of {name}",
-    "the_mod_moved_during_the_check_try": "The mod moved during the check. Try again.",
-    "this_mod_is_not_installed": "This mod is not installed."
-  },
   "check_mods": {
     "the_app_cannot_check_the_installed_mods": "The app cannot check the installed mods. {error}"
   },
@@ -450,17 +445,6 @@
   "depot_manifest_path": {
     "the_depot_or_manifest_id_is_not": "The depot or manifest ID is not clear."
   },
-  "describe_check": {
-    "files_changed": {
-      "one": "1 file changed",
-      "other": "{count} files changed"
-    },
-    "mods_can_change_their_own_files_so": " Mods can change their own files, so this does not show that there is a problem.",
-    "no_files_changed": "no files changed",
-    "since_the_app_found_this_mod": "since the app found this mod",
-    "since_the_app_installed_this_mod": "since the app installed this mod",
-    "start_since_last_check_time_the_files": "{start} {since}. Last check: {time}. The files can be different now.{value}"
-  },
   "describe_copy_plan": {
     "changed_and_added_files_are_saved_before": "Changed and added files are saved before the change. Settings in config/ stay in place.",
     "files_kept_in_place_by_a_tested": "Files kept in place by a tested rule:",
@@ -495,118 +479,12 @@
     "unknown_files": "unknown files",
     "version_h2macos_version_installed": "version {h2macos_version} installed"
   },
-  "describe_list": {
-    "list_date_date": "List date: {date}.",
-    "list_number_number": "List number: {number}.",
-    "not_available_to_try_again_push_r": "not available. To try again, push r",
-    "the_app_cannot_tell_how_old_this": "The app cannot tell how old this list is. Check the clock, and then push r.",
-    "the_app_is_checking": "the app is checking",
-    "the_last_check_failed_there_may_be": "The last check failed. There may be newer data.",
-    "this_is_the_earlier_saved_copy_because": "This is the earlier saved copy, because the app cannot use the current one.",
-    "this_list_is_out_of_date_it": "This list is out of date. It may not include newer changes or problems.",
-    "what_last_good_check_time": "{what}: last good check {time}.",
-    "what_not_available_at_this_time": "{what}: not available at this time",
-    "what_status": "{what}: {status}."
-  },
-  "describe_mod": {
-    "because_a_different_mod_needs_it": ", because a different mod needs it",
-    "removed_from_the_mod_folders": "removed from the mod folders",
-    "state_enabled": "enabled",
-    "text_not_tracked_yet": "{text}, not tracked yet",
-    "this_mod_needs_attention_problem": "this mod needs attention. {problem}",
-    "your_choice": ", your choice"
-  },
   "describe_result": {
     "the_app_kept_files_that_changed_or": "The app kept files that changed or that it could not check: {list}",
     "the_app_undid_the_change": "The app undid the change."
   },
-  "describe_version": {
-    "an_update_is_available": ". An update is available",
-    "an_update_may_be_available": ". An update may be available",
-    "the_mod_list_is_not_available": ". The mod list is not available",
-    "this_mod_is_not_on_thunderstore_so": ". This mod is not on Thunderstore, so the app does not check for updates"
-  },
-  "detail_action_items": {
-    "disable_this_mod": "Disable this mod",
-    "enable_or_disable_this_mod": "Enable or disable this mod",
-    "enable_this_mod": "Enable this mod",
-    "install_this_mod": "Install this mod",
-    "load_changelog_from_thunderstore": "Load changelog from Thunderstore",
-    "load_readme_from_thunderstore": "Load README from Thunderstore",
-    "open_saved_copies_of_this_mod": "Open saved copies of this mod",
-    "open_the_installed_changelog": "Open the installed changelog",
-    "open_the_installed_readme": "Open the installed README",
-    "open_the_mod_folder": "Open the mod folder",
-    "open_the_mod_folder_folder": "Open the mod folder: {folder}",
-    "open_the_mod_website": "Open the mod website",
-    "open_the_mod_website_site": "Open the mod website: {site}",
-    "open_the_thunderstore_page": "Open the Thunderstore page",
-    "open_the_thunderstore_page_page": "Open the Thunderstore page: {page}",
-    "remove_this_mod": "Remove this mod",
-    "the_mod_folder_is_not_clear": "The mod folder is not clear.",
-    "the_package_page_is_unknown": "The package page is unknown.",
-    "this_mod_has_no_safe_website_link": "This mod has no safe website link.",
-    "this_mod_is_deprecated_installation_is_not": "This mod is deprecated. Installation is not available at this time.",
-    "this_mod_needs_attention_problem_2": "This mod needs attention. {problem}"
-  },
-  "detail_compatibility_items": {
-    "if_this_mod_was_not_downloaded_with": "If this mod was not downloaded with the app, its files were not checked on this Mac.",
-    "mac_compatibility_label_value": "Mac compatibility: {label}{value}",
-    "mac_compatibility_unknown_error": "Mac compatibility: unknown. {error}",
-    "mac_compatibility_unknown_the_compatibility_list_is": "Mac compatibility: unknown. The compatibility list is not available.",
-    "needs_review": " (Needs review)",
-    "reason_label": "Reason: {label}",
-    "the_app_could_not_read_the_result": "The app could not read the result."
-  },
-  "detail_items": {
-    "author_label": "Author: {label}",
-    "categories_categories_text": "Categories: {categories_text}",
-    "check_the_files_of_this_mod": "Check the files of this mod",
-    "description_label": "Description: {label}",
-    "downloads_all_versions_number": "Downloads (all versions): {number}",
-    "installed_version_version": "Installed version: {version}",
-    "labels_labels_text": "Labels: {labels_text}",
-    "last_updated_label": "Last updated: {label}",
-    "latest_version_label": "Latest version: {label}",
-    "mod_files_check": "Mod files: {check}",
-    "name_label": "Name: {label}",
-    "on_this_mac_value": "On this Mac: {value}",
-    "rating_value": "Rating: {value}",
-    "the_file_check_is_complete_open_the": "The file check is complete. Open the mod details to see the result.",
-    "there_is_no_data_for_mod_now": "There is no data for {mod} now.",
-    "this_mod_is_not_on_the_saved": "This mod is not on the saved Thunderstore list. Missing data is unknown."
-  },
-  "detail_labels_text": {
-    "none": "none"
-  },
-  "detail_needs_items": {
-    "mods_the_latest_version_needs": "Mods the latest version needs:",
-    "mods_this_version_needs_none_listed": "Mods this version needs: none listed",
-    "name_provided_by_h2macos_installed": "{name}: Provided by h2macos (installed)",
-    "name_provided_by_h2macos_repair": "{name}: Provided by h2macos. Open Setup to install or repair h2macos.",
-    "name_state": "{name}: {state}",
-    "needs_attention": "needs attention",
-    "state_installed": "installed",
-    "state_missing": "missing"
-  },
-  "detail_version_items": {
-    "latest": " (latest)",
-    "more_versions_are_not_shown_here": "More versions are not shown here.",
-    "unknown_size": "unknown size",
-    "version_number_tag_date_size_downloads_downloads": "Version {number}{tag}: {date}, {size}, {downloads} downloads",
-    "versions_unknown": "Versions: unknown"
-  },
   "discard": {
     "the_app_did_not_make_this_file": "The app did not make this file: {path}"
-  },
-  "document_items": {
-    "mod_mod_label_from_value_value_2": "Mod: {mod}. {label} from {value}{value_2}.",
-    "more_lines_are_not_shown_here": "More lines are not shown here.",
-    "this_label_is_empty": "This {label} is empty.",
-    "this_mac": "this Mac",
-    "this_text_is_too_large_the_app": "This text is too large. The app shows only the first part.",
-    "thunderstore": "Thunderstore",
-    "version_version_2": " (version {version})"
   },
   "encode_troubleshooting_line": {
     "cannot_compress_the_troubleshooting_line": "Cannot compress the troubleshooting line."
@@ -760,7 +638,7 @@
     "help": "?: Open or close this help",
     "interrupt": "Ctrl-C: Ask to close the app",
     "list": {
-      "enter": "Enter: Open the details of the selected mod",
+      "enter": "Enter: Open the card of the selected mod",
       "filters": "f: Open search and filters",
       "home": "Home / End: Select the first or last mod",
       "search": "/: Search this list",
@@ -934,6 +812,20 @@
   "menu_lines": {
     "not_available": " (not available)"
   },
+  "mod_card_plan": {
+    "there_is_no_data_for_mod_now": "There is no data for {mod} now.",
+    "this_mod_is_deprecated_installation_is_not": "This mod is deprecated. Installation is not available at this time."
+  },
+  "mod_card_question": {
+    "disable": "Disable",
+    "downloads_number": "Downloads: {number}",
+    "enable": "Enable",
+    "this_mod_needs_attention_problem": "This mod needs attention. {problem}",
+    "thunderstore": "Thunderstore",
+    "title": "{name} by {author}",
+    "title_with_version": "{name} {version} by {author}",
+    "uninstall": "Uninstall"
+  },
   "mod_ids": {
     "the_mod_has_a_link_path": "The mod has a link: {path}",
     "the_mod_is_a_link_top": "The mod is a link: {top}",
@@ -1011,10 +903,6 @@
   },
   "package_zip_name": {
     "the_package_version_is_not_safe": "The package version is not safe."
-  },
-  "parse_thunderstore_doc": {
-    "the_app_cannot_read_the_thunderstore_text": "The app cannot read the Thunderstore text.",
-    "thunderstore_did_not_supply_a_field_for": "Thunderstore did not supply a {field} for this mod."
   },
   "parse_vdf": {
     "a_section_does_not_have_a_name": "a section does not have a name",
@@ -1258,9 +1146,6 @@
     "the_saved_copy_is_not_a_folder": "The saved copy is not a folder: {path}",
     "the_saved_copy_of_name_changed": "The saved copy of {name} changed."
   },
-  "read_mod_document_file": {
-    "the_app_cannot_read_this_file": "The app cannot read this file."
-  },
   "read_package_manifest": {
     "the_package_does_not_have_a_correct": "The package does not have a correct manifest."
   },
@@ -1393,7 +1278,7 @@
     "esc_or_q_back": "Esc or q: back",
     "left_right_select_enter_confirm_up_down": "Left/Right: select  Enter: confirm  Up/Down: scroll  Esc or q: cancel  ?: help",
     "move_enter_select_esc_or_q_quit": "↑↓←→: move  Enter: select  Esc or q: quit  ?: help",
-    "place_a_activity_help_esc_or_q": "{place}a: Activity  ?: help  Esc or q: back  Enter: details  Space: enable/disable  Tab: sort  /: search  f: filters",
+    "place_a_activity_help_esc_or_q": "{place}a: Activity  ?: help  Esc or q: back  Enter: open  Space: enable/disable  Tab: sort  /: search  f: filters",
     "type_the_text_enter_or_esc_close": "Type the text  Enter or Esc: close",
     "up_down_scroll_esc_or_q_close": "Up/Down: scroll  Esc or q: close"
   },
@@ -1505,8 +1390,6 @@
     "copies": "Saved mod copies",
     "copy_details": "Saved copy",
     "delete_settings": "Delete mod settings",
-    "details": "Mod details",
-    "document": "Mod text",
     "filters": "Search and filters",
     "help": "Help",
     "installed": "Installed mods",
@@ -1525,7 +1408,6 @@
     "share_logs_warn": "Share logs warning",
     "steam_steps": "Steam file check",
     "troubleshooting": "Troubleshooting",
-    "update_mod": "Update this mod",
     "updates": "Updates"
   },
   "select_h2macos_release": {
@@ -1564,7 +1446,6 @@
     "cannot_read_path_it_is_not_a": "Cannot read {path}: it is not a file",
     "cannot_read_the_file_error": "Cannot read the file: {error}",
     "cannot_save_path_error": "Cannot save {path}: {error}",
-    "changelog": "changelog",
     "check_your_internet_connection": "Check your internet connection",
     "close_hades_ii_and_wait_until_steam": "Close Hades II and wait until Steam is ready.",
     "close_hades_ii_before_you_back_up": "Close Hades II before you back up saves.",
@@ -1617,7 +1498,6 @@
     "on": "on",
     "open_the_h2macmods_repository": "Open the h2macmods repository",
     "path_changed_during_the_check": "{path} changed during the check.",
-    "readme": "README",
     "refusing_to_install_over_a_link_from": "Refusing to install over a link: {from}",
     "refusing_to_remove_a_link_path": "Refusing to remove a link: {path}",
     "remove": "Remove",
@@ -1627,7 +1507,6 @@
     "saves_and_backups": "Saves and backups",
     "scan_the_game_files": "Scan the game files",
     "size_size": "Size: {size}",
-    "state_disabled": "disabled",
     "steam_is_ready": "Steam is ready.",
     "steam_updated_the_game_or_the_version": "Steam updated the game, or the version changed. The app did not change the new files. Make a new plan.",
     "that_h2macos_library_is_already_installed": "That h2macos library is already installed.",
@@ -1677,11 +1556,6 @@
   },
   "show_line_comparison": {
     "comparison_only_the_app_did_not_change": "Comparison only. The app did not change mods or files."
-  },
-  "show_local_mod_document": {
-    "installed_files_can_be_different_from_the": "Installed files can be different from the Thunderstore download.",
-    "there_is_no_label_file_in_the": "There is no {label} file in the mod folder.",
-    "this_text_is_from_the_installed_files": "This text is from the installed files on this Mac. It can be different from the Thunderstore download."
   },
   "sort": {
     "downloads": "Most downloaded",
@@ -1734,18 +1608,6 @@
   "start_task": {
     "cannot_start_a_task_error": "Cannot start a task: {error}"
   },
-  "start_thunderstore_document": {
-    "canceled_the_app_did_not_finish_loading": "Canceled. The app did not finish loading the {label}.",
-    "canceled_the_app_did_not_load_the": "Canceled. The app did not load the {label}.",
-    "downloading_the_label_for_mod_from_thunderstore": "Downloading the {label} for {mod} from Thunderstore",
-    "downloading_the_latest_label_for_mod_version": "Downloading the latest {label} for {mod} version {version} from Thunderstore.",
-    "latest_label_from_thunderstore_for_mod_version": "Latest {label} from Thunderstore for {mod} version {version}.",
-    "load": "Load",
-    "other_mod_details_stay_available": "Other mod details stay available.",
-    "the_app_does_not_know_the_thunderstore": "The app does not know the Thunderstore name for this mod.",
-    "the_app_does_not_save_this_text": "The app does not save this text after it closes.",
-    "thunderstore_will_see_that_you_asked_for": "Thunderstore will see that you asked for the {label} of {mod} version {version}."
-  },
   "status_problem": {
     "only_the_data_folder_of_this_mod": "Only the data folder of this mod is there.",
     "some_folders_of_this_mod_are_enabled": "Some folders of this mod are enabled, and some are disabled.",
@@ -1797,7 +1659,6 @@
     "delete_this_saved_copy": "Delete this saved copy?",
     "install_h2macos": "Install h2macos?",
     "install_name": "Install {name}?",
-    "load_label_from_thunderstore": "Load {label} from Thunderstore?",
     "open_browser": "Open browser?",
     "remove_h2macmods": "Remove h2macmods?",
     "remove_name": "Remove {name}?",
@@ -1816,7 +1677,7 @@
   },
   "toggle_selected": {
     "name_is_not_installed": "{name} is not installed",
-    "the_app_did_not_change_this_mod": "The app did not change this mod. {problem} Open its details to see more."
+    "the_app_did_not_change_this_mod": "The app did not change this mod. {problem} Open its mod card to see more."
   },
   "troubleshooting_compare_lines": {
     "compare_troubleshooting_line": "Compare troubleshooting line",
@@ -1848,14 +1709,6 @@
   },
   "update_lists": {
     "mod_is_not_in_this_list_now": "{mod} is not in this list now."
-  },
-  "update_mod_items": {
-    "current_value_new_value_2": "Current: {value}. New: {value_2}.",
-    "no_mod_was_selected_for_update": "No mod was selected for update.",
-    "the_app_will_change": "The app will change:",
-    "this_mod_stays_disabled_after_the_update": "This mod stays disabled after the update. Settings in config/ stay in place.",
-    "this_mod_stays_enabled_after_the_update": "This mod stays enabled after the update. Settings in config/ stay in place.",
-    "value_also_download_the_old_version_for": "{value} Also download the old version for comparison (not installed)"
   },
   "update_status": {
     "not_confirmed": "not confirmed"

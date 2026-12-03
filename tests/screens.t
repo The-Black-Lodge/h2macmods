@@ -295,20 +295,16 @@ press('escape');
 main::go_to($state, 'installed');
 is($installed->{selected}, 2, '...which stay the same between screens');
 
-# Details open from either list, and back returns the same way.
+# A mod opens in a card over its list, and closing the card keeps the place in the list.
 my $mod = main::current_row($state)->{package}{full_name};
 press('enter');
-is(main::screen($state)->{mod}, $mod, 'Enter opens the details of the selected mod');
-like(shown(), qr/Author: \w.*enabled/s, '...and shows them');
-main::go_to($state, 'details', mod => 'A-One');
-main::go_to($state, 'details', mod => 'D-Four');
-like(shown(), qr/not installed/, 'details can open other details');
+ok($state->{dialog}, 'Enter opens the card of the selected mod');
+like($state->{dialog}{title}, qr/ by /, '...with its header');
+ok((grep { $_->{id} eq 'uninstall' } main::dialog_buttons($state->{dialog})), '...and its buttons');
+is(name(), 'installed', '...and the screen does not change');
 press('escape');
-is(main::screen($state)->{mod}, 'A-One', 'back returns in the order they were opened');
-press('escape');
-is(main::screen($state)->{mod}, $mod, '...one at a time');
-press('escape');
-is(name() . " $installed->{selected}", 'installed 2', '...then to the same place in the list');
+ok(!$state->{dialog}, 'Esc closes the card');
+is(name() . " $installed->{selected}", 'installed 2', '...at the same place in the list');
 
 # ---- Lists that change ----
 $browse->{sort} = 0;
@@ -345,9 +341,10 @@ like($state->{dialog}{title}, qr/A-One/, 'the question is still about the same m
 press('escape');
 
 # A selected line that goes away is never used by accident.
-$state->{screens} = [{ name => 'details', mod => 'B-Two' }];
-select_item('toggle');
-$state->{all} = [];
+$state->{screens} = [{ name => 'activity' }];
+$state->{activity} = [{ id => 1, text => 'A task', status => 'done' }];
+select_item('task 1');
+$state->{activity} = [];
 $before = tree($mods);
 press('enter');
 like($state->{message}, qr/Make your selection again/, 'Enter does nothing if the selected line is gone');

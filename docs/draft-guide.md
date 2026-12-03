@@ -40,8 +40,8 @@ All text that a user can see is in `localization.en.json`. This includes errors.
 
 ### Install a mod
 
-1. Open **Browse mods** and select a mod that is not installed.
-2. Select **Install this mod**. Cancel is selected first.
+1. Open **Browse mods**, select a mod that is not installed, and push Enter.
+2. In the mod card, select **Install**. Cancel is selected first on the next question.
 3. Read the list of mods to install or enable, the total download size, and any warnings.
 4. Hell2Modding is never installed as a mod. A disabled needed mod is listed so you can confirm enabling it.
 5. After you confirm, the app downloads each package from Thunderstore and checks the zip. Then it installs the mod and the mods it needs. If a later step fails, it undoes the earlier steps. Automatic tests use local zip files and do not use the network.
@@ -49,16 +49,16 @@ All text that a user can see is in `localization.en.json`. This includes errors.
 ### Update an installed mod
 
 1. Close Hades II. Finish any change that is not complete.
-2. Open **Installed mods**, select a mod, then **Update this mod**.
-3. Read the current and new versions. The mod stays enabled or disabled. Settings in `config/` stay in place.
-4. If Thunderstore still lists the old version, you can also download it for comparison. It is not installed. If the old version is missing, the app says so and does not guess.
+2. Open **Installed mods**, select a mod, and push Enter.
+3. In the mod card, select **Update**. This button shows only if a newer version can exist.
+4. Read the current and new versions. The mod stays enabled or disabled. Settings in `config/` stay in place.
 5. Read which downloads Thunderstore will see. Cancel is selected first on the confirmation.
-6. After you confirm, the app downloads the new package from Thunderstore and checks it before it changes the mod. Changed files can be saved when records exist. Undo runs if a later step fails. If you asked for the old version, the app saves that zip for comparison. It does not install it.
+6. After you confirm, the app downloads the new package from Thunderstore and checks it before it changes the mod. Changed files can be saved when records exist. Undo runs if a later step fails.
 
 ### Remove a mod
 
 1. Close Hades II. Finish any change that is not complete.
-2. Open **Installed mods**, select a mod, then **Remove this mod**.
+2. Open **Installed mods**, select a mod, and push Enter. In the mod card, select **Uninstall**.
 3. Read every mod that will be removed. This includes disabled mods that need the selected mod.
 4. Settings in `config/` stay unless you delete them next.
 5. If other mods may be unused after the removal, the app lists them as suggestions only. It does not remove them.
@@ -257,7 +257,7 @@ To close the app from a different screen, push Ctrl-C. The app asks you to confi
 
 You can also use the mouse.
 
-1. Click a mod row to open its details.
+1. Click a mod row to open its mod card.
 2. Click a menu line to use that line.
 3. Click Cancel to cancel a question.
 4. Wait a short time after the last click.
@@ -267,18 +267,18 @@ You can also use the mouse.
 
 Other terminal apps are not tested.
 
-### Read mod details
+### Use the mod card
 
 1. Open **Installed mods** or **Browse mods**.
-2. Select a mod, and then push Enter.
-3. Read the data for that mod. Missing data says **unknown**.
-4. Use a line to enable or disable the mod when that line is available.
-5. Use a line to open a page or the mod folder when that line is available.
-6. To read an installed README or changelog, select that line.
-7. To load the latest README or changelog from Thunderstore, select that line. Confirm the first request. Cancel is selected first.
-8. Push Esc or q to return to the same place in the list.
+2. Select a mod, and then push Enter. A click on a mod row also opens the card.
+3. Read the header: the name, the version, and the author. Then read the downloads and the description.
+4. Select a button, and then push Enter. The buttons are **Install** or **Uninstall**, **Update**, **Enable** or **Disable**, **Thunderstore**, and **Cancel**.
+5. **Install** shows for a mod that is not installed. The other buttons, except **Thunderstore** and **Cancel**, show for an installed mod.
+6. **Update** shows only if a newer version can exist. **Thunderstore** shows only if the mod has a page.
+7. Each button opens its own question. Cancel is selected first. The card does not change a mod.
+8. Push Esc or q to close the card and return to the same place in the list.
 
-The app shows README and changelog text as plain text. It does not load images. It does not run content. A failed download does not hide the other details.
+If a mod has a problem, the card shows the problem. It then has only **Thunderstore** and **Cancel**. If a button cannot work, such as **Install** for a deprecated mod, the app closes the card and says why.
 
 ### Search and filter mods
 
@@ -392,13 +392,13 @@ If the game opened during the change, the mods might not have loaded correctly i
 
 ### A mod has a `!` or `-`
 
-A `!` shows that the folders of a mod need attention. Open the details of the mod to see the problem. The app does not correct it automatically. Do not delete a copy until you know which copy to keep.
+A `!` shows that the folders of a mod need attention. Open the mod card to see the problem. The app does not correct it automatically. Do not delete a copy until you know which copy to keep.
 
 A `-` shows that a mod was removed outside the app. If the app cannot read the mod folders, it does not show this symbol for all mods. It tells you that it cannot check them.
 
 ### The version of a mod is not confirmed
 
-The app did not install this version of the mod, or the mod changed outside the app. This does not mean that the mod has a problem. If the saved list has a newer version, the app shows that there may be an update.
+The app did not install this version of the mod, or the mod changed outside the app. This does not mean that the mod has a problem. If the saved list has a newer version, the mod card shows **Update**. An update confirms the version.
 
 ### Mac compatibility status
 
@@ -407,10 +407,6 @@ The app uses these statuses: **Works**, **Partly works**, **Does not work**, and
 Automatic checks look for Windows PE files by their contents and for Lua that may start programs or load native modules. Those checks can add Does not work or Needs review. Finding nothing never means Works. If h2macos publishes support data for the version in use, an exact tested file replacement can clear one Does not work result. A known pattern name alone is not enough.
 
 A result applies only to the tested mod, h2macos, and game versions. After an update, read Not tested as "there is no applicable result," not as a pass. If a needed mod does not work, this mod does not work unless the list has an exception. A missing needed mod is a setup problem. Hell2Modding is not counted as a dependency on a Mac.
-
-### The app found changed mod files
-
-Mods can change their own files. Thus, changed files do not always show that there is a problem. The app does not correct or delete these files. The result applies only to the time of the check.
 
 ### Saved mod copies
 

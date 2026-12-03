@@ -49,14 +49,14 @@ sub finish {
 }
 sub refresh { my ($name) = @_; my $error = 'not called'; main::refresh_list($state, $name, sub { $error = $_[0] }); finish(); return $error }
 sub saved { my ($name) = @_; return main::load_saved_list($state, $name) }
-sub describe { return main::describe_list($state, $_[0], $_[1] || time) }
+sub info { return $state->{info}{ $_[0] } }
 sub mods { return join ' ', map { $_->{package}{full_name} } @{ $state->{lists}{browse}{rows} } }
 
 # ---- First use, then offline ----
 new_app();
 main::load_lists($state);
 finish();
-like(describe('thunderstore'), qr/not available.*push r/, 'with no list, the app says how to try again');
+ok(!info('thunderstore')->{checked}, 'with no list, no good check is recorded');
 is(mods(), '', '...and stays open with no mods');
 like($state->{message}, qr/did not supply|push r/, '...and gives the cause');
 unlike(join(' ', map { $_->{text} } main::menu_items($state)), qr/up to date/i, 'a failed check never says everything is up to date');
@@ -65,7 +65,7 @@ site('thunderstore', packages('A-One', 'B-Two'));
 main::handle_action($state, 'refresh', 20);
 finish();
 is(mods(), 'A-One B-Two', 'Refresh gets the list');
-like(describe('thunderstore'), qr/last good check \d{4}-\d\d-\d\d \d\d:\d\d UTC\.$/, '...and shows when');
+ok(info('thunderstore')->{checked}, '...and a good check is recorded');
 is((stat main::list_path($state, 'thunderstore'))[2] & 07777, 0600, 'the saved list is private');
 is((stat $cache)[2] & 07777, 0700, '...in a private folder');
 
@@ -74,7 +74,7 @@ new_app();
 main::load_lists($state);
 finish();
 is(mods(), 'A-One B-Two', 'the saved list works offline');
-like(describe('thunderstore'), qr/last good check.*The last check failed\. There may be newer data/, '...and the app says the check failed');
+ok(info('thunderstore')->{failed}, '...and the app notes that the last check failed');
 like($state->{message}, qr/uses the last good list/, '...and that it uses the last good list');
 like(join(' ', main::render_screen({ %$state, screens => [{ name => 'browse' }] }, 200, 10)), qr/Last good check/, 'the list shows its date');
 like(join(' ', main::render_screen({ %$state, screens => [{ name => 'browse' }] }, 200, 10)), qr/\e\[38;5;215mName/, 'the sorted heading is light orange');
@@ -94,10 +94,9 @@ my $info = $state->{info}{thunderstore};
 for my $test ([thunderstore => 24 * 3600], [compatibility => 7 * 24 * 3600], [tested => 7 * 24 * 3600]) {
     my ($name, $limit) = @$test;
     $state->{info}{$name}{checked} = $now;
-    unlike(describe($name, $now + $limit - 1), qr/out of date/, "$name isn't out of date just before its limit");
-    like(describe($name, $now + $limit), qr/out of date\. It may not include newer/, '...but is at its limit');
-    like(describe($name, $now - 1), qr/cannot tell how old/, '...and a date in the future means the age is not known');
-    unlike(describe($name, $now - 1), qr/out of date/, '......not that it is out of date');
+    cmp_ok(main::list_age(info($name), $now + $limit - 1), '<', $limit, "$name isn't out of date just before its limit");
+    cmp_ok(main::list_age(info($name), $now + $limit), '>=', $limit, '...but is at its limit');
+    ok(!defined main::list_age(info($name), $now - 1), '...and a date in the future means the age is not known');
 }
 main::check_clock($state, $now + 100);
 main::check_clock($state, $now + 101);
@@ -147,12 +146,12 @@ site('thunderstore', undef);
 main::load_lists($state);
 finish();
 is(mods(), 'A-One', 'the app shows the earlier copy');
-like(describe('thunderstore'), qr/earlier saved copy/, '...says so, and shows its date');
+is(info('thunderstore')->{source}, 'previous', '...and notes that it is the earlier copy');
 write_file("$path.previous", 'x');
 new_app();
 main::load_lists($state);
 finish();
-like(describe('thunderstore'), qr/not available/, 'two damaged copies are not available');
+ok(!info('thunderstore')->{checked}, 'two damaged copies are not available');
 main::go_to($state, 'setup');
 ok(main::render_screen($state, 80, 24), '...but the rest of the app works');
 site('thunderstore', packages('A-One'));
@@ -165,7 +164,7 @@ for my $name (qw(compatibility tested)) {
     new_app();
     site($name, numbered(5, 'five'));
     is(refresh($name), undef, "$name: a first list works");
-    like(describe($name), qr/List date: 2026-01-02\. List number: 5\./, '...and shows its own date and number');
+    is_deeply([@{ info($name) }{qw(date number)}], ['2026-01-02', 5], '...and keeps its own date and number');
     site($name, numbered(4, 'four'));
     like(refresh($name), qr/older than the saved list/, '...but an older list is rejected');
     site($name, numbered(5, 'changed'));

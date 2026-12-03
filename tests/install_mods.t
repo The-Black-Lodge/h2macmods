@@ -164,14 +164,14 @@ ok((grep { /Does not work/ } @{ $plan->{warnings} }), 'warns for Does not work')
     ok(!-e "$staging/plugins/A-Top", 'undoes the earlier install in the failed set');
 }
 
-# Details UI
+# The mod card
 my $state = main::new_state(root => $mods, data_root => $data, cache_root => "$root/home/cache");
 $state->{all} = main::prepare_rows(\@packages);
 $state->{mods} = {};
-$state->{screens} = [{ name => 'details', mod => 'B-Need' }];
-my ($install) = grep { $_->{id} eq 'install' } main::menu_items($state);
-ok($install && $install->{run}, 'Browse details offers Install');
-main::ask_to_install_mod($state, 'B-Need');
+main::open_mod_card($state, main::mod_row($state, 'B-Need'));
+my ($install) = grep { $_->{id} eq 'install' } main::dialog_buttons($state->{dialog});
+ok($install && $install->{run}, 'the card of a mod that is not installed offers Install');
+$install->{run}->();
 ok($state->{dialog}, 'asks before install');
 is($state->{dialog}{choice}, 'cancel', 'Cancel selected first');
 

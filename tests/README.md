@@ -15,7 +15,7 @@ Run all of them with `./run-tests`. They use only invented data in a temporary f
 | h2macos install/repair | `install_repair.t`, `library_changes.t`, `game_libraries.t` | Interrupt undo | Limited |
 | Save backups | `save_backups.t`, `save_manage.t` | Partial | Yes |
 | Logs and troubleshooting lines | `logs.t`, `line.t`, `problems.t` | Partial | `special_paths.t` |
-| Screens and terminal | `screens.t`, `terminal.t`, `confirm.t` | Dialog cancel | N/A |
+| Screens and terminal | `screens.t`, `terminal.t`, `confirm.t`, `mod_card.t` | Dialog cancel | N/A |
 | Safety harness | `safety.t` | Path guards | N/A |
 
 `special_names()` in `tests/lib/SafeTest.pm` covers spaces, quotes, accents (NFC and NFD), other alphabets, emoji, and long names.

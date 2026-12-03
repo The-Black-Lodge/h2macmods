@@ -181,7 +181,6 @@ my %SCREENS = (
     advanced        => 'screen.advanced',
     installed       => 'screen.installed',
     browse          => 'screen.browse',
-    details         => 'screen.details',
     updates         => 'screen.updates',
     setup           => 'screen.setup',
     steam_steps     => 'screen.steam_steps',
@@ -190,7 +189,6 @@ my %SCREENS = (
     copy_details    => 'screen.copy_details',
     activity        => 'screen.activity',
     filters         => 'screen.filters',
-    document        => 'screen.document',
     save_backups    => 'screen.save_backups',
     save_backup     => 'screen.save_backup',
     logs            => 'screen.logs',
@@ -201,7 +199,6 @@ my %SCREENS = (
     problems        => 'screen.problems',
     remove_app      => 'screen.remove_app',
     restore_app     => 'screen.restore_app',
-    update_mod      => 'screen.update_mod',
     delete_settings => 'screen.delete_settings',
 );
 
@@ -5535,7 +5532,7 @@ sub read_at {
 #   files     => its files when it was installed or first found, or undef if they haven't been recorded yet. For an
 #                existing mod, this doesn't show which files came with it. See hash_files.
 #   found     => a version that was installed outside the app: { manifest, mod_id }. Everything above stays the same.
-#   returned  => whether it was removed and then came back. Its files need to be checked.
+#   returned  => whether it was removed and then came back. Its version stays unconfirmed until the mod is updated.
 #   removed   => "outside" or "app" if it was removed
 #   checked   => the last full check of its files: { time, changed (how many are changed, added or missing) }
 # File names are kept as bytes, with one character for each, so every name stays exactly the same.
@@ -9154,8 +9151,6 @@ sub new_state {
         spin     => 0,
         message  => '',
         dialog   => undef,
-        docs     => {},      # README/changelog text kept only until the app closes
-        docs_notice => 0,    # first Thunderstore text request was confirmed
         %options,
     };
 }
@@ -9168,14 +9163,9 @@ sub current_list {
     return $state->{lists}{ screen($state)->{name} };
 }
 
-# The mod on the current screen: the selected one in a list, or the one whose details are open.
+# The selected mod in the list on the current screen.
 sub current_row {
     my ($state) = @_;
-    my $screen = screen($state);
-    if ($screen->{name} eq 'details') {
-        my ($row) = grep { $_->{package}{full_name} eq $screen->{mod} } @{ $state->{all} }, @{ $state->{local} };
-        return $row;
-    }
     my $list = current_list($state) or return;
     return $list->{rows}[ $list->{selected} ];
 }
@@ -9192,11 +9182,6 @@ sub go_to {
 sub go_back {
     my ($state) = @_;
     return 0 if @{ $state->{screens} } < 2;
-    my $leaving = $state->{screens}[-1];
-    if ($leaving->{name} eq 'document' && $leaving->{activity}) {
-        cancel_activity($state, $leaving->{activity})
-            if $leaving->{activity}{status} && $leaving->{activity}{status} =~ /^(?:working|waiting)$/;
-    }
     pop @{ $state->{screens} };
     return 1;
 }
@@ -9693,26 +9678,6 @@ sub check_clock {
     $state->{clock} = $now;
 }
 
-# Describes a list: when it was last checked, whether it's out of date, and whether the last check failed.
-sub describe_list {
-    my ($state, $name, $now) = @_;
-    my ($list, $info) = ($LISTS{$name}, $state->{info}{$name});
-    my $what = ucfirst list_name($list);
-    if (!$info->{checked}) {
-        return phrase('describe_list.what_not_available_at_this_time', what => $what) if !$list->{url};
-        return phrase('describe_list.what_status', what => $what, status => ($info->{working} ? phrase('describe_list.the_app_is_checking') : phrase('describe_list.not_available_to_try_again_push_r')));
-    }
-    my $age  = list_age($info, $now);
-    my @text = (phrase('describe_list.what_last_good_check_time', what => $what, time => format_time($info->{checked})));
-    push @text, phrase('describe_list.list_date_date', date => $info->{date}) if defined $info->{date};
-    push @text, phrase('describe_list.list_number_number', number => $info->{number}) if defined $info->{number};
-    push @text, phrase('describe_list.this_is_the_earlier_saved_copy_because') if ($info->{source} || '') eq 'previous';
-    push @text, phrase('describe_list.the_app_cannot_tell_how_old_this') if !defined $age;
-    push @text, phrase('describe_list.this_list_is_out_of_date_it') if defined $age && $age >= $list->{old};
-    push @text, phrase('describe_list.the_last_check_failed_there_may_be') if $info->{failed};
-    return join ' ', @text;
-}
-
 sub format_time {
     my ($time) = @_;
     return POSIX::strftime('%Y-%m-%d %H:%M UTC', gmtime $time);
@@ -10161,86 +10126,6 @@ sub record_files {
     );
 }
 
-# Checks all of a mod's files in the background, saves a summary, and calls $done with compare_files' result. If it
-# can't, it calls $failed with the reason. Only call this for something the user chose to do.
-sub check_mod_files {
-    my ($state, $name, $done, $failed) = @_;
-    my $status  = $state->{mods}{$name};
-    my $problem = $state->{mods_error} || status_problem($status) || (!$status ? phrase('check_mod_files.this_mod_is_not_installed') : undef);
-    return $failed->("$problem\n") if $problem;
-    my %paths = mod_paths($state->{root}, $name, $status);
-    start_activity($state,
-        text => phrase('check_mod_files.the_app_is_checking_the_files_of', name => display_name($name)),
-        work => sub { my ($report) = @_; return hash_files(\%paths, $report) },
-        done => sub {
-            my ($files) = @_;
-            # It could have been moved, changed or removed during the check.
-            check_mods($state) or die "$state->{mods_error}\n";
-            my %now = mod_paths($state->{root}, $name, $state->{mods}{$name} || '');
-            die phrase('check_mod_files.the_mod_moved_during_the_check_try') . "\n"
-                if ($state->{mods}{$name} || '') ne $status || join("\0", map { $_, $now{$_} } sort keys %now) ne join("\0", map { $_, $paths{$_} } sort keys %paths);
-            my $record = $state->{records}{$name};
-            my $result = compare_files($record, $files);
-            if ($record && $record->{files}) {
-                my $json = JSON::PP->new->canonical;
-                change_records($state, sub {
-                    my ($records) = @_;
-                    # If a different copy changed the record during the check, this result could be wrong for it.
-                    return $records if !$records->{$name} || $json->encode($records->{$name}) ne $json->encode($record);
-                    my $new = { %$record, checked => { time => time, changed => @{ $result->{changed} } + @{ $result->{added} } + @{ $result->{missing} } } };
-                    # A mod that came back can be trusted again only if all of its files are the same.
-                    delete $new->{returned} if $result->{same};
-                    return { %$records, $name => $new };
-                });
-                update_lists($state);
-            }
-            $done->($result);
-        },
-        failed   => $failed,
-        canceled => sub { $failed->(phrase('shared.the_check_was_canceled') . "\n") },
-    );
-}
-
-# Describes the last full check of a mod's files.
-sub describe_check {
-    my ($state, $row) = @_;
-    my $record = $state->{records}{ $row->{package}{full_name} };
-    return phrase('shared.not_checked') unless $record && $record->{checked};
-    my ($time, $changed) = @{ $record->{checked} }{qw(time changed)};
-    my $start = !$changed ? phrase('describe_check.no_files_changed') : phrase('describe_check.files_changed', count => $changed);
-    my $since = $record->{source} eq 'thunderstore' ? phrase('describe_check.since_the_app_installed_this_mod') : phrase('describe_check.since_the_app_found_this_mod');
-    return phrase('describe_check.start_since_last_check_time_the_files', start => $start, since => $since, time => format_time($time), value => scalar(($changed ? phrase('describe_check.mods_can_change_their_own_files_so') : '')));
-}
-
-# Describes what the app knows about an installed or removed mod.
-sub describe_mod {
-    my ($state, $row) = @_;
-    my $name   = $row->{package}{full_name};
-    my $record = $state->{records}{$name};
-    my $status = $row->{status} // '';
-    return phrase('describe_mod.removed_from_the_mod_folders') if $status eq 'removed';
-    return phrase('shared.not_installed') if !$row->{installed};
-    my $problem = status_problem($status);
-    return phrase('describe_mod.this_mod_needs_attention_problem', problem => $problem) if $problem;
-    my $text = phrase($status eq 'off' ? 'shared.state_disabled' : 'describe_mod.state_enabled');
-    return phrase('describe_mod.text_not_tracked_yet', text => $text) if !$record || !$record->{files};
-    return $text . ($record->{chosen} ? phrase('describe_mod.your_choice') : phrase('describe_mod.because_a_different_mod_needs_it'));
-}
-
-sub describe_version {
-    my ($state, $row) = @_;
-    my $record = $state->{records}{ $row->{package}{full_name} };
-    my ($version, $confirmed) = record_version($record);
-    my $text = (length $version ? $version : 'not known') . ($confirmed ? '' : phrase('shared.version_not_confirmed'));
-    my $known  = $state->{info}{thunderstore}{checked};
-    my $status = update_status($record, $row->{local} ? undef : $row->{version});
-    my %notes  = (
-        update => phrase('describe_version.an_update_is_available'), maybe => phrase('describe_version.an_update_may_be_available'),
-        'not listed' => $known ? phrase('describe_version.this_mod_is_not_on_thunderstore_so') : phrase('describe_version.the_mod_list_is_not_available'),
-    );
-    return $text . ($notes{$status} || '');
-}
-
 # Updates both lists, and keeps the selected mod in each one. If it's no longer there, this selects the nearest
 # mod and says so.
 sub update_lists {
@@ -10606,9 +10491,6 @@ sub menu_items {
         return map { my $entry = $_; { id => "task $entry->{id}", text => format_activity($entry),
             ($entry->{status} =~ /^(?:working|waiting)$/ ? (run => sub { cancel_activity($state, $entry) }) : ()) } } @{ $state->{activity} };
     }
-    if ($name eq 'document') {
-        return document_items($state);
-    }
     if ($name eq 'problems') {
         return problems_menu_items($state);
     }
@@ -10617,9 +10499,6 @@ sub menu_items {
     }
     if ($name eq 'restore_app') {
         return restore_app_items($state);
-    }
-    if ($name eq 'update_mod') {
-        return update_mod_items($state);
     }
     if ($name eq 'delete_settings') {
         return delete_settings_items($state);
@@ -10710,7 +10589,7 @@ sub menu_items {
         }
         return @items;
     }
-    return detail_items($state);
+    return;
 }
 
 sub format_activity {
@@ -10732,541 +10611,6 @@ sub package_page_url {
     my ($owner, $name) = map { clean($_) } @$package{qw(owner name)};
     return '' unless length $owner && length $name;
     return "https://thunderstore.io/c/hades-ii/p/$owner/$name/";
-}
-
-sub package_website_url {
-    my ($package) = @_;
-    my $latest = $package && ref $package->{versions} eq 'ARRAY' ? $package->{versions}[0] : undef;
-    my $url = $latest && is_text($latest->{website_url}) ? clean($latest->{website_url}) : '';
-    return $url =~ m{\Ahttps?://[!-~]+\z}i ? $url : '';
-}
-
-# Safe one-line labels for details (VIEW-06 rules for short fields).
-sub detail_label {
-    my ($text) = @_;
-    return clean($text);
-}
-
-sub detail_categories_text {
-    my ($package) = @_;
-    my @cats = package_categories($package);
-    return join(', ', @cats);
-}
-
-sub detail_labels_text {
-    my ($package) = @_;
-    my @labels;
-    push @labels, phrase('shared.find_deprecated') if $package && $package->{is_deprecated};
-    push @labels, phrase('shared.find_nsfw') if $package && $package->{has_nsfw_content};
-    return @labels ? join(', ', @labels) : phrase('detail_labels_text.none');
-}
-
-# Version lines for the details view. Latest can be installed; older ones are information only.
-sub detail_version_items {
-    my ($row) = @_;
-    my $package = $row->{package} || {};
-    my @versions = ref $package->{versions} eq 'ARRAY' ? @{ $package->{versions} } : ();
-    return { id => 'versions_none', text => phrase('detail_version_items.versions_unknown') } unless @versions;
-    my @items;
-    my $n = 0;
-    for my $ver (@versions) {
-        $n++;
-        last if $n > 20;
-        my $number = detail_label($ver->{version_number} || phrase('shared.unknown'));
-        my $date = detail_label($ver->{date_created} || $ver->{date_updated} || phrase('shared.unknown'));
-        my $size = defined $ver->{file_size} && $ver->{file_size} =~ /\A[0-9]+\z/
-            ? format_size($ver->{file_size}) : phrase('detail_version_items.unknown_size');
-        my $downloads = defined $ver->{downloads} ? format_number($ver->{downloads}) : phrase('shared.unknown');
-        my $tag = $n == 1 ? phrase('detail_version_items.latest') : '';
-        push @items, { id => "version $number", text => phrase('detail_version_items.version_number_tag_date_size_downloads_downloads', number => $number, tag => $tag, date => $date, size => $size, downloads => $downloads) };
-    }
-    push @items, { id => 'versions_more', text => phrase('detail_version_items.more_versions_are_not_shown_here') } if @versions > 20;
-    return @items;
-}
-
-# Compatibility summary for details. Missing list or data is unknown, not an error that hides the page.
-sub detail_compatibility_items {
-    my ($state, $row) = @_;
-    my $mod = $row->{package}{full_name};
-    my $info = $state->{info}{compatibility} || {};
-    my $list = $info->{data};
-    return (
-        { id => 'compat', text => phrase('detail_compatibility_items.mac_compatibility_unknown_the_compatibility_list_is') },
-        { id => 'compat_note', text => phrase('detail_compatibility_items.if_this_mod_was_not_downloaded_with') },
-    ) unless $list && length($row->{version} || '');
-    my $compat = eval {
-        compatibility_status(
-            mod => $mod, version => $row->{version}, list => $list,
-            h2macos => ($state->{libraries} || {})->{h2macos_version},
-            game => $state->{game} ? { depot => $state->{game}{depot}, manifest => $state->{game}{manifest} } : undef,
-        );
-    };
-    if (!$compat) {
-        return { id => 'compat', text => phrase('detail_compatibility_items.mac_compatibility_unknown_error', error => clean($@ || phrase('detail_compatibility_items.the_app_could_not_read_the_result'))) };
-    }
-    my @items = (
-        { id => 'compat', text => phrase('detail_compatibility_items.mac_compatibility_label_value', label => detail_label($compat->{status}), value => scalar(($compat->{needs_review} ? phrase('detail_compatibility_items.needs_review') : ''))) },
-    );
-    push @items, { id => 'compat_reason', text => phrase('detail_compatibility_items.reason_label', label => detail_label($compat->{reason})) }
-        if length($compat->{reason} || '');
-    push @items, { id => 'compat_list', text => describe_list($state, 'compatibility', time) };
-    push @items, { id => 'compat_files', text =>
-        phrase('detail_compatibility_items.if_this_mod_was_not_downloaded_with') };
-    return @items;
-}
-
-# Needs of the latest package version, with installed status when known.
-sub detail_needs_items {
-    my ($state, $row) = @_;
-    my $package = $row->{package} || {};
-    my $latest = ref $package->{versions} eq 'ARRAY' ? $package->{versions}[0] : undef;
-    my @deps = $latest && ref $latest->{dependencies} eq 'ARRAY' ? @{ $latest->{dependencies} } : ();
-    return { id => 'needs_none', text => phrase('detail_needs_items.mods_this_version_needs_none_listed') } unless @deps;
-    my @items = { id => 'needs_header', text => phrase('detail_needs_items.mods_the_latest_version_needs') };
-    for my $dep (@deps) {
-        next unless is_text($dep);
-        my $name = clean($dep);
-        if (is_hell2modding($name)) {
-            my $libs = $state->{libraries} || {};
-            my $ok = ($libs->{state} || '') eq 'installed';
-            push @items, {
-                id   => "need $name",
-                text => phrase($ok ? 'detail_needs_items.name_provided_by_h2macos_installed' : 'detail_needs_items.name_provided_by_h2macos_repair', name => $name),
-                ($ok ? () : (run => sub { go_to($state, 'setup') })),
-            };
-            next;
-        }
-        my $status = $state->{mods}{$name};
-        my $label = !$status ? phrase('detail_needs_items.state_missing')
-            : status_problem($status) ? phrase('detail_needs_items.needs_attention')
-            : $status eq 'off' ? phrase('shared.state_disabled')
-            : phrase('detail_needs_items.state_installed');
-        push @items, {
-            id   => "need $name",
-            text => phrase('detail_needs_items.name_state', name => $name, state => $label),
-            run  => sub { go_to($state, 'details', mod => $name) },
-        };
-    }
-    return @items;
-}
-
-# Actions that do not change the mod yet stay available where safe.
-
-# ---- Mod README and changelog (VIEW-05, VIEW-06) ----
-
-my $MAX_MOD_DOC = 200_000;
-
-# Finds a README or changelog file in a mod folder. Prefer common names.
-sub find_mod_document {
-    my ($folder, $kind) = @_;
-    return unless defined $folder && -d $folder && !-l $folder;
-    my @names = $kind eq 'changelog'
-        ? qw(CHANGELOG.md CHANGELOG.txt CHANGELOG History.md HISTORY.md CHANGES.md changes.md)
-        : qw(README.md README.txt README Readme.md readme.md);
-    for my $name (@names) {
-        my $path = "$folder/$name";
-        next unless -f $path && !-l $path;
-        return $path;
-    }
-    opendir my $dir, $folder or return;
-    my @found = grep { !/^\./ && -f "$folder/$_" && !-l "$folder/$_" } readdir $dir;
-    closedir $dir;
-    for my $name (sort @found) {
-        return "$folder/$name" if $kind eq 'changelog' && $name =~ /\Achange?log/i;
-        return "$folder/$name" if $kind ne 'changelog' && $name =~ /\Areadme/i;
-    }
-    return;
-}
-
-# Reads a local document with a size limit. Returns (text, truncated).
-sub read_mod_document_file {
-    my ($path) = @_;
-    die phrase('shared.the_file_is_not_there') . "\n" unless defined $path && -f $path && !-l $path;
-    my $size = -s $path;
-    die phrase('read_mod_document_file.the_app_cannot_read_this_file') . "\n" unless defined $size;
-    open my $file, '<:raw', $path or die phrase('shared.cannot_read_the_file_error', error => $!) . "\n";
-    my $raw = '';
-    my $left = $MAX_MOD_DOC + 1;
-    while ($left > 0) {
-        my $n = read $file, my $part, $left > 65536 ? 65536 : $left;
-        last if !defined $n || !$n;
-        $raw .= $part;
-        $left -= $n;
-    }
-    close $file;
-    my $truncated = length($raw) > $MAX_MOD_DOC;
-    $raw = substr $raw, 0, $MAX_MOD_DOC if $truncated;
-    utf8::decode($raw);
-    return ($raw, $truncated);
-}
-
-# Safe plain text: headings, lists, links, image descriptions. No images or scripts.
-sub format_mod_document {
-    my ($text) = @_;
-    $text = '' unless defined $text;
-    $text =~ s/\r\n?/\n/g;
-    $text =~ s/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]//g;
-    my @out;
-    for my $line (split /\n/, $text, -1) {
-        $line =~ s/<script\b[^>]*>.*?<\/script>//gi;
-        $line =~ s/<[^>]+>//g;
-        $line =~ s/!\[([^\]]*)\]\(([^)]*)\)/'Image: ' . clean($1) . (length($2) ? ' (' . clean($2) . ')' : '')/ge;
-        $line =~ s/\[([^\]]+)\]\(([^)]+)\)/clean($1) . ' (' . clean($2) . ')'/ge;
-        $line =~ s/^#{1,6}\s+//;
-        $line =~ s/^[\*\-\+]\s+/- /;
-        $line =~ s/^\d+\.\s+/- /;
-        push @out, clean($line);
-    }
-    my $joined = join "\n", @out;
-    $joined =~ s/\n{3,}/\n\n/g;
-    return $joined;
-}
-
-sub doc_cache_key {
-    my ($mod, $kind, $source) = @_;
-    return join "\0", $mod, $kind, $source;
-}
-
-sub cached_mod_document {
-    my ($state, $mod, $kind, $source) = @_;
-    return $state->{docs}{ doc_cache_key($mod, $kind, $source) };
-}
-
-sub store_mod_document {
-    my ($state, $mod, $kind, $source, %info) = @_;
-    $state->{docs}{ doc_cache_key($mod, $kind, $source) } = { %info, mod => $mod, kind => $kind, source => $source };
-}
-
-# Opens the document screen. Closing it cancels an in-progress download for this page.
-sub open_mod_document {
-    my ($state, %info) = @_;
-    go_to($state, 'document', map { $_ => $info{$_} } qw(mod kind source version note truncated text error));
-}
-
-sub document_items {
-    my ($state) = @_;
-    my $screen = screen($state);
-    my $kind = $screen->{kind} || 'readme';
-    my $label = phrase($kind eq 'changelog' ? 'shared.changelog' : 'shared.readme');
-    my @items = (
-        { id => 'about', text => phrase('document_items.mod_mod_label_from_value_value_2', mod => $screen->{mod}, label => $label, value => scalar(($screen->{source} eq 'thunderstore' ? phrase('document_items.thunderstore') : phrase('document_items.this_mac'))), value_2 => scalar((length($screen->{version} || '') ? phrase('document_items.version_version_2', version => $screen->{version}) : ''))) },
-    );
-    push @items, { id => 'note', text => $screen->{note} } if length($screen->{note} || '');
-    push @items, { id => 'error', text => $screen->{error} } if length($screen->{error} || '');
-    if (length($screen->{text} || '')) {
-        push @items, { id => 'truncated', text => phrase('document_items.this_text_is_too_large_the_app') }
-            if $screen->{truncated};
-        my $n = 0;
-        for my $line (split /\n/, $screen->{text}, -1) {
-            push @items, { id => 'line ' . ++$n, text => length $line ? $line : ' ' };
-            last if $n >= 2000;
-        }
-        push @items, { id => 'more', text => phrase('document_items.more_lines_are_not_shown_here') } if $n >= 2000;
-    }
-    elsif (!length($screen->{error} || '')) {
-        push @items, { id => 'empty', text => phrase('document_items.this_label_is_empty', label => $label) };
-    }
-    return @items;
-}
-
-sub show_local_mod_document {
-    my ($state, $row, $kind) = @_;
-    my $mod = $row->{package}{full_name};
-    my $folder = mod_folder_for($state, $mod, $row->{off});
-    my $path = find_mod_document($folder, $kind);
-    my $label = phrase($kind eq 'changelog' ? 'shared.changelog' : 'shared.readme');
-    unless ($path) {
-        open_mod_document($state, mod => $mod, kind => $kind, source => 'local',
-            version => (record_version($state->{records}{$mod}))[0],
-            error => phrase('show_local_mod_document.there_is_no_label_file_in_the', label => $label),
-            note => phrase('show_local_mod_document.installed_files_can_be_different_from_the'));
-        return;
-    }
-    my ($raw, $truncated) = eval { read_mod_document_file($path) };
-    if ($@) {
-        open_mod_document($state, mod => $mod, kind => $kind, source => 'local',
-            error => clean($@),
-            note => phrase('show_local_mod_document.installed_files_can_be_different_from_the'));
-        return;
-    }
-    my $text = format_mod_document($raw);
-    my ($version) = record_version($state->{records}{$mod});
-    store_mod_document($state, $mod, $kind, 'local',
-        text => $text, version => $version, truncated => $truncated, path => $path);
-    open_mod_document($state, mod => $mod, kind => $kind, source => 'local', version => $version,
-        text => $text, truncated => $truncated,
-        note => phrase('show_local_mod_document.this_text_is_from_the_installed_files'));
-}
-
-# Thunderstore experimental package JSON. Tests can set H2_DOC_URL_TEMPLATE.
-sub thunderstore_doc_url {
-    my ($owner, $name) = @_;
-    my $template = $ENV{H2_DOC_URL_TEMPLATE} || 'https://thunderstore.io/api/experimental/package/%s/%s/';
-    return sprintf $template, $owner, $name;
-}
-
-sub parse_thunderstore_doc {
-    my ($bytes, $kind) = @_;
-    my $data = eval { JSON::PP->new->utf8->decode($bytes) };
-    die phrase('parse_thunderstore_doc.the_app_cannot_read_the_thunderstore_text') . "\n" unless ref $data eq 'HASH';
-    my $field = $kind eq 'changelog' ? 'changelog' : 'readme';
-    my $text = $data->{$field};
-    die phrase('parse_thunderstore_doc.thunderstore_did_not_supply_a_field_for', field => $field) . "\n" unless defined $text && is_text($text);
-    my $version = '';
-    if (ref $data->{latest} eq 'HASH' && is_text($data->{latest}{version_number})) {
-        $version = $data->{latest}{version_number};
-    }
-    elsif (is_text($data->{version_number})) {
-        $version = $data->{version_number};
-    }
-    return ($text, $version);
-}
-
-sub start_thunderstore_document {
-    my ($state, $row, $kind) = @_;
-    my $mod = $row->{package}{full_name};
-    my $package = $row->{package} || {};
-    my ($owner, $name) = @$package{qw(owner name)};
-    die phrase('start_thunderstore_document.the_app_does_not_know_the_thunderstore') . "\n"
-        unless is_text($owner) && is_text($name);
-    my $version = $row->{version} || 'unknown';
-    my $label = phrase($kind eq 'changelog' ? 'shared.changelog' : 'shared.readme');
-    my $run = sub {
-        my $cached = cached_mod_document($state, $mod, $kind, 'thunderstore');
-        if ($cached) {
-            open_mod_document($state, %$cached,
-                note => phrase('start_thunderstore_document.latest_label_from_thunderstore_for_mod_version', label => $label, mod => $mod, version => $cached->{version}));
-            return;
-        }
-        my $url = thunderstore_doc_url($owner, $name);
-        open_mod_document($state, mod => $mod, kind => $kind, source => 'thunderstore', version => $version,
-            note => phrase('start_thunderstore_document.downloading_the_latest_label_for_mod_version', label => $label, mod => $mod, version => $version));
-        my $entry = start_activity($state,
-            text => phrase('start_thunderstore_document.downloading_the_label_for_mod_from_thunderstore', label => $label, mod => $mod),
-            work => sub {
-                my $bytes = fetch_text($url, what => phrase('fetch_list.the_name', name => $label), max => $MAX_MOD_DOC + 1024, seconds => 30);
-                my ($raw, $ver) = parse_thunderstore_doc($bytes, $kind);
-                my $truncated = length($raw) > $MAX_MOD_DOC;
-                $raw = substr $raw, 0, $MAX_MOD_DOC if $truncated;
-                return { text => format_mod_document($raw), version => $ver || $version, truncated => $truncated };
-            },
-            done => sub {
-                my ($result) = @_;
-                # Drop the result if the user closed the page.
-                return unless screen($state)->{name} eq 'document'
-                    && (screen($state)->{mod} || '') eq $mod
-                    && (screen($state)->{kind} || '') eq $kind;
-                store_mod_document($state, $mod, $kind, 'thunderstore', %$result);
-                @{ screen($state) }{qw(text version truncated error note activity)} = (
-                    $result->{text}, $result->{version}, $result->{truncated}, '',
-                    phrase('start_thunderstore_document.latest_label_from_thunderstore_for_mod_version', label => $label, mod => $mod, version => $result->{version}), undef,
-                );
-            },
-            failed => sub {
-                my ($error) = @_;
-                return unless screen($state)->{name} eq 'document'
-                    && (screen($state)->{mod} || '') eq $mod;
-                @{ screen($state) }{qw(error note activity)} = (
-                    clean($error), phrase('start_thunderstore_document.other_mod_details_stay_available'), undef,
-                );
-            },
-            canceled => sub {
-                return unless screen($state)->{name} eq 'document';
-                screen($state)->{note} = phrase('start_thunderstore_document.canceled_the_app_did_not_finish_loading', label => $label);
-                screen($state)->{activity} = undef;
-            },
-        );
-        screen($state)->{activity} = $entry;
-    };
-    if ($state->{docs_notice}) {
-        $run->();
-        return;
-    }
-    ask($state,
-        plan => sub { 1 },
-        question => sub {
-            return {
-                title => phrase('title.load_label_from_thunderstore', label => $label),
-                action => phrase('start_thunderstore_document.load'),
-                text => [
-                    phrase('start_thunderstore_document.thunderstore_will_see_that_you_asked_for', label => $label, mod => $mod, version => $version),
-                    phrase('start_thunderstore_document.the_app_does_not_save_this_text'),
-                    phrase('shared.cancel_is_selected_first'),
-                ],
-            };
-        },
-        run => sub {
-            $state->{docs_notice} = 1;
-            $run->();
-        },
-        canceled => phrase('start_thunderstore_document.canceled_the_app_did_not_load_the', label => $label),
-    );
-}
-
-sub detail_action_items {
-    my ($state, $row) = @_;
-    my $mod = $row->{package}{full_name};
-    my @items;
-    if (is_hell2modding($mod) || ($row->{package} && $row->{package}{is_deprecated} && !$row->{installed})) {
-        # Hell2Modding and separate apps: no install as a mod. Deprecated not installed can still show Install with warning later.
-    }
-    if (is_hell2modding($mod)) {
-        push @items, { id => 'install', text => phrase('detail_action_items.install_this_mod'),
-            error => phrase('shared.hell2modding_is_provided_by_h2macos_it_is') };
-        return @items;
-    }
-
-    my $problem = status_problem($row->{status});
-    if ($problem) {
-        push @items, { id => 'problem', text => phrase('detail_action_items.this_mod_needs_attention_problem_2', problem => $problem) };
-        push @items, { id => 'toggle', text => phrase('detail_action_items.enable_or_disable_this_mod'), error => $problem };
-    }
-    elsif ($row->{installed}) {
-        push @items, {
-            id   => 'toggle',
-            text => $row->{off} ? phrase('detail_action_items.enable_this_mod') : phrase('detail_action_items.disable_this_mod'),
-            run  => sub { ask_to_toggle($state, $mod, $row->{off} ? 'enable' : 'disable') },
-        };
-        push @items, {
-            id => 'update',
-            text => phrase('screen.update_mod'),
-            run => sub { open_update_mod($state, $mod) },
-        };
-        push @items, {
-            id => 'remove',
-            text => phrase('detail_action_items.remove_this_mod'),
-            run => sub { ask_to_remove_mod($state, $mod) },
-        };
-    }
-    else {
-        if ($row->{package} && $row->{package}{is_deprecated}) {
-            push @items, { id => 'install', text => phrase('detail_action_items.install_this_mod'),
-                error => phrase('detail_action_items.this_mod_is_deprecated_installation_is_not') };
-        }
-        elsif ($row->{local}) {
-            push @items, { id => 'install', text => phrase('detail_action_items.install_this_mod'),
-                error => phrase('shared.a_mod_that_is_not_on_thunderstore') };
-        }
-        else {
-            push @items, { id => 'install', text => phrase('detail_action_items.install_this_mod'),
-                run => sub { ask_to_install_mod($state, $mod) } };
-        }
-    }
-
-    my $page = package_page_url($row->{package});
-    push @items, $page ? {
-        id => 'page', text => phrase('detail_action_items.open_the_thunderstore_page_page', page => $page),
-        run => sub { ask_to_open_link($state, $page) },
-    } : { id => 'page', text => phrase('detail_action_items.open_the_thunderstore_page'), error => phrase('detail_action_items.the_package_page_is_unknown') };
-
-    my $site = package_website_url($row->{package});
-    push @items, {
-        id => 'website', text => $site ? phrase('detail_action_items.open_the_mod_website_site', site => $site) : phrase('detail_action_items.open_the_mod_website'),
-        ($site ? (run => sub { ask_to_open_link($state, $site) })
-            : (error => phrase('detail_action_items.this_mod_has_no_safe_website_link'))),
-    };
-
-    if ($row->{installed} && !$problem) {
-        my $folder = mod_folder_for($state, $mod, $row->{off});
-        push @items, $folder ? {
-            id => 'folder', text => phrase('detail_action_items.open_the_mod_folder_folder', folder => $folder), run => sub {
-                $state->{message} = eval { open_path($folder); 1 } ? phrase('shared.the_folder_is_open') : clean($@);
-            }
-        } : { id => 'folder', text => phrase('detail_action_items.open_the_mod_folder'), error => phrase('detail_action_items.the_mod_folder_is_not_clear') };
-    }
-    push @items, { id => 'copies', text => phrase('detail_action_items.open_saved_copies_of_this_mod'),
-        run => sub { go_to($state, 'copies') } };
-
-    if ($row->{installed}) {
-        push @items, {
-            id => 'readme local', text => phrase('detail_action_items.open_the_installed_readme'),
-            run => sub { show_local_mod_document($state, $row, 'readme') },
-        };
-        push @items, {
-            id => 'changelog local', text => phrase('detail_action_items.open_the_installed_changelog'),
-            run => sub { show_local_mod_document($state, $row, 'changelog') },
-        };
-    }
-    unless ($row->{local}) {
-        push @items, {
-            id => 'readme thunderstore', text => phrase('detail_action_items.load_readme_from_thunderstore'),
-            run => sub {
-                eval { start_thunderstore_document($state, $row, 'readme'); 1 }
-                    or $state->{message} = clean($@);
-            },
-        };
-        push @items, {
-            id => 'changelog thunderstore', text => phrase('detail_action_items.load_changelog_from_thunderstore'),
-            run => sub {
-                eval { start_thunderstore_document($state, $row, 'changelog'); 1 }
-                    or $state->{message} = clean($@);
-            },
-        };
-    }
-    return @items;
-}
-
-sub mod_folder_for {
-    my ($state, $mod, $off) = @_;
-    my $root = $state->{root} or return;
-    my $base = $off ? "$root/disabled/plugins/$mod" : "$root/plugins/$mod";
-    return $base if -d $base && !-l $base;
-    my $other = $off ? "$root/plugins/$mod" : "$root/disabled/plugins/$mod";
-    return $other if -d $other && !-l $other;
-    return;
-}
-
-sub detail_items {
-    my ($state) = @_;
-    my $mod = screen($state)->{mod};
-    my $row = current_row($state) or return { id => 'missing', text => phrase('detail_items.there_is_no_data_for_mod_now', mod => $mod) };
-    my $package = $row->{package} || {};
-    my $unknown = sub { my ($label, $value) = @_; return length($value // '') ? $value : phrase('shared.unknown') };
-
-    my @basic = (
-        { id => 'name', text => phrase('detail_items.name_label', label => detail_label($row->{name} || $unknown->('name'))) },
-        { id => 'author', text => phrase('detail_items.author_label', label => detail_label($row->{author} || phrase('shared.unknown'))) },
-        { id => 'description', text => phrase('detail_items.description_label', label => detail_label(length($row->{description} // '') ? $row->{description} : phrase('shared.unknown'))) },
-    );
-    unless ($row->{local}) {
-        push @basic, (
-            { id => 'categories', text => phrase('detail_items.categories_categories_text', categories_text => scalar(detail_categories_text($package))) },
-            { id => 'labels', text => phrase('detail_items.labels_labels_text', labels_text => scalar(detail_labels_text($package))) },
-            { id => 'downloads', text => phrase('detail_items.downloads_all_versions_number', number => format_number($row->{downloads} || 0)) },
-            { id => 'rating', text => phrase('detail_items.rating_value', value => scalar(($row->{rating} || 0))) },
-            { id => 'updated', text => phrase('detail_items.last_updated_label', label => detail_label($row->{updated} || phrase('shared.unknown'))) },
-            { id => 'latest', text => phrase('detail_items.latest_version_label', label => detail_label($row->{version} || phrase('shared.unknown'))) },
-        );
-    }
-    else {
-        push @basic, { id => 'local', text => phrase('detail_items.this_mod_is_not_on_the_saved') };
-    }
-
-    my @on_mac = (
-        { id => 'status', text => phrase('detail_items.on_this_mac_value', value => scalar(($state->{mods_error} || describe_mod($state, $row)))) },
-    );
-    if ($row->{installed}) {
-        push @on_mac, (
-            { id => 'installed_version', text => phrase('detail_items.installed_version_version', version => describe_version($state, $row)) },
-            { id => 'checked', text => phrase('detail_items.mod_files_check', check => scalar(describe_check($state, $row))) },
-            { id => 'check', text => phrase('detail_items.check_the_files_of_this_mod'), run => sub {
-                my $failed = sub { $state->{message} = clean($_[0]) };
-                check_mod_files($state, $mod, sub {
-                    $state->{message} = phrase('detail_items.the_file_check_is_complete_open_the');
-                }, $failed);
-            } },
-        );
-    }
-
-    return (
-        @basic,
-        detail_version_items($row),
-        @on_mac,
-        detail_compatibility_items($state, $row),
-        detail_needs_items($state, $row),
-        { id => 'list', text => describe_list($state, 'thunderstore', time) },
-        detail_action_items($state, $row),
-    );
 }
 
 # Splits the items into lines that fit, so that all the text can be reached in any window.
@@ -11425,11 +10769,104 @@ sub handle_action {
     }
     elsif ($action eq 'enter') {
         my $row = current_row($state);
-        go_to($state, 'details', mod => $row->{package}{full_name}) if $row;
+        open_mod_card($state, $row) if $row && $row->{package};
     }
     else {
         $list->{selected} = move($list->{selected}, $action, $page, $#{ $list->{rows} });
     }
+}
+
+# The card of a mod: its name, version, author, downloads and description, and a button for each thing the user can
+# do with it. Each button leads to its own question or page, so the card never changes anything itself.
+sub open_mod_card {
+    my ($state, $row) = @_;
+    my $mod = $row->{package}{full_name};
+    ask($state,
+        plan     => sub { return mod_card_plan($state, $mod) },
+        question => sub { return mod_card_question($state, $_[0]) },
+        canceled => '',
+    );
+}
+
+sub mod_row {
+    my ($state, $mod) = @_;
+    my ($row) = grep { $_->{package}{full_name} eq $mod } @{ $state->{all} || [] }, @{ $state->{local} || [] };
+    return $row;
+}
+
+# What decides the buttons of a card. If it changes while the card is open, the card is shown again.
+sub mod_card_plan {
+    my ($state, $mod) = @_;
+    my $row = mod_row($state, $mod)
+        or die phrase('mod_card_plan.there_is_no_data_for_mod_now', mod => $mod) . "\n";
+    my $package = $row->{package};
+    my $record  = $state->{records}{$mod};
+    my $problem = status_problem($row->{status}) || '';
+    my $block   = '';
+    if (is_hell2modding($mod)) {
+        $block = phrase('shared.hell2modding_is_provided_by_h2macos_it_is');
+    }
+    elsif (!$row->{installed} && $package->{is_deprecated}) {
+        $block = phrase('mod_card_plan.this_mod_is_deprecated_installation_is_not');
+    }
+    elsif (!$row->{installed} && $row->{local}) {
+        $block = phrase('shared.a_mod_that_is_not_on_thunderstore');
+    }
+    my ($installed_version) = record_version($record);
+    my $status = update_status($record, $row->{local} ? undef : $row->{version});
+    return {
+        mod       => $mod,
+        installed => $row->{installed} ? 1 : 0,
+        off       => $row->{off} ? 1 : 0,
+        problem   => $problem,
+        block     => $block,
+        version   => $row->{installed} ? ($installed_version // '') : ($row->{version} // ''),
+        update    => ($row->{installed} && !$problem && !$block && $status =~ /\A(?:update|maybe)\z/) ? 1 : 0,
+        page      => package_page_url($package),
+    };
+}
+
+sub mod_card_question {
+    my ($state, $plan) = @_;
+    my $mod = $plan->{mod};
+    my $row = mod_row($state, $mod);
+    my $name    = clean($row->{name} || $mod);
+    my $author  = clean($row->{author} || phrase('shared.unknown'));
+    my $version = clean($plan->{version});
+    my @text;
+    push @text, phrase('mod_card_question.downloads_number', number => format_number($row->{downloads} || 0)) unless $row->{local};
+    push @text, phrase('mod_card_question.this_mod_needs_attention_problem', problem => $plan->{problem}) if $plan->{problem};
+    my $description = clean($row->{description} // '');
+    push @text, '' if length $description && @text;
+    push @text, $description if length $description;
+
+    my @buttons;
+    if ($plan->{block}) {
+        my $why = $plan->{block};
+        push @buttons, { id => 'install', label => phrase('shared.install'), run => sub { $state->{message} = $why } };
+    }
+    elsif (!$plan->{installed}) {
+        push @buttons, { id => 'install', label => phrase('shared.install'), run => sub { ask_to_install_mod($state, $mod) } };
+    }
+    elsif (!$plan->{problem}) {
+        push @buttons, { id => 'uninstall', label => phrase('mod_card_question.uninstall'), run => sub { ask_to_remove_mod($state, $mod) } };
+        push @buttons, { id => 'update', label => phrase('shared.update'),
+            run => sub { ask_to_update_mod($state, { mod => $mod, download_old => 0 }) } } if $plan->{update};
+        my $action = $plan->{off} ? 'enable' : 'disable';
+        push @buttons, { id => 'toggle', label => phrase($plan->{off} ? 'mod_card_question.enable' : 'mod_card_question.disable'),
+            run => sub { ask_to_toggle($state, $mod, $action) } };
+    }
+    my $page = $plan->{page};
+    push @buttons, { id => 'page', label => phrase('mod_card_question.thunderstore'), run => sub { ask_to_open_link($state, $page) } } if $page;
+    push @buttons, { id => 'cancel', label => phrase('shared.cancel') };
+
+    return {
+        title   => length $version
+            ? phrase('mod_card_question.title_with_version', name => $name, version => $version, author => $author)
+            : phrase('mod_card_question.title', name => $name, author => $author),
+        text    => \@text,
+        buttons => \@buttons,
+    };
 }
 
 # Asks to enable or disable the selected mod. It stays where it is in the list.
@@ -12508,66 +11945,6 @@ sub ask_to_install_mod {
     );
 }
 
-# Opens the update screen for an installed mod (Installed mods → details → Update).
-sub open_update_mod {
-    my ($state, $mod) = @_;
-    go_to($state, 'update_mod', options => {
-        mod => $mod,
-        download_old => 0,
-    });
-}
-
-sub update_mod_items {
-    my ($state) = @_;
-    my $screen = screen($state);
-    my $opts = $screen->{options} || {};
-    my $mod = $opts->{mod} or return { id => 'error', text => phrase('update_mod_items.no_mod_was_selected_for_update') };
-    my @packages = map { $_->{package} } grep { $_->{package} && !$_->{local} } @{ $state->{all} || [] };
-    my $plan = eval {
-        plan_update_mod(
-            mod => $mod,
-            packages => \@packages,
-            mods => $state->{mods} || {},
-            records => $state->{records} || {},
-            compatibility => ($state->{info}{compatibility} || {})->{data},
-            download_old => $opts->{download_old},
-        );
-    };
-    if (!$plan) {
-        return { id => 'error', text => clean($@) };
-    }
-    my @items = (
-        { id => 'versions', text => phrase('update_mod_items.current_value_new_value_2', value => scalar(($plan->{from_version} || phrase('shared.unknown'))), value_2 => scalar(($plan->{to_version} || phrase('shared.unknown')))) },
-        { id => 'state', text => $plan->{enabled}
-            ? phrase('update_mod_items.this_mod_stays_enabled_after_the_update')
-            : phrase('update_mod_items.this_mod_stays_disabled_after_the_update') },
-    );
-    if ($plan->{offer_old}) {
-        push @items, {
-            id => 'compare',
-            text => phrase('update_mod_items.value_also_download_the_old_version_for', value => scalar(($opts->{download_old} ? '[x]' : '[ ]'))),
-            run => sub { $opts->{download_old} = !$opts->{download_old} },
-        };
-    }
-    push @items, { id => "note $_", text => $_ } for @{ $plan->{notes} || [] };
-    push @items, { id => 'sees_header', text => phrase('shared.thunderstore_will_see_downloads_of') };
-    push @items, { id => "sees $_", text => "  $_" } for @{ $plan->{thunderstore_sees} || [] };
-    if (@{ $plan->{steps} || [] }) {
-        push @items, { id => 'steps_header', text => phrase('update_mod_items.the_app_will_change') };
-        push @items, {
-            id => "step $_->{mod}",
-            text => "  $_->{label}: $_->{action} $_->{version}",
-        } for @{ $plan->{steps} };
-    }
-    push @items, { id => "warn $_", text => phrase('shared.warning_value', value => $_) } for @{ $plan->{warnings} || [] };
-    push @items, {
-        id => 'confirm',
-        text => phrase('screen.update_mod'),
-        run => sub { ask_to_update_mod($state, $opts) },
-    };
-    return @items;
-}
-
 sub ask_to_remove_mod {
     my ($state, $mod) = @_;
     my $suggestion = suggest_save_backup(mod_change => 1, data_root => $state->{data_root});
@@ -12636,7 +12013,6 @@ sub ask_to_remove_mod {
             if (@{ $plan->{suggest} }) {
                 $state->{message} .= phrase('ask_to_remove_mod.unused_suggestions_list', list => join(', ', map { display_name($_) } @{ $plan->{suggest} }));
             }
-            go_back($state) if (screen($state) || {})->{name} eq 'details';
             # Offer exact settings deletion for the first removed mod that still has linked settings.
             for my $name (@{ $plan->{remove} }) {
                 my $rec = $prior_records->{$name} || {};
@@ -12942,7 +12318,7 @@ sub check_dialog {
     return 1 if $same;
 
     my $shown = $dialog->{question}->($plan);
-    @$dialog{qw(title text action)} = @$shown{qw(title text action)};
+    @$dialog{qw(title text action buttons)} = @$shown{qw(title text action buttons)};
     unshift @{ $dialog->{text} }, phrase('check_dialog.the_plan_changed_read_it_again_before'), '' if !$first;
     @$dialog{qw(current_plan key top)} = ($plan, $key, 0);
     return 0;
@@ -12959,22 +12335,34 @@ sub handle_dialog {
     # It can't be read until the window is larger.
     return if $dialog->{hidden};
 
-    if    ($action eq 'left')      { $dialog->{choice} = 'cancel' }
-    elsif ($action eq 'right')     { $dialog->{choice} = 'confirm' }
-    elsif ($action eq 'next_sort') { $dialog->{choice} = $dialog->{choice} eq 'cancel' ? 'confirm' : 'cancel' }
+    my @ids = map { $_->{id} } dialog_buttons($dialog);
+    my ($at) = grep { $ids[$_] eq $dialog->{choice} } 0 .. $#ids;
+    $at = 0 if !defined $at;
+    if    ($action eq 'left')      { $dialog->{choice} = $ids[ $at > 0 ? $at - 1 : 0 ] }
+    elsif ($action eq 'right')     { $dialog->{choice} = $ids[ $at < $#ids ? $at + 1 : $#ids ] }
+    elsif ($action eq 'next_sort') { $dialog->{choice} = $ids[ ($at + 1) % @ids ] }
     elsif ($action eq 'enter') {
         if ($dialog->{choice} eq 'cancel') {
             cancel_dialog($state);
         }
-        elsif ($state->{deliberate} && check_dialog($state)) {
-            $state->{dialog} = undef;
-            $dialog->{run}->($dialog->{current_plan});
+        else {
+            use_dialog_button($state, $dialog->{choice});
         }
         return;
     }
     else {
-        scroll($dialog, $action, dialog_rows($page, 3));
+        scroll($dialog, $action, dialog_rows($page, $dialog->{button_lines} || 3));
     }
+}
+
+# Runs a button that is not Cancel. It runs only if the key or click came after a pause, and the plan is the same.
+sub use_dialog_button {
+    my ($state, $id) = @_;
+    return if !$state->{deliberate} || !check_dialog($state);
+    my $dialog = $state->{dialog};
+    my ($button) = grep { $_->{id} eq $id } dialog_buttons($dialog);
+    $state->{dialog} = undef;
+    ($button && $button->{run} || $dialog->{run})->($dialog->{current_plan});
 }
 
 sub cancel_dialog {
@@ -13036,7 +12424,8 @@ sub fit_screen {
     my $dialog = $state->{dialog} or return;
     $dialog->{choice} = 'cancel' if $resized;
     my $was_hidden = $dialog->{hidden};
-    $dialog->{hidden} = $width < 40 || $width < dialog_button_width($dialog->{action}) + 4 || $height < 9;
+    $dialog->{hidden} = $width < 40 || $width < dialog_button_width($dialog) + 4
+        || $height < 6 + 3 * dialog_button_rows($dialog, $width);
     check_dialog($state) if $was_hidden && !$dialog->{hidden};
 }
 
@@ -13616,7 +13005,8 @@ sub render_box {
         (map { fit($_, $inner) } '', map { wrap_indented($_, $inner) } @{ $box->{text} }),
     );
 
-    my $button_lines = $dialog ? 3 : 1;
+    my $button_lines = $dialog ? 3 * dialog_button_rows($dialog, $width) : 1;
+    $dialog->{button_lines} = $button_lines if $dialog;
     my $rows    = dialog_rows(page_size($height), $button_lines);
     $rows       = @text if $rows > @text;
     my $max_top = @text - $rows;
@@ -13659,61 +13049,99 @@ sub render_box {
     return ($top, $left, @lines);
 }
 
-# The columns a question's two buttons need. Each button adds the Home border around its name.
-sub dialog_button_width {
-    my ($action) = @_;
-    $action = '' if !defined $action;
-    return text_width(phrase('shared.cancel')) + text_width($action) + 14;
+# The buttons of a question, from left to right. A question has Cancel and its action. A question can list its
+# own buttons instead. Each one has an id, a label and what it does. Cancel is the last one in that list.
+sub dialog_buttons {
+    my ($dialog) = @_;
+    return @{ $dialog->{buttons} } if $dialog->{buttons};
+    return (
+        { id => 'cancel',  label => phrase('shared.cancel') },
+        { id => 'confirm', label => defined $dialog->{action} ? $dialog->{action} : '' },
+    );
 }
 
-# Cancel and the action, drawn like Home buttons. Returns the three lines and the click spans.
+# The columns that the buttons need to be shown. Each button adds the Home border around its name.
+# Buttons that are not Cancel can move to a new row, so the widest one decides.
+sub dialog_button_width {
+    my ($dialog) = @_;
+    my @buttons = dialog_buttons($dialog);
+    return text_width($buttons[0]{label}) + text_width($buttons[1]{label}) + 14 if !$dialog->{buttons};
+    my $widest = 0;
+    for my $button (@buttons) {
+        my $width = text_width($button->{label});
+        $widest = $width if $width > $widest;
+    }
+    return $widest + 6;
+}
+
+# The buttons that go on each row. Each one is [button, label width]. A button moves to a new row when it does not fit.
+sub dialog_button_layout {
+    my ($dialog, $inner) = @_;
+    my $most = $inner > 6 ? $inner - 6 : 1;
+    my @rows = ([]);
+    my $used = 0;
+    for my $button (dialog_buttons($dialog)) {
+        my $label = text_width($button->{label});
+        $label = $most if $label > $most;
+        my $wide = $label + 6;
+        if (@{ $rows[-1] } && $used + 2 + $wide > $inner) {
+            push @rows, [];
+            $used = 0;
+        }
+        $used += 2 if @{ $rows[-1] };
+        $used += $wide;
+        push @{ $rows[-1] }, [$button, $label];
+    }
+    return @rows;
+}
+
+# How many rows of buttons a question needs when the window is $width columns wide.
+sub dialog_button_rows {
+    my ($dialog, $width) = @_;
+    my $inner = $width - 4 < 76 ? $width - 4 : 76;
+    return scalar(my @rows = dialog_button_layout($dialog, $inner));
+}
+
+# The buttons, drawn like Home buttons. Returns the lines (three for each row) and the click spans.
+# A span is [row, first column, end column].
 sub dialog_button_lines {
     my ($dialog, $inner) = @_;
-    my $cancel = phrase('shared.cancel');
-    my $action = defined $dialog->{action} ? $dialog->{action} : '';
-    my $cancel_w = text_width($cancel);
-    my $action_w = text_width($action);
-    my $room = $inner - 14 - $cancel_w;
-    $room = 1 if $room < 1;
-    $action_w = $room if $action_w > $room;
-    my @specs = (
-        [$cancel, $cancel_w, 'cancel'],
-        [$action, $action_w, 'confirm'],
-    );
-    my @out = ('', '', '');
+    my @out;
     my %spans;
-    my $at = 0;
-    for my $i (0 .. $#specs) {
-        my ($name, $label_w, $id) = @{ $specs[$i] };
-        if ($i) {
-            $out[$_] .= '  ' for 0 .. 2;
-            $at += 2;
+    my @rows = dialog_button_layout($dialog, $inner);
+    for my $row (0 .. $#rows) {
+        my @line = ('', '', '');
+        my $at = 0;
+        for my $i (0 .. $#{ $rows[$row] }) {
+            my ($button, $label_w) = @{ $rows[$row][$i] };
+            if ($i) {
+                $line[$_] .= '  ' for 0 .. 2;
+                $at += 2;
+            }
+            my $on = $dialog->{choice} eq $button->{id};
+            my @shape = button_box($button->{label}, $label_w, $on);
+            my $wide = text_width($shape[0]);
+            $spans{ $button->{id} } = [$row, $at, $at + $wide];
+            $line[$_] .= paint_box_line($shape[$_], $_, $on) for 0 .. 2;
+            $at += $wide;
         }
-        my $on = $dialog->{choice} eq $id;
-        my @shape = button_box($name, $label_w, $on);
-        my $wide = text_width($shape[0]);
-        $spans{$id} = [$at, $at + $wide];
-        for my $r (0 .. 2) {
-            $out[$r] .= paint_box_line($shape[$r], $r, $on);
-        }
-        $at += $wide;
-    }
-    my $pad = $inner - $at;
-    if ($pad > 0) {
-        $out[$_] .= ' ' x $pad for 0 .. 2;
+        my $pad = $inner - $at;
+        $line[$_] .= ' ' x $pad for 0 .. 2;
+        push @out, @line;
     }
     return \@out, %spans;
 }
 
-# Returns 'cancel' or 'confirm' when the click is on that button, using the position from the last draw.
+# Returns the id of the button that the click is on, using the position from the last draw.
 sub dialog_button_at {
     my ($state, $x, $y) = @_;
     my $at = $state->{dialog} && $state->{dialog}{button_at} or return;
     return if $y < $at->{y1} || $y > $at->{y2};
+    my $row    = int(($y - $at->{y1}) / 3);
     my $offset = $x - $at->{x};
-    for my $id (qw(cancel confirm)) {
-        my $span = $at->{spans}{$id} or next;
-        return $id if $offset >= $span->[0] && $offset < $span->[1];
+    for my $id (keys %{ $at->{spans} }) {
+        my ($span_row, $from, $to) = @{ $at->{spans}{$id} };
+        return $id if $span_row == $row && $offset >= $from && $offset < $to;
     }
     return;
 }
@@ -14023,7 +13451,7 @@ sub handle_mouse {
             scroll($state->{help}, $action, dialog_rows($page));
         }
         elsif ($state->{dialog} && !$state->{dialog}{hidden}) {
-            scroll($state->{dialog}, $action, dialog_rows($page, 3));
+            scroll($state->{dialog}, $action, dialog_rows($page, $state->{dialog}{button_lines} || 3));
         }
         elsif (my $list = current_list($state)) {
             scroll_view($list, $action, $page, scalar @{ $list->{rows} });
@@ -14069,13 +13497,9 @@ sub handle_mouse {
         if ($which && $which eq 'cancel') {
             cancel_dialog($state);
         }
-        elsif ($which && $which eq 'confirm') {
-            $state->{dialog}{choice} = 'confirm';
-            if ($state->{deliberate} && check_dialog($state)) {
-                my $dialog = $state->{dialog};
-                $state->{dialog} = undef;
-                $dialog->{run}->($dialog->{current_plan});
-            }
+        elsif ($which) {
+            $state->{dialog}{choice} = $which;
+            use_dialog_button($state, $which);
         }
         return;
     }
@@ -14106,7 +13530,7 @@ sub handle_mouse {
         return if $index > $#{ $list->{rows} };
         $list->{selected} = $index;
         my $row = $list->{rows}[$index];
-        go_to($state, 'details', mod => $row->{package}{full_name}) if $row && $row->{package};
+        open_mod_card($state, $row) if $row && $row->{package};
         return;
     }
     my @lines = menu_lines($state, $width);

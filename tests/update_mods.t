@@ -90,22 +90,16 @@ my $done = main::apply_update_mod(
 ok(-f "$mods/disabled/plugins/A-Mod/main.lua", 'updated files stay in disabled');
 like(read_file("$mods/disabled/plugins/A-Mod/main.lua"), qr/v2/, '...with the new content');
 
-# Details offers Update → screen with compare choice and Cancel-first ask
+# The mod card offers Update, and Update asks first with Cancel selected
 my $state = main::new_state(root => $mods, data_root => $data, cache_root => "$root/home/cache");
 $state->{mods} = main::inspect_mods($mods);
 $state->{records} = { 'A-Mod' => { version => '1.0.0', confirmed => 1 } };
 $state->{all} = main::prepare_rows([$pkg]);
 main::set_status($_, $state->{mods}{ $_->{package}{full_name} }) for @{ $state->{all} };
-$state->{screens} = [{ name => 'details', mod => 'A-Mod' }];
-my ($upd) = grep { $_->{id} eq 'update' } main::menu_items($state);
-ok($upd && $upd->{run}, 'Installed details offers Update');
+main::open_mod_card($state, main::mod_row($state, 'A-Mod'));
+my ($upd) = grep { $_->{id} eq 'update' } main::dialog_buttons($state->{dialog});
+ok($upd && $upd->{run}, 'the card of an installed mod offers Update');
 $upd->{run}->();
-is((main::screen($state) || {})->{name}, 'update_mod', 'opens the update screen');
-my @uids = map { $_->{id} } main::menu_items($state);
-ok((grep { $_ eq 'compare' } @uids), 'offers old version for comparison when listed');
-ok((grep { $_ eq 'confirm' } @uids), 'confirm line present');
-my ($confirm) = grep { $_->{id} eq 'confirm' } main::menu_items($state);
-$confirm->{run}->();
 ok($state->{dialog}, 'asks before update');
 is($state->{dialog}{choice}, 'cancel', 'Cancel selected first');
 main::cancel_dialog($state);

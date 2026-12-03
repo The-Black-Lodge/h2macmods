@@ -156,20 +156,18 @@ ok(!eval {
 }, 'refuses when the game is open');
 unlink "$root/home/game-open";
 
-# Details offers Remove
+# The mod card offers Uninstall
 make_mod($mods, 'Z-Show');
 my $state = main::new_state(root => $mods, data_root => $data, cache_root => "$root/home/cache");
 $state->{mods} = main::inspect_mods($mods);
 $state->{records} = { 'Z-Show' => { version => '1.0.0', confirmed => 1 } };
 $state->{all} = main::prepare_rows([package_data('Z-Show')]);
 main::set_status($_, $state->{mods}{ $_->{package}{full_name} }) for @{ $state->{all} };
-$state->{screens} = [{ name => 'details', mod => 'Z-Show' }];
-my ($rm) = grep { $_->{id} eq 'remove' } main::menu_items($state);
-ok($rm && $rm->{run}, 'Installed details offers Remove');
+main::open_mod_card($state, main::mod_row($state, 'Z-Show'));
+my ($rm) = grep { $_->{id} eq 'uninstall' } main::dialog_buttons($state->{dialog});
+ok($rm && $rm->{run}, 'the card of an installed mod offers Uninstall');
 $rm->{run}->();
-ok($state->{dialog} || (main::screen($state) || {})->{name} =~ /remove/, 'opens remove confirm or screen');
-if ($state->{dialog}) {
-    is($state->{dialog}{choice}, 'cancel', 'Cancel selected first');
-}
+ok($state->{dialog}, 'asks before removing');
+is($state->{dialog}{choice}, 'cancel', 'Cancel selected first');
 
 done_testing();

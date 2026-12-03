@@ -240,9 +240,9 @@ is(settings($app->{pty}), $app->{before}, '...and puts back the terminal setting
 $app = start(24, 100);
 ok(open_browse($app), 'the list is open for a click');
 press($app, "\e[<0;8;4M");
-my $details = wait_for($app, qr/Name: Second/);
-ok($details, 'a click on a mod row opens the details of that mod');
-like($details, qr/Mod details/, '...on the details screen');
+my $card = wait_for($app, qr/Second .* by .*Cancel/s);
+ok($card, 'a click on a mod row opens the card of that mod');
+like($card, qr/Cancel/, '...with a Cancel button');
 press($app, 'qqqq');
 is(finish($app), 0, 'the click test closes');
 

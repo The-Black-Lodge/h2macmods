@@ -161,8 +161,8 @@ is(main::phrase('mods.count', count => 2), '2 mods', 'more than one mod uses the
 is(main::phrase('mods.count', count => 0), '0 mods', 'no mods uses the other form');
 is(main::phrase('screen.mods'), 'Mods', 'a screen title comes from the English file');
 is(main::phrase('menu_items.created_by_author', author => 'Ann'), 'Created by Ann', 'a value goes into its place');
-is(main::phrase('describe_check.files_changed', count => 1), '1 file changed', 'a count text uses the single form');
-is(main::phrase('describe_check.files_changed', count => 3), '3 files changed', '...and the other form, with the number');
+is(main::phrase('ask_to_remove_mod.removed_count_mods', count => 1), 'Removed 1 mod.', 'a count text uses the single form');
+is(main::phrase('ask_to_remove_mod.removed_count_mods', count => 3), 'Removed 3 mods.', '...and the other form, with the number');
 ok(!eval { main::phrase('menu_items.created_by_author'); 1 }, 'a missing value is an error');
 like($@, qr/no value for \{author\}/, '...that names the value');
 ok(!eval { main::phrase('mods.count'); 1 }, 'a count text without a count is an error');
@@ -192,28 +192,28 @@ is(main::phrase('screen.mods'), 'Modules', 'a region code uses the language file
     my %bad = (
         %french,
         'menu_items.created_by_author' => 'Créé',                       # drops {author}
-        'detail_needs_items.name_state' => '{name}: {state} {extra}',           # asks for a value that the app does not give
+        'shared.cannot_open_path_error' => 'Cannot open {path}: {error} {extra}',           # asks for a value that the app does not give
         'mods.count' => 'mods',                                   # not a count text
-        'describe_check.files_changed' => { one => 'un fichier', other => 'des fichiers' },    # drops {count} from other
+        'ask_to_remove_mod.removed_count_mods' => { one => 'un module', other => 'des modules' },    # drops {count} from other
         'text.not_a_real_key' => 'inconnu',                       # not in English
         'screen.help' => 'Aide',
     );
     write_file("$folder/localization.fr.json", language_bytes(\%bad));
     main::load_phrases(1);
     is(main::phrase('menu_items.created_by_author', author => 'Ann'), 'Created by Ann', 'a translation that drops a value uses English');
-    is(main::phrase('detail_needs_items.name_state', name => 'A', state => 'B'), 'A: B', 'a translation that asks for another value uses English');
+    is(main::phrase('shared.cannot_open_path_error', path => 'A', error => 'B'), 'Cannot open A: B', 'a translation that asks for another value uses English');
     is(main::phrase('mods.count', count => 2), '2 mods', 'a translation with a different shape uses English');
-    is(main::phrase('describe_check.files_changed', count => 2), '2 files changed', 'a count translation that drops {count} uses English');
+    is(main::phrase('ask_to_remove_mod.removed_count_mods', count => 2), 'Removed 2 mods.', 'a count translation that drops {count} uses English');
     is(main::phrase('screen.help'), 'Aide', '...and a good key in the same file is used');
-    is_deeply(\@main::PHRASE_SKIPPED, [sort qw(menu_items.created_by_author detail_needs_items.name_state mods.count describe_check.files_changed text.not_a_real_key)],
+    is_deeply(\@main::PHRASE_SKIPPED, [sort qw(menu_items.created_by_author shared.cannot_open_path_error mods.count ask_to_remove_mod.removed_count_mods text.not_a_real_key)],
         'the skipped keys are recorded');
 }
 {
-    my %good = (%french, 'describe_check.files_changed' => { one => '{count} fichier modifié', other => '{count} fichiers modifiés' });
+    my %good = (%french, 'ask_to_remove_mod.removed_count_mods' => { one => '{count} module retiré', other => '{count} modules retirés' });
     write_file("$folder/localization.fr.json", language_bytes(\%good));
     main::load_phrases(1);
-    is(main::phrase('describe_check.files_changed', count => 2), '2 fichiers modifiés', 'a good count translation is used');
-    is(main::phrase('describe_check.files_changed', count => 1), '1 fichier modifié', '...in each form');
+    is(main::phrase('ask_to_remove_mod.removed_count_mods', count => 2), '2 modules retirés', 'a good count translation is used');
+    is(main::phrase('ask_to_remove_mod.removed_count_mods', count => 1), '1 module retiré', '...in each form');
 }
 
 # The other languages are in the languages folder of the data folder, unless a test sets another folder.

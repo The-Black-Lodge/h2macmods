@@ -47,7 +47,7 @@ The app opens immediately. Then it opens the saved mod list and checks for a new
 | Up / Down | Select the previous or next mod or line |
 | Page Up / Page Down (Fn+Up / Fn+Down) | Move one page |
 | Home / End (Fn+Left / Fn+Right) | Select the first or last mod or line |
-| Enter | Use the selected line, or open the details of the selected mod |
+| Enter | Use the selected line, or open the card of the selected mod |
 | Space | Enable or disable the selected mod, if it is installed |
 | Tab | Change the sort order and go to the top of the list |
 | / | Search the current list |
@@ -62,7 +62,7 @@ Terminal can use the Page Up, Page Down, Home, and End keys to move its own wind
 
 You can also use the mouse.
 
-- Click a mod row to open its details.
+- Click a mod row to open its mod card.
 - Click a menu line to use that line.
 - Click Cancel to cancel the question.
 - Click Confirm to confirm the question.
@@ -80,7 +80,10 @@ The first screen is Landing. From there, you can go to these screens:
 - **Start modded** and **Start unmodded** appear on Landing only when that start is allowed. Selecting one sends one Steam start request. There is no question first. When setup is complete, the app checks the two library files after it finds the game. An unsafe result hides that start. A version warning alone does not block a modded start. After the request, the app waits without claiming the game opened. It matches only this start's log and process. `rom: boot done` alone never proves that mods are on. While the game is open, changes to mods and h2macos wait.
 - **Installed mods** shows all your installed mods, with or without Thunderstore data. It also shows mods that were removed outside the app.
 - **Browse mods** shows all mods that the app does not hide.
-- **Mod details** shows name, author, description, categories, labels, versions, status on this Mac, Mac compatibility, and the mods that this mod needs. You can enable or disable an installed mod, open its Thunderstore page or website, and open its folder. You can open an installed README or changelog, or load the latest text from Thunderstore after a first confirmation. The app shows that text as safe plain text. It does not load images or run content. **Install this mod** plans the newest version and needed mods (not Hell2Modding), shows sizes and warnings, and asks with Cancel first. After you confirm, the app downloads each package from Thunderstore, checks the zip, and then installs the mod and the mods it needs. If a later step fails, it undoes the earlier steps. **Update this mod** keeps enabled or disabled and settings. It offers the old Thunderstore version for comparison when that version still exists. It explains which downloads Thunderstore will see. After you confirm, the app downloads the new package from Thunderstore and checks it before it changes the mod. The old version, when you ask for it, is saved for comparison and is not installed. Automatic tests use local zip files and do not use the network. **Remove this mod** also removes every installed mod that needs it, including disabled ones, keeps settings, and only suggests unused mods. After removal, leftover settings with an exact mod ID link can be deleted one by one; none are selected automatically.
+- **Mod card** opens when you push Enter or click a mod row. The header shows the name, the version, and the author. The text shows the downloads and the description. The buttons are **Install** or **Uninstall**, **Update**, **Enable** or **Disable**, **Thunderstore**, and **Cancel**. **Uninstall**, **Update**, and **Enable** or **Disable** show only for an installed mod. **Update** shows only if a newer version can exist. **Thunderstore** shows only if the mod has a page. Each button opens its own question, with Cancel selected first. The card never changes a mod.
+- **Install** plans the newest version and needed mods (not Hell2Modding), shows sizes and warnings, and asks with Cancel first. After you confirm, the app downloads each package from Thunderstore, checks the zip, and then installs the mod and the mods it needs. If a later step fails, it undoes the earlier steps. Automatic tests use local zip files and do not use the network.
+- **Update** keeps enabled or disabled and settings. It explains which downloads Thunderstore will see. After you confirm, the app downloads the new package from Thunderstore and checks it before it changes the mod.
+- **Uninstall** also removes every installed mod that needs it, including disabled ones, keeps settings, and only suggests unused mods. After removal, leftover settings with an exact mod ID link can be deleted one by one. None are selected automatically.
 - **Setup** finds Hades II. Its other functions are not available at this time.
 - **Updates** shows h2macmods, h2macos, and mod update sections from saved lists. You can select mod updates and use **Update all** for selected mods only. Each update asks first. The installed copy at `~/.local/bin/h2macmods` can update itself after a checked download and a check mode that cannot change mods or settings. Other copies only explain how to install. Mod install from this screen is not available in this build. h2macos can update through Setup when a newer signed release exists.
 - **Troubleshooting** lets you see problems, copy or compare a line, share logs, and back up saves. Setup and Troubleshooting show game file problems after a check finds a change.
@@ -88,7 +91,7 @@ The first screen is Landing. From there, you can go to these screens:
 
 Home shows Discord and GitHub at the bottom left. The app asks before it opens a page.
 
-In a mod list, push Enter to see the details of a mod. Each list keeps its position and sort order until you close the app. If the selected mod leaves the list, the app tells you and selects the nearest mod.
+In a mod list, push Enter to open the card of a mod. Each list keeps its position and sort order until you close the app. If the selected mod leaves the list, the app tells you and selects the nearest mod.
 
 When a task is complete, the app does not move you to a different screen. Until h2macos is installed, the title is Set up h2macos. Landing shows the next setup step, why that step is next, and Help. The steps are find the game, scan the files, then install h2macos. Esc or q still quits.
 
@@ -182,7 +185,7 @@ An installed mod has a folder in `plugins/` or `disabled/plugins/`. The name of 
 
 The app examines these folders when it starts, when you push r, and when you enable or disable a mod. This quick check does not show if files are unchanged. If the app cannot read the folders, it does not say that mods were removed.
 
-If a mod has an enabled copy and a disabled copy, the app does not select one. If only some of its folders moved, the app also does not change the mod. Open the details of the mod to see the problem.
+If a mod has an enabled copy and a disabled copy, the app does not select one. If only some of its folders moved, the app also does not change the mod. Open the mod card to see the problem.
 
 ### Mod records
 
@@ -190,9 +193,7 @@ The app saves data about each mod, but it does not change the mod files. The fir
 
 The app cannot confirm the version of a mod that it did not install. It uses only the saved mod list to look for updates to these mods. It does not send a request for each mod. If a newer version is available, the app shows that there may be an update.
 
-To check all the files of a mod, open its details and select **Check the files of this mod**. The app compares the files with its record. It shows how many files changed and the date of the check. The app does not know what changed a file. Mods can change their own files, so a change does not show that there is a problem. Changed settings are normal, so the app does not report them.
-
-If you remove a mod outside the app, the app keeps its record. If the mod comes back, its version is not confirmed until you check its files and they are the same. If the two copies of the records are damaged, the app keeps them with new names. Then it makes new records.
+If you remove a mod outside the app, the app keeps its record. If the mod comes back, its version is not confirmed until you update the mod. If the two copies of the records are damaged, the app keeps them with new names. Then it makes new records.
 
 h2macos does not use `H2_MOD_ROOT`. If you set it to a different folder, the top line of the app shows this.
 
