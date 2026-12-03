@@ -216,6 +216,27 @@ my $full = main::check_game_files(
 is($full->{status}, 'intact', 'a full check matches intact files, including a zero-hash empty file');
 my $saved = main::last_game_check($data);
 ok($saved && $saved->{status} eq 'intact', '...and saves the last full check');
+is($full->{hashed}, 1, 'the first full check reads the file');
+is($full->{reused}, 0, '...and has no saved SHA-1 to reuse');
+my $later = main::check_game_files(
+    app => $app, library => $library, depot => $depot, manifest => $manifest_id,
+    mode => 'full', data_root => $data,
+);
+is($later->{status}, 'intact', 'a later full check still matches');
+is($later->{hashed}, 0, '...without reading an unchanged file');
+is($later->{reused}, 1, '...and reuses the saved SHA-1');
+my $sizes_kept = main::check_game_files(
+    app => $app, library => $library, depot => $depot, manifest => $manifest_id,
+    mode => 'sizes', data_root => $data,
+);
+is($sizes_kept->{hashed}, 0, 'a size check does not hash files');
+is($sizes_kept->{reused}, 0, '...and does not reuse a saved SHA-1');
+my $still = main::check_game_files(
+    app => $app, library => $library, depot => $depot, manifest => $manifest_id,
+    mode => 'full', data_root => $data,
+);
+is($still->{reused}, 1, 'a size check does not remove the saved SHA-1');
+is($still->{hashed}, 0, '...so the next full check still skips the unchanged file');
 
 # Changed content
 put_file('Contents/hello.txt', 'no');

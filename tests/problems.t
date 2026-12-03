@@ -44,9 +44,8 @@ ok(!$by{game_files}{dismissable}, 'game file problem is not dismissable');
 is(main::game_file_status_line($state), $by{game_files}{text}, 'status line matches');
 $state->{screens} = [{ name => 'landing' }];
 my %landing = map { $_->{id} => $_ } main::menu_items($state);
-ok($landing{game_files}, 'Landing shows game files');
-ok($landing{problems}{run}, 'Landing problems opens the list');
-like($landing{problems}{text}, qr/need attention/, 'Landing problem summary');
+ok(!$landing{game_files}, 'Home does not list game files');
+ok(!$landing{problems}, 'Home does not list the problem summary');
 
 $state->{screens} = [{ name => 'setup' }];
 ok((grep { $_->{id} eq 'game_files_warn' } main::menu_items($state)), 'Setup shows game file warning');
@@ -70,8 +69,8 @@ ok(grep({ $_->{id} eq 'game_files' } @{ main::collect_problems($state) }), '...s
 
 # ---- Offline list text and try again ----
 like(main::describe_list($state, 'thunderstore', time), qr/out of date|last good check/i, 'offline list has date guidance');
-$state->{screens} = [{ name => 'landing' }];
-ok((grep { $_->{id} eq 'refresh' } main::menu_items($state)), 'Landing can try list check again');
+$state->{screens} = [{ name => 'advanced' }];
+ok((grep { $_->{id} eq 'refresh' } main::menu_items($state)), 'Advanced can try list check again');
 ok((grep { $_->{id} eq 'backup' } main::menu_items($state)), 'safe backup stays available');
 
 # ---- Intact clears game file problem ----

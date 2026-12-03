@@ -42,7 +42,7 @@ You need an Apple silicon Mac with macOS 13.3 or later. You need the Steam versi
 2. Select **Install this mod**. Cancel is selected first.
 3. Read the list of mods to install or enable, the total download size, and any warnings.
 4. Hell2Modding is never installed as a mod. A disabled needed mod is listed so you can confirm enabling it.
-5. Thunderstore download from Browse is not connected yet. A prepared package set can be applied as one change, with undo if a later step fails.
+5. After you confirm, the app downloads each package from Thunderstore and checks the zip. Then it installs the mod and the mods it needs. If a later step fails, it undoes the earlier steps. Automatic tests use local zip files and do not use the network.
 
 ### Update an installed mod
 
@@ -51,7 +51,7 @@ You need an Apple silicon Mac with macOS 13.3 or later. You need the Steam versi
 3. Read the current and new versions. The mod stays enabled or disabled. Settings in `config/` stay in place.
 4. If Thunderstore still lists the old version, you can also download it for comparison. It is not installed. If the old version is missing, the app says so and does not guess.
 5. Read which downloads Thunderstore will see. Cancel is selected first on the confirmation.
-6. Thunderstore download for update is not connected yet. A prepared package set can be applied as one change. Changed files can be saved when records exist. Undo runs if a later step fails.
+6. After you confirm, the app downloads the new package from Thunderstore and checks it before it changes the mod. Changed files can be saved when records exist. Undo runs if a later step fails. If you asked for the old version, the app saves that zip for comparison. It does not install it.
 
 ### Remove a mod
 
@@ -118,6 +118,8 @@ If macOS shows **Possible malware, Paste blocked** for a command from the offici
 
 ### Start modded
 
+Home shows **Start modded** only when that start is allowed. After setup, the app checks the two library files when it finds the game.
+
 1. Close Hades II if it is already open. Finish or undo incomplete mod changes.
 2. On Landing, select **Start modded**. Cancel is selected first.
 3. h2macos must be installed. If it is missing or needs repair, use Setup. The app does not select an unmodded start for you.
@@ -125,6 +127,8 @@ If macOS shows **Possible malware, Paste blocked** for a command from the offici
 5. The app sends `open "steam://rungameid/1145350"`. If Steam asks about custom arguments, cancel in Steam.
 
 ### Start unmodded
+
+Home shows **Start unmodded** beside **Start modded** only when that start is allowed.
 
 1. The library must be the right original, or a known h2macos with the right `.orig.dylib`. If not, use the Steam file check.
 2. On Landing, select **Start unmodded**. Cancel is selected first.
@@ -154,24 +158,30 @@ The app looks for the Steam version of Hades II when it starts.
 
 If the game is on a different drive, connect the drive. Then select **Find Hades II**. The app supports only the Steam version. It only reads the files when it looks for the game.
 
-### Examine the game libraries
+### Scan the game files
 
 1. Close Hades II.
 2. Open **Setup**.
-3. Select **Examine the game libraries**.
-4. Read the result. The app does not change any file.
+3. Confirm the Hades II location. When it is found, the line shows `[ok]`.
+4. Select **Scan the game files**. Cancel is selected first.
+5. Select **Scan**. Wait for progress to finish. The app does not change any file.
 
-The result is **intact** when the active library is the right original, or when a known h2macos version is present with the right renamed original. If a file is unknown, or the Steam manifest and the signed list disagree, the result is **cannot tell**. The app does not install, repair, or remove h2macos from an unclear state.
+The scan identifies the two library files and checks the install against the Steam manifest. Install is ready when the active library is the right original, or a known h2macos with the right renamed original. If a file is unknown, or the lists disagree, the result is **cannot tell**. The app does not install, repair, or remove h2macos from an unclear state.
 
 ### Install h2macos
 
-1. Close Hades II. Wait until Steam is ready.
-2. Examine the game libraries.
-3. Open **Setup**, and then select **Install h2macos**.
-4. Read every path and warning. Cancel is selected first.
-5. Select **Install**.
+Until h2macos is installed, the title is Set up h2macos. Landing shows the next step, why that step is next, and Help. q still quits. The steps are find the game, scan the files, then install h2macos.
 
-The app keeps the notices and the LGPL source location with the saved release. If the game files are changed or unknown, the app warns you. That warning does not skip the original library check.
+After that, Home shows a light green mark at the top right and centered buttons. The 2 in the mark is light orange. Button text is light green, and it is white when highlighted. The buttons are Start modded, Start unmodded, and Browse and manage mods. Discord and GitHub sit between two light green lines at the bottom left. A narrow window stacks a pair.
+
+1. Close Hades II. Wait until Steam is ready.
+2. On Landing, find Hades II if the app has not found it.
+3. When the scan question opens, read the location. Cancel is selected first. Select **Scan**.
+4. Select **Install h2macos**.
+5. Read every path and warning. Cancel is selected first.
+6. Select **Install**.
+
+The app keeps the notices and the LGPL source location with the saved release. If the game files are changed or unknown, the app warns you. That warning does not skip the original library check. After a successful install, the setup line leaves Landing.
 
 ### Repair h2macos
 
@@ -215,9 +225,9 @@ Mods, settings, and saves stay. If Steam already restored the original library, 
 1. Open **Setup** or **Troubleshooting**.
 2. Select **Read the steps for the Steam file check**.
 3. Follow the Steam menu steps in the app. Do not use a Steam link from this app.
-4. When Steam finishes, select **Steam is done. Check the game files again**.
+4. When Steam finishes, select **Steam is done. Scan the game files again**.
 
-Steam can remove h2macos during the check. After the new file check, the app can say that you need to install or repair h2macos.
+Steam can remove h2macos during the check. After the new scan, the app can say that you need to install or repair h2macos.
 
 If macOS shows **Possible malware, Paste blocked** for a command from the official page, make sure that the command is from that page. Select **Paste Anyway** only if you trust the command. If macOS shows **Malware Detected, Paste Blocked**, stop and report the problem. Do not bypass **Malware Detected**.
 
@@ -240,9 +250,21 @@ To see backups, select **Open save backups**. To delete one complete unchanged b
 2. Push Enter to open it.
 3. To go back, push Esc or q.
 4. To see tasks and their results, push a.
-5. To close the app, go to the first screen and push q.
+5. To close the app, go to the first screen and push Esc or q.
 
 To close the app from a different screen, push Ctrl-C. The app asks you to confirm.
+
+You can also use the mouse.
+
+1. Click a mod row to open its details.
+2. Click a menu line to use that line.
+3. Click Cancel to cancel a question.
+4. Wait a short time after the last click.
+5. Click Confirm one time.
+6. Use the wheel to scroll. The selected row or button stays selected.
+7. In Terminal, hold Fn to select text.
+
+Other terminal apps are not tested.
 
 ### Read mod details
 
@@ -338,15 +360,15 @@ If there is a saved list, the app uses it. Landing shows the date and time of th
 
 If the app cannot find the age of a list, check the clock on your Mac. Then push r.
 
-### Check the game files
+### Scan again after Steam
 
 1. Close Hades II.
-2. Open **Setup** and select **Check the game files**.
-3. Wait until the check is complete. The app shows progress when it knows the total.
+2. Open **Setup** and select **Scan the game files**.
+3. Confirm **Scan**. Wait until progress finishes.
 
-**Intact** means the files match the Steam manifest for this version. **Changed** means some files do not match. **Cannot tell** means the app could not complete a reliable check. A size-only check is never intact.
+**Intact** means the files match the Steam manifest for this version. **Changed** means some files do not match. **Cannot tell** means the app could not complete a reliable check.
 
-If files changed, use Steam: right-click the game > **Properties…** > **Installed Files** > **Verify integrity of game files**. When Steam is done, run the check in the app again.
+If files changed, use Steam: right-click the game > **Properties…** > **Installed Files** > **Verify integrity of game files**. When Steam is done, select **Steam is done. Scan the game files again**.
 
 ### The app does not change a mod
 
@@ -402,7 +424,7 @@ The app never deletes saved copies automatically. Do not delete a copy until you
 
 ### The app tells you to make the window larger
 
-Make the Terminal window larger. The app shows the question again and selects **Cancel**. To cancel without a larger window, push Esc. If the app tells you to push q, this closes the app.
+Make the Terminal window larger. The app shows the question again and selects **Cancel**. To cancel without a larger window, push Esc or q. If the app tells you to push Esc or q, this closes the app.
 
 ### Get help or report a problem
 
@@ -416,7 +438,7 @@ Reports on GitHub are public. Do not include logs, saves, or private data. If yo
 
 The app downloads the full mod list from Thunderstore. It does not send your list of installed mods. The app saves the mod list on your Mac, so you can use it without the internet. When the app finds an existing mod, it records data about the mod and its files on your Mac. It does not send a request for that mod. To delete the saved lists, open **Troubleshooting** and select **Clear saved lists**.
 
-If you open a link, your browser sends a request to that site. The app opens a link only when you select it.
+If you open a link, your browser sends a request to that site. The app asks with Open browser? and shows the address. Cancel is selected first.
 
 ## 8. Removal
 

@@ -47,29 +47,46 @@ The app opens immediately. Then it opens the saved mod list and checks for a new
 | ? | Open or close the keyboard help |
 | a | Open Activity |
 | r | Check for new lists |
-| Esc or q | Go back. On the first screen, only q closes the app. |
+| Esc or q | Go back. On the first screen, Esc or q closes the app. |
 | Ctrl-C | Ask to close the app |
 
 Terminal can use the Page Up, Page Down, Home, and End keys to move its own window. If this occurs, hold Shift when you push the key.
+
+You can also use the mouse.
+
+- Click a mod row to open its details.
+- Click a menu line to use that line.
+- Click Cancel to cancel the question.
+- Click Confirm to confirm the question.
+- Use the wheel to scroll the list or the question text. The selected row or button stays selected.
+- Move the pointer onto a Home button to highlight it. The button text turns white.
+
+Wait a short time after the last click. Then click Confirm one time. Clicks on Confirm that arrive together do nothing. Moving the pointer does not restart the wait.
+
+The app turns on mouse reporting while it is open. It turns mouse reporting off when it closes. In Terminal, hold Fn to select text. To select text for longer, turn off Allow Mouse Reporting in the View menu. Other terminal apps are not tested.
 
 ## Use the screens
 
 The first screen is Landing. From there, you can go to these screens:
 
-- **Start modded** and **Start unmodded** check the library and warnings, then send one Steam start request. Cancel is selected first. An unsafe library blocks both starts. A version warning alone does not block a modded start. After the request, the app waits without claiming the game opened. It matches only this start's log and process. `rom: boot done` alone never proves that mods are on. While the game is open, Landing shows that changes wait.
+- **Start modded** and **Start unmodded** appear on Landing only when that start is allowed. They check the library and warnings, then send one Steam start request. Cancel is selected first. When setup is complete, the app checks the two library files after it finds the game. An unsafe result hides that start. A version warning alone does not block a modded start. After the request, the app waits without claiming the game opened. It matches only this start's log and process. `rom: boot done` alone never proves that mods are on. While the game is open, changes to mods and h2macos wait.
 - **Installed mods** shows all your installed mods, with or without Thunderstore data. It also shows mods that were removed outside the app.
 - **Browse mods** shows all mods that the app does not hide.
-- **Mod details** shows name, author, description, categories, labels, versions, status on this Mac, Mac compatibility, and the mods that this mod needs. You can enable or disable an installed mod, open its Thunderstore page or website, and open its folder. You can open an installed README or changelog, or load the latest text from Thunderstore after a first confirmation. The app shows that text as safe plain text. It does not load images or run content. **Install this mod** plans the newest version and needed mods (not Hell2Modding), shows sizes and warnings, and asks with Cancel first. **Update this mod** keeps enabled or disabled and settings. It offers the old Thunderstore version for comparison when that version still exists. It explains which downloads Thunderstore will see. Applying a prepared package set is supported for install and update; Thunderstore download from Browse is not connected yet. **Remove this mod** also removes every installed mod that needs it, including disabled ones, keeps settings, and only suggests unused mods. After removal, leftover settings with an exact mod ID link can be deleted one by one; none are selected automatically.
+- **Mod details** shows name, author, description, categories, labels, versions, status on this Mac, Mac compatibility, and the mods that this mod needs. You can enable or disable an installed mod, open its Thunderstore page or website, and open its folder. You can open an installed README or changelog, or load the latest text from Thunderstore after a first confirmation. The app shows that text as safe plain text. It does not load images or run content. **Install this mod** plans the newest version and needed mods (not Hell2Modding), shows sizes and warnings, and asks with Cancel first. After you confirm, the app downloads each package from Thunderstore, checks the zip, and then installs the mod and the mods it needs. If a later step fails, it undoes the earlier steps. **Update this mod** keeps enabled or disabled and settings. It offers the old Thunderstore version for comparison when that version still exists. It explains which downloads Thunderstore will see. After you confirm, the app downloads the new package from Thunderstore and checks it before it changes the mod. The old version, when you ask for it, is saved for comparison and is not installed. Automatic tests use local zip files and do not use the network. **Remove this mod** also removes every installed mod that needs it, including disabled ones, keeps settings, and only suggests unused mods. After removal, leftover settings with an exact mod ID link can be deleted one by one; none are selected automatically.
 - **Setup** finds Hades II. Its other functions are not available at this time.
 - **Updates** shows h2macmods, h2macos, and mod update sections from saved lists. You can select mod updates and use **Update all** for selected mods only. Each update asks first. The installed copy at `~/.local/bin/h2macmods` can update itself after a checked download and a check mode that cannot change mods or settings. Other copies only explain how to install. Mod install from this screen is not available in this build. h2macos can update through Setup when a newer signed release exists.
-- **Troubleshooting** lets you see problems, copy or compare a line, share logs, and back up saves. Landing, Setup, and Troubleshooting show game file problems after a check finds a change.
+- **Troubleshooting** lets you see problems, copy or compare a line, share logs, and back up saves. Setup and Troubleshooting show game file problems after a check finds a change.
 - **Activity** shows the tasks from this session, with their results and errors. If you can cancel a task, select it and push Enter.
 
-You can also open the Discord, the wiki, and the h2macmods repository from Landing. The app shows each address. It opens a page only when you select it.
+Home shows Discord and GitHub at the bottom left. The app asks before it opens a page.
 
 In a mod list, push Enter to see the details of a mod. Each list keeps its position and sort order until you close the app. If the selected mod leaves the list, the app tells you and selects the nearest mod.
 
-When a task is complete, the app does not move you to a different screen. The first time that you start the app, **Set up h2macos** is the first line.
+When a task is complete, the app does not move you to a different screen. Until h2macos is installed, the title is Set up h2macos. Landing shows the next setup step, why that step is next, and Help. The steps are find the game, scan the files, then install h2macos. Esc or q still quits.
+
+After setup, Home shows a light green mark at the top right. The 2 in that mark is light orange. The buttons are centered, and their borders and text are light green. Start modded is marked first, with a right arrow, when that start is allowed. Before you choose a line, the mark moves there if that start appears later. The buttons are Start modded, Start unmodded, and Browse and manage mods.
+
+Discord and GitHub sit between two light green lines, above the keys. A narrow window stacks a pair of buttons. The keys use arrows for move. A click uses the button under the pointer. Moving the pointer turns that button text white. Each start appears only when it is allowed. After a start, the buttons return when the game closes.
 
 ### Find Hades II
 
@@ -81,23 +98,17 @@ If the app does not find the game, you can enter the location of `Hades II.app`,
 
 The app uses the Steam depot and manifest IDs to identify the version. It shows the Steam build and game version only for information. If Steam is busy or the app cannot read the Steam data, the game is not ready for changes. At this time, the app does not change the game.
 
-### Check the game files
+### Scan the game files
 
-Open **Setup** and select **Check the game files**. The app reads the cached Steam manifest for the installed depot and manifest IDs. It does not use a different or newer cached file. It does not need the internet or a Steam sign-in.
+Setup shows the Hades II location first. When the game is found, that line shows `[ok]`. During setup, a found game asks to scan that location immediately. Cancel is selected first. Later, select **Scan the game files**. On confirm, it shows progress.
 
-A full check compares every game file with its size and SHA-1. The result is **intact**, **changed**, or **cannot tell**. If the manifest is missing, damaged, encrypted, or for a different version, the result is cannot tell. Extra files, a `Mods/` folder, and `.orig.dylib` are not reasons to warn. A known h2macos library with the right renamed original is an expected replacement, so that library alone does not make the result changed.
+One scan does both jobs. It identifies `libsdkencryptedappticket.dylib` and `libsdkencryptedappticket.orig.dylib`. It also compares the install with the cached Steam manifest for the installed depot and manifest IDs. It does not change any file. It does not need the internet or a Steam sign-in.
 
-Before a modded start, the app can check sizes only. A size check is never an intact result. If Steam is busy, or if the game opens or a file changes during the check, the app discards the result. The last full check date is saved for Setup.
+The library result unlocks install, update, repair, and remove. The file result is **intact**, **changed**, or **cannot tell**. Extra files, a `Mods/` folder, and `.orig.dylib` are not reasons to warn. A known h2macos library with the right renamed original is an expected replacement.
 
-### Examine the game libraries
+The right original comes from the Steam manifest, or from the signed list for the same IDs. If the sources disagree, the result is **cannot tell**, and the app does not offer a change. A h2macos library is recognized only by a checksum from the signed list. A developer can set `H2_LOCAL_DYLIB_SHA256` to one exact local build checksum. That setting does not skip the original check.
 
-Open **Setup** and select **Examine the game libraries**. The app identifies `libsdkencryptedappticket.dylib` and `libsdkencryptedappticket.orig.dylib` only. It does not change them.
-
-The right original comes from the Steam manifest for the installed depot and manifest IDs. If that file is not available, the app uses the signed list entry for the same IDs. If the sources disagree, or a file matches only one source, the result is **cannot tell**, and the app does not offer a change.
-
-A h2macos library is recognized only by a checksum from the signed list. An old manual installation can stay unknown if its checksum is not in that list. A developer can set `H2_LOCAL_DYLIB_SHA256` to one exact local build checksum. That setting does not skip the original check.
-
-The landing screen shows the short result: not examined, not installed, a version, needs repair, unknown files, or cannot tell.
+If Steam is busy, or if the game opens or a file changes during the scan, the app discards the result. The last full check date is saved for Setup. A later full scan reuses a saved SHA-1 when the file size and file identity are unchanged. The first full scan reads every file. A size-only check does not use those saved hashes and is not called intact.
 
 ### Change the game libraries
 
@@ -108,6 +119,8 @@ If a step fails or the app stops, it undoes safe changes. If Steam updated the g
 ### Install or repair h2macos
 
 Open **Setup** and select **Install h2macos** or **Repair h2macos**. The app shows every file path, selects Cancel first, and asks you to close the game and Steam. Installation needs a checked release package with the dylib, `NOTICE.txt`, and `LGPL-SOURCE.txt` (with an https address). The package dylib must match the signed `dylib_sha256`. If this app is older than `min_h2macmods`, installation stops.
+
+The public signed list is not connected yet. To try Install on this Mac, run `./make-local-fixture` in a Terminal window and enter the release key passphrase. Then start the app again, scan the game files, and select **Install h2macos**.
 
 The app keeps a checked copy of the installed release, its notices, and the LGPL source location for offline repair. If a saved copy fails a check, the app does not use it. Repair can place a missing renamed original beside a known h2macos library. An unknown `.orig.dylib` is left alone. If the game file check is changed or cannot tell, the app shows a warning and still requires the original library check.
 
@@ -139,7 +152,7 @@ Push Tab to change the sort order. The app sorts installed mods and other mods s
 
 The app does not use capital letters, accents, spaces, or punctuation to sort names and authors. For example, `MoreDuosMod` is before `More Elemental Boons Mod`. If two mods have the same value, the app sorts them by name, then by author.
 
-The top line shows the sort order. The app highlights the heading of the sorted column.
+The top line shows the sort order. The app highlights the heading of the sorted column in light orange.
 
 A wide window shows all columns. If the window is too small, the app hides columns in this order:
 
@@ -251,7 +264,7 @@ The app reads the installed `manifest.json` to find the mods that a mod needs. T
 
 ### Confirm the change
 
-The app selects Cancel first. The marks `>` and `<` also show the selected button. Use these keys:
+The app selects Cancel first. The selected button has a right arrow, and its text is white. Use these keys:
 
 | Key | Function |
 |---|---|

@@ -161,6 +161,19 @@ is($not_installed->{active}{kind}, 'right_original', '...active is the right ori
 is($not_installed->{orig}{kind}, 'missing', '...with no .orig.dylib');
 ok($not_installed->{can_change}, '...and a later install can change it');
 
+# Real Steam depot paths include Hades II.app/ before Contents/...
+put_manifest(["Hades II.app/$LIB", $original]);
+wipe_libs();
+put_file($LIB, $original);
+my $prefixed = examine(tested => { %{ tested_data() }, originals => [] });
+is($prefixed->{status}, 'intact', 'a Steam manifest path under Hades II.app still finds the library');
+is($prefixed->{state}, 'not_installed', '...and reports h2macos as not installed');
+is(main::game_file_path($app, "Hades II.app/$LIB"), "$app/$LIB", 'game_file_path maps the Steam path into the app');
+is(main::game_file_path($app, 'Hades_II.swiftmodule/x'),
+    "$library/steamapps/common/Hades II/Hades_II.swiftmodule/x",
+    '...and keeps install-folder siblings outside the app');
+put_manifest([$LIB, $original]);
+
 # ---- Right original from the signed originals list only ----
 unlink "$cache/${depot}_${manifest_id}.manifest" or die $!;
 wipe_libs();
@@ -181,6 +194,31 @@ is($installed->{h2macos_version}, '0.2.0', '...with the release version');
 is($installed->{active}{kind}, 'known_h2macos', '...active is known h2macos');
 is($installed->{orig}{kind}, 'right_original', '...and .orig is the right original');
 ok($installed->{can_change}, '...and updates or removal can use this state');
+
+# A later open checks the two library files, so Start can appear without another full scan.
+my $ui = main::new_state(
+    root => "$root/mods", data_root => "$home/data", cache_root => "$home/cache",
+    steam_root => $steam, first_start => 0,
+    game => {
+        app => $app, library => $library, depot => "$depot", manifest => "$manifest_id",
+        flags => '4', build => '100', target => '100', id => 'game',
+    },
+);
+$ui->{info}{tested}{data} = tested_data();
+ok(main::start_library_examine($ui), 'a finished setup checks the library without a full scan');
+my $until = time + 10;
+until ($ui->{libraries} || time > $until) {
+    main::check_tasks($ui->{tasks});
+    select undef, undef, undef, 0.02;
+}
+is($ui->{libraries}{state}, 'installed', '...and finds the installed h2macos');
+my @start_ids = map { $_->{id} } main::menu_items($ui);
+ok((grep { $_ eq 'modded' } @start_ids) && (grep { $_ eq 'unmodded' } @start_ids),
+    '...so Home shows both starts');
+$ui->{first_start} = 1;
+delete $ui->{libraries};
+$ui->{examining} = 0;
+ok(!main::start_library_examine($ui), 'the first-run screen still waits for the scan question');
 
 # ---- GAME-07: check_game_files treats that replacement as intact ----
 my $check = main::check_game_files(

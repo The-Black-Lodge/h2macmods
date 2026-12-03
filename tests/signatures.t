@@ -89,6 +89,15 @@ sub fixture_signed {
     $tampered =~ s/"number":1/"number":2/;
     like(error($tampered), qr/signature is not correct/, 'rejects changed data signed by the real key');
 }
+{
+    my $fixture_root = "$home/fixture-data";
+    File::Path::make_path("$fixture_root/local-fixture");
+    write_file("$fixture_root/local-fixture/h2macos.signed", fixture_signed('sec03-h2macos-sample-release'));
+    my $state = main::new_state(root => "$root/mods", data_root => $fixture_root, cache_root => "$home/cache");
+    main::load_local_h2macos_fixture($state);
+    is($state->{info}{tested}{data}{releases}[0]{version}, '0.1.0', 'a local signed fixture fills the h2macos list');
+    is($state->{info}{tested}{source}, 'local fixture', '...and records the source');
+}
 
 # ---- Good signatures (ephemeral test keys; not the approved release keys) ----
 @main::RELEASE_KEYS = @public{qw(release backup)};
@@ -251,7 +260,7 @@ for my $test (['different contents', write_file("$home/other", '0123456780')], [
 # ---- The screen ----
 for my $version ('0.1.0-test.3', '0.1.0', '0.1.0-dev') {
     local $main::APP_VERSION = $version;
-    my ($line) = grep { $_->{id} eq 'version' } main::menu_items(main::new_state(data_root => $data, cache_root => "$home/cache"));
+    my ($line) = grep { $_->{id} eq 'version' } main::menu_items(main::new_state(data_root => $data, cache_root => "$home/cache", screens => [{ name => 'help' }]));
     is($line->{text}, "h2macmods $version" . ($version =~ /test/ ? ' (TEST BUILD)' : ''), "shows the version: $version");
 }
 

@@ -98,7 +98,7 @@ for my $size ([80, 24], [40, 9]) {
     unlike($all, qr/\x{2026}/, '...and nothing is cut off');
     my @widths = grep { $_ > $size->[0] } map { main::text_width(s/\e\[[\d;]*m//gr) } split /\n/, $all;
     is_deeply(\@widths, [], '...or too wide');
-    like($all, qr/>\[ Cancel \]<.*\[ Change \]/, '...with both buttons shown');
+    like($all, qr/\x{2502} \x{2192} Cancel.*\x{2502} {3}Change /, '...with both buttons shown');
     main::handle_action($state, 'top', $page);
     like(shown(@$size), qr/Change these\?/, '...and Home goes back to the title');
 }
@@ -133,6 +133,13 @@ is($state->{lists}{browse}{selected}, 2, "a very small window doesn't lose the p
 
 # ---- Colors and help ----
 open_question();
+{
+    my (undef, undef, @lines) = main::render_box($state, 80, 24);
+    my $box = join "\n", @lines;
+    like($box, qr/\e\[38;5;215mChange these\?/, 'the question title is light orange');
+    like($box, qr/\e\[97m \x{2192} Cancel/, 'the selected question button text is white');
+    like($box, qr/\e\[92m {3}Change/, 'the other question button text is light green');
+}
 {
     local $ENV{NO_COLOR} = 1;
     my $cancel = shown();

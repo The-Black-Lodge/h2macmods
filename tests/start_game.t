@@ -139,13 +139,28 @@ unlink $opened;
 main::request_steam_start(main::steam_start_url('unmodded', h2macos => 1));
 like(read_file($opened), qr{steam://run/1145350//--rom_enabled%20false/}, 'request sends unmodded URL');
 
-# Landing wires Start actions
+# Landing wires Start actions only when a start is allowed
 my $state = main::new_state(root => "$root/mods", data_root => $data, cache_root => "$home/cache");
-$state->{libraries} = libs();
 $state->{screens} = [{ name => 'landing' }];
 my %ids = map { $_->{id} => $_ } main::menu_items($state);
-ok($ids{modded}{run}, 'Landing Start modded is available');
-ok($ids{unmodded}{run}, 'Landing Start unmodded is available');
+ok(!$ids{modded} && !$ids{unmodded}, 'Home hides Start when the libraries are not examined');
+$state->{libraries} = libs();
+%ids = map { $_->{id} => $_ } main::menu_items($state);
+ok($ids{modded}{run}, 'Home shows Start modded when the libraries are safe');
+ok($ids{unmodded}{run}, 'Home shows Start unmodded when the libraries are safe');
+my @home = map { $_->{id} } main::menu_items($state);
+my ($at_modded) = grep { $home[$_] eq 'modded' } 0 .. $#home;
+my ($at_unmodded) = grep { $home[$_] eq 'unmodded' } 0 .. $#home;
+ok($at_modded < $at_unmodded, 'Start unmodded comes after Start modded');
+$state->{screens} = [{ name => 'advanced' }];
+%ids = map { $_->{id} => $_ } main::menu_items($state);
+ok(!$ids{unmodded}, 'Advanced does not repeat Start unmodded');
+$state->{screens} = [{ name => 'landing' }];
+$state->{libraries} = libs(state => 'unknown', status => 'cannot tell', reason => 'not safe');
+%ids = map { $_->{id} => $_ } main::menu_items($state);
+ok(!$ids{modded}, 'Home hides Start modded when the libraries are not safe');
+$state->{libraries} = libs();
+%ids = map { $_->{id} => $_ } main::menu_items($state);
 $ids{modded}{run}->();
 ok($state->{dialog} || (main::screen($state) || {})->{name} =~ /start/, 'opens start confirm or screen');
 if ($state->{dialog}) {

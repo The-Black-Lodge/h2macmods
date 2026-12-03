@@ -204,23 +204,24 @@ sub lines { my ($screen) = @_; return join "\n", map { $_->{text} } main::menu_i
 sub item { my ($pattern) = @_; $state->{screens} = [{ name => 'setup' }]; my ($found) = grep { $_->{text} =~ $pattern } main::menu_items($state); return $found }
 
 $state = main::new_state(root => "$root/mods", data_root => $data, cache_root => "$home/cache", steam_root => $steam);
-like(lines('landing'), qr/Game: not examined/, 'at first, the game is not examined');
+like(main::describe_game($state), qr/not examined/, 'at first, the game is not examined');
 fresh();
 $app = install($steam);
 new_app();
-like(lines('landing'), qr/Game: version 1\.143476, Steam build 100\. Steam is ready\./, 'one copy is used automatically');
-like(lines('setup'), qr/In use: \Q$app\E\. Depot 1145355, manifest 6074399018039939872/, '...and Setup shows its location and version');
+like(main::describe_game($state), qr/version 1\.143476, Steam build 100\. Steam is ready\./, 'one copy is used automatically');
+like(lines('setup'), qr/\[ok\] Hades II: \Q$app\E/, '...and Setup shows its location with [ok]');
+like(lines('setup'), qr/Version 1\.143476\. Steam build 100/, '...and shows the version under it');
 ok(!-e "$data/game.json", "...but isn't saved as the user's choice");
 write_file("$steam/steamapps/appmanifest_1145350.acf", acf(StateFlags => '6'));
 new_app();
-like(lines('landing'), qr/Steam must complete its work/, 'the app says if Steam is busy');
+like(main::describe_game($state), qr/Steam must complete its work/, 'the app says if Steam is busy');
 
 @apps = map { install($_) } fresh(), "$home/two-$number";
 my $second = "$home/two-$number";
 libraries($steam, $second);
 new_app();
 is($state->{game}, undef, 'with two copies, the app does not choose');
-like(lines('landing'), qr/more than one copy/, '...and says so');
+like(main::describe_game($state), qr/more than one copy/, '...and says so');
 is(() = lines('setup') =~ /Use this copy: /g, 2, '...and Setup shows both');
 item(qr/Use this copy: \Q$apps[1]\E/)->{run}->();
 is($state->{game}{app}, $apps[1], 'the user can choose one');
@@ -230,7 +231,7 @@ rename $second, "$second-gone" or die $!;
 new_app();
 is($state->{game}, undef, "if it's gone, the app asks again instead of using the other one");
 like(lines('setup'), qr/not available: \Q$second\E/, '...and shows the missing library');
-like(lines('landing'), qr/found a copy, but could not check all/, '...without saying that the game is not there');
+like(main::describe_game($state), qr/found a copy, but could not check all/, '...without saying that the game is not there');
 ok(!-e $second, '...or making its folder');
 rename "$second-gone", $second or die $!;
 unlink "$data/game.json", "$data/game.json.backup";
@@ -241,7 +242,7 @@ is($state->{game}, undef, 'if a library is missing, it could have another copy, 
 # Entering a location
 fresh();
 new_app();
-like(lines('landing'), qr/not found\. Open Setup/, 'the app says if it finds nothing');
+like(main::describe_game($state), qr/not found\. Open Setup/, 'the app says if it finds nothing');
 $app = install("$home/elsewhere \xc3\xa9");
 item(qr/Enter the location/)->{run}->();
 ok($state->{field}, 'the user can enter a location');

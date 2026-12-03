@@ -77,6 +77,7 @@ is(mods(), 'A-One B-Two', 'the saved list works offline');
 like(describe('thunderstore'), qr/last good check.*The last check failed\. There may be newer data/, '...and the app says the check failed');
 like($state->{message}, qr/uses the last good list/, '...and that it uses the last good list');
 like(join(' ', main::render_screen({ %$state, screens => [{ name => 'browse' }] }, 200, 10)), qr/Last good check/, 'the list shows its date');
+like(join(' ', main::render_screen({ %$state, screens => [{ name => 'browse' }] }, 200, 10)), qr/\e\[38;5;215mName/, 'the sorted heading is light orange');
 
 # The saved list never replaces a new one that arrives first.
 new_app();

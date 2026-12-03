@@ -79,13 +79,21 @@ load_list($pkg_on, package_data('B-Off'), $pkg_dep, $pkg_new, package_data('C-Ne
 open_details('A-On');
 ok(item('website')->{error}, 'unsafe website is not opened');
 
-# Open safe page
+# Open safe page (asks first; Cancel is selected)
 unlink "$ENV{HOME}/opened";
 $pkg_on->{versions}[0]{website_url} = 'https://example.com/on';
 load_list($pkg_on, package_data('B-Off'), $pkg_dep, $pkg_new, package_data('C-Need'));
 open_details('A-On');
 item('page')->{run}->();
-like(read_file("$ENV{HOME}/opened"), qr/https:\/\/thunderstore\.io/, 'opening the page uses open');
+ok($state->{dialog}, 'opening the page asks first');
+is($state->{dialog}{choice}, 'cancel', '...with Cancel selected');
+is($state->{dialog}{title}, 'Open browser?', '...with the Open browser header');
+is(join("\n", @{ $state->{dialog}{text} }), 'https://thunderstore.io/c/hades-ii/p/A/On/', '...and shows only the address');
+ok(!-e "$ENV{HOME}/opened", '...and does not open until confirmed');
+$state->{dialog}{choice} = 'confirm';
+$state->{deliberate} = 1;
+main::handle_action($state, 'enter', 20);
+like(read_file("$ENV{HOME}/opened"), qr/https:\/\/thunderstore\.io/, 'confirming Open uses open');
 
 # ---- Disabled ----
 open_details('B-Off');
