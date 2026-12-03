@@ -18,13 +18,8 @@ sub row_for {
 # ---- Defaults ----
 my $defaults = main::default_find_state();
 is($defaults->{search}, '', 'default search is empty');
-is($defaults->{show_deprecated}, 0, 'deprecated starts off');
-is($defaults->{show_nsfw}, 0, 'NSFW starts off');
-is($defaults->{needs_review_only}, 0, 'Needs review starts off');
-is($defaults->{mac}, '', 'Mac filter starts as all');
-ok(!%{ $defaults->{status} }, 'no status filter by default');
-ok(!%{ $defaults->{categories} }, 'no category include by default');
-ok(!%{ $defaults->{hide_categories} }, 'no category hide by default');
+is_deeply($defaults->{filters}, { deprecated => 'exclude', nsfw => 'exclude' }, 'deprecated and NSFW start as exclude, and nothing else is set');
+sub with { my (%filters) = @_; return { %{ main::default_find_state() }, filters => { %{ main::default_find_state()->{filters} }, %filters } } }
 
 my $state = main::new_state(root => "$root/mods");
 is_deeply($state->{lists}{browse}{find}, main::default_find_state(), 'Browse has its own find state');
@@ -48,10 +43,10 @@ main::set_status($dep, undef);
 main::set_status($nsfw, undef);
 ok(!main::row_matches_filters($dep, main::default_find_state()), 'deprecated is hidden by default');
 ok(!main::row_matches_filters($nsfw, main::default_find_state()), 'NSFW is hidden by default');
-ok(main::row_matches_filters($dep, { %{ main::default_find_state() }, show_deprecated => 1 }),
-    '...until show deprecated is on');
-ok(main::row_matches_filters($nsfw, { %{ main::default_find_state() }, show_nsfw => 1 }),
-    '...until show NSFW is on');
+ok(main::row_matches_filters($dep, with(deprecated => '')), '...until deprecated is blank');
+ok(main::row_matches_filters($nsfw, with(nsfw => '')), '...until NSFW is blank');
+ok(main::row_matches_filters($dep, with(deprecated => 'include')), 'include deprecated keeps deprecated mods');
+ok(!main::row_matches_filters(row_for('Al-New'), with(deprecated => 'include')), '...and hides the others');
 main::set_status($dep, 'on');
 main::set_status($nsfw, 'off');
 ok(main::row_matches_filters($dep, main::default_find_state()), 'installed deprecated stays visible');
@@ -70,41 +65,29 @@ is(main::row_status_filter($off, {}), 'disabled', 'status: disabled');
 my $records = { 'C-New' => { version => '1.0.0', confirmed => 1, source => 'thunderstore' } };
 main::set_status($new, 'on');
 is(main::row_status_filter($new, $records), 'update_available', 'status: update available');
-ok(main::row_matches_filters($on, { %{ main::default_find_state() }, status => { enabled => 1 } }, undef, {}),
-    'enabled filter keeps enabled mods');
-ok(!main::row_matches_filters($off, { %{ main::default_find_state() }, status => { enabled => 1 } }, undef, {}),
-    '...and hides disabled mods');
-ok(main::row_matches_filters($new, { %{ main::default_find_state() }, status => { update_available => 1 } }, undef, $records),
-    'update available filter');
+ok(main::row_matches_filters($on, with('status:enabled' => 'include'), {}), 'include enabled keeps enabled mods');
+ok(!main::row_matches_filters($off, with('status:enabled' => 'include'), {}), '...and hides disabled mods');
+ok(main::row_matches_filters($off, with('status:enabled' => 'include', 'status:disabled' => 'include'), {}),
+    'two included filters in a group keep mods with either');
+ok(!main::row_matches_filters($off, with('status:disabled' => 'exclude'), {}), 'exclude disabled hides disabled mods');
+ok(main::row_matches_filters($on, with('status:disabled' => 'exclude'), {}), '...and keeps the others');
+ok(main::row_matches_filters($new, with('status:update_available' => 'include'), $records), 'update available filter');
 
 # ---- Categories ----
 my $tools = row_for('D-Tools', categories => ['Tools', 'Libraries']);
 my $mods  = row_for('E-Gameplay', categories => ['Gameplay']);
 my $plain = row_for('F-Plain');
 main::set_status($_, undef) for $tools, $mods, $plain;
-my $include_tools = { %{ main::default_find_state() }, categories => { Tools => 1 } };
+my $include_tools = with('category:Tools' => 'include');
 ok(main::row_matches_filters($tools, $include_tools), 'one matching category is enough');
 ok(!main::row_matches_filters($mods, $include_tools), '...and mods without it are hidden');
-ok(main::row_matches_filters($plain, { %{ main::default_find_state() }, categories => { 'No category' => 1 } }),
-    'No category matches packages with none');
-ok(!main::row_matches_filters($tools, { %{ main::default_find_state() }, hide_categories => { Libraries => 1 } }),
-    'a hidden category always hides the mod');
-ok(main::row_matches_filters($mods, { %{ main::default_find_state() }, hide_categories => { Libraries => 1 } }),
-    '...even when another filter would keep a different mod');
-
-# ---- Needs review and Mac ----
-my $review_compat = { status => 'Works', needs_review => 1 };
-my $ok_compat = { status => 'Works', needs_review => 0 };
-ok(main::row_matches_filters($on, { %{ main::default_find_state() }, needs_review_only => 1 }, $review_compat),
-    'Needs review filter keeps flagged mods');
-ok(!main::row_matches_filters($on, { %{ main::default_find_state() }, needs_review_only => 1 }, $ok_compat),
-    '...and hides others');
-ok(main::row_matches_filters($on, { %{ main::default_find_state() }, mac => 'works' }, $ok_compat),
-    'Mac Works filter');
-ok(!main::row_matches_filters($on, { %{ main::default_find_state() }, mac => 'does_not_work' }, $ok_compat),
-    '...hides other Mac statuses');
-ok(main::row_matches_filters($on, { %{ main::default_find_state() }, mac => 'not_tested' }, undef),
-    'missing compatibility counts as Not tested');
+ok(main::row_matches_filters($plain, with('category:No category' => 'include')), 'No category matches packages with none');
+ok(!main::row_matches_filters($tools, with('category:Libraries' => 'exclude')), 'an excluded category hides the mod');
+ok(main::row_matches_filters($mods, with('category:Libraries' => 'exclude')), '...and keeps mods without it');
+ok(!main::row_matches_filters($tools, with('category:Tools' => 'include', 'category:Libraries' => 'exclude')),
+    'exclude wins over include');
+ok(!main::row_matches_filters($tools, with('category:Tools' => 'include', 'status:enabled' => 'include'), {}),
+    'each group with an included filter must match');
 
 # ---- Lists: separate find, empty results, restore, sort ----
 make_mod("$root/mods", 'A-On');
@@ -184,24 +167,67 @@ main::go_to($state, 'browse');
 main::handle_action($state, 'filters', 20);
 is(main::screen($state)->{name}, 'filters', 'f opens the filters screen');
 is(main::screen($state)->{list}, 'browse', '...for the current list');
-my %ids = map { $_->{id} => 1 } main::menu_items($state);
-ok($ids{restore}, 'filters screen has restore defaults');
-ok($ids{'show deprecated'}, 'filters screen has deprecated');
-ok($ids{'show nsfw'}, 'filters screen has NSFW');
-ok($ids{'status enabled'}, 'filters screen has status toggles');
-ok($ids{'mac works'}, 'filters screen has Mac filters');
-ok($ids{'needs review'}, 'filters screen has Needs review');
+my @buttons = grep { $_->{run} } main::menu_items($state);
+my @filters = map { $_->{id} } grep { defined $_->{tri} } @buttons;
+ok((grep { $_->{id} eq 'restore' } @buttons), 'filters screen has restore defaults');
+is_deeply([@filters[0 .. 3]], [map { "status:$_" } qw(not_installed enabled disabled update_available)], 'the status filters come first');
+ok((grep { $_ eq 'category:Audio' } @filters), '...then the categories');
+is_deeply([@filters[-2, -1]], [qw(deprecated nsfw)], 'deprecated comes before NSFW, and NSFW is last');
+ok(!(grep { /mac|review/ } map { $_->{id} } main::menu_items($state)), 'there are no Mac status filters');
+my %tri = map { $_->{id} => $_->{tri} } grep { defined $_->{tri} } @buttons;
+is($tri{'status:enabled'}, '', 'a filter starts blank');
+is($tri{deprecated}, 'exclude', '...but deprecated starts as exclude');
+is($tri{nsfw}, 'exclude', '...and NSFW too');
+ok((grep { $_->{id} eq 'nsfw' && $_->{nsfw} } @buttons), 'the NSFW button has its own color');
 
-# Change a filter from the menu, then restore
+# Select a filter: blank, include, exclude, then blank again
 $state->{lists}{browse}{find}{search} = '';
-$state->{lists}{browse}{find}{show_deprecated} = 1;
-main::update_lists($state);
-like($browse_names->(), qr/Bob-Old/, 'show deprecated reveals the mod');
-# Run restore via menu item
+my $select = sub { my ($id) = @_; my ($item) = grep { $_->{id} eq $id } main::menu_items($state); $item->{run}->() };
+$select->('deprecated');
+is($state->{lists}{browse}{find}{filters}{deprecated}, undef, 'select changes exclude to blank');
+like($browse_names->(), qr/Bob-Old/, '...and shows deprecated mods');
+$select->('deprecated');
+is($state->{lists}{browse}{find}{filters}{deprecated}, 'include', 'select again changes blank to include');
+is($browse_names->(), 'Bob-Old', '...and shows only deprecated mods');
+$select->('deprecated');
+is($state->{lists}{browse}{find}{filters}{deprecated}, 'exclude', 'select again changes include to exclude');
+$select->('status:enabled');
+is($state->{lists}{browse}{find}{filters}{'status:enabled'}, 'include', 'a blank filter changes to include');
 my ($restore) = grep { $_->{id} eq 'restore' } main::menu_items($state);
 $restore->{run}->();
-is($state->{lists}{browse}{find}{show_deprecated}, 0, 'restore turns deprecated off');
-unlike($browse_names->(), qr/Bob-Old/, '...and hides it again');
+is_deeply($state->{lists}{browse}{find}{filters}, main::default_find_state()->{filters}, 'restore puts the defaults back');
+
+# The screen: each filter is a button with its mark
+$state->{width} = 100;
+my @drawn = main::render_screen($state, 100, 40);
+my $plain = join "\n", map { s/\e\[[\d;]*m//gr } @drawn;
+like($plain, qr/\x{2502} \x{2192} Search/, 'the first button is selected first');
+like($plain, qr/\x{2502}   \x{2717} Deprecated \x{2502}/, 'an excluded filter has an X');
+like($plain, qr/\x{2502}     Enabled \x{2502}/, 'a blank filter has no mark');
+ok((grep { /\e\[38;5;204m\x{250C}/ } @drawn), 'the NSFW border is pink red');
+ok((grep { /\e\[38;5;204mNSFW/ } @drawn), '...and so is its text');
+ok((grep { /\e\[38;5;215m\x{2717} / } @drawn), 'the X is orange');
+$select->('status:enabled');
+@drawn = main::render_screen($state, 100, 40);
+ok((grep { /\e\[1;92m\x{2713} / } @drawn), 'an included filter has a green check');
+$restore->{run}->();
+
+# Keys move between buttons. Enter selects.
+main::handle_action($state, 'top', 20);
+main::render_screen($state, 100, 40);
+main::handle_action($state, 'right', 20);
+is(main::screen($state)->{item}, 'restore', 'Right moves to the next button');
+main::handle_action($state, 'down', 20);
+like(main::screen($state)->{item}, qr/\Astatus:/, 'Down moves to the row below');
+main::handle_action($state, 'bottom', 20);
+is(main::screen($state)->{item}, 'nsfw', 'End moves to the last button');
+main::handle_action($state, 'enter', 20);
+is($state->{lists}{browse}{find}{filters}{nsfw}, undef, 'Enter selects the button');
+main::render_screen($state, 100, 40);
+my ($hit) = grep { $_->{index} == main::screen($state)->{at} } @{ main::screen($state)->{hits} };
+main::handle_mouse($state, { kind => 'click', x => $hit->{x1} + 1, y => $hit->{y1} }, 100, 40);
+is($state->{lists}{browse}{find}{filters}{nsfw}, 'include', 'a click selects the button');
+$restore->{run}->();
 
 # Changed lists: selection message when the selected mod leaves
 $state->{lists}{browse}{find} = main::default_find_state();

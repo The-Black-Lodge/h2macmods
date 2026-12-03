@@ -133,11 +133,37 @@ sub finish {
     return -1;
 }
 
-# Goes from Home to Browse. Home starts on Start unmodded, and Browse is below it.
+# Goes from Home to Browse. Home starts on Start unmodded. Browse is below and to the left, next to Advanced.
+# On an open mod card, moves left until Enable or Disable is selected.
+sub card_to_disable {
+    my ($app) = @_;
+    # The app ignores keys pressed while a question opens, so wait until it is shown.
+    select undef, undef, undef, 0.3;
+    for (1 .. 4) {
+        $app->{out} = '';
+        press($app, "\e[D");
+        my $out = wait_for($app, qr/\xe2\x86\x92 (?:Enable|Disable|Thunderstore|Update|Uninstall)/) or return;
+        return 1 if $out =~ /\xe2\x86\x92 (?:Enable|Disable)/;
+    }
+    return;
+}
+
+# From Browse mods, opens the card of the first mod, then its enable or disable question. Returns the question.
+sub open_toggle_question {
+    my ($app) = @_;
+    press($app, ' ');
+    wait_for($app, qr/Thunderstore/) or return;
+    card_to_disable($app) or return;
+    select undef, undef, undef, 0.5;
+    $app->{out} = '';
+    press($app, "\r");
+    return wait_for($app, qr/\?.*\xe2\x86\x92 Cancel/s);
+}
+
 sub open_browse {
     my ($app) = @_;
     wait_for($app, qr/Start unmodded/) or return;
-    press($app, "\e[B\r");
+    press($app, "\e[B\e[D\r");
     return wait_for($app, qr/1\/3/);
 }
 
@@ -161,11 +187,17 @@ is(settings($app->{pty}), $app->{before}, '...and the terminal settings');
 
 $app = start(24, 100);
 open_browse($app);
-press($app, "  ");
-ok(wait_for($app, qr/Disable A-First/), 'Space asks before disabling a mod that others need');
+press($app, " ");
+ok(wait_for($app, qr/First 1\.0\.0 by A.*Thunderstore/s), 'Space opens the mod card, the same as Enter');
+ok(card_to_disable($app), '...and Left selects Disable');
+select undef, undef, undef, 0.5;
+$app->{out} = '';
+press($app, " ");
+ok(wait_for($app, qr/Disable A-First\?.*\xe2\x86\x92 Cancel/s), 'Space uses the selected button, and the question has Cancel selected');
 drain($app);
-press($app, " \r");
-ok(wait_for($app, qr/Esc or q: back/), 'Cancel is selected first, and Space does nothing');
+$app->{out} = '';
+press($app, "\e");
+ok(wait_for($app, qr/Esc or q: back/), 'Esc does the same as Cancel');
 is(main::inspect_mods("$root/mods")->{'A-First'}, 'on', '...so the mod is still on');
 press($app, "\cC\e[C\r");
 ok(wait_for($app, qr/Close h2macmods\?.*\xe2\x86\x92 Cancel/s), 'Ctrl-C asks first, and ignores keys sent with it');
@@ -182,7 +214,7 @@ is(settings($app->{pty}), $app->{before}, '...and puts back the terminal setting
 $app = start(6, 30);
 ok(wait_for($app, qr/Start unmodded/), q{a small window still opens});
 select undef, undef, undef, 0.7;
-press($app, "\e[B\r");
+press($app, "\e[B\e[D\r");
 ok(wait_for($app, qr/1\/3/), '...and opens Browse mods');
 press($app, ' ');
 ok(wait_for($app, qr/Make the window larger/), 'a window too small for the question hides it');
@@ -193,6 +225,11 @@ select undef, undef, undef, 0.4;
 is(main::inspect_mods("$root/mods")->{'A-First'}, 'on', '...and nothing can be confirmed');
 resize($app, 24, 100);
 ok(wait_for($app, qr/\xe2\x86\x92 Cancel/), 'a larger window shows it again, with Cancel selected');
+ok(card_to_disable($app), 'Left selects Disable on the card');
+select undef, undef, undef, 0.5;
+$app->{out} = '';
+press($app, "\r");
+ok(wait_for($app, qr/Disable A-First\?.*\xe2\x86\x92 Cancel/s), 'Enter opens the question, with Cancel selected');
 press($app, "\e[C");
 ok(wait_for($app, qr/\xe2\x86\x92 Disable/), 'Right selects the other button');
 resize($app, 4, 15);
@@ -271,8 +308,7 @@ is(finish($app), 0, 'the scroll test closes');
 $app = start(24, 100);
 open_browse($app);
 my $before = main::inspect_mods("$root/mods")->{'A-First'};
-press($app, ' ');
-my $asked = wait_for($app, qr/\xe2\x86\x92 Cancel/);
+my $asked = open_toggle_question($app);
 ok($asked, 'Cancel is selected first');
 my $plain = $asked =~ s/\e\[[0-9;]*m//gr;
 utf8::decode($plain);
@@ -295,8 +331,7 @@ is(finish($app), 0, 'the confirm click test closes');
 $app = start(24, 100);
 open_browse($app);
 $before = main::inspect_mods("$root/mods")->{'A-First'};
-press($app, ' ');
-$asked = wait_for($app, qr/\xe2\x86\x92 Cancel/);
+$asked = open_toggle_question($app);
 $plain = $asked =~ s/\e\[[0-9;]*m//gr;
 utf8::decode($plain);
 ($word) = $plain =~ /\x{2502} {3}(Enable|Disable) /;

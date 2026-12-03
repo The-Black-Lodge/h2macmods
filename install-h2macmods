@@ -10,6 +10,13 @@ use strict;
 use warnings;
 
 BEGIN {
+    # From a curl pipe there is no file to start again. Remove the PERL5LIB folders
+    # from the module path. PERL5OPT can load code before this point, so stop for it.
+    if ($0 eq '-' && defined $ENV{PERL5LIB} && !defined $ENV{PERL5OPT}) {
+        my %extra = map { $_ => 1 } grep { length } split /:/, delete $ENV{PERL5LIB};
+        @INC = grep { ref $_ || !$extra{$_} } @INC;
+    }
+    die "Unset PERL5OPT, then run the installer again.\n" if $0 eq '-' && defined $ENV{PERL5OPT};
     if (grep { defined $ENV{$_} } qw(PERL5LIB PERL5OPT)) {
         delete @ENV{qw(PERL5LIB PERL5OPT)};
         exec '/usr/bin/perl', $0, @ARGV or die "The installer cannot start again: $!\n";
@@ -35,6 +42,13 @@ our $PATH_LINE_LABEL = '# Added by the h2macmods installer';
 our $PATH_LINE = 'export PATH="$HOME/.local/bin:$PATH"';
 our $MIN_MACOS = '13.3';
 our $PATH_CHECK_SECONDS = 8;
+our $SHORTCUT_NAME = 'h2macmods.command';
+# The remover deletes the shortcut only if its text is exactly this.
+our $SHORTCUT_TEXT = <<'SHORTCUT';
+#!/bin/sh
+# Shortcut made by the h2macmods installer. Open it to start h2macmods.
+exec "$HOME/.local/bin/h2macmods"
+SHORTCUT
 
 our %COMMANDS = (
     curl    => '/usr/bin/curl',
@@ -357,6 +371,76 @@ sub add_path_line {
     return 'added';
 }
 
+# ---- Desktop shortcut ----
+
+sub shortcut_path { return expand_home("~/Desktop/$SHORTCUT_NAME") }
+
+# Whether a path is the shortcut that the installer made. Never follows a link.
+sub is_our_shortcut {
+    my ($path) = @_;
+    return 0 if -l $path || !-f $path;
+    return 0 if -s _ != length $SHORTCUT_TEXT;
+    open my $fh, '<:raw', $path or return 0;
+    local $/;
+    my $text = <$fh>;
+    close $fh;
+    return defined $text && $text eq $SHORTCUT_TEXT ? 1 : 0;
+}
+
+# Make the Desktop shortcut. Never replaces a file. Returns made, exists, kept, or an error text.
+sub make_shortcut {
+    my $path = shortcut_path();
+    my $desktop = File::Basename::dirname($path);
+    return "There is no Desktop folder at $desktop" if -l $desktop || !-d $desktop;
+    if (-e $path || -l $path) {
+        return is_our_shortcut($path) ? 'exists' : 'kept';
+    }
+    require Fcntl;
+    sysopen my $fh, $path, Fcntl::O_WRONLY() | Fcntl::O_CREAT() | Fcntl::O_EXCL(), 0755
+        or return "Cannot make $path: $!";
+    my $ok = print {$fh} $SHORTCUT_TEXT;
+    $ok = close($fh) && $ok;
+    if (!$ok) {
+        my $error = "$!";
+        # The installer made this file with O_EXCL, so it can remove it.
+        unlink $path;
+        return "Cannot make $path: $error";
+    }
+    chmod 0755, $path;
+    return 'made';
+}
+
+sub report_shortcut {
+    my $result = make_shortcut();
+    my $path = shortcut_path();
+    if ($result eq 'made') {
+        print "Made a Desktop shortcut: $path\n";
+        print "Double-click it to open h2macmods in Terminal.\n";
+    }
+    elsif ($result eq 'exists') {
+        print "The Desktop shortcut is already at $path\n";
+    }
+    elsif ($result eq 'kept') {
+        print "A different file is at $path. The installer did not change it or make a shortcut.\n";
+    }
+    else {
+        print "$result\n";
+        print "The app is installed without a Desktop shortcut.\n";
+    }
+    return $result;
+}
+
+sub remove_shortcut {
+    my $path = shortcut_path();
+    return unless -e $path || -l $path;
+    if (!is_our_shortcut($path)) {
+        print "Kept $path because the installer did not make it or it changed.\n";
+        return;
+    }
+    unlink $path or die "Cannot remove $path: $!\n";
+    print "Removed $path\n";
+}
+
 # ---- Offline help (DOC-04) ----
 
 sub offline_help_text {
@@ -372,6 +456,7 @@ Supported Macs
 
 Install location
 - The app installs at ~/.local/bin/h2macmods
+- The installer also makes a shortcut at ~/Desktop/h2macmods.command. Double-click it to open the app in Terminal
 - Open it with that full path, or open a new Terminal window and type h2macmods after PATH is set
 
 App Management
@@ -394,8 +479,9 @@ Paste warnings
 - If macOS shows Malware Detected, Paste Blocked, stop and report the problem. Do not bypass Malware Detected.
 
 Restore and removal
-- Run ./install-h2macmods --restore to restore the checked previous app version without the internet
-- Run ./install-h2macmods --remove to remove the app file and an unchanged PATH line
+- Add --restore to the install command to restore the checked previous app version
+- Add --remove to the install command to remove the app file, the Desktop shortcut, and an unchanged PATH line
+- With a curl install, put - --remove or - --restore after perl. Example: curl ... | /usr/bin/perl - --remove
 - Removal keeps mods, saves, backups, and h2macos
 
 HELP
@@ -475,7 +561,7 @@ sub run_remove {
     $INSTALL_DIR  = expand_home('~/.local/bin');
     $INSTALL_PATH = "$INSTALL_DIR/$APP_NAME";
     print "h2macmods remover\n";
-    print "This removes the app file and can remove an unchanged PATH line.\n";
+    print "This removes the app file and the Desktop shortcut, and can remove an unchanged PATH line.\n";
     print "It keeps mods, saves, backups, and h2macos.\n";
     if (-l $INSTALL_PATH) {
         die "The install path is a link. The remover did not change it: $INSTALL_PATH\n";
@@ -492,6 +578,7 @@ sub run_remove {
         unlink $extra or die "Cannot remove $extra: $!\n";
         print "Removed $extra\n";
     }
+    remove_shortcut();
     my ($file) = path_settings_file();
     if ($file && settings_has_path_line($file)) {
         open my $fh, '<:raw', $file or die "Cannot read $file: $!\n";
@@ -555,6 +642,7 @@ sub run_install {
     download_release($url, $package);
     my $dest = install_app($package, $sha);
     print "Installed $APP_NAME at $dest\n";
+    report_shortcut();
 
     my @earlier = earlier_copies($dest);
     if (@earlier) {

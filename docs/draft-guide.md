@@ -22,9 +22,9 @@ Do not edit the public wiki until Jowday approves it (SHIP-07).
 
 ## 1. Before installation
 
-You need an Apple silicon Mac with macOS 13.3 or later. You need the Steam version of Hades II. The public install command is not published yet.
+You need an Apple silicon Mac with macOS 13.3 or later. You need the Steam version of Hades II.
 
-You do not install Hell2Pomegranate yourself. When you install the first mod that needs Hell2Modding, the app installs Hell2Pomegranate first. The app trusts the game files. If they are not correct, you must correct them, for example with **Verify integrity of game files** in Steam. To install Hell2Pomegranate again, or to remove it, use **Advanced** on Home.
+You do not install Hell2Pomegranate yourself. When you install the first mod that needs Hell2Modding, the app installs Hell2Pomegranate first. The app trusts the game files. If they are not correct, you must correct them, for example with **Verify integrity of game files** in Steam. To install Hell2Pomegranate again, or to remove it, use **Advanced options** on Home.
 
 All text that a user can see is in `localization.en.json`. This includes errors. A release has this English text inside the one app file. To add a language, make `localization.<code>.json` in `~/Library/Application Support/h2macmods/languages`. Use the same groups and names as the English file. A group holds texts, and a group can hold other groups. A missing key uses the English text. A key also uses English when its text drops a `{value}` of the English text. The app chooses the language from the macOS language setting.
 
@@ -32,36 +32,37 @@ All text that a user can see is in `localization.en.json`. This includes errors.
 
 **Before you use the installer, make sure that you trust its source.** A signature cannot find a changed installer before the first installation. It also cannot stop bad code that the maintainer signs by mistake, or a stolen key.
 
-1. Read the installer before you run it. Run `./install-h2macmods --help` for offline help.
-2. Run the release installer that Jowday supplies. It checks the Mac and macOS version first.
+1. Read the installer before you run it. It is in the [latest release](https://github.com/The-Black-Lodge/h2macmods/releases/latest).
+2. Open Terminal, and run `curl -fsSL https://github.com/The-Black-Lodge/h2macmods/releases/latest/download/install-h2macmods | /usr/bin/perl`. Add ` - --help` to the end of the command for offline help. The installer checks the Mac and macOS version first.
 3. It downloads a set app release and checks the SHA-256 in the installer.
 4. It installs the app at `~/.local/bin/h2macmods`. It does not replace an unknown file or a link.
-5. If `~/.local/bin` is not on PATH, it asks before it changes shell settings. The question uses the Terminal. It does not read the answer from a `curl` pipe.
-6. If you say no, or if it cannot ask, it still installs the app. It shows the full path and the manual PATH steps.
-7. Open the app with the full path, or open a new Terminal window and type `h2macmods` after PATH is set.
+5. It puts the shortcut `h2macmods.command` on your Desktop. Double-click the shortcut to open the app in Terminal. If a different file has that name, the installer does not change it.
+6. If `~/.local/bin` is not on PATH, it asks before it changes shell settings. The question uses the Terminal. It does not read the answer from a `curl` pipe.
+7. If you say no, or if it cannot ask, it still installs the app. It shows the full path and the manual PATH steps.
+8. Open the app with the Desktop shortcut or the full path. You can also open a new Terminal window and type `h2macmods` after PATH is set.
 
 If macOS shows **Possible malware, Paste blocked** for a command from the official page, make sure that the command is from that page. Select **Paste Anyway** only if you trust the command. If macOS shows **Malware Detected, Paste Blocked**, stop and report the problem. Do not bypass **Malware Detected**.
 
 ### Update h2macmods
 
 1. Close Hades II. Finish any change that is not complete.
-2. Run the installer of the newer release.
+2. Run the install command again.
 
 When the installer replaces a recognized app, it keeps one checked previous copy. Mods, settings, and saves stay.
 
 ### Restore the previous h2macmods version
 
 1. Close Hades II. Finish any change that is not complete.
-2. Run `./install-h2macmods --restore`.
+2. Run `curl -fsSL https://github.com/The-Black-Lodge/h2macmods/releases/latest/download/install-h2macmods | /usr/bin/perl - --restore`.
 
 The installer puts the previous copy back without the internet. Mods, settings, saves, and Hell2Pomegranate stay as they are.
 
 ### Remove h2macmods
 
 1. Close Hades II. Finish any change that is not complete.
-2. Run `./install-h2macmods --remove`.
+2. Run `curl -fsSL https://github.com/The-Black-Lodge/h2macmods/releases/latest/download/install-h2macmods | /usr/bin/perl - --remove`.
 
-The installer removes the app file and an unchanged PATH line. It keeps mods, saves, backups, and Hell2Pomegranate.
+The installer removes the app file, the Desktop shortcut, and an unchanged PATH line. It keeps a shortcut that you changed. It keeps mods, saves, backups, and Hell2Pomegranate.
 
 ### Scan a package (maintainer)
 
@@ -128,7 +129,7 @@ The library must be the game's own library, or Hell2Pomegranate with a `.orig.dy
 The app has three screens: Home, Browse mods, and Search and filters.
 
 1. Use the arrow keys to select a line.
-2. Push Enter to use it.
+2. Push Enter or Space to use it. Space always does the same as Enter. In a question, Esc does the same as Cancel.
 3. To go back, push Esc or q.
 
 While the app installs, removes, or changes something, the bottom line is orange and says Working... with a spinner. The app ignores keys and clicks until the work is complete. If you push q, the app closes after the work is complete.
@@ -192,14 +193,14 @@ The app downloads the new package from Thunderstore and checks it before it chan
 
 Settings in `config/` stay. Changed files can be saved when records exist. If a step fails, the app shows why.
 
-### Advanced
+### Advanced options
 
-1. On Home, select **Advanced**.
+1. On Home, select **Advanced options**.
 2. Select one of these buttons:
    - **Back up saves**: the app copies your Hades II saves into a new folder. The name of the folder is the date and time. Close the game first.
    - **View save backups**: the app opens the folder of save backups in Finder.
    - **Reinstall mod loader**: the app downloads Hell2Pomegranate again and puts it in the game. Close the game first.
-   - **Uninstall mod loader and all mods**: the app asks first. Cancel is selected first. Select **Uninstall** to put the original game library back and remove all mods. Settings stay.
+   - **Uninstall mod loader and all mods**: the app asks first. Cancel is selected first. Select **Uninstall** to put the original game library back and remove all mods. Settings stay. Select **Uninstall and remove settings** to also move the mod settings to the `removed-settings` folder in the h2macmods data folder.
    - **Cancel**: close the question.
 
 ### Search and filter mods
@@ -209,10 +210,10 @@ Settings in `config/` stay. Changed files can be saved when records exist. If a 
 3. Push Enter to close the search field. The results stay.
 4. Push Esc to clear the search. If the search field is closed, Esc clears the search before it goes back.
 5. Push `f` to open search and filters.
-6. Select status, category, Mac compatibility, Needs review, deprecated, or NSFW filters.
-7. To clear them, select **Restore the default search and filters**.
+6. Use the arrow keys or the mouse to select a filter button. Each select changes it: blank, then include (green ✓), then exclude (orange ✗), then blank again.
+7. To put the defaults back, select **Restore defaults**.
 
-Browse mods keeps the search and filters until you close the app. Deprecated and NSFW filters do not hide installed mods.
+Each filter is a button with one of three states. A green check (✓) includes only mods that have the filter. An orange X (✗) hides mods that have the filter. A blank button has no effect. Select a button to change it from blank, to include, to exclude, and then to blank again. The filters are in groups: Status, Categories, and Content (Deprecated, then NSFW). If a group has included filters, a mod must have one of them. The NSFW button is pink red. All filters start blank, but Deprecated and NSFW start as exclude. Browse mods keeps the search and filters until you close the app. Exclude on Deprecated and NSFW does not hide installed mods.
 
 ### Enable or disable a mod
 
@@ -220,11 +221,11 @@ Browse mods keeps the search and filters until you close the app. Deprecated and
 
 1. Make a backup of your saves.
 2. Close Hades II.
-3. Open **Browse mods**, and then select an installed mod.
-4. Push Space.
+3. Open **Browse mods**, select an installed mod, and push Enter or Space.
+4. In the mod card, select **Enable** or **Disable**.
 5. Read all the changes. They can include other mods.
-6. Select **Enable** or **Disable** to change all these mods, or select **Cancel**.
-7. Wait a short time, and then push Enter one time.
+6. Select **Enable** or **Disable** to change all these mods, or select **Cancel**. Esc does the same as Cancel.
+7. Wait a short time, and then push Enter or Space one time.
 
 If the plan changes, the app shows the new plan and selects **Cancel**. Read the new plan before you continue.
 
@@ -309,4 +310,4 @@ If you open a link, your browser sends a request to that site. The app asks with
 
 To remove h2macmods, use the steps in [Remove h2macmods](#remove-h2macmods). Close the game first.
 
-If you only want to stop mods for one session, use **Start unmodded** instead of removal. To remove Hell2Pomegranate and all mods from the game, use **Uninstall mod loader and all mods** in **Advanced** first.
+If you only want to stop mods for one session, use **Start unmodded** instead of removal. To remove Hell2Pomegranate and all mods from the game, use **Uninstall mod loader and all mods** in **Advanced options** first.

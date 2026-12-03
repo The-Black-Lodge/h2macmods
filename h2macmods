@@ -155,6 +155,9 @@ my %COLORS = (
     button    => '92',      # light green: button borders
     label     => '92',      # light green: button text
     label_on  => '97',      # white: button text when highlighted
+    include   => '1;92',    # bold light green: the check mark of an included filter
+    exclude   => $LIGHT_ORANGE, # light orange: the X of an excluded filter
+    nsfw      => '38;5;204',    # pink red: the NSFW filter
 );
 
 my %SCREENS = (
@@ -178,7 +181,7 @@ my %KEYS = (
     "\e[C"  => 'right',     "\eOC"  => 'right',
     "\n"    => 'enter',     "\r"    => 'enter',
     "\e"    => 'escape',
-    ' '     => 'toggle',
+    ' '     => 'enter',     # Space does the same as Enter everywhere
     'q'     => 'quit',
     'r'     => 'refresh',
     '/'     => 'search',
@@ -398,17 +401,12 @@ sub read_packages {
 }
 
 # Default search and filter state for FIND-02..04. Kept until the app closes.
+# filters maps a filter to include or exclude. A filter that is not there has no effect.
+# A filter is status:<key>, category:<name>, deprecated, or nsfw.
 sub default_find_state {
     return {
-        search => '',
-        # Empty means all statuses / categories are included.
-        status => {},
-        categories => {},
-        hide_categories => {},
-        needs_review_only => 0,
-        mac => '',                  # '', works, partly_works, does_not_work, not_tested
-        show_deprecated => 0,
-        show_nsfw => 0,
+        search  => '',
+        filters => { deprecated => 'exclude', nsfw => 'exclude' },
     };
 }
 
@@ -454,43 +452,46 @@ sub row_status_filter {
     return 'disabled';
 }
 
-# Whether a row passes the active filters. Installed mods are never hidden by deprecated/NSFW.
-sub row_matches_filters {
-    my ($row, $find, $compat, $records) = @_;
-    $find ||= default_find_state();
+# The filters that a row has: its status, its categories, and deprecated and nsfw when they apply.
+sub row_filter_tags {
+    my ($row, $records) = @_;
     my $package = $row->{package} || {};
-    my $installed = $row->{installed};
+    return (
+        'status:' . row_status_filter($row, $records),
+        (map { "category:$_" } package_categories($package)),
+        ($package->{is_deprecated} ? 'deprecated' : ()),
+        ($package->{has_nsfw_content} ? 'nsfw' : ()),
+    );
+}
 
-    if (!$installed) {
-        return 0 if !$find->{show_deprecated} && $package->{is_deprecated};
-        return 0 if !$find->{show_nsfw} && $package->{has_nsfw_content};
+# The group of a filter: status, category, deprecated, or nsfw.
+sub filter_group {
+    my ($filter) = @_;
+    return $filter =~ /\A([^:]+)/ ? $1 : $filter;
+}
+
+# Whether a row passes the active filters. A row with an excluded filter is hidden. In each group with an included
+# filter, the row must have one of the included filters. Exclude never hides an installed mod because it is
+# deprecated or NSFW.
+sub row_matches_filters {
+    my ($row, $find, $records) = @_;
+    $find ||= default_find_state();
+    my %has = map { $_ => 1 } row_filter_tags($row, $records);
+    my $filters = $find->{filters} || {};
+    my (%want, %found);
+    for my $filter (keys %$filters) {
+        my $mode = $filters->{$filter} || '';
+        if ($mode eq 'exclude') {
+            next if $row->{installed} && ($filter eq 'deprecated' || $filter eq 'nsfw');
+            return 0 if $has{$filter};
+        }
+        elsif ($mode eq 'include') {
+            my $group = filter_group($filter);
+            $want{$group} = 1;
+            $found{$group} = 1 if $has{$filter};
+        }
     }
-
-    my %want_status = %{ $find->{status} || {} };
-    if (%want_status) {
-        my $key = row_status_filter($row, $records);
-        return 0 unless $want_status{$key};
-    }
-
-    return 0 if $find->{needs_review_only} && !($compat && $compat->{needs_review});
-
-    my %want_cat = %{ $find->{categories} || {} };
-    my %hide_cat = %{ $find->{hide_categories} || {} };
-    my @cats = package_categories($package);
-    return 0 if grep { $hide_cat{$_} } @cats;
-    if (%want_cat) {
-        return 0 unless grep { $want_cat{$_} } @cats;
-    }
-
-    if (my $mac = $find->{mac} || '') {
-        my $label = ($compat && $compat->{status}) ? $compat->{status} : 'Not tested';
-        my %map = (
-            works => 'Works', partly_works => 'Partly works', does_not_work => 'Does not work',
-            not_tested => 'Not tested',
-        );
-        return 0 unless $label eq ($map{$mac} || $mac);
-    }
-
+    return 0 if grep { !$found{$_} } keys %want;
     return row_matches_search($row, $find->{search});
 }
 
@@ -498,12 +499,13 @@ sub row_matches_filters {
 sub visible_rows {
     my ($all, $installed, $find) = @_;
     $find ||= default_find_state();
+    my $filters = $find->{filters} || {};
     my @rows;
     for my $row (@$all) {
         my $package = $row->{package};
         my $status  = $installed->{ $package->{full_name} };
-        next if !$status && !$find->{show_deprecated} && $package->{is_deprecated};
-        next if !$status && !$find->{show_nsfw} && $package->{has_nsfw_content};
+        next if !$status && ($filters->{deprecated} || '') eq 'exclude' && $package->{is_deprecated};
+        next if !$status && ($filters->{nsfw} || '') eq 'exclude' && $package->{has_nsfw_content};
         set_status($row, $status);
         push @rows, $row;
     }
@@ -523,38 +525,22 @@ sub package_categories {
 sub filter_list_rows {
     my ($rows, $find, $state) = @_;
     $find ||= default_find_state();
-    my $compat_list = ($state && $state->{info}{compatibility} || {})->{data};
     my $records = $state ? $state->{records} : {};
-    my @out;
-    for my $row (@$rows) {
-        my $compat;
-        if ($compat_list && $row->{package}{full_name} && length($row->{version} || '')) {
-            $compat = eval {
-                compatibility_status(
-                    mod => $row->{package}{full_name}, version => $row->{version},
-                    list => $compat_list,
-                    h2macos => ($state->{libraries} || {})->{h2macos_version},
-                    game => $state->{game} ? { depot => $state->{game}{depot}, manifest => $state->{game}{manifest} } : undef,
-                );
-            };
-        }
-        push @out, $row if row_matches_filters($row, $find, $compat, $records);
-    }
-    return \@out;
+    return [grep { row_matches_filters($_, $find, $records) } @$rows];
 }
 
 # Short summary of active find settings for the list header.
 sub describe_find {
     my ($find) = @_;
     $find ||= default_find_state();
+    my $filters = $find->{filters} || {};
+    my %groups = map { filter_group($_) => 1 } grep { $filters->{$_} } keys %$filters;
     my @parts;
     push @parts, phrase('describe_find.find_search') if length normalize_search($find->{search});
-    push @parts, phrase('describe_find.find_status') if %{ $find->{status} || {} };
-    push @parts, phrase('describe_find.find_category') if %{ $find->{categories} || {} } || %{ $find->{hide_categories} || {} };
-    push @parts, phrase('describe_find.find_mac') if $find->{mac};
-    push @parts, phrase('describe_find.find_needs_review') if $find->{needs_review_only};
-    push @parts, phrase('shared.find_deprecated') if $find->{show_deprecated};
-    push @parts, phrase('shared.find_nsfw') if $find->{show_nsfw};
+    push @parts, phrase('describe_find.find_status') if $groups{status};
+    push @parts, phrase('describe_find.find_category') if $groups{category};
+    push @parts, phrase('shared.find_deprecated') if ($filters->{deprecated} || '') ne 'exclude';
+    push @parts, phrase('shared.find_nsfw') if ($filters->{nsfw} || '') ne 'exclude';
     return @parts ? join(', ', @parts) : phrase('describe_find.find_defaults');
 }
 
@@ -6299,71 +6285,40 @@ sub menu_items {
         my $list_name = $screen->{list} || 'browse';
         my $list = $state->{lists}{$list_name} || $state->{lists}{browse};
         my $find = $list->{find} ||= default_find_state();
+        my $filters = $find->{filters} ||= {};
         my $apply = sub { update_lists($state) };
-        my $mark = sub { phrase($_[0] ? 'shared.on' : 'shared.off') };
-        my @status = (
-            [not_installed => phrase('menu_items.not_installed_2')],
-            [enabled => phrase('menu_items.enabled')],
-            [disabled => phrase('menu_items.disabled_2')],
-            [update_available => phrase('menu_items.update_available')],
-        );
-        my @mac = (
-            ['' => phrase('menu_items.all_mac_statuses')],
-            [works => 'Works'],
-            [partly_works => 'Partly works'],
-            [does_not_work => 'Does not work'],
-            [not_tested => 'Not tested'],
-        );
-        my @items = (
-            { id => 'summary', text => phrase('menu_items.active_find_results_value_value_2', find => scalar(describe_find($find)), value => scalar(@{ $list->{rows} }), value_2 => scalar(($list_name eq 'browse' ? phrase('menu_items.value_hidden_by_nsfw_or_deprecated', value => scalar(($state->{hidden} || 0))) : ''))) },
-            { id => 'restore', text => phrase('menu_items.restore_the_default_search_and_filters'), run => sub {
-                restore_find_defaults($list);
+        # Each select goes blank, include, exclude, then blank again.
+        my $filter = sub {
+            my ($key, $label, %extra) = @_;
+            return { id => $key, text => $label, tri => $filters->{$key} || '', %extra, run => sub {
+                my %next = ('' => 'include', include => 'exclude', exclude => '');
+                my $now = $next{ $filters->{$key} || '' };
+                if (length $now) { $filters->{$key} = $now } else { delete $filters->{$key} }
                 $apply->();
-            } },
+            } };
+        };
+        return (
+            { id => 'summary', text => phrase('menu_items.active_find_results_value_value_2', find => scalar(describe_find($find)), value => scalar(@{ $list->{rows} }), value_2 => scalar(($list_name eq 'browse' ? phrase('menu_items.value_hidden_by_nsfw_or_deprecated', value => scalar(($state->{hidden} || 0))) : ''))) },
             { id => 'search', text => phrase('menu_items.search_value', value => scalar((length normalize_search($find->{search}) ? $find->{search} : phrase('menu_items.none_in_parentheses')))),
                 run => sub {
                     go_back($state);
                     start_list_search($state);
                 } },
-            { id => 'show deprecated', text => phrase('menu_items.show_deprecated_mods_mark', mark => scalar($mark->($find->{show_deprecated}))), run => sub {
-                $find->{show_deprecated} = !$find->{show_deprecated}; $apply->();
+            { id => 'restore', text => phrase('menu_items.restore_the_default_search_and_filters'), run => sub {
+                restore_find_defaults($list);
+                $apply->();
             } },
-            { id => 'show nsfw', text => phrase('menu_items.show_nsfw_mods_mark', mark => scalar($mark->($find->{show_nsfw}))), run => sub {
-                $find->{show_nsfw} = !$find->{show_nsfw}; $apply->();
-            } },
-            { id => 'needs review', text => phrase('menu_items.needs_review_only_mark', mark => scalar($mark->($find->{needs_review_only}))), run => sub {
-                $find->{needs_review_only} = !$find->{needs_review_only}; $apply->();
-            } },
+            { id => 'heading_status', text => phrase('menu_items.status'), heading => 1 },
+            $filter->('status:not_installed', phrase('menu_items.not_installed_2')),
+            $filter->('status:enabled', phrase('menu_items.enabled')),
+            $filter->('status:disabled', phrase('menu_items.disabled_2')),
+            $filter->('status:update_available', phrase('menu_items.update_available')),
+            { id => 'heading_category', text => phrase('menu_items.categories'), heading => 1 },
+            (map { $filter->("category:$_", $_) } all_list_categories($state)),
+            { id => 'heading_content', text => phrase('menu_items.content'), heading => 1 },
+            $filter->('deprecated', phrase('menu_items.deprecated')),
+            $filter->('nsfw', phrase('shared.find_nsfw'), nsfw => 1),
         );
-        for my $pair (@status) {
-            my ($key, $label) = @$pair;
-            push @items, { id => "status $key", text => phrase('menu_items.status_label_mark', label => $label, mark => scalar($mark->($find->{status}{$key}))), run => sub {
-                if ($find->{status}{$key}) { delete $find->{status}{$key} }
-                else { $find->{status}{$key} = 1 }
-                $apply->();
-            } };
-        }
-        for my $pair (@mac) {
-            my ($key, $label) = @$pair;
-            my $on = ($find->{mac} || '') eq $key;
-            push @items, { id => 'mac ' . ($key || 'all'), text => phrase('menu_items.mac_label_value', label => $label, value => scalar(($on ? phrase('menu_items.selected') : ''))), run => sub {
-                $find->{mac} = $key;
-                $apply->();
-            } };
-        }
-        for my $cat (all_list_categories($state)) {
-            push @items, { id => "include $cat", text => phrase('menu_items.include_category_cat_mark', cat => $cat, mark => scalar($mark->($find->{categories}{$cat}))), run => sub {
-                if ($find->{categories}{$cat}) { delete $find->{categories}{$cat} }
-                else { $find->{categories}{$cat} = 1 }
-                $apply->();
-            } };
-            push @items, { id => "hide $cat", text => phrase('menu_items.hide_category_cat_mark', cat => $cat, mark => scalar($mark->($find->{hide_categories}{$cat}))), run => sub {
-                if ($find->{hide_categories}{$cat}) { delete $find->{hide_categories}{$cat} }
-                else { $find->{hide_categories}{$cat} = 1 }
-                $apply->();
-            } };
-        }
-        return @items;
     }
     return;
 }
@@ -6383,7 +6338,8 @@ sub menu_lines {
     my ($state, $width) = @_;
     my @lines;
     for my $item (menu_items($state)) {
-        my $text = $item->{text} . ($item->{error} ? phrase('menu_lines.not_available') : '');
+        # A filter line has its mark first, so a label shown as text keeps it.
+        my $text = filter_mark($item) . $item->{text} . ($item->{error} ? phrase('menu_lines.not_available') : '');
         my @text = wrap(clean($text), $width > 4 ? $width - 2 : 2);
         push @lines, map { { item => $item, part => $_, text => $text[$_] } } 0 .. $#text;
     }
@@ -6420,6 +6376,10 @@ sub handle_menu {
     }
     if (landing_board($state)) {
         landing_move($state, \@lines, $at, $action);
+        return;
+    }
+    if (filter_board($state)) {
+        filter_move($state, \@lines, $at, $action);
         return;
     }
     $at = move($at, $action, $page, $#lines);
@@ -6566,10 +6526,12 @@ sub ask_to_uninstall_all {
         question => sub {
             return {
                 title   => phrase('ask_to_uninstall_all.uninstall_the_mod_loader_and_all_mods'),
-                text    => [phrase('ask_to_uninstall_all.this_removes_hell2pomegranate_and_all_mods')],
+                text    => [phrase('ask_to_uninstall_all.this_will_remove_the_modloader_and_all')],
                 buttons => [
                     { id => 'cancel', label => phrase('shared.cancel') },
                     { id => 'confirm', label => phrase('mod_card_question.uninstall') },
+                    { id => 'settings', label => phrase('ask_to_uninstall_all.uninstall_and_remove_settings'),
+                        run => sub { run_uninstall_all($state, { %{ $_[0] }, settings => 1 }) } },
                 ],
             };
         },
@@ -6607,11 +6569,44 @@ sub run_uninstall_all {
                 mods => inspect_mods($state->{root}, $state->{records} || {}),
                 records => $state->{records} || {},
             ) if @{ $plan->{remove} };
-            return 1;
+            return { settings => $plan->{settings} ? move_settings_aside($state->{root}, $state->{data_root}) : undef };
         },
-        done   => sub { $after->(); show_message($state, $title, phrase('run_uninstall_all.the_app_removed_the_mod_loader_and')) },
+        done => sub {
+            my ($result) = @_;
+            $after->();
+            my $moved = $result->{settings};
+            show_message($state, $title, join "\n", phrase('run_uninstall_all.the_app_removed_the_mod_loader_and'),
+                defined $moved ? phrase('run_uninstall_all.the_settings_are_now_in_path', path => display_name($moved)) : ());
+        },
         failed => sub { my ($error) = @_; $after->(); show_message($state, $title, $error) },
     );
+}
+
+# Moves everything in the config folder of the mods into a new folder in the app data, so that no mod finds its
+# settings again. It does not delete them. Returns the new folder, or undef if there were no settings.
+sub move_settings_aside {
+    my ($root, $data_root) = @_;
+    my $config = "$root/config";
+    my @info = lstat $config or return;
+    die phrase('move_settings_aside.the_settings_folder_is_not_a_folder', path => $config) . "\n" if -l _ || !-d _;
+    opendir my $dh, $config or die phrase('shared.cannot_read_path_error', path => $config, error => $!) . "\n";
+    my @names = grep { $_ ne '.' && $_ ne '..' } readdir $dh;
+    closedir $dh;
+    return if !@names;
+    private_folder($data_root);
+    my $top = private_folder("$data_root/removed-settings");
+    my ($sec, $min, $hour, $day, $month, $year) = localtime;
+    my $stamp = sprintf '%04d-%02d-%02d %02d-%02d-%02d', $year + 1900, $month + 1, $day, $hour, $min, $sec;
+    my $dest = "$top/$stamp";
+    my $n = 0;
+    $dest = "$top/$stamp " . ++$n while -e $dest || -l $dest;
+    mkdir $dest, 0700 or die phrase('shared.cannot_make_path_error', path => $dest, error => $!) . "\n";
+    # rename moves a link itself, never what it points to.
+    for my $name (sort @names) {
+        rename "$config/$name", "$dest/$name"
+            or die phrase('move_settings_aside.cannot_move_the_settings_name_error', name => $name, error => $!) . "\n";
+    }
+    return $dest;
 }
 
 # Ctrl-C asks to close the app. If another question was open, canceling goes back to it.
@@ -6661,9 +6656,6 @@ sub handle_action {
     my $list = current_list($state);
     if (!$list) {
         handle_menu($state, $action, $page);
-    }
-    elsif ($action eq 'toggle') {
-        toggle_selected($state);
     }
     elsif ($action eq 'next_sort') {
         $list->{sort} = ($list->{sort} + 1) % @SORTS;
@@ -6784,15 +6776,6 @@ sub mod_card_question {
 }
 
 # Asks to enable or disable the selected mod. It stays where it is in the list.
-sub toggle_selected {
-    my ($state) = @_;
-    my $row = current_row($state) or return;
-    # A mod with a problem, or one that is not installed, does not change.
-    return if status_problem($row->{status}) || !$row->{installed};
-    ask_to_toggle($state, $row->{package}{full_name}, $row->{off} ? 'enable' : 'disable');
-}
-
-
 # Current start plan for Landing. Same inputs as ask_to_start_game.
 sub current_start_plan {
     my ($state, $mode) = @_;
@@ -7333,7 +7316,7 @@ sub check_dialog {
     return 0;
 }
 
-# Space does nothing here, so pressing it twice by accident can't confirm anything.
+# Space does the same as Enter. Esc and q do the same as Cancel.
 sub handle_dialog {
     my ($state, $action, $page) = @_;
     my $dialog = $state->{dialog};
@@ -7499,7 +7482,7 @@ sub render_footer {
     my $place = $list ? (@{ $list->{rows} } ? $list->{selected} + 1 : 0) . '/' . @{ $list->{rows} } . '  ' : '';
     my $first = @{ $state->{screens} } < 2;
     return paint('help', fit(
-              $state->{dialog} ? phrase('render_footer.dialog_keys')
+              $state->{dialog} ? phrase($state->{dialog}{stack} ? 'render_footer.stack_keys' : 'render_footer.dialog_keys')
             : landing_board($state) ? phrase('render_footer.home_keys')
             : $list ? phrase('render_footer.list_keys', place => $place)
             : phrase('render_footer.menu_keys', value => ($first ? phrase('shared.esc_or_q_quit') : phrase('render_footer.esc_or_q_back'))),
@@ -7524,8 +7507,7 @@ my @LOGO = (
 # Discord and GitHub are not buttons. They stay on the bottom left.
 my @LANDING_GROUPS = (
     [qw(modded unmodded)],
-    [qw(mods)],
-    [qw(advanced)],
+    [qw(mods advanced)],
 );
 my @LANDING_LINKS = qw(discord repo);
 
@@ -7771,7 +7753,8 @@ sub render_landing {
         @logo = ('h2macmods');
         $gap = 0;
     }
-    my @head = map { logo_line($_, $width) } @logo;
+    # One empty column after the mark. Some terminals, such as Terminal, draw the last column too close to the edge.
+    my @head = map { logo_line($_, $width - 1) . ($width > 0 ? ' ' : '') } @logo;
     push @head, '' if $gap;
     if ($state->{other_root}) {
         my $warning = paint('message', fit(phrase('shared.h2macos_does_not_use_this_mod_folder'), $width));
@@ -7937,11 +7920,209 @@ sub scroll_span {
     return $top > $max ? $max : $top;
 }
 
+# ---- Search and filters: buttons ----
+
+sub filter_board {
+    my ($state) = @_;
+    my $screen = eval { screen($state) } or return 0;
+    return $screen->{name} eq 'filters';
+}
+
+# The mark in a filter button: a check to include, an X to exclude, or spaces. Other buttons have no mark.
+sub filter_mark {
+    my ($item) = @_;
+    return '' if !defined $item->{tri};
+    return $item->{tri} eq 'include' ? "\x{2713} " : $item->{tri} eq 'exclude' ? "\x{2717} " : '  ';
+}
+
+# Rows of the filters screen, in order. A row is { lines => [index, ...] } for one line of text, or
+# { buttons => [[index, width], ...] } for a row of buttons. Buttons go left to right, and a button moves to a new
+# row when it does not fit. A label that does not fit in a button stays text, so none of the words are lost.
+sub filter_layout {
+    my ($lines, $width) = @_;
+    my $room = $width - 2;
+    my $most = $room - 6;
+    my @rows;
+    my $used = 0;
+    for my $i (0 .. $#$lines) {
+        my $line = $lines->[$i];
+        my $item = $line->{item};
+        my $inner = text_width(filter_mark($item) . $item->{text});
+        if (!$item->{run} || $inner > $most) {
+            push @rows, { lines => [$i] };
+            next;
+        }
+        next if $line->{part};
+        my $wide = $inner + 6;
+        if (!@rows || !$rows[-1]{buttons} || $used + 2 + $wide > $room) {
+            push @rows, { buttons => [] };
+            $used = -2;
+        }
+        $used += 2 + $wide;
+        push @{ $rows[-1]{buttons} }, [$i, $inner];
+    }
+    return \@rows;
+}
+
+# One filter button: three lines with its border. The mark is green or orange. NSFW is pink red.
+sub filter_box {
+    my ($item, $inner, $selected, $on) = @_;
+    my $mark = filter_mark($item);
+    my $text = fit($item->{text}, $inner - text_width($mark));
+    my $bar = "\x{2500}" x ($inner + 4);
+    my @plain = ("\x{250C}$bar\x{2510}", "\x{2502} " . button_mark($selected) . $mark . $text . " \x{2502}", "\x{2514}$bar\x{2518}");
+    return @plain if $ENV{NO_COLOR} && !$on;
+    return map { paint('selected', $_) } @plain if $ENV{NO_COLOR};
+    my $edge = $item->{nsfw} ? 'nsfw' : 'button';
+    my $label = $on ? 'label_on' : $item->{nsfw} ? 'nsfw' : 'label';
+    my $mark_color = ($item->{tri} || '') eq 'include' ? 'include' : 'exclude';
+    return (
+        paint($edge, $plain[0]),
+        paint($edge, "\x{2502}") . paint($label, ' ' . button_mark($selected)) . paint($mark_color, $mark)
+            . paint($label, $text . ' ') . paint($edge, "\x{2502}"),
+        paint($edge, $plain[2]),
+    );
+}
+
+sub render_filters {
+    my ($state, $width, $height) = @_;
+    my $screen = screen($state);
+    my @items = menu_lines($state, $width);
+    my $room = $height > 1 ? $height - 1 : 1;
+    my @head = (paint('title', fit(phrase($SCREENS{ $screen->{name} }), $width)));
+    push @head, paint('message', fit(phrase('shared.h2macos_does_not_use_this_mod_folder'), $width)) if $state->{other_root};
+    my $page = $room - @head;
+    $page = 1 if $page < 1;
+    my $at = menu_position($screen, @items);
+    # At first, the first button is selected.
+    if (!defined $screen->{item}) {
+        my ($first) = grep { $items[$_]{item}{run} } 0 .. $#items;
+        $at = $first // 0;
+    }
+    @$screen{qw(item part at)} = ($items[$at]{item}{id}, $items[$at]{part}, $at);
+    my $hover = $screen->{hover};
+
+    my (@body, $focus_first, $focus_last);
+    for my $row (@{ filter_layout(\@items, $width) }) {
+        if ($row->{lines}) {
+            my $i = $row->{lines}[0];
+            my $item = $items[$i]{item};
+            push @body, { line => '' } if $item->{heading} && !$items[$i]{part} && @body;
+            my $selected = $i == $at;
+            my $text = fit(($selected ? '> ' : '  ') . $items[$i]{text}, $width);
+            my $color = $selected ? 'selected' : $item->{heading} ? 'heading' : $item->{run} ? ($item->{nsfw} ? 'nsfw' : 'label') : '';
+            push @body, { line => paint($color, $text), hits => $item->{run} ? [{ x1 => 1, x2 => $width, index => $i }] : [] };
+            ($focus_first, $focus_last) = ($#body, $#body) if $selected;
+            next;
+        }
+        my @out = ('  ', '  ', '  ');
+        my @hits;
+        my $x = 3;
+        for my $button (@{ $row->{buttons} }) {
+            my ($i, $inner) = @$button;
+            if ($x > 3) { $out[$_] .= '  ' for 0 .. 2; $x += 2 }
+            my $on = $i == $at || (defined $hover && $hover == $i);
+            my @box = filter_box($items[$i]{item}, $inner, $i == $at, $on);
+            $out[$_] .= $box[$_] for 0 .. 2;
+            push @hits, { x1 => $x, x2 => $x + $inner + 5, index => $i };
+            $x += $inner + 6;
+        }
+        my $tail = $x - 1 < $width ? ' ' x ($width - $x + 1) : '';
+        my $selected = grep { $_->[0] == $at } @{ $row->{buttons} };
+        push @body, map { { line => $out[$_] . $tail, hits => \@hits } } 0 .. 2;
+        ($focus_first, $focus_last) = ($#body - 2, $#body) if $selected;
+    }
+
+    my $top = $screen->{body_top} || 0;
+    # Follow the selection when it moves. The mouse wheel can scroll away from it until then.
+    my $key = join ',', $at, $page, scalar @body, $width;
+    if (defined $focus_first && ($screen->{shown_for} // '') ne $key) {
+        $top = scroll_span($top, $focus_first, $focus_last, $page, scalar @body);
+        $screen->{shown_for} = $key;
+    }
+    my $max = view_limit($page, scalar @body);
+    $top = $max if $top > $max;
+    $top = 0 if $top < 0;
+    @$screen{qw(body_top body_count body_page)} = ($top, scalar @body, $page);
+    my @lines = @head;
+    my @hits;
+    for my $n ($top .. $top + $page - 1) {
+        last if $n > $#body;
+        push @lines, $body[$n]{line};
+        push @hits, map { { %$_, y1 => scalar @lines, y2 => scalar @lines } } @{ $body[$n]{hits} || [] };
+    }
+    push @lines, '' while @lines < $room;
+    $screen->{hits} = \@hits;
+    return @lines;
+}
+
+# Moves on the filters screen. Left and Right go to the previous or next button. Up and Down go to the nearest
+# button in the row above or below. When the screen does not fit in the window, Up and Down also stop on each line
+# of text, so all of it can be read.
+sub filter_move {
+    my ($state, $lines, $at, $action) = @_;
+    my $screen = screen($state);
+    delete $screen->{hover};
+    # Before the first draw, the app cannot tell, so it stops on all lines.
+    my $all = !$screen->{body_page} || $screen->{body_count} > $screen->{body_page};
+    my @rows = grep { $_->{buttons} || $all || $lines->[ $_->{lines}[0] ]{item}{run} }
+        @{ filter_layout($lines, $state->{width} || 80) };
+    return if !@rows;
+    my (@order, %where);
+    for my $r (0 .. $#rows) {
+        if ($rows[$r]{lines}) {
+            my $i = $rows[$r]{lines}[0];
+            $where{$i} = [$r, 0];
+            push @order, $i if $lines->[$i]{item}{run};
+            next;
+        }
+        my $x = 0;
+        for my $button (@{ $rows[$r]{buttons} }) {
+            my ($i, $inner) = @$button;
+            $where{$i} = [$r, $x + ($inner + 6) / 2];
+            push @order, $i;
+            $x += $inner + 8;
+        }
+    }
+    my $now = defined $where{$at} ? $at : $order[0] // (keys %where)[0];
+    my ($row, $middle) = @{ $where{$now} };
+    my $next = $now;
+    if ($action eq 'left' || $action eq 'right') {
+        my ($pos) = grep { $order[$_] == $now } 0 .. $#order;
+        if (defined $pos) {
+            my $to = $pos + ($action eq 'right' ? 1 : -1);
+            $next = $order[$to] if $to >= 0 && $to <= $#order;
+        }
+    }
+    elsif ($action eq 'top' || $action eq 'bottom') {
+        my $r = $action eq 'top' ? 0 : $#rows;
+        $next = $rows[$r]{lines} ? $rows[$r]{lines}[0] : $rows[$r]{buttons}[ $action eq 'top' ? 0 : -1 ][0];
+    }
+    elsif ($action =~ /\A(?:up|down|page_up|page_down)\z/) {
+        my $to = $row + { up => -1, down => 1, page_up => -3, page_down => 3 }->{$action};
+        $to = 0 if $to < 0;
+        $to = $#rows if $to > $#rows;
+        if ($rows[$to]{lines}) {
+            $next = $rows[$to]{lines}[0];
+        }
+        else {
+            my $best;
+            for my $button (@{ $rows[$to]{buttons} }) {
+                my $i = $button->[0];
+                $best = $i if !defined $best || abs($where{$i}[1] - $middle) < abs($where{$best}[1] - $middle);
+            }
+            $next = $best;
+        }
+    }
+    @$screen{qw(item part at)} = ($lines->[$next]{item}{id}, $lines->[$next]{part}, $next);
+}
+
 sub render_menu {
     my ($state, $width, $height) = @_;
     my $screen = screen($state);
     $screen->{hits} = undef;
     return render_landing($state, $width, $height) if landing_board($state);
+    return render_filters($state, $width, $height) if filter_board($state);
     my $page   = page_size($height);
     my @items  = menu_lines($state, $width);
     my $at     = menu_position($screen, @items);
@@ -8468,6 +8649,13 @@ sub handle_mouse {
         elsif (my $list = current_list($state)) {
             scroll_view($list, $action, $page, scalar @{ $list->{rows} });
         }
+        elsif (filter_board($state)) {
+            my $screen = screen($state);
+            my $top = ($screen->{body_top} || 0) + ($action eq 'up' ? -1 : 1);
+            my $max = view_limit($height - 2, $screen->{body_count} || 0);
+            $top = $max if $top > $max;
+            $screen->{body_top} = $top < 0 ? 0 : $top;
+        }
         elsif (landing_board($state)) {
             my $screen = screen($state);
             my $room = $height > 1 ? $height - 1 : 1;
@@ -8486,7 +8674,7 @@ sub handle_mouse {
         return;
     }
     if (($event->{kind} || '') eq 'hover') {
-        return if $state->{dialog} || !landing_board($state);
+        return if $state->{dialog} || !(landing_board($state) || filter_board($state));
         my $screen = screen($state);
         my $hit;
         for my $one (@{ $screen->{hits} || [] }) {
@@ -8509,6 +8697,18 @@ sub handle_mouse {
         elsif ($which) {
             $state->{dialog}{choice} = $which;
             use_dialog_button($state, $which);
+        }
+        return;
+    }
+    if (filter_board($state)) {
+        my $screen = screen($state);
+        for my $hit (@{ $screen->{hits} || [] }) {
+            next if $y < $hit->{y1} || $y > $hit->{y2} || $x < $hit->{x1} || $x > $hit->{x2};
+            my @lines = menu_lines($state, $width);
+            my $line = $lines[ $hit->{index} ] or return;
+            @$screen{qw(item part at)} = ($line->{item}{id}, $line->{part}, $hit->{index});
+            handle_menu($state, 'enter', $page);
+            return;
         }
         return;
     }

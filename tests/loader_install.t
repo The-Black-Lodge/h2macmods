@@ -316,7 +316,9 @@ new_app();
 write_file("$mods/config/D-Direct/settings.cfg", "keep\n");
 main::ask_to_uninstall_all($state);
 like(message(), qr/Uninstall the mod loader and all mods\?/, 'Uninstall asks first');
-is_deeply([map { $_->{id} } main::dialog_buttons($state->{dialog})], [qw(cancel confirm)], '...with Cancel and Uninstall');
+is_deeply([map { $_->{label} } main::dialog_buttons($state->{dialog})], ['Cancel', 'Uninstall', 'Uninstall and remove settings'],
+    '...with Cancel, Uninstall, and Uninstall and remove settings');
+like(message(), qr/This will remove the modloader and all mods\. Settings remain unless you choose to remove them\./, '...and says what stays');
 is($state->{dialog}{choice}, 'cancel', '...and Cancel is selected first');
 main::cancel_dialog($state);
 is(read_file("$app/$LIB"), $loader, 'Cancel changes nothing');
@@ -331,6 +333,29 @@ ok(!-e "$app/$ORIG", '...the renamed original is gone');
 ok(!-e "$mods/plugins/D-Direct", '...the mods are removed');
 is(read_file("$mods/config/D-Direct/settings.cfg"), "keep\n", '...and settings stay');
 is($state->{libraries}{state}, 'not_installed', '...and the app checks the library again');
+main::cancel_dialog($state);
+
+# Uninstall and remove settings moves the settings into the app data. It does not delete them.
+write_file("$home/served.dylib", $loader);
+main::install_mod($state, 'D-Direct');
+wait_tasks();
+main::cancel_dialog($state) if $state->{dialog};
+new_app();
+write_file("$mods/config/D-Direct/settings.cfg", "keep\n");
+write_file("$mods/config/Old-Mod.cfg", "old\n");
+main::ask_to_uninstall_all($state);
+$state->{deliberate} = 1;
+main::use_dialog_button($state, 'settings');
+wait_tasks();
+like(message(), qr/removed the mod loader and all mods.*moved the settings to/s, 'Uninstall and remove settings says where the settings are');
+is(read_file("$app/$LIB"), $original, '...puts the original library back');
+ok(!-e "$mods/plugins/D-Direct", '...removes the mods');
+ok(!-e "$mods/config/D-Direct" && !-e "$mods/config/Old-Mod.cfg", '...and no settings stay in the mod folder');
+opendir my $moved_dh, "$data/removed-settings" or die $!;
+my ($moved) = grep { !/^\./ } readdir $moved_dh;
+closedir $moved_dh;
+is(read_file("$data/removed-settings/$moved/D-Direct/settings.cfg"), "keep\n", '...but keeps a copy of each in the app data');
+is(read_file("$data/removed-settings/$moved/Old-Mod.cfg"), "old\n", '...including settings of mods that are not installed');
 main::cancel_dialog($state);
 
 # With Hell2Pomegranate present but no original beside it, the app does not change the game.

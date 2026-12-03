@@ -210,6 +210,57 @@ like(main::offline_help_text(), qr/Malware Detected, Paste Blocked/, 'offline he
 like(main::offline_help_text(), qr/Do not bypass Malware Detected/, 'offline help never bypasses Malware Detected');
 like(main::offline_help_text(), qr/13\.3/, 'offline help names the minimum macOS');
 
+# ---- Desktop shortcut ----
+{
+    my $desktop = "$home/Desktop";
+    my $shortcut = "$desktop/h2macmods.command";
+    ok(!-e $desktop, 'test home starts without a Desktop folder');
+    like(main::make_shortcut(), qr/no Desktop folder/, 'no Desktop folder makes no shortcut');
+    mkdir $desktop or die $!;
+    is(main::make_shortcut(), 'made', 'makes the Desktop shortcut');
+    is(read_file($shortcut), $main::SHORTCUT_TEXT, '...with the known text');
+    ok(-x $shortcut, '...and it can run');
+    like(read_file($shortcut), qr{\.local/bin/h2macmods}, '...and it opens the installed app');
+    is(main::make_shortcut(), 'exists', 'a second install keeps the same shortcut');
+
+    # A changed shortcut is not replaced and not removed.
+    write_file($shortcut, "#!/bin/sh\necho mine\n");
+    is(main::make_shortcut(), 'kept', 'does not replace a different file');
+    is(read_file($shortcut), "#!/bin/sh\necho mine\n", '...and the file is unchanged');
+    {
+        local *STDOUT;
+        open STDOUT, '>', "$root/rm-short.txt" or die $!;
+        main::remove_shortcut();
+    }
+    ok(-f $shortcut, 'removal keeps a changed shortcut');
+    like(read_file("$root/rm-short.txt"), qr/Kept/, '...and says so');
+    unlink $shortcut;
+
+    # A link at the shortcut path is never followed or removed.
+    write_file("$home/link-target", $main::SHORTCUT_TEXT);
+    symlink "$home/link-target", $shortcut or die $!;
+    is(main::make_shortcut(), 'kept', 'does not write through a link');
+    {
+        local *STDOUT;
+        open STDOUT, '>', "$root/rm-short.txt" or die $!;
+        main::remove_shortcut();
+    }
+    ok(-l $shortcut, 'removal keeps a link');
+    is(read_file("$home/link-target"), $main::SHORTCUT_TEXT, '...and does not change its target');
+    unlink $shortcut;
+
+    # Removal deletes the shortcut that the installer made.
+    is(main::make_shortcut(), 'made', 'makes the shortcut again');
+    {
+        local *STDOUT;
+        open STDOUT, '>', "$root/rm-short.txt" or die $!;
+        main::remove_shortcut();
+    }
+    ok(!-e $shortcut, 'removal deletes our shortcut');
+    is(main::make_shortcut(), 'made', 'shortcut is back for the full install test');
+    unlink $shortcut;
+}
+
 # ---- Full run with local file URL and PATH already set ----
 $main::COMMANDS{uname} = make_command('uname', 'print "arm64\\n";');
 $main::COMMANDS{sw_vers} = make_command('sw_vers', 'print "14.5\\n";');
@@ -227,6 +278,19 @@ my $code;
 is($code, 0, 'full install succeeds with a local package');
 ok(-f "$home/.local/bin/h2macmods", '...and places the app');
 like(read_file("$root/out.txt"), qr/already on PATH/, '...and skips PATH when present');
+ok(main::is_our_shortcut("$home/Desktop/h2macmods.command"), '...and makes the Desktop shortcut');
+like(read_file("$root/out.txt"), qr/Made a Desktop shortcut/, '...and says so');
+
+# Removal through the flag removes the app and the shortcut.
+{
+    local @ARGV = ('--remove');
+    local *STDOUT;
+    open STDOUT, '>', "$root/out-rm.txt" or die $!;
+    $code = main::run_install();
+}
+is($code, 0, 'remove flag succeeds');
+ok(!-e "$home/.local/bin/h2macmods", '...and removes the app');
+ok(!-e "$home/Desktop/h2macmods.command", '...and removes the shortcut');
 
 # Unsupported Mac makes no change
 unlink "$home/.local/bin/h2macmods";

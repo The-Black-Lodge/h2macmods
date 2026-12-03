@@ -1,6 +1,6 @@
 # Volunteer test instructions (private draft)
 
-**Do not put this file on the public wiki or in the README install section while test builds are public (SHIP-04).** Send a copy only in a private channel that Jowday chooses. Do not put that channel address in this repository.
+**Do not put this file on the public wiki while test builds are public (SHIP-04).** Send a copy only in a private channel that Jowday chooses. Do not put that channel address in this repository.
 
 Volunteers can stop at any time.
 
@@ -32,7 +32,7 @@ Check the published test builds of h2macmods and Hell2Pomegranate with clear saf
 
 ## Install and first run
 
-1. Follow the private install steps for this test build. Read the installer before you run it.
+1. Install with the command in the README. Read the installer before you run it.
 2. Open the app. Confirm the version matches the test build.
 3. If Home shows the steps to find Hades II, follow them.
 4. The app installs Hell2Pomegranate when you install the first mod that needs Hell2Modding. Do this only as the private steps say.

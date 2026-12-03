@@ -125,7 +125,7 @@ is(main::landing_default_id(
 ), q{unmodded}, q{...but not when Start modded is dimmed});
 like($home[0], qr/\e\[92m/, 'the Home mark is light green');
 like($home[0], qr/\e\[38;5;215m\x{250C}\x{2500}\x{2510}/, 'the 2 in the Home mark is light orange');
-like($home[0], qr/\x{2510}\e\[0m\z/, 'the Home mark stays at the top right');
+like($home[0], qr/\x{2510}\e\[0m \z/, 'the Home mark stays at the top right, with one empty column after it');
 ok((grep { (my $plain = $_) =~ s/\e\[[\d;]*m//g; $plain =~ /\x{2502}/ && $plain =~ /\x{2192}/ && /\e\[97m/ && /\e\[92m/ } @home),
     'the selected button text is white and its border stays light green');
 my @bare = map { s/\e\[[\d;]*m//gr } @home;
@@ -148,15 +148,16 @@ ok((grep { /Start modded/ && /\e\[2m/ } @home), q{...and Start modded is gray});
 # With the game location, the find lines go, so Down from Browse reaches the links.
 $state->{game} = { app => q{/tmp/Hades II.app}, version => q{1}, build => q{1}, flags => q{4} };
 press(q{down});
-is(current_id(), q{mods}, q{Down moves to Browse});
+is(current_id(), q{advanced}, q{Down keeps the column of Start unmodded and moves to Advanced});
+press(q{left});
+is(current_id(), q{mods}, q{Left moves from Advanced to Browse});
+press(q{right});
 press(q{down});
-is(current_id(), q{advanced}, q{Down moves to Advanced});
-press(q{down});
-is(current_id(), q{repo}, q{Down keeps the column of Start unmodded and lands on GitHub});
+is(current_id(), q{repo}, q{Down keeps the column and lands on GitHub});
 press(q{left});
 is(current_id(), q{discord}, q{Left moves from GitHub to Discord});
 press(q{up});
-is(current_id(), q{advanced}, q{Up returns to Advanced});
+is(current_id(), q{mods}, q{Up keeps the column and returns to Browse});
 press(q{down});
 is(current_id(), q{discord}, q{Down keeps the column and lands on Discord});
 press(q{right});
@@ -180,7 +181,7 @@ press(q{right});
     main::handle_action($held, 'down', 20);
     $held->{libraries} = { %$libs };
     main::render_screen($held, 100, 30);
-    is(main::screen($held)->{item}, q{mods}, q{a chosen Home line stays put when Start modded is allowed});
+    is(main::screen($held)->{item}, q{advanced}, q{a chosen Home line stays put when Start modded is allowed});
 }
 my $top = qr/\A *\x{250C}\x{2500}+\x{2510}/;
 my @wide_raw = main::render_screen($state, 80, 30);
@@ -188,7 +189,7 @@ ok((grep { (my $plain = $_) =~ s/\e\[[\d;]*m//g; $plain =~ /\A *\x{250C}\x{2500}
     'an unselected button keeps a light green border');
 ok((grep { (my $plain = $_) =~ s/\e\[[\d;]*m//g; $plain =~ /\x{2502}/ && $plain !~ /\x{2192}/ } @wide_raw),
     'an unselected button leaves the arrow slot empty');
-is(scalar(grep { /$top/ } map { s/\e\[[\d;]*m//gr } @wide_raw), 3, q{Home shows the starts on one row, then Browse and Advanced on their own rows});
+is(scalar(grep { /$top/ } map { s/\e\[[\d;]*m//gr } @wide_raw), 2, q{Home shows the starts on one row, then Browse and Advanced on one row});
 ok(!(grep { /\x{2502}.*Browse/ } map { s/\e\[[\d;]*m//gr } main::render_screen($state, 20, 30)), q{a narrow window keeps a long label as text});
 my $narrow_text = join "\n", map { s/\e\[[\d;]*m//gr } main::render_screen($state, 20, 30);
 like($narrow_text, qr/Browse and manage/, 'a narrow window shows the full Browse label');
@@ -286,7 +287,7 @@ set_packages('A-One');
 is($browse->{selected}, 0, '...even at the end of the list');
 set_packages();
 is($browse->{selected}, 0, '...or if the list is empty');
-press(qw(down up enter toggle bottom));
+press(qw(down up enter bottom));
 is(name(), 'browse', 'an empty list does nothing');
 like(shown(), qr{0/0}, '...and still draws');
 
@@ -296,7 +297,7 @@ set_packages(qw(A-One B-Two D-Needs));
 $browse->{selected} = 0;
 $mod = main::current_row($state)->{package}{full_name};
 ($browse->{selected}) = grep { $browse->{rows}[$_]{package}{full_name} eq 'A-One' } 0 .. 2;
-press('toggle');
+main::ask_to_toggle($state, main::current_row($state)->{package}{full_name}, 'disable');
 like($state->{dialog}{title}, qr/A-One/, 'asks about the selected mod');
 set_packages(qw(B-Two D-Needs));
 like($state->{dialog}{title}, qr/A-One/, 'the question is still about the same mod if the list changes');

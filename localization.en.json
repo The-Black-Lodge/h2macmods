@@ -129,8 +129,6 @@
   "describe_find": {
     "find_category": "category",
     "find_defaults": "defaults",
-    "find_mac": "Mac",
-    "find_needs_review": "Needs review",
     "find_search": "search",
     "find_status": "status"
   },
@@ -201,7 +199,7 @@
     "modded": "Start modded",
     "mods": "Browse and manage mods",
     "unmodded": "Start unmodded",
-    "advanced": "Advanced"
+    "advanced": "Advanced options"
   },
   "install_downloaded_packages": {
     "install_downloaded_packages_needs_a_plan": "install_downloaded_packages needs a plan.",
@@ -240,25 +238,20 @@
   },
   "menu_items": {
     "active_find_results_value_value_2": "Active: {find}. Results: {value}{value_2}",
-    "all_mac_statuses": "All Mac statuses",
     "disabled_2": "Disabled",
     "enabled": "Enabled",
-    "hide_category_cat_mark": "Hide category {cat}: {mark}",
-    "include_category_cat_mark": "Include category {cat}: {mark}",
-    "mac_label_value": "Mac: {label}{value}",
-    "needs_review_only_mark": "Needs review only: {mark}",
     "none_in_parentheses": "(none)",
     "not_installed_2": "Not installed",
-    "restore_the_default_search_and_filters": "Restore the default search and filters",
+    "restore_the_default_search_and_filters": "Restore defaults",
     "search_value": "Search: {value}",
-    "selected": " (selected)",
-    "show_deprecated_mods_mark": "Show deprecated mods: {mark}",
-    "show_nsfw_mods_mark": "Show NSFW mods: {mark}",
-    "status_label_mark": "Status {label}: {mark}",
     "the_app_is_working": ". The app is working.",
     "try_to_undo_the_earlier_change_again": "Try to undo the earlier change again",
     "update_available": "Update available",
-    "value_hidden_by_nsfw_or_deprecated": ", {value} hidden by NSFW or deprecated"
+    "value_hidden_by_nsfw_or_deprecated": ", {value} hidden by NSFW or deprecated",
+    "status": "Status",
+    "categories": "Categories",
+    "content": "Content",
+    "deprecated": "Deprecated"
   },
   "menu_lines": {
     "not_available": " (not available)"
@@ -572,14 +565,15 @@
     "lines_first_last_of_total_up_down": "Lines {first}-{last} of {total} (Up/Down)"
   },
   "render_footer": {
-    "dialog_keys": "Left/Right: select  Enter: confirm  Up/Down: scroll  Esc or q: cancel",
+    "dialog_keys": "Left/Right: select  Enter or Space: confirm  Up/Down: scroll  Esc or q: cancel",
     "esc_or_q_back": "Esc or q: back",
     "field_text": "{prompt}  Esc: close  Text: {text}",
-    "home_keys": "↑↓←→: move  Enter: select  Esc or q: quit",
-    "list_keys": "{place}Esc or q: back  Enter: open  Space: enable/disable  Tab: sort  /: search  f: filters",
-    "menu_keys": "r: check lists  {value}  Up/Down: move  Enter: select",
+    "home_keys": "↑↓←→: move  Enter or Space: select  Esc or q: quit",
+    "list_keys": "{place}Esc or q: back  Enter or Space: open  Tab: sort  /: search  f: filters",
+    "menu_keys": "r: check lists  {value}  Up/Down: move  Enter or Space: select",
     "search_text": "Enter: keep the search  Esc: clear the search  Search: {text}",
-    "working": "Working..."
+    "working": "Working...",
+    "stack_keys": "Up/Down: select  Enter or Space: confirm  Esc or q: cancel"
   },
   "render_list": {
     "age_not_known": " (age not known)",
@@ -688,8 +682,6 @@
     "install": "Install",
     "name_is_not_installed": "{name} is not installed.",
     "not_listed": "not listed",
-    "off": "off",
-    "on": "on",
     "path_changed_during_the_check": "{path} changed during the check.",
     "refusing_to_install_over_a_link_from": "Refusing to install over a link: {from}",
     "refusing_to_remove_a_link_path": "Refusing to remove a link: {path}",
@@ -860,10 +852,12 @@
   },
   "ask_to_uninstall_all": {
     "uninstall_the_mod_loader_and_all_mods": "Uninstall the mod loader and all mods?",
-    "this_removes_hell2pomegranate_and_all_mods": "This removes Hell2Pomegranate and all mods, and puts back the original game library. Settings in config stay."
+    "this_will_remove_the_modloader_and_all": "This will remove the modloader and all mods. Settings remain unless you choose to remove them.",
+    "uninstall_and_remove_settings": "Uninstall and remove settings"
   },
   "run_uninstall_all": {
-    "the_app_removed_the_mod_loader_and": "The app removed the mod loader and all mods."
+    "the_app_removed_the_mod_loader_and": "The app removed the mod loader and all mods.",
+    "the_settings_are_now_in_path": "The app moved the settings to {path}"
   },
   "make_save_backup": {
     "the_app_cannot_make_a_unique_folder_2": "The app cannot make a unique folder for the save backup.",
@@ -882,5 +876,9 @@
   },
   "loader_plan": {
     "find_hades_ii_on_home_first": "Find Hades II on Home first."
+  },
+  "move_settings_aside": {
+    "the_settings_folder_is_not_a_folder": "The settings folder is not a folder: {path}",
+    "cannot_move_the_settings_name_error": "Cannot move the settings {name}: {error}"
   }
 }

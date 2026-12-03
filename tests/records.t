@@ -163,7 +163,9 @@ for my $test (
     $state->{screens} = [{ name => 'browse' }];
     my $rows = $state->{lists}{browse}{rows};
     ($state->{lists}{browse}{selected}) = grep { $rows->[$_]{package}{full_name} eq 'A-On' } 0 .. $#$rows;
-    same_files("toggling $status", sub { main::toggle_selected($state) });
+    same_files("opening the card of $status", sub { main::handle_action($state, 'enter', 20) });
+    ok(!(grep { $_->{id} eq 'toggle' } main::dialog_buttons($state->{dialog} || {})), '...and the card has no Enable or Disable');
+    main::cancel_dialog($state);
     main::remove_folder($mods, "$mods/$_") for @made;
 }
 make_mod("$mods/disabled", 'A-On');

@@ -215,14 +215,14 @@ new_app();
 $state->{screens} = [{ name => 'landing' }, { name => 'browse' }];
 ($state->{lists}{browse}{selected}) = grep { $state->{lists}{browse}{rows}[$_]{package}{full_name} eq 'A-Base' } 0 .. $#{ $state->{lists}{browse}{rows} };
 $before = files();
-press('toggle');
+main::ask_to_toggle($state, main::current_row($state)->{package}{full_name}, 'disable');
 like(question(), qr/Disable A-Base\?.*also disables 2 mods that cannot work without it:\n  B-Middle\n  C-Top.*Warning:.*backup.*does not download.*puts all the mods back/s,
     'the question shows every change, a warning, and what happens if it fails');
 is($state->{dialog}{choice}, 'cancel', '...with Cancel selected');
 is_deeply(files(), $before, '...and changes nothing');
 press('enter');
 is_deeply(files(), $before, 'Cancel changes nothing');
-press('toggle');
+main::ask_to_toggle($state, main::current_row($state)->{package}{full_name}, 'disable');
 press('right');
 press('enter');
 ok(!$state->{dialog}, 'one question starts the change');

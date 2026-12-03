@@ -31,7 +31,7 @@ sub ids { return map { $_->{id} } main::dialog_buttons($state->{dialog}) }
 my ($item) = grep { $_->{id} eq 'advanced' } main::menu_items($state);
 ok($item && $item->{run}, 'Home has Advanced');
 $item->{run}->();
-is($state->{dialog}{title}, 'Advanced', 'Advanced opens a question');
+is($state->{dialog}{title}, 'Advanced options', 'Advanced options opens a question');
 is_deeply([ids()], [qw(backup backups reinstall uninstall cancel)], '...with these buttons in this order');
 is_deeply([map { $_->{label} } main::dialog_buttons($state->{dialog})],
     ['Back up saves', 'View save backups', 'Reinstall mod loader', 'Uninstall mod loader and all mods', 'Cancel'],
@@ -99,7 +99,7 @@ sub footer { return main::render_footer($state, 80) }
     my $line = footer();
     like($line, qr/\A\e\[38;5;215m/, 'the bottom line is orange');
     is($line =~ s/\e\[[\d;]*m//gr =~ s/\s+\z//r, main::spinner() . ' Working...', '...and says Working... with a spinner');
-    ok((grep { $_ eq main::spinner() } map { chr } 0x280B .. 0x283C), '...that is one braille frame');
+    ok((grep { $_ eq main::spinner() } map { chr } 0x2800 .. 0x28FF), q{...that is one braille frame});
     $state->{screens} = [{ name => 'landing' }];
     my $before = main::screen($state)->{item} // '';
     main::handle_action($state, 'down', 20);
@@ -116,6 +116,18 @@ sub footer { return main::render_footer($state, 80) }
     ok($state->{quit}, '...and q closes the app then');
     unlike(footer(), qr/Working/, '...and the keys come back');
     delete $state->{quit};
+}
+
+
+# ---- Settings that Uninstall moves aside ----
+{
+    my $linked = "$root/linked-mods";
+    mkdir $linked or die $!;
+    write_file("$root/elsewhere/keep.cfg", "keep\n");
+    symlink "$root/elsewhere", "$linked/config" or die $!;
+    ok(!eval { main::move_settings_aside($linked, $data); 1 }, 'a settings folder that is a link is not moved');
+    is(read_file("$root/elsewhere/keep.cfg"), "keep\n", '...and the files it points to stay');
+    is(main::move_settings_aside("$root/no-mods", $data), undef, 'with no settings folder, nothing moves');
 }
 
 done_testing();
