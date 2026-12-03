@@ -71,22 +71,22 @@ my %LINKS  = (
 #   keep    => whether it's needed for safety, so it's kept out of the cache and can't be cleared
 our %LISTS = (
     thunderstore => {
-        name => 'mod list', url => $LIST_URL, max => 48 * 1024 * 1024, old => 24 * 3600, format => 1,
+        name => 'list.thunderstore', url => $LIST_URL, max => 48 * 1024 * 1024, old => 24 * 3600, format => 1,
         read => \&read_packages, prepare => \&prepare_rows,
     },
     compatibility => {
-        name => 'compatibility list', max => 8 * 1024 * 1024, old => 7 * 24 * 3600, format => 1, numbered => 1,
+        name => 'list.compatibility', max => 8 * 1024 * 1024, old => 7 * 24 * 3600, format => 1, numbered => 1,
         read => \&read_compatibility,
         # No url yet: the sample list is in the repository. Connect the public address when the repository is public.
     },
     tested => {
-        name => 'list of tested game versions', max => 8 * 1024 * 1024, old => 7 * 24 * 3600, format => 1,
+        name => 'list.tested', max => 8 * 1024 * 1024, old => 7 * 24 * 3600, format => 1,
         numbered => 1, keep => 1,
         read => sub { read_release_data($_[0], 'h2macos') },
         # No url yet: connect the public address when the signed list is published.
     },
     app => {
-        name => 'h2macmods release data', max => 8 * 1024 * 1024, old => 7 * 24 * 3600, format => 1,
+        name => 'list.app', max => 8 * 1024 * 1024, old => 7 * 24 * 3600, format => 1,
         numbered => 1, keep => 1,
         read => sub { read_release_data($_[0], 'h2macmods') },
         # No url yet: connect the public address when the signed list is published.
@@ -102,7 +102,7 @@ my %ACTION_LISTS = (
 );
 
 # The reason shown for functions that aren't finished.
-my $NOT_READY = 'This function is not available at this time.';
+sub not_ready { return phrase('text.this_function_is_not_available_at_this_time') }
 
 # Every program that the app runs. The automatic tests replace these with test versions.
 our %COMMANDS = (
@@ -127,12 +127,12 @@ our %COMMANDS = (
 # Name also shows the version (see format_name).
 my @COLUMNS = (
     { title => '',            key => 'mark',        width => 1,  color => 'installed' },
-    { title => 'Name',        key => 'name',        width => 33, color => 'name' },
-    { title => 'Author',      key => 'author',      width => 16, color => 'author' },
-    { title => 'Updated',     key => 'updated',     width => 10, format => \&format_date },
-    { title => 'Downloads',   key => 'downloads',   width => 10, format => \&format_number, right => 1 },
-    { title => 'Rating',      key => 'rating',      width => 6,  format => \&format_number, right => 1 },
-    { title => 'Description', key => 'description', width => 0 },
+    { title => 'column.name',        key => 'name',        width => 33, color => 'name' },
+    { title => 'column.author',      key => 'author',      width => 16, color => 'author' },
+    { title => 'column.updated',     key => 'updated',     width => 10, format => \&format_date },
+    { title => 'column.downloads',   key => 'downloads',   width => 10, format => \&format_number, right => 1 },
+    { title => 'column.rating',      key => 'rating',      width => 6,  format => \&format_number, right => 1 },
+    { title => 'column.description', key => 'description', width => 0 },
 );
 
 # Columns to hide when the window is too narrow, in order. Each is hidden if the space left over is less than
@@ -248,15 +248,15 @@ my %KEYS = (
 # Every request the app makes goes through fetch. Only call it in a task, because it can be slow.
 
 my %CURL_ERRORS = (
-    5  => 'Check your internet connection',
-    6  => 'Check your internet connection',
-    7  => 'Check your internet connection',
-    22 => 'The website did not supply the file',
-    28 => 'The download took too much time',
-    35 => 'The app cannot make a secure connection',
-    47 => 'The website sent the app to too many addresses',
-    60 => 'The app cannot make a secure connection',
-    63 => 'The file is too large',
+    5  => 'text.check_your_internet_connection',
+    6  => 'text.check_your_internet_connection',
+    7  => 'text.check_your_internet_connection',
+    22 => 'text.the_website_did_not_supply_the_file',
+    28 => 'text.the_download_took_too_much_time',
+    35 => 'text.the_app_cannot_make_a_secure_connection',
+    47 => 'text.the_website_sent_the_app_to_too_many',
+    60 => 'text.the_app_cannot_make_a_secure_connection',
+    63 => 'text.the_file_is_too_large',
 );
 
 # Downloads a file, calling $sink with each part. It dies unless all of it arrives. %options has:
@@ -293,14 +293,14 @@ sub fetch {
             my $left  = $end - Time::HiRes::time();
             my $found = $left > 0 ? select($ready, undef, undef, $left) : 0;
             next if $found < 0 && $!{EINTR};
-            $stop->($CURL_ERRORS{28}) if $found <= 0;
+            $stop->(phrase($CURL_ERRORS{28})) if $found <= 0;
 
             my $count = sysread $curl, my $part, 65536;
             next if !defined $count && $!{EINTR};
             $stop->(phrase('text.the_app_cannot_read_the_data_error', error => $!)) unless defined $count;
             last if !$count;
             $got += $count;
-            $stop->($CURL_ERRORS{63}) if $got > $max || (defined $size && $got > $size);
+            $stop->(phrase($CURL_ERRORS{63})) if $got > $max || (defined $size && $got > $size);
             $sink->($part);
             $options{report}->($got, $size) if $options{report} && $size;
         }
@@ -311,7 +311,7 @@ sub fetch {
     close $curl;
     my $status = $?;
     die $error if !$ok;
-    $stop->($CURL_ERRORS{ $status >> 8 } || phrase('text.curl_stopped_with_error_value', value => scalar(($status >> 8 || $status)))) if $status;
+    $stop->(($CURL_ERRORS{ $status >> 8 } ? phrase($CURL_ERRORS{ $status >> 8 }) : '') || phrase('text.curl_stopped_with_error_value', value => scalar(($status >> 8 || $status)))) if $status;
     $stop->(phrase('text.the_file_is_not_complete')) if defined $size && $got != $size;
     return $got;
 }
@@ -618,14 +618,14 @@ sub describe_find {
     my ($find) = @_;
     $find ||= default_find_state();
     my @parts;
-    push @parts, 'search' if length normalize_search($find->{search});
-    push @parts, 'status' if %{ $find->{status} || {} };
-    push @parts, 'category' if %{ $find->{categories} || {} } || %{ $find->{hide_categories} || {} };
-    push @parts, 'Mac' if $find->{mac};
-    push @parts, 'Needs review' if $find->{needs_review_only};
-    push @parts, 'deprecated' if $find->{show_deprecated};
-    push @parts, 'NSFW' if $find->{show_nsfw};
-    return @parts ? join(', ', @parts) : 'defaults';
+    push @parts, phrase('text.find_search') if length normalize_search($find->{search});
+    push @parts, phrase('text.find_status') if %{ $find->{status} || {} };
+    push @parts, phrase('text.find_category') if %{ $find->{categories} || {} } || %{ $find->{hide_categories} || {} };
+    push @parts, phrase('text.find_mac') if $find->{mac};
+    push @parts, phrase('text.find_needs_review') if $find->{needs_review_only};
+    push @parts, phrase('text.find_deprecated') if $find->{show_deprecated};
+    push @parts, phrase('text.find_nsfw') if $find->{show_nsfw};
+    return @parts ? join(', ', @parts) : phrase('text.find_defaults');
 }
 
 sub restore_find_defaults {
@@ -2042,10 +2042,16 @@ sub check_release_file {
 # A saved list is one line of JSON about it, then its bytes exactly as they were downloaded. NAME.previous is the
 # last good list that was different.
 
+# The name of a list for messages.
+sub list_name {
+    my ($list) = @_;
+    return phrase($list->{name});
+}
+
 sub fetch_list {
     my ($name, $report) = @_;
     my $list = $LISTS{$name};
-    return fetch_text($list->{url}, what => phrase('text.the_name', name => $list->{name}), max => $list->{max}, seconds => 60, report => $report);
+    return fetch_text($list->{url}, what => phrase('text.the_name', name => list_name($list)), max => $list->{max}, seconds => 60, report => $report);
 }
 
 sub list_folder {
@@ -2103,7 +2109,7 @@ sub load_saved_list {
 sub save_list {
     my ($state, $name, $bytes, $number, $checked) = @_;
     my $list = $LISTS{$name};
-    die phrase('error.the_name_is_too_large_to_save', name => $list->{name}) . "\n" if length $bytes > $list->{max};
+    die phrase('error.the_name_is_too_large_to_save', name => list_name($list)) . "\n" if length $bytes > $list->{max};
     # This is first, so clearing or damaging the list can't make the app accept an older one.
     save_list_number($state, $name, $bytes, $number) if $list->{numbered};
 
@@ -2124,7 +2130,7 @@ sub save_list {
 # clear that.
 sub save_list_number {
     my ($state, $name, $bytes, $number) = @_;
-    my $what = $LISTS{$name}{name};
+    my $what = list_name($LISTS{$name});
     die phrase('error.the_what_does_not_have_a_correct', what => $what) . "\n" unless defined $number && $number =~ /\A[1-9][0-9]{0,14}\z/;
     private_folder($state->{data_root});
     my $record = load_record($state->{data_root}, 'list-numbers', 1);
@@ -7379,7 +7385,7 @@ sub collect_problems {
         push @items, {
             id => $id,
             kind => 'lists',
-            text => phrase('text.name_list_is_out_of_date', name => ucfirst($LISTS{$name}{name})),
+            text => phrase('text.name_list_is_out_of_date', name => ucfirst(list_name($LISTS{$name}))),
             effect => phrase('text.the_list_may_not_include_newer_changes'),
             next => phrase('text.push_r_to_check_for_a_new'),
             safety => 0,
@@ -8982,10 +8988,15 @@ sub game_running {
     return $code == 0;
 }
 
-# The language files sit in the same folder as this script. English is required.
-# Another language replaces only the keys it has. A bad other file does not stop the app.
+# ---- Language text ----
+# English is required. A release has the English text inside this script: the build replaces the line
+# below. A checkout reads localization.en.json from the folder of the script. Another language is a file
+# named localization.<code>.json in the languages folder of the data folder. It replaces only the keys that
+# it has, and only if it keeps every {value} of the English text. A bad other file does not stop the app.
+# These messages are plain English on purpose: they show when the language text itself cannot be read.
+our $EMBEDDED_ENGLISH = undef;
 our $PHRASES_LOADED = 0;
-our (%PHRASE_EN, %PHRASE_NOW);
+our (%PHRASE_EN, %PHRASE_NOW, @PHRASE_SKIPPED);
 
 sub app_script_path {
     for my $key (keys %INC) {
@@ -8995,8 +9006,11 @@ sub app_script_path {
     return running_app_path();
 }
 
+# The test override applies to both the English file and the other languages.
 sub phrase_folder {
+    my ($other) = @_;
     return $ENV{H2_LANGUAGE_DIR} if defined $ENV{H2_LANGUAGE_DIR} && $ENV{H2_LANGUAGE_DIR} ne '';
+    return "$DATA_ROOT/languages" if $other;
     return File::Basename::dirname(app_script_path());
 }
 
@@ -9022,39 +9036,74 @@ sub language_code {
     return $raw =~ /\A[a-z]{2}\z/ ? $raw : 'en';
 }
 
-# Reads one language file. A required file stops the app. Any other file is skipped.
+# Checks the bytes of a language file. A required file stops the app. Any other file is skipped.
+sub parse_phrases {
+    my ($bytes, $required) = @_;
+    my $stop = sub { die "$_[0]\n" if $required; return };
+    return $stop->('The English language text is empty.') if !defined $bytes || !length $bytes;
+    return $stop->('The English language text is too large.') if length $bytes > 1_000_000;
+    my $data = eval { JSON::PP->new->utf8->decode($bytes) };
+    return $stop->('The English language text is damaged.') if !$data || ref $data ne 'HASH';
+    for my $value (values %$data) {
+        my $ok = !ref $value || (ref $value eq 'HASH' && !ref $value->{one} && !ref $value->{other}
+            && defined $value->{one} && defined $value->{other});
+        return $stop->('The English language text is damaged.') if !$ok;
+    }
+    return $data;
+}
+
 sub read_phrase_file {
     my ($path, $required) = @_;
     my $stop = sub { die "$_[0]\n" if $required; return };
     my @st = lstat $path;
-    return $stop->(phrase('text.the_english_language_file_is_missing')) if !@st;
-    return $stop->(phrase('text.the_english_language_file_is_a_link')) if -l _;
-    return $stop->(phrase('text.the_english_language_file_is_not_a')) if !-f _;
-    return $stop->(phrase('text.the_english_language_file_is_empty')) if $st[7] == 0;
-    return $stop->(phrase('text.the_english_language_file_is_too_large')) if $st[7] > 1_000_000;
-    open my $fh, '<:raw', $path or return $stop->(phrase('text.the_app_cannot_read_the_english_language'));
+    return $stop->('The English language file is missing.') if !@st;
+    return $stop->('The English language file is a link. The app did not read it.') if -l _;
+    return $stop->('The English language file is not a file.') if !-f _;
+    return $stop->('The English language file is empty.') if $st[7] == 0;
+    return $stop->('The English language file is too large.') if $st[7] > 1_000_000;
+    open my $fh, '<:raw', $path or return $stop->('The app cannot read the English language file.');
     local $/;
     my $bytes = <$fh>;
     close $fh;
-    my $data = eval { JSON::PP->new->utf8->decode($bytes) };
-    return $stop->(phrase('text.the_english_language_file_is_damaged')) if !$data || ref $data ne 'HASH';
-    for my $value (values %$data) {
-        my $ok = !ref $value || (ref $value eq 'HASH' && !ref $value->{one} && !ref $value->{other}
-            && defined $value->{one} && defined $value->{other});
-        return $stop->(phrase('text.the_english_language_file_is_damaged')) if !$ok;
+    return parse_phrases($bytes, $required);
+}
+
+# The {name} values in a text.
+sub phrase_values {
+    my ($text) = @_;
+    return map { $_ => 1 } $text =~ /\{([A-Za-z0-9_]+)\}/g;
+}
+
+# Another language may use a key only if it keeps the shape of the English text and every value in it.
+# A translation that drops a path or a name, or asks for a value that the app does not give, is skipped.
+sub usable_phrase {
+    my ($english, $other) = @_;
+    return 0 if ref $english ne ref $other;
+    my @pairs = ref $english eq 'HASH' ? map { [ $english->{$_}, $other->{$_} ] } qw(one other) : ([ $english, $other ]);
+    my %allowed = map { phrase_values($_->[0]) } @pairs;
+    for my $pair (@pairs) {
+        my %have = phrase_values($pair->[1]);
+        return 0 if grep { !$have{$_} } keys %{ { phrase_values($pair->[0]) } };
+        return 0 if grep { !$allowed{$_} } keys %have;
     }
-    return $data;
+    return 1;
 }
 
 sub load_phrases {
     my ($force) = @_;
     return if $PHRASES_LOADED && !$force;
-    my $folder = phrase_folder();
-    my $english = read_phrase_file("$folder/localization.en.json", 1);
+    my $english = defined $EMBEDDED_ENGLISH ? parse_phrases($EMBEDDED_ENGLISH, 1)
+        : read_phrase_file(phrase_folder() . '/localization.en.json', 1);
     my $code = language_code();
-    my $other = $code eq 'en' ? undef : read_phrase_file("$folder/localization.$code.json", 0);
+    my $other = $code eq 'en' ? undef : read_phrase_file(phrase_folder(1) . "/localization.$code.json", 0);
+    my %now = %$english;
+    @PHRASE_SKIPPED = ();
+    for my $key (sort keys %{ $other || {} }) {
+        if (exists $english->{$key} && usable_phrase($english->{$key}, $other->{$key})) { $now{$key} = $other->{$key} }
+        else { push @PHRASE_SKIPPED, $key }
+    }
     %PHRASE_EN = %$english;
-    %PHRASE_NOW = $other ? (%PHRASE_EN, %$other) : %PHRASE_EN;
+    %PHRASE_NOW = %now;
     $PHRASES_LOADED = 1;
 }
 
@@ -9063,9 +9112,9 @@ sub phrase {
     my ($key, %value) = @_;
     load_phrases() unless $PHRASES_LOADED;
     my $entry = exists $PHRASE_NOW{$key} ? $PHRASE_NOW{$key} : $PHRASE_EN{$key};
-    die phrase('error.the_english_language_file_has_no_text', key => $key) . "\n" if !defined $entry;
+    die "The English language text has no text for $key.\n" if !defined $entry;
     if (ref $entry eq 'HASH') {
-        die phrase('error.the_language_text_for_key_needs_a', key => $key) . "\n" if !exists $value{count};
+        die "The language text for $key needs a count.\n" if !exists $value{count};
         $entry = ($value{count} // 0) == 1 ? $entry->{one} : $entry->{other};
     }
     $entry =~ s/\{([A-Za-z0-9_]+)\}/
@@ -9311,14 +9360,12 @@ sub describe_game_scan {
     }
     if ($libs || $check || ($last && $last->{time})) {
         my @parts = (phrase('text.scan_the_game_files_again'));
-        push @parts, 'h2macos: ' . describe_h2macos($state) if $libs;
+        push @parts, phrase('text.h2macos_h2macos', h2macos => describe_h2macos($state)) if $libs;
         if ($check && $check->{checked}) {
-            push @parts, 'last file check: '
-                . POSIX::strftime('%Y-%m-%d %H:%M UTC', gmtime($check->{checked}));
+            push @parts, phrase('text.last_file_check_time', time => POSIX::strftime('%Y-%m-%d %H:%M UTC', gmtime($check->{checked})));
         }
         elsif ($last && $last->{time}) {
-            push @parts, 'last file check: '
-                . POSIX::strftime('%Y-%m-%d %H:%M UTC', gmtime($last->{time}));
+            push @parts, phrase('text.last_file_check_time', time => POSIX::strftime('%Y-%m-%d %H:%M UTC', gmtime($last->{time})));
         }
         return join('. ', @parts);
     }
@@ -9535,7 +9582,7 @@ sub load_lists {
     for my $name (grep { $LISTS{$_}{url} && $LISTS{$_}{read} } sort keys %LISTS) {
         my $info = $state->{info}{$name};
         start_activity($state,
-            text => phrase('text.the_app_is_opening_the_saved_name', name => $LISTS{$name}{name}),
+            text => phrase('text.the_app_is_opening_the_saved_name', name => list_name($LISTS{$name})),
             work => sub {
                 my $saved = load_saved_list($state, $name) or return;
                 delete $saved->{bytes};
@@ -9562,7 +9609,7 @@ sub refresh_list {
     my $list = $LISTS{$name};
     my $info = $state->{info}{$name};
     if (!$list->{url}) {
-        $finished->(phrase('text.the_name_is_not_available', name => $list->{name})) if $finished;
+        $finished->(phrase('text.the_name_is_not_available', name => list_name($list))) if $finished;
         return;
     }
     push @{ $info->{waiting} }, $finished if $finished;
@@ -9577,7 +9624,7 @@ sub refresh_list {
     $info->{working} = 1;
     my $started = eval {
         start_activity($state,
-            text => phrase('text.the_app_is_checking_for_a_new', name => $list->{name}),
+            text => phrase('text.the_app_is_checking_for_a_new', name => list_name($list)),
             work => sub {
                 my ($report) = @_;
                 my $bytes = fetch_list($name, $report);
@@ -9595,7 +9642,7 @@ sub refresh_list {
                 delete $new->{bytes};
                 use_list($state, $name, { %$new, checked => $checked, source => 'new' });
                 $info->{new} = 1;
-                $state->{message} = clean(phrase('text.the_app_cannot_save_the_name_error', name => $list->{name}, error => $error)) if !$saved;
+                $state->{message} = clean(phrase('text.the_app_cannot_save_the_name_error', name => list_name($list), error => $error)) if !$saved;
                 $end->(undef);
             },
             failed => sub {
@@ -9641,10 +9688,10 @@ sub check_clock {
 sub describe_list {
     my ($state, $name, $now) = @_;
     my ($list, $info) = ($LISTS{$name}, $state->{info}{$name});
-    my $what = ucfirst $list->{name};
+    my $what = ucfirst list_name($list);
     if (!$info->{checked}) {
         return phrase('text.what_not_available_at_this_time', what => $what) if !$list->{url};
-        return "$what: " . ($info->{working} ? phrase('text.the_app_is_checking') : phrase('text.not_available_to_try_again_push_r')) . '.';
+        return phrase('text.what_status', what => $what, status => ($info->{working} ? phrase('text.the_app_is_checking') : phrase('text.not_available_to_try_again_push_r')));
     }
     my $age  = list_age($info, $now);
     my @text = (phrase('text.what_last_good_check_time', what => $what, time => format_time($info->{checked})));
@@ -9672,10 +9719,10 @@ sub check_lists_for {
     my (%errors, $finish);
     $finish = sub {
         my ($blocked) = grep { defined $errors{$_} } @{ $rules->{must} };
-        return $stop->(phrase('text.this_needs_a_new_name_errors', name => $LISTS{$blocked}{name}, errors => clean($errors{$blocked}))) if defined $blocked;
+        return $stop->(phrase('text.this_needs_a_new_name_errors', name => list_name($LISTS{$blocked}), errors => clean($errors{$blocked}))) if defined $blocked;
         $ready->(map {
             my $info = $state->{info}{$_};
-            phrase('text.the_app_cannot_check_for_a_new', name => $LISTS{$_}{name}, value => scalar((
+            phrase('text.the_app_cannot_check_for_a_new', name => list_name($LISTS{$_}), value => scalar((
                 $info->{checked}        ? phrase('text.it_uses_the_list_from_time', time => format_time($info->{checked}))
                 : $_ eq 'compatibility' ? phrase('text.there_is_no_saved_list_mods_are')
                 :                         phrase('text.there_is_no_saved_list_so_the'))))
@@ -9855,7 +9902,7 @@ sub save_mod_records {
 
 # ---- Changes ----
 
-my $KEEP_CHANGE = 'This change must be completed or undone. You cannot cancel it.';
+sub keep_change_text { return phrase('text.this_change_must_be_completed_or_undone_you') }
 
 # Runs a change in the background, after any that are already waiting. $options has:
 #   text => what the app is doing
@@ -9944,7 +9991,7 @@ sub run_protected {
     $state->{changing} = 1;
     my $started = eval {
         $entry->{task} = start_task($state->{tasks},
-            text => $entry->{text}, keep => $KEEP_CHANGE, work => $options{work},
+            text => $entry->{text}, keep => keep_change_text(), work => $options{work},
             done => sub {
                 my ($result) = @_;
                 my $bad = $result && $result->{status} eq 'unfinished';
@@ -10151,7 +10198,7 @@ sub describe_check {
     my $record = $state->{records}{ $row->{package}{full_name} };
     return phrase('text.not_checked') unless $record && $record->{checked};
     my ($time, $changed) = @{ $record->{checked} }{qw(time changed)};
-    my $start = !$changed ? phrase('text.no_files_changed') : $changed == 1 ? phrase('text.1_file_changed') : phrase('text.changed_files_changed', changed => $changed);
+    my $start = !$changed ? phrase('text.no_files_changed') : phrase('text.files_changed', count => $changed);
     my $since = $record->{source} eq 'thunderstore' ? phrase('text.since_the_app_installed_this_mod') : phrase('text.since_the_app_found_this_mod');
     return phrase('text.start_since_last_check_time_the_files', start => $start, since => $since, time => format_time($time), value => scalar(($changed ? phrase('text.mods_can_change_their_own_files_so') : '')));
 }
@@ -10166,7 +10213,7 @@ sub describe_mod {
     return phrase('text.not_installed') if !$row->{installed};
     my $problem = status_problem($status);
     return phrase('text.this_mod_needs_attention_problem', problem => $problem) if $problem;
-    my $text = $status eq 'off' ? 'disabled' : 'enabled';
+    my $text = phrase($status eq 'off' ? 'text.state_disabled' : 'text.state_enabled');
     return phrase('text.text_not_tracked_yet', text => $text) if !$record || !$record->{files};
     return $text . ($record->{chosen} ? phrase('text.your_choice') : phrase('text.because_a_different_mod_needs_it'));
 }
@@ -10348,7 +10395,7 @@ sub menu_items {
         return { id => $id, text => "$text: $LINKS{$id}",
             run => sub { ask_to_open_link($state, $LINKS{$id}) } };
     };
-    my $later = sub { my ($id, $text) = @_; return { id => $id, text => $text, error => $NOT_READY } };
+    my $later = sub { my ($id, $text) = @_; return { id => $id, text => $text, error => not_ready() } };
 
     if ($name eq 'landing') {
         my @change_items = (
@@ -10397,10 +10444,10 @@ sub menu_items {
         my $actions = h2macos_setup_actions($state);
         my $h2 = sub {
             my ($id, $label, $run) = @_;
-            my $info = $actions->{$id} || { ok => 0, reason => $NOT_READY };
+            my $info = $actions->{$id} || { ok => 0, reason => not_ready() };
             return $info->{ok}
                 ? { id => $id, text => $label, run => $run }
-                : { id => $id, text => $label, error => $info->{reason} || $NOT_READY };
+                : { id => $id, text => $label, error => $info->{reason} || not_ready() };
         };
         my $gf = game_file_problem($state);
         return game_items($state),
@@ -10497,7 +10544,7 @@ sub menu_items {
         }
         return (
             { id => 'status', text => phrase('text.status_label', label => $backup->{label}) },
-            { id => 'when', text => phrase('text.created_value', value => scalar(($backup->{created} ? format_time($backup->{created}) : 'unknown'))) },
+            { id => 'when', text => phrase('text.created_value', value => scalar(($backup->{created} ? format_time($backup->{created}) : phrase('text.unknown')))) },
             { id => 'size', text => phrase('text.size_size', size => format_size($backup->{bytes})) },
             { id => 'location', text => phrase('text.location_name', name => display_name($backup->{path})) },
             { id => 'open', text => phrase('text.open_this_folder'), run => sub {
@@ -10588,7 +10635,7 @@ sub menu_items {
         my $list = $state->{lists}{$list_name} || $state->{lists}{browse};
         my $find = $list->{find} ||= default_find_state();
         my $apply = sub { update_lists($state) };
-        my $mark = sub { $_[0] ? 'on' : 'off' };
+        my $mark = sub { phrase($_[0] ? 'text.on' : 'text.off') };
         my @status = (
             [not_installed => phrase('text.not_installed_2')],
             [enabled => phrase('text.enabled')],
@@ -10609,7 +10656,7 @@ sub menu_items {
                 $apply->();
                 $state->{message} = phrase('text.the_app_restored_the_default_search_and');
             } },
-            { id => 'search', text => phrase('text.search_value', value => scalar((length normalize_search($find->{search}) ? $find->{search} : '(none)'))),
+            { id => 'search', text => phrase('text.search_value', value => scalar((length normalize_search($find->{search}) ? $find->{search} : phrase('text.none_in_parentheses')))),
                 run => sub {
                     go_back($state);
                     start_list_search($state);
@@ -10700,9 +10747,9 @@ sub detail_categories_text {
 sub detail_labels_text {
     my ($package) = @_;
     my @labels;
-    push @labels, 'deprecated' if $package && $package->{is_deprecated};
-    push @labels, 'NSFW' if $package && $package->{has_nsfw_content};
-    return @labels ? join(', ', @labels) : 'none';
+    push @labels, phrase('text.find_deprecated') if $package && $package->{is_deprecated};
+    push @labels, phrase('text.find_nsfw') if $package && $package->{has_nsfw_content};
+    return @labels ? join(', ', @labels) : phrase('text.none');
 }
 
 # Version lines for the details view. Latest can be installed; older ones are information only.
@@ -10716,11 +10763,11 @@ sub detail_version_items {
     for my $ver (@versions) {
         $n++;
         last if $n > 20;
-        my $number = detail_label($ver->{version_number} || 'unknown');
-        my $date = detail_label($ver->{date_created} || $ver->{date_updated} || 'unknown');
+        my $number = detail_label($ver->{version_number} || phrase('text.unknown'));
+        my $date = detail_label($ver->{date_created} || $ver->{date_updated} || phrase('text.unknown'));
         my $size = defined $ver->{file_size} && $ver->{file_size} =~ /\A[0-9]+\z/
             ? format_size($ver->{file_size}) : phrase('text.unknown_size');
-        my $downloads = defined $ver->{downloads} ? format_number($ver->{downloads}) : 'unknown';
+        my $downloads = defined $ver->{downloads} ? format_number($ver->{downloads}) : phrase('text.unknown');
         my $tag = $n == 1 ? phrase('text.latest') : '';
         push @items, { id => "version $number", text => phrase('text.version_number_tag_date_size_downloads_downloads', number => $number, tag => $tag, date => $date, size => $size, downloads => $downloads) };
     }
@@ -10775,19 +10822,19 @@ sub detail_needs_items {
             my $ok = ($libs->{state} || '') eq 'installed';
             push @items, {
                 id   => "need $name",
-                text => phrase('text.name_provided_by_h2macos_value', name => $name, value => scalar(($ok ? ' (installed)' : phrase('text.open_setup_to_install_or_repair_h2macos')))),
+                text => phrase($ok ? 'text.name_provided_by_h2macos_installed' : 'text.name_provided_by_h2macos_repair', name => $name),
                 ($ok ? () : (run => sub { go_to($state, 'setup') })),
             };
             next;
         }
         my $status = $state->{mods}{$name};
-        my $label = !$status ? 'missing'
+        my $label = !$status ? phrase('text.state_missing')
             : status_problem($status) ? phrase('text.needs_attention')
-            : $status eq 'off' ? 'disabled'
-            : 'installed';
+            : $status eq 'off' ? phrase('text.state_disabled')
+            : phrase('text.state_installed');
         push @items, {
             id   => "need $name",
-            text => "$name: $label",
+            text => phrase('text.name_state', name => $name, state => $label),
             run  => sub { go_to($state, 'details', mod => $name) },
         };
     }
@@ -10891,9 +10938,9 @@ sub document_items {
     my ($state) = @_;
     my $screen = screen($state);
     my $kind = $screen->{kind} || 'readme';
-    my $label = $kind eq 'changelog' ? 'changelog' : 'README';
+    my $label = phrase($kind eq 'changelog' ? 'text.changelog' : 'text.readme');
     my @items = (
-        { id => 'about', text => phrase('text.mod_mod_label_from_value_value_2', mod => $screen->{mod}, label => $label, value => scalar(($screen->{source} eq 'thunderstore' ? 'Thunderstore' : phrase('text.this_mac'))), value_2 => scalar((length($screen->{version} || '') ? phrase('text.version_version_2', version => $screen->{version}) : ''))) },
+        { id => 'about', text => phrase('text.mod_mod_label_from_value_value_2', mod => $screen->{mod}, label => $label, value => scalar(($screen->{source} eq 'thunderstore' ? phrase('text.thunderstore') : phrase('text.this_mac'))), value_2 => scalar((length($screen->{version} || '') ? phrase('text.version_version_2', version => $screen->{version}) : ''))) },
     );
     push @items, { id => 'note', text => $screen->{note} } if length($screen->{note} || '');
     push @items, { id => 'error', text => $screen->{error} } if length($screen->{error} || '');
@@ -10918,7 +10965,7 @@ sub show_local_mod_document {
     my $mod = $row->{package}{full_name};
     my $folder = mod_folder_for($state, $mod, $row->{off});
     my $path = find_mod_document($folder, $kind);
-    my $label = $kind eq 'changelog' ? 'changelog' : 'README';
+    my $label = phrase($kind eq 'changelog' ? 'text.changelog' : 'text.readme');
     unless ($path) {
         open_mod_document($state, mod => $mod, kind => $kind, source => 'local',
             version => (record_version($state->{records}{$mod}))[0],
@@ -10974,7 +11021,7 @@ sub start_thunderstore_document {
     die phrase('error.the_app_does_not_know_the_thunderstore') . "\n"
         unless is_text($owner) && is_text($name);
     my $version = $row->{version} || 'unknown';
-    my $label = $kind eq 'changelog' ? 'changelog' : 'README';
+    my $label = phrase($kind eq 'changelog' ? 'text.changelog' : 'text.readme');
     my $run = sub {
         my $cached = cached_mod_document($state, $mod, $kind, 'thunderstore');
         if ($cached) {
@@ -11165,12 +11212,12 @@ sub detail_items {
     my $mod = screen($state)->{mod};
     my $row = current_row($state) or return { id => 'missing', text => phrase('text.there_is_no_data_for_mod_now', mod => $mod) };
     my $package = $row->{package} || {};
-    my $unknown = sub { my ($label, $value) = @_; return length($value // '') ? $value : 'unknown' };
+    my $unknown = sub { my ($label, $value) = @_; return length($value // '') ? $value : phrase('text.unknown') };
 
     my @basic = (
         { id => 'name', text => phrase('text.name_label', label => detail_label($row->{name} || $unknown->('name'))) },
-        { id => 'author', text => phrase('text.author_label', label => detail_label($row->{author} || 'unknown')) },
-        { id => 'description', text => phrase('text.description_label', label => detail_label(length($row->{description} // '') ? $row->{description} : 'unknown')) },
+        { id => 'author', text => phrase('text.author_label', label => detail_label($row->{author} || phrase('text.unknown'))) },
+        { id => 'description', text => phrase('text.description_label', label => detail_label(length($row->{description} // '') ? $row->{description} : phrase('text.unknown'))) },
     );
     unless ($row->{local}) {
         push @basic, (
@@ -11178,8 +11225,8 @@ sub detail_items {
             { id => 'labels', text => phrase('text.labels_labels_text', labels_text => scalar(detail_labels_text($package))) },
             { id => 'downloads', text => phrase('text.downloads_all_versions_number', number => format_number($row->{downloads} || 0)) },
             { id => 'rating', text => phrase('text.rating_value', value => scalar(($row->{rating} || 0))) },
-            { id => 'updated', text => phrase('text.last_updated_label', label => detail_label($row->{updated} || 'unknown')) },
-            { id => 'latest', text => phrase('text.latest_version_label', label => detail_label($row->{version} || 'unknown')) },
+            { id => 'updated', text => phrase('text.last_updated_label', label => detail_label($row->{updated} || phrase('text.unknown'))) },
+            { id => 'latest', text => phrase('text.latest_version_label', label => detail_label($row->{version} || phrase('text.unknown'))) },
         );
     }
     else {
@@ -11986,7 +12033,7 @@ sub logs_menu_items {
     );
     for my $log (@$logs) {
         next if $log->{extra} && !$screen->{show_extra};
-        my $mark = $selected->{ $log->{path} } ? 'on' : 'off';
+        my $mark = phrase($selected->{ $log->{path} } ? 'text.on' : 'text.off');
         my $when = $log->{mtime} ? format_time($log->{mtime}) : phrase('text.unknown_date');
         my $size = format_size($log->{size} || 0);
         my $status = $log->{status} eq 'ok' ? ''
@@ -12150,7 +12197,7 @@ sub ask_to_delete_save_backup {
                 action => phrase('text.continue'),
                 text => [
                     phrase('text.this_is_the_first_confirmation_cancel_is'),
-                    phrase('text.created_value', value => scalar(($backup->{created} ? format_time($backup->{created}) : 'unknown'))),
+                    phrase('text.created_value', value => scalar(($backup->{created} ? format_time($backup->{created}) : phrase('text.unknown')))),
                     phrase('text.location_name', name => display_name($path)),
                     phrase('text.the_app_deletes_only_a_complete_backup'),
                 ],
@@ -12523,7 +12570,7 @@ sub update_mod_items {
         return { id => 'error', text => clean($@) };
     }
     my @items = (
-        { id => 'versions', text => phrase('text.current_value_new_value_2', value => scalar(($plan->{from_version} || 'unknown')), value_2 => scalar(($plan->{to_version} || 'unknown'))) },
+        { id => 'versions', text => phrase('text.current_value_new_value_2', value => scalar(($plan->{from_version} || phrase('text.unknown'))), value_2 => scalar(($plan->{to_version} || phrase('text.unknown')))) },
         { id => 'state', text => $plan->{enabled}
             ? phrase('text.this_mod_stays_enabled_after_the_update')
             : phrase('text.this_mod_stays_disabled_after_the_update') },
@@ -12753,7 +12800,7 @@ sub ask_to_delete_settings {
                 $state->{message} = clean($@);
                 return;
             }
-            $state->{message} = phrase('text.deleted_count_value', count => $plan->{count}, value => scalar(($plan->{count} == 1 ? phrase('text.settings_file') : phrase('text.settings_files'))));
+            $state->{message} = phrase('text.deleted_count_settings_files', count => $plan->{count});
             # Refresh listed items after deletion.
             my $listed = eval {
                 list_exact_settings(
@@ -12797,7 +12844,7 @@ sub ask_to_update_mod {
                 title => phrase('title.update_name', name => display_name($mod)),
                 action => phrase('text.update'),
                 text => [
-                    phrase('text.current_version_value_new_version_value_2', value => scalar(($plan->{from_version} || 'unknown')), value_2 => scalar(($plan->{to_version} || 'unknown'))),
+                    phrase('text.current_version_value_new_version_value_2', value => scalar(($plan->{from_version} || phrase('text.unknown'))), value_2 => scalar(($plan->{to_version} || phrase('text.unknown')))),
                     $plan->{enabled}
                         ? phrase('text.the_mod_stays_enabled_settings_stay_in')
                         : phrase('text.the_mod_stays_disabled_settings_stay_in'),
@@ -13605,7 +13652,7 @@ sub render_box {
     my $max_top = @text - $rows;
     $box->{top} = $max_top if $box->{top} > $max_top;
     my ($first, $last) = ($box->{top}, $box->{top} + $rows - 1);
-    my $range = $max_top ? 'Lines ' . ($first + 1) . '-' . ($last + 1) . ' of ' . @text . ' (Up/Down)' : '';
+    my $range = $max_top ? phrase('text.lines_first_last_of_total_up_down', first => $first + 1, last => $last + 1, total => scalar(@text)) : '';
 
     my @button_lines;
     my %spans;
@@ -13778,7 +13825,7 @@ sub format_headings {
     my ($layout, $width, $sorted) = @_;
     return join_cells($layout, $width, map {
         my ($column, $size) = @$_;
-        paint($column->{key} eq $sorted ? 'sorted' : 'heading', align($column, $size, $column->{title}));
+        paint($column->{key} eq $sorted ? 'sorted' : 'heading', align($column, $size, length $column->{title} ? phrase($column->{title}) : ''));
     } @$layout);
 }
 
@@ -14182,6 +14229,7 @@ sub run {
 sub main {
     if (@ARGV && $ARGV[0] eq '--self-check') {
         my $version = eval {
+            load_phrases(1);
             run_self_check($0);
             app_file_version($0);
         };

@@ -37,6 +37,7 @@ write_file("$root/repo/h2macmods", <<'APP');
 # Manage Hades II mods on a Mac. Uses only what ships with macOS.
 use strict;
 our $APP_VERSION = '0.1.0-dev';
+our $EMBEDDED_ENGLISH = undef;
 print "ok\n";
 APP
 chmod 0755, "$root/repo/h2macmods" or die $!;
@@ -46,6 +47,7 @@ our $RELEASE_URL    = '';
 our $RELEASE_SHA256 = '';
 print "installer\n";
 INST
+write_file("$root/repo/localization.en.json", qq({\n  "screen.mods": "Mods",\n  "mods.count": {"one": "1 mod", "other": "{count} mods"}\n}\n));
 write_file("$root/repo/LICENSE", "MIT\n");
 write_file("$root/repo/run-tests", "#!/bin/sh\necho ok\nexit 0\n");
 chmod 0755, "$root/repo/run-tests" or die $!;
@@ -104,6 +106,36 @@ is($json->{project}, 'h2macmods', 'release data names the project');
 is($json->{releases}[0]{version}, '0.1.0-test.1', '...and the version');
 is($json->{releases}[0]{type}, 'test', '...as a test release');
 is($json->{releases}[0]{sha256}, $sha, '...with matching sha256');
+
+# The English text is inside the app file, so a release is still one file
+{
+    my $app = read_file("$out/h2macmods");
+    unlike($app, qr/^our \$EMBEDDED_ENGLISH = undef;$/m, 'the app file no longer has the empty text slot');
+    is(main::app_language($app), read_file("$root/repo/localization.en.json"), '...and has the English text from the file');
+    ok(!defined main::app_language(read_file("$root/repo/h2macmods")), 'the checkout copy has no embedded text');
+    my $bad = read_file("$root/repo/h2macmods");
+    ok(!eval { main::set_app_language($bad, '{') ; 1 }, 'damaged English text is refused');
+    like($@, qr/not correct JSON/, '...with a clear message');
+    ok(!eval { main::set_app_language($bad, '{}'); 1 }, 'empty English text is refused');
+    ok(!eval { main::set_app_language($bad, qq({"a": "b"}\nH2MACMODS_ENGLISH\n)); 1 }, 'text that ends the block early is refused');
+    (my $no_slot = $bad) =~ s/^our \$EMBEDDED_ENGLISH = undef;\n//m;
+    ok(!eval { main::set_app_language($no_slot, '{"a": "b"}'); 1 }, 'an app file with no text slot is refused');
+    like($@, qr/Cannot set EMBEDDED_ENGLISH/, '...with a clear message');
+    write_file("$out/h2macmods.keep", $app);
+    (my $stripped = $app) =~ s/^our \$EMBEDDED_ENGLISH = <<.*?^H2MACMODS_ENGLISH\n/our \$EMBEDDED_ENGLISH = undef;\n/ms;
+    write_file("$out/h2macmods", $stripped);
+    my $sum = Digest::SHA->new(256)->add($stripped)->hexdigest;
+    write_file("$out/h2macmods.sha256", "$sum  h2macmods\n");
+    my $installer = read_file("$out/install-h2macmods");
+    (my $changed = $installer) =~ s/(RELEASE_SHA256\s*=\s*')[0-9a-f]{64}'/$1$sum'/;
+    write_file("$out/install-h2macmods", $changed);
+    ok(!eval { main::verify_release_files($out, '0.1.0-test.1'); 1 }, 'a release without the English text fails verify');
+    like($@, qr/English language text/, '...and says why');
+    write_file("$out/h2macmods", $app);
+    write_file("$out/h2macmods.sha256", "$sha  h2macmods\n");
+    write_file("$out/install-h2macmods", $installer);
+    unlink "$out/h2macmods.keep";
+}
 
 # Bad checksum detection
 {

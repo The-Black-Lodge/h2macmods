@@ -103,6 +103,26 @@ sub set_app_version {
     return $bytes;
 }
 
+# Puts the English language text inside the app file, so a release is still one file.
+sub set_app_language {
+    my ($bytes, $english) = @_;
+    my $data = eval { JSON::PP->new->utf8->decode($english) };
+    die "The English language file is not correct JSON.\n" unless $data && ref $data eq 'HASH' && %$data;
+    die "The English language file has a line that ends the app text block.\n" if $english =~ /^H2MACMODS_ENGLISH\r?$/m;
+    $english .= "\n" unless $english =~ /\n\z/;
+    my $block = "our \$EMBEDDED_ENGLISH = <<'H2MACMODS_ENGLISH';\n${english}H2MACMODS_ENGLISH";
+    $bytes =~ s/^our \$EMBEDDED_ENGLISH = undef;$/$block/m
+        or die "Cannot set EMBEDDED_ENGLISH in the app file.\n";
+    return $bytes;
+}
+
+# The English text that a release app file has inside it, or undef.
+sub app_language {
+    my ($bytes) = @_;
+    my ($english) = $bytes =~ /^our \$EMBEDDED_ENGLISH = <<'H2MACMODS_ENGLISH';\n(.*?)^H2MACMODS_ENGLISH$/ms;
+    return $english;
+}
+
 sub set_installer_release {
     my ($bytes, $url, $sha256) = @_;
     $bytes =~ s/\bour \$RELEASE_URL\s*=\s*[^;]+;/our \$RELEASE_URL    = '$url';/
@@ -185,6 +205,7 @@ sub build_release {
     File::Path::make_path($outdir);
 
     my $app_bytes = set_app_version(release_read_file("$repo/h2macmods"), $version);
+    $app_bytes = set_app_language($app_bytes, release_read_file("$repo/localization.en.json"));
     my $app_path = "$outdir/h2macmods";
     release_write_file($app_path, $app_bytes);
     chmod 0755, $app_path or die "Cannot make the app runnable: $!\n";
@@ -248,6 +269,10 @@ sub verify_release_files {
     my $app_bytes = release_read_file($app);
     die "The app version does not match.\n"
         unless $app_bytes =~ /\bour \$APP_VERSION = '\Q$version\E'/;
+    my $english = app_language($app_bytes);
+    die "The app file does not have the English language text.\n" unless defined $english;
+    my $data = eval { JSON::PP->new->utf8->decode($english) };
+    die "The English language text in the app file is not correct.\n" unless $data && ref $data eq 'HASH' && %$data;
     check_private_paths($app, $installer, "$outdir/LICENSE");
     return 1;
 }
@@ -311,6 +336,7 @@ Options:
   --draft             Create a GitHub release draft with gh (never publishes)
   --help              Show this help
 
+The English language text goes inside h2macmods, so a release is one file.
 The tool writes: h2macmods, install-h2macmods, h2macmods.sha256, LICENSE,
 release-data.json, release-data.signed. It checks private paths and matching
 checksums. It never replaces a published GitHub asset automatically.
