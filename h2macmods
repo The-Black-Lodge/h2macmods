@@ -6890,11 +6890,8 @@ sub ask_to_update_app {
         plan     => sub { return { update => $release->{version} } },
         question => sub {
             return {
-                title  => $title,
-                text   => [
-                    phrase('ask_to_update_app.update_h2macmods_from_to', from => $APP_VERSION, to => $release->{version}),
-                    phrase('ask_to_update_app.the_app_downloads_and_checks_the'),
-                ],
+                title  => phrase('ask_to_update_app.update_h2macmods_from_to', from => $APP_VERSION, to => $release->{version}),
+                text   => [],
                 action => phrase('shared.update'),
             };
         },
