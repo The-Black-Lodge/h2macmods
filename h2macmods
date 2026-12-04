@@ -7899,9 +7899,13 @@ sub render_screen {
 sub render_footer {
     my ($state, $width) = @_;
     my $version = phrase('render_footer.version', version => $APP_VERSION);
-    my $room = $width - text_width($version) - 1;
-    return render_footer_keys($state, $width) if $room < 20;
-    return render_footer_keys($state, $room) . ' ' . paint('help', $version);
+    # The keys come first: the version shows only if all of them fit next to it. One empty column after the
+    # version, because some terminals, such as Terminal, do not draw the last column.
+    my $keys = render_footer_keys($state, $width);
+    my $used = text_width($keys =~ s/\e\[[\d;]*m//gr =~ s/\s+\z//r);
+    my $room = $width - text_width($version) - 2;
+    return $keys if $used + 2 > $room;
+    return render_footer_keys($state, $room) . ' ' . paint('help', $version) . ' ';
 }
 
 sub render_footer_keys {

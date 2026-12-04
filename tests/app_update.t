@@ -97,11 +97,16 @@ ok(abs($middle->($update_line, 'Update available!') - 50) < 12, '...and it is ce
     my $colored = join "\n", main::render_screen($state, 100, 30);
     like($colored, qr/\e\[38;5;215m[^\n]*Update available!/, '...and it is orange');
 }
-like((split /\n/, $shown)[-1], qr/ v0\.1\.3\z/, 'the bottom right shows the version');
+like((split /\n/, $shown)[-1], qr/ v0\.1\.3 \z/, 'the bottom right shows the version, with one empty column after it');
 {
     local $ENV{NO_COLOR} = 1;
     is(main::text_width(main::render_footer($state, 100) =~ s/\e\[[\d;]*m//gr), 100, '...and the key line keeps its width');
     unlike(main::render_footer($state, 25), qr/v0\.1\.3/, '...and a narrow window keeps the keys');
+    $state->{dialog} = { buttons => [{ id => 'cancel', label => 'OK' }], title => '', text => [] };
+    my $dialog_keys = main::render_footer($state, 80) =~ s/\e\[[\d;]*m//gr;
+    like($dialog_keys, qr/Esc or q: cancel/, '...and when the keys need the room, all of them show');
+    unlike($dialog_keys, qr/\x{2026}/, '...without a cut');
+    $state->{dialog} = undef;
 }
 
 # ---- Copies that cannot update themselves ----
