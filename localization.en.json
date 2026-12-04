@@ -575,7 +575,7 @@
     "home_keys": "↑↓←→: move  Enter or Space: select  Esc or q: quit",
     "list_keys": "{place}Esc or q: back  Enter or Space: open  Tab: sort  /: search  f: filters",
     "menu_keys": "r: check lists  {value}  Up/Down: move  Enter or Space: select",
-    "search_text": "Enter: keep the search  Esc: clear the search  Search: {text}",
+    "search_text": "Enter, Up, or Down: keep the search  Esc: clear the search  Search: {text}",
     "working": "Working...",
     "stack_keys": "Up/Down: select  Enter or Space: confirm  Esc or q: cancel",
     "version": "v{version}"

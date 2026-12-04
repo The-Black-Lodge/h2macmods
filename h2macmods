@@ -557,7 +557,7 @@ sub restore_find_defaults {
     $list->{find} = default_find_state();
 }
 
-# Opens search for the current list. Results update as the user types. Enter keeps the text. Esc clears it.
+# Opens search for the current list. Results update as the user types. Enter, Up, and Down keep the text. Esc clears it.
 sub start_list_search {
     my ($state) = @_;
     my $list = current_list($state) or return;
@@ -6730,10 +6730,18 @@ sub open_field {
 }
 
 sub handle_field {
-    my ($state, $key) = @_;
+    my ($state, $key, $page) = @_;
     return if app_busy($state) && !$state->{dialog};
     my $field = $state->{field};
     my $text  = $field->{text};
+    # In a search, a move in the list keeps the search, the same as Enter, and then moves.
+    my $move = !ref $key && $field->{search} ? $KEYS{$key} // '' : '';
+    if ($move =~ /\A(?:up|down|page_up|page_down)\z/) {
+        $state->{field} = undef;
+        $field->{entered}->($text) if $field->{entered};
+        handle_action($state, $move, $page || 20);
+        return;
+    }
     if ($key =~ /\A(?:\e|\r|\n)\z/) {
         $state->{field} = undef;
         if ($key eq "\e") { $field->{canceled}->($text) if $field->{canceled} }
@@ -9321,7 +9329,7 @@ sub run {
                 next;
             }
             if ($state->{field} && !$state->{too_small}) {
-                handle_field($state, $key);
+                handle_field($state, $key, page_size($height));
                 $redraw = 1;
                 next;
             }

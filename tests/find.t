@@ -161,6 +161,24 @@ is(scalar @{ $state->{lists}{browse}{rows} }, 1, 'a new search filters the list'
 main::handle_field($state, "\e");
 ok(!$state->{field}, 'Esc closes search');
 is($state->{lists}{browse}{find}{search}, '', '...and clears the text');
+main::start_list_search($state);
+main::handle_field($state, 'e');
+my $e_rows = scalar @{ $state->{lists}{browse}{rows} };
+ok($e_rows > 1, 'a search can match more than one mod');
+$state->{lists}{browse}{selected} = 0;
+main::handle_field($state, "\e[B");
+ok(!$state->{field}, 'Down closes search');
+is($state->{lists}{browse}{find}{search}, 'e', '...and keeps the text');
+is(scalar @{ $state->{lists}{browse}{rows} }, $e_rows, '...and the matching mods');
+is($state->{lists}{browse}{selected}, 1, '...and moves down in the list');
+main::start_list_search($state);
+main::handle_field($state, "\e[A");
+ok(!$state->{field}, 'Up also closes search');
+is($state->{lists}{browse}{find}{search}, 'e', '...and keeps the text');
+is($state->{lists}{browse}{selected}, 0, '...and moves up in the list');
+main::start_list_search($state);
+main::handle_field($state, "\e");
+is($state->{lists}{browse}{find}{search}, '', '...and clears the text');
 is(scalar @{ $state->{lists}{browse}{rows} }, $all_rows, '...and shows all the mods again');
 main::go_to($state, 'browse');
 
