@@ -213,7 +213,8 @@
   "list": {
     "compatibility": "compatibility list",
     "tested": "list of tested game versions",
-    "thunderstore": "mod list"
+    "thunderstore": "mod list",
+    "app": "list of h2macmods versions"
   },
   "lock_changes": {
     "a_different_copy_of_h2macmods_is_changing": "A different copy of h2macmods is changing mods. Wait until it is complete, and then try again.",
@@ -222,7 +223,9 @@
   },
   "main": {
     "cannot_read_the_terminal_settings": "Cannot read the terminal settings.",
-    "run_this_app_in_a_terminal_window": "Run this app in a Terminal window."
+    "run_this_app_in_a_terminal_window": "Run this app in a Terminal window.",
+    "h2macmods_is_updated_to_version": "h2macmods is updated to {version}.",
+    "cannot_start_the_new_app_path_error": "Cannot start the new app at {path}: {error}"
   },
   "make_parents": {
     "cannot_make_path_it_is_not_a": "Cannot make {path}: it is not a folder"
@@ -574,7 +577,8 @@
     "menu_keys": "r: check lists  {value}  Up/Down: move  Enter or Space: select",
     "search_text": "Enter: keep the search  Esc: clear the search  Search: {text}",
     "working": "Working...",
-    "stack_keys": "Up/Down: select  Enter or Space: confirm  Esc or q: cancel"
+    "stack_keys": "Up/Down: select  Enter or Space: confirm  Esc or q: cancel",
+    "version": "v{version}"
   },
   "render_list": {
     "age_not_known": " (age not known)",
@@ -914,5 +918,30 @@
   "remove_app_from_path": {
     "the_app_removed_the_path_line": "The app removed the PATH line from {path}.",
     "the_change_applies_to_new_terminal": "The change applies to new Terminal windows."
+  },
+  "app_update_items": {
+    "update_available_version": "Update available! ({version})"
+  },
+  "ask_to_update_app": {
+    "update_h2macmods": "Update h2macmods",
+    "this_copy_cannot_update_itself": "h2macmods {version} is available. This copy of the app is not in ~/.local/bin, so it cannot update itself. To install the update, run the install command in the README.",
+    "close_hades_ii_before_you_update": "Close Hades II before you update h2macmods.",
+    "update_h2macmods_from_to": "Update h2macmods from {from} to {to}?",
+    "the_app_downloads_and_checks_the": "The app downloads the new version and checks it. Then it keeps the current version as the previous version, and starts the new version. Mods, settings, and saves do not change."
+  },
+  "run_app_update": {
+    "the_app_did_not_change": "The app did not change."
+  },
+  "self_check_app_file": {
+    "the_new_app_did_not_pass_its": "The new app did not pass its check."
+  },
+  "update_app_file": {
+    "the_app_at_path_is_not_a": "The file at {path} is not a h2macmods app. The app did not change it.",
+    "h2macmods_version": "h2macmods {version}",
+    "the_download_of_h2macmods_version_is_not": "The download of h2macmods {version} is not correct: {reason}",
+    "its_size_is_wrong": "its size is wrong.",
+    "its_checksum_is_wrong": "its checksum is wrong.",
+    "it_is_not_a_h2macmods_app": "it is not a h2macmods app.",
+    "its_version_is_wrong": "its version is wrong."
   }
 }

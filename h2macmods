@@ -85,6 +85,13 @@ our %LISTS = (
         numbered => 1, keep => 1,
         read => sub { read_release_data($_[0], 'hell2pomegranate') },
     },
+    # The signed list of h2macmods releases. This address always gives the file of the newest release.
+    app => {
+        name => 'list.app', max => 1024 * 1024, old => 24 * 3600, format => 1,
+        url => 'https://github.com/The-Black-Lodge/h2macmods/releases/latest/download/release-data.signed',
+        numbered => 1, keep => 1,
+        read => sub { read_release_data($_[0], 'h2macmods') },
+    },
 );
 
 # Every program that the app runs. The automatic tests replace these with test versions.
@@ -158,6 +165,7 @@ my %COLORS = (
     include   => '1;92',    # bold light green: the check mark of an included filter
     exclude   => $LIGHT_ORANGE, # light orange: the X of an excluded filter
     nsfw      => '38;5;204',    # pink red: the NSFW filter
+    update    => $LIGHT_ORANGE, # light orange: the button for an app update
 );
 
 my %SCREENS = (
@@ -4989,6 +4997,127 @@ sub run_self_check {
     return 0;
 }
 
+# ---- App updates: no terminal code here ----
+
+# The only copy that can update itself (APP-11).
+sub installed_app_path { return "$ENV{HOME}/.local/bin/h2macmods" }
+
+# The version that the user restored past with the installer. The app does not offer it again (APP-10).
+sub skipped_app_version {
+    my ($data_root) = @_;
+    my $path = "$data_root/skipped-version.txt";
+    return undef if -l $path || !-f $path || -s _ > 100;
+    open my $file, '<', $path or return undef;
+    my $line = <$file>;
+    close $file;
+    return undef unless defined $line;
+    $line =~ s/\s+\z//;
+    return parse_version($line) ? $line : undef;
+}
+
+# The newest final release that is newer than $current, or undef. A copy from the repository is never offered one.
+# A bad release and a skipped version are not offered.
+sub app_update_release {
+    my ($data, $current, $skipped) = @_;
+    return undef unless ref $data eq 'HASH' && release_type($current) ne '';
+    my $best;
+    for my $release (@{ $data->{releases} || [] }) {
+        next unless ref $release eq 'HASH' && ($release->{type} // '') eq 'final' && !exists $release->{bad};
+        next if defined $skipped && $release->{version} eq $skipped;
+        next unless compare_versions($release->{version}, $current) > 0;
+        $best = $release if !$best || compare_versions($release->{version}, $best->{version}) > 0;
+    }
+    return $best;
+}
+
+# Copies a file to a new file next to the target, then checks the copy. Returns the new path.
+sub copy_app_file {
+    my ($from, $to, $sha256) = @_;
+    open my $in, '<:raw', $from or die phrase('shared.cannot_read_path_error', path => $from, error => $!) . "\n";
+    my $data = do { local $/; <$in> } // '';
+    close $in;
+    sysopen my $out, $to, Fcntl::O_WRONLY() | Fcntl::O_CREAT() | Fcntl::O_EXCL() | Fcntl::O_NOFOLLOW(), 0755
+        or die phrase('shared.cannot_save_path_error', path => $to, error => $!) . "\n";
+    my $ok = print {$out} $data;
+    $ok = close($out) && $ok;
+    if (!$ok || Digest::SHA::sha256_hex($data) ne $sha256 || hash_file($to, length $data) ne $sha256) {
+        my $error = $!;
+        # The app made this file with O_EXCL, so it can remove it.
+        unlink $to;
+        die phrase('shared.cannot_save_path_error', path => $to, error => $error || '?') . "\n";
+    }
+    chmod 0755, $to;
+    return $to;
+}
+
+# Saves the installed app as the checked previous version, in the format that the installer reads (APP-09).
+sub keep_previous_app {
+    my ($target) = @_;
+    my $version = app_file_version($target);
+    my $sha256 = hash_file($target, -s $target);
+    my $previous = "$target.previous";
+    my $tmp = copy_app_file($target, "$previous.new-$$", $sha256);
+    rename $tmp, $previous or do { my $error = $!; unlink $tmp; die phrase('shared.cannot_save_path_error', path => $previous, error => $error) . "\n" };
+    my $json = qq({\n   "app_format" : 1,\n   "change_format" : 1,\n   "kind" : "h2macmods-previous",\n   "mods_format" : 1,\n)
+        . qq(   "sha256" : "$sha256",\n   "version" : "$version"\n}\n);
+    my $meta = "$previous.json";
+    sysopen my $out, "$meta.new-$$", Fcntl::O_WRONLY() | Fcntl::O_CREAT() | Fcntl::O_EXCL() | Fcntl::O_NOFOLLOW(), 0644
+        or die phrase('shared.cannot_save_path_error', path => $meta, error => $!) . "\n";
+    my $ok = print {$out} $json;
+    $ok = close($out) && $ok;
+    if (!$ok || !rename("$meta.new-$$", $meta)) {
+        my $error = $!;
+        unlink "$meta.new-$$";
+        die phrase('shared.cannot_save_path_error', path => $meta, error => $error) . "\n";
+    }
+    return $previous;
+}
+
+# Starts a new app file in its check mode, which cannot change mods, settings, or game files. Dies if it fails.
+sub self_check_app_file {
+    my ($path, $version) = @_;
+    my $pid = open my $check, '-|' // die phrase('self_check_app_file.the_new_app_did_not_pass_its') . "\n";
+    if (!$pid) {
+        open STDERR, '>', '/dev/null';
+        no warnings 'exec';
+        exec { $COMMANDS{perl} } $COMMANDS{perl}, $path, '--self-check';
+        POSIX::_exit(127);
+    }
+    my $out = do { local $/; <$check> } // '';
+    close $check;
+    die phrase('self_check_app_file.the_new_app_did_not_pass_its') . "\n" unless $? == 0 && $out eq "h2macmods $version self-check ok\n";
+    return 1;
+}
+
+# Downloads the release, checks it, saves the installed app as the previous version, and then puts the new app in
+# its place in one step (APP-07, APP-08, APP-09). If a check fails, the installed app does not change.
+sub update_app_file {
+    my (%args) = @_;
+    my ($release, $data_root, $target, $report) = @args{qw(release data_root target report)};
+    die phrase('update_app_file.the_app_at_path_is_not_a', path => $target) . "\n" unless is_h2macmods_app_file($target);
+    my $version = $release->{version};
+    my $folder = new_download_folder($data_root);
+    my $ok = eval {
+        my $file = fetch_file($release->{url}, "$folder/h2macmods",
+            what => phrase('update_app_file.h2macmods_version', version => $version),
+            max => $release->{size}, size => $release->{size}, seconds => 300, report => $report);
+        my $bad = sub { die phrase('update_app_file.the_download_of_h2macmods_version_is_not', version => $version, reason => $_[0]) . "\n" };
+        $bad->(phrase('update_app_file.its_size_is_wrong')) unless -s $file == $release->{size};
+        $bad->(phrase('update_app_file.its_checksum_is_wrong')) unless hash_file($file, $release->{size}) eq $release->{sha256};
+        $bad->(phrase('update_app_file.it_is_not_a_h2macmods_app')) unless is_h2macmods_app_file($file);
+        $bad->(phrase('update_app_file.its_version_is_wrong')) unless app_file_version($file) eq $version;
+        self_check_app_file($file, $version);
+        keep_previous_app($target);
+        my $new = copy_app_file($file, "$target.new-$$", $release->{sha256});
+        rename $new, $target or do { my $error = $!; unlink $new; die phrase('shared.cannot_save_path_error', path => $target, error => $error) . "\n" };
+        1;
+    };
+    my $error = $@;
+    remove_download_folder($data_root, $folder);
+    die $error unless $ok;
+    return $version;
+}
+
 # ---- Loader logs: no terminal code here ----
 
 sub probe_logs_root {
@@ -6453,6 +6582,7 @@ sub home_items {
         @starts,
         { id => 'mods', text => phrase('home.mods'), run => $go->('browse') },
         { id => 'advanced', text => phrase('home.advanced'), run => sub { open_advanced($state) } },
+        app_update_items($state),
         $open->('discord', phrase('home.discord')),
         $open->('repo', phrase('home.github')),
         game_location_items($state),
@@ -6724,6 +6854,64 @@ sub remove_app_from_path {
         phrase('remove_app_from_path.the_app_removed_the_path_line', path => display_name($result->{file})),
         phrase('add_app_to_path.a_copy_of_the_earlier_file_is', path => display_name($result->{backup})),
         phrase('remove_app_from_path.the_change_applies_to_new_terminal'));
+}
+
+# The release that the update button offers, or undef.
+sub app_update {
+    my ($state) = @_;
+    my $data = ($state->{info}{app} || {})->{data} or return undef;
+    return eval { app_update_release($data, $APP_VERSION, skipped_app_version($state->{data_root})) };
+}
+
+sub app_update_items {
+    my ($state) = @_;
+    my $release = app_update($state) or return ();
+    return {
+        id   => 'update',
+        text => phrase('app_update_items.update_available_version', version => $release->{version}),
+        tint => 'update',
+        run  => sub { ask_to_update_app($state) },
+    };
+}
+
+# Never automatic (APP-08). Only the copy in ~/.local/bin updates itself (APP-11).
+sub ask_to_update_app {
+    my ($state) = @_;
+    my $release = app_update($state) or return;
+    my $title = phrase('ask_to_update_app.update_h2macmods');
+    my $target = installed_app_path();
+    my $installed = -f $target && !-l $target && running_app_path($target) eq ($state->{running_path} // running_app_path());
+    return show_message($state, $title, phrase('ask_to_update_app.this_copy_cannot_update_itself', version => $release->{version}))
+        unless $installed;
+    return show_message($state, $title, phrase('ask_to_update_app.close_hades_ii_before_you_update')) if game_running();
+    return show_message($state, $title, phrase('shared.finish_or_undo_the_earlier_change_before'))
+        if $state->{change} || $state->{changing};
+    ask($state,
+        plan     => sub { return { update => $release->{version} } },
+        question => sub {
+            return {
+                title  => $title,
+                text   => [
+                    phrase('ask_to_update_app.update_h2macmods_from_to', from => $APP_VERSION, to => $release->{version}),
+                    phrase('ask_to_update_app.the_app_downloads_and_checks_the'),
+                ],
+                action => phrase('shared.update'),
+            };
+        },
+        run => sub { run_app_update($state, $release, $target) },
+    );
+}
+
+sub run_app_update {
+    my ($state, $release, $target) = @_;
+    my $title = phrase('ask_to_update_app.update_h2macmods');
+    start_work($state,
+        busy   => 1,
+        work   => sub { return update_app_file(release => $release, data_root => $state->{data_root}, target => $target, report => $_[0]) },
+        # Start the new app. It shows its version (APP-08).
+        done   => sub { $state->{restart} = $target; $state->{quit} = 1 },
+        failed => sub { show_message($state, $title, join "\n", $_[0], phrase('run_app_update.the_app_did_not_change')) },
+    );
 }
 
 # The checks before the app changes Hell2Pomegranate from Advanced. Dies with the reason.
@@ -7707,7 +7895,16 @@ sub render_screen {
 
 # The last two lines of every screen: what's happening, then the keys.
 # One line with the keys. There is no status line. While the user types, the line shows the typed text.
+# The key line, with this app's version at the bottom right when there is room.
 sub render_footer {
+    my ($state, $width) = @_;
+    my $version = phrase('render_footer.version', version => $APP_VERSION);
+    my $room = $width - text_width($version) - 1;
+    return render_footer_keys($state, $width) if $room < 20;
+    return render_footer_keys($state, $room) . ' ' . paint('help', $version);
+}
+
+sub render_footer_keys {
     my ($state, $width) = @_;
     my $field = $state->{field};
     if ($field && !$state->{dialog}) {
@@ -7748,6 +7945,7 @@ my @LOGO = (
 my @LANDING_GROUPS = (
     [qw(modded unmodded)],
     [qw(mods advanced)],
+    [qw(update)],
 );
 my @LANDING_LINKS = qw(discord repo);
 
@@ -7804,9 +8002,17 @@ sub paint_label {
 # $row is 0, 1, or 2. Borders stay light green. The label is white when the button is highlighted.
 # A button that cannot be used ($off) is dim, with no green. The arrow still shows when it is selected.
 sub paint_box_line {
-    my ($line, $row, $on, $off) = @_;
+    my ($line, $row, $on, $off, $tint) = @_;
     return paint('selected', $line) if $on && $ENV{NO_COLOR};
     return ($ENV{NO_COLOR} ? $line : paint('disabled', $line)) if $off;
+    # A tinted button, such as the update button, has its own color. Its label is white when highlighted.
+    if ($tint && !$ENV{NO_COLOR}) {
+        return paint($tint, $line) if $row != 1;
+        my @chars = $line =~ /\X/g;
+        return paint($tint, $line) if @chars < 2;
+        my $text = join('', @chars[1 .. $#chars - 1]);
+        return paint($tint, $chars[0]) . paint($on ? 'label_on' : $tint, $text) . paint($tint, $chars[-1]);
+    }
     return paint_edge($line) if $row != 1;
     my @chars = $line =~ /\X/g;
     return $line if @chars < 2;
@@ -8060,7 +8266,7 @@ sub render_landing {
             my @shape = button_box(landing_label($items[$i]), $part->{row}{inner}, $chosen);
             my $box_w = text_width($shape[0]);
             my $on = $i == $at || (defined $hover && $hover == $i);
-            push @boxes, { lines => \@shape, w => $box_w, index => $i, on => $on, off => $items[$i]{item}{error} ? 1 : 0 };
+            push @boxes, { lines => \@shape, w => $box_w, index => $i, on => $on, off => $items[$i]{item}{error} ? 1 : 0, tint => $items[$i]{item}{tint} };
             $row_w += $box_w;
         }
         $row_w += 2 * (@boxes - 1) if @boxes > 1;
@@ -8074,7 +8280,7 @@ sub render_landing {
             my $pad = $x - 1 - $used;
             $pad = 0 if $pad < 0;
             for my $r (0 .. 2) {
-                $out[$r] .= (' ' x $pad) . paint_box_line($box->{lines}[$r], $r, $box->{on}, $box->{off});
+                $out[$r] .= (' ' x $pad) . paint_box_line($box->{lines}[$r], $r, $box->{on}, $box->{off}, $box->{tint});
             }
             push @hits, { x1 => $x, x2 => $x + $box->{w} - 1, index => $box->{index} };
             $used = $x + $box->{w} - 1;
@@ -9154,6 +9360,11 @@ sub main {
         running_path => running_app_path());
     eval { private_folder($DATA_ROOT) };
     clean_downloads($DATA_ROOT);
+    # After an update, the new app says which version it is (APP-08).
+    if (defined(my $updated = delete $ENV{H2MACMODS_UPDATED})) {
+        show_message($state, phrase('ask_to_update_app.update_h2macmods'), phrase('main.h2macmods_is_updated_to_version', version => $APP_VERSION))
+            if $updated eq $APP_VERSION;
+    }
     check_change($state);
     check_mods($state);
 
@@ -9172,6 +9383,12 @@ sub main {
     print "\e[?1003l\e[?1006l\e[?1000l\e[?2004l\e[?7h\e[?25h\e[?1049l";
     system $COMMANDS{stty}, $saved;
     die $error unless $ok;
+    if (my $restart = $state->{restart}) {
+        $ENV{H2MACMODS_UPDATED} = app_file_version($restart);
+        no warnings 'exec';
+        exec { $COMMANDS{perl} } $COMMANDS{perl}, $restart;
+        die phrase('main.cannot_start_the_new_app_path_error', path => $restart, error => $!) . "\n";
+    }
 }
 
 # This is last, so everything above is ready when the app starts.

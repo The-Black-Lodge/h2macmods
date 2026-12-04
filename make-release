@@ -149,21 +149,59 @@ sub build_release_json {
     my $type = release_type($version);
     die "The version is not a final or test release version.\n" unless $type;
     my $url = "$opts{base_url}/h2macmods";
+    # The list keeps all published releases. Its number must be higher than the number of each earlier list,
+    # because the app does not accept an older list, or a different list with the same number.
+    my @earlier = @{ $opts{previous} || [] };
+    my %releases;
+    my $highest = 0;
+    for my $list (@earlier) {
+        $highest = $list->{number} if $list->{number} > $highest;
+        for my $release (@{ $list->{releases} }) {
+            die "Version $release->{version} is already published. Use a new version.\n" if $release->{version} eq $version;
+            $releases{ $release->{version} } = $release;
+        }
+    }
+    my $number = $opts{number} || $highest + 1;
+    die "The list number must be higher than $highest.\n" if $number <= $highest;
     return {
         project => 'h2macmods',
         format => 1,
-        number => $opts{number} || 1,
+        number => $number,
         date => $opts{date} || POSIX::strftime('%Y-%m-%d', localtime),
-        releases => [{
-            version => $version,
-            type => $type,
-            commit => $opts{commit} || git_commit($opts{repo} || $REPO),
-            url => $url,
-            sha256 => $opts{sha256},
-            size => 0 + $opts{size},
-            ($opts{bad} ? (bad => $opts{bad}) : ()),
-        }],
+        releases => [
+            (map { $releases{$_} } sort keys %releases),
+            {
+                version => $version,
+                type => $type,
+                commit => $opts{commit} || git_commit($opts{repo} || $REPO),
+                url => $url,
+                sha256 => $opts{sha256},
+                size => 0 + $opts{size},
+                ($opts{bad} ? (bad => $opts{bad}) : ()),
+            },
+        ],
     };
+}
+
+# Reads the signed list of an earlier release. Checks its signature with the release keys in the app.
+sub read_previous_list {
+    my ($path, $repo) = @_;
+    my $bytes = release_read_file($path);
+    my ($sig, $json) = $bytes =~ /\AH2-SIGNED-1\n(-----BEGIN SSH SIGNATURE-----\n.*?\n-----END SSH SIGNATURE-----\n)(.*)\z/s
+        or die "$path is not signed release data.\n";
+    my @keys = release_read_file("$repo/h2macmods") =~ /^\s*'(ssh-ed25519 [A-Za-z0-9+\/]+=*)',?\s*$/mg;
+    die "The app has no release keys.\n" unless @keys;
+    my $dir = File::Temp->newdir('h2macmods-previous-XXXXXXXX', TMPDIR => 1);
+    release_write_file("$dir/allowed", join '', map { qq{h2 namespaces="h2macmods-release" $_\n} } @keys);
+    release_write_file("$dir/data.sig", $sig);
+    release_write_file("$dir/data.json", $json);
+    system('/bin/sh', '-c', 'exec "$1" -Y verify -f "$2" -I h2 -n h2macmods-release -s "$3" < "$4" > /dev/null 2>&1',
+        'sh', $COMMANDS{ssh_keygen}, "$dir/allowed", "$dir/data.sig", "$dir/data.json") == 0
+        or die "The signature of $path is not correct.\n";
+    my $data = JSON::PP->new->utf8->decode($json);
+    die "$path is not a h2macmods list.\n" unless ref $data eq 'HASH' && ($data->{project} // '') eq 'h2macmods'
+        && ref $data->{releases} eq 'ARRAY' && ($data->{number} // '') =~ /\A[1-9][0-9]*\z/;
+    return $data;
 }
 
 sub sign_release_data {
@@ -230,7 +268,8 @@ sub build_release {
         size => $size,
         base_url => $base_url,
         repo => $repo,
-        number => $opts{number} || 1,
+        number => $opts{number},
+        previous => $opts{previous},
         date => $opts{date},
         commit => $opts{commit},
         bad => $opts{bad},
@@ -331,6 +370,9 @@ Options:
   --version VERSION   Final (0.1.0) or test (0.1.0-test.1) SemVer
   --outdir DIR        Folder for release files
   --key PATH          Path to the Ed25519 release key (private; not in the repo)
+  --previous FILE     release-data.signed of an earlier release. Give it once for each
+                      earlier list. The new list keeps those releases and has a higher number.
+  --first             The first release, without earlier release data
   --skip-tests        Do not run ./run-tests (maintainer use only when already run)
   --mark-bad VERSION --problem TEXT --from-signed FILE
                       Write new signed data that marks a release as bad
@@ -359,6 +401,8 @@ sub main {
         elsif ($arg eq '--problem') { $opts{problem} = shift @argv }
         elsif ($arg eq '--from-signed') { $opts{from_signed} = shift @argv }
         elsif ($arg eq '--number') { $opts{number} = shift @argv }
+        elsif ($arg eq '--previous') { push @{ $opts{previous_files} }, shift @argv }
+        elsif ($arg eq '--first') { $opts{first} = 1 }
         else { die "Unknown option: $arg\n" . usage() }
     }
 
@@ -379,6 +423,9 @@ sub main {
 
     die "Need --version, --outdir, and --key.\n" . usage()
         unless $opts{version} && $opts{outdir} && $opts{key};
+    die "Give the signed release data of the earlier releases with --previous, or use --first for the first release.\n"
+        unless $opts{first} || $opts{previous_files};
+    $opts{previous} = [map { read_previous_list($_, $REPO) } @{ $opts{previous_files} || [] }];
 
     my $built = build_release(%opts, clean => 1);
     print "Built h2macmods $built->{version} ($built->{type}) in $built->{outdir}\n";

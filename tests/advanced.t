@@ -264,7 +264,7 @@ sub footer { return main::render_footer($state, 80) }
     ok(main::app_busy($state), 'work that the user starts makes the app busy');
     my $line = footer();
     like($line, qr/\A\e\[38;5;215m/, 'the bottom line is orange');
-    is($line =~ s/\e\[[\d;]*m//gr =~ s/\s+\z//r, main::spinner() . ' Working...', '...and says Working... with a spinner');
+    like($line =~ s/\e\[[\d;]*m//gr, qr/\A\Q${\ main::spinner()} Working...\E\s+v\S+\z/, '...and says Working... with a spinner, and the version');
     ok((grep { $_ eq main::spinner() } map { chr } 0x2800 .. 0x28FF), q{...that is one braille frame});
     $state->{screens} = [{ name => 'landing' }];
     my $before = main::screen($state)->{item} // '';

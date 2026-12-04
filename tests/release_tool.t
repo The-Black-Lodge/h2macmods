@@ -191,4 +191,35 @@ main::build_release(
 my $final = JSON::PP->new->utf8->decode(read_file("$final_out/release-data.json"));
 is($final->{releases}[0]{type}, 'final', 'final version is marked final');
 
+# ---- Earlier releases stay in the list, with a higher number ----
+{
+    my ($public) = read_file("$key.pub") =~ /\A(ssh-ed25519 \S+)/;
+    my $app = read_file("$root/repo/h2macmods");
+    write_file("$root/repo/h2macmods", $app . "our \@RELEASE_KEYS = (\n    '$public',\n);\n") unless $app =~ /RELEASE_KEYS/;
+    my $earlier = main::read_previous_list("$final_out/release-data.signed", "$root/repo");
+    is($earlier->{releases}[0]{version}, '0.2.0', 'reads the signed list of an earlier release');
+    my $next_out = "$root/next";
+    main::build_release(
+        version => '0.2.1', outdir => $next_out, key => $key, skip_tests => 1,
+        previous => [$earlier, main::read_previous_list("$out/release-data.signed", "$root/repo")],
+        base_url => 'https://github.com/The-Black-Lodge/h2macmods/releases/download/v0.2.1',
+    );
+    my $next = JSON::PP->new->utf8->decode(read_file("$next_out/release-data.json"));
+    is_deeply([map { $_->{version} } @{ $next->{releases} }], ['0.1.0-test.1', '0.2.0', '0.2.1'], 'the new list keeps all earlier releases');
+    is($next->{number}, $earlier->{number} + 1, '...and has a higher number');
+    ok(!eval { main::build_release(version => '0.2.0', outdir => "$root/again", key => $key, skip_tests => 1, previous => [$earlier],
+        base_url => 'https://github.com/The-Black-Lodge/h2macmods/releases/download/v0.2.0'); 1 }, 'a published version cannot be built again');
+    like($@, qr/already published/, '...and says why');
+    ok(!eval { main::build_release(version => '0.2.2', outdir => "$root/low", key => $key, skip_tests => 1, previous => [$next], number => 1,
+        base_url => 'https://github.com/The-Black-Lodge/h2macmods/releases/download/v0.2.2'); 1 }, 'a list number that is not higher is refused');
+
+    my $changed = read_file("$final_out/release-data.signed");
+    $changed =~ s/"0\.2\.0"/"0.2.9"/;
+    write_file("$root/changed.signed", $changed);
+    ok(!eval { main::read_previous_list("$root/changed.signed", "$root/repo"); 1 }, 'a changed earlier list is refused');
+    like($@, qr/signature/, '...because of its signature');
+    ok(!eval { main::main('--version', '0.2.2', '--outdir', "$root/x", '--key', $key); 1 }, 'the tool needs --previous or --first');
+    like($@, qr/--previous/, '...and says so');
+}
+
 done_testing();

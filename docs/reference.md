@@ -36,7 +36,13 @@ The app opens immediately. Then it opens the saved mod list and checks for a new
 
 ## Release tool
 
-`make-release` builds checked release files for a final or test version. It runs the automatic tests and sets the version. It writes the app with the English text inside it, the installer, the checksum, LICENSE, and the signed release data. It scans for private paths. It can create a GitHub draft with `--draft`. It never publishes and never reads a private key unless you pass `--key`. Real release keys are not in this repository.
+`make-release` builds checked release files for a final or test version. It runs the automatic tests and sets the version. It writes the app with the English text inside it, the installer, the checksum, LICENSE, and the signed release data. It scans for private paths. Give the signed release data of the earlier releases with `--previous`. The new data keeps those releases and gets a higher number. It can create a GitHub draft with `--draft`. It never publishes and never reads a private key unless you pass `--key`. Real release keys are not in this repository.
+
+## App updates
+
+The app reads the signed list of h2macmods releases from the newest GitHub release. If a newer final version is available, Home shows the orange button **Update available!** with that version. The app does not offer a bad release, or the version that you restored past with `--restore`. A copy from the repository is never offered an update. The bottom right of the screen shows the version that you use.
+
+The app never updates automatically. Before an update, it checks that Hades II is closed and that no change is incomplete. It downloads the new version, and checks its size, SHA-256, and version. It starts the new version in a check mode that cannot change mods, settings, or game files. Then it saves the current version as the checked previous version, puts the new version in its place in one step, and starts it. The new version shows its version number. If a check fails, the app does not change. Only the copy in `~/.local/bin` updates itself. Another copy tells you to run the install command.
 
 ## Installer
 

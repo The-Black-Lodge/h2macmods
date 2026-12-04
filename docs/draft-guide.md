@@ -45,10 +45,15 @@ If macOS shows **Possible malware, Paste blocked** for a command from the offici
 
 ### Update h2macmods
 
-1. Close Hades II. Finish any change that is not complete.
-2. Run the install command again.
+When a newer version is available, Home shows the orange button **Update available!** with the new version. The version that you use is at the bottom right of the screen.
 
-When the installer replaces a recognized app, it keeps one checked previous copy. Mods, settings, and saves stay.
+1. Close Hades II. Finish any change that is not complete.
+2. On Home, select **Update available!**.
+3. Read the question. **Cancel** is selected first. Select **Update**.
+
+The app downloads the new version and checks its size, SHA-256, and version, and the signature of the release list. It starts the new version in a check mode that cannot change mods, settings, or game files. Then it keeps the current version as the previous version, puts the new version in its place, and starts it. If a check fails, the app does not change.
+
+Only the copy in `~/.local/bin` can update itself. You can also run the install command again. When the installer replaces a recognized app, it keeps one checked previous copy. Mods, settings, and saves stay.
 
 ### Restore the previous h2macmods version
 
@@ -75,7 +80,7 @@ The installer removes the app file, the Desktop shortcut, and an unchanged PATH 
 ### Make a release (maintainer)
 
 1. Choose a final version such as `0.1.0`, or a test version such as `0.1.0-test.1`.
-2. Run `./make-release --version VERSION --outdir DIR --key PATH` with the offline release key. The tool puts the English text inside the app file. The app checks that data with the two public keys in `@RELEASE_KEYS` (release and backup). Never put a private key in the repository.
+2. Download `release-data.signed` from each earlier release. Run `./make-release --version VERSION --outdir DIR --key PATH --previous FILE` with the offline release key. Give `--previous` once for each earlier file. The new release data keeps the earlier releases and gets a higher number. The app does not accept older release data, or different data with the same number. The tool puts the English text inside the app file. The app checks that data with the two public keys in `@RELEASE_KEYS` (release and backup). Never put a private key in the repository.
 3. Read the files in `DIR`. Confirm the checksum and installer match. The tool does not publish.
 4. When ready for a GitHub draft only, add `--draft`. Never replace a published asset. For a bad release, use `--mark-bad` with a higher list number.
 
