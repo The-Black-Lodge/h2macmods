@@ -165,6 +165,18 @@ main::cancel_dialog($state);
     main::add_app_to_path($state);
     main::cancel_dialog($state);
 
+    # A line that only runs a program from ~/.local/bin does not put it on PATH.
+    unlink $rc;
+    unlink glob("$rc.h2macmods-bak*");
+    write_file($rc, qq{eval "\$(~/.local/bin/mise activate)"\n# export PATH=\$HOME/.local/bin:\$PATH\n});
+    main::add_app_to_path($state);
+    like(message(), qr/added the PATH line/, 'a line that runs a program from the folder, or a comment, does not count');
+    main::cancel_dialog($state);
+    write_file($rc, "export EDITOR=vim\n");
+    unlink glob("$rc.h2macmods-bak*");
+    main::add_app_to_path($state);
+    main::cancel_dialog($state);
+
     # An earlier copy is never replaced.
     write_file($rc, "first\n");
     main::add_app_to_path($state);
@@ -176,7 +188,12 @@ main::cancel_dialog($state);
         local $ENV{PATH} = "/usr/bin:$home/.local/bin";
         write_file($rc, "nothing\n");
         main::add_app_to_path($state);
-        like(message(), qr/already on PATH/, 'the app does not change the file when PATH has the folder');
+        like(message(), qr/already on PATH. Another setting put it there, so the app cannot remove it/,
+            'the app does not change the file when PATH has the folder, and says why it cannot remove it');
+        main::cancel_dialog($state);
+        main::open_advanced($state);
+        my ($button) = grep { $_->{id} eq 'path' } main::dialog_buttons($state->{dialog});
+        is($button->{label}, 'Add h2macmods to PATH', '...and Advanced does not offer to remove a setting that it did not add');
         main::cancel_dialog($state);
         is(read_file($rc), "nothing\n", '...and the file is unchanged');
     }

@@ -897,7 +897,7 @@
     "the_shortcut_is_already_at_path": "The shortcut is already at {path}."
   },
   "add_app_to_path": {
-    "h2macmods_is_already_on_path": "h2macmods is already on PATH.",
+    "h2macmods_is_already_on_path": "h2macmods is already on PATH. Another setting put it there, so the app cannot remove it. To remove it, change that setting yourself.",
     "the_app_added_the_path_line_to": "The app added the PATH line to {path}.",
     "a_copy_of_the_earlier_file_is": "A copy of the earlier file is at {path}.",
     "open_a_new_terminal_window_and_type": "Open a new Terminal window, and type h2macmods."

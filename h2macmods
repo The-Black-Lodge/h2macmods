@@ -3802,7 +3802,14 @@ sub local_bin_on_path {
     local $/;
     my $data = <$in> // '';
     close $in;
-    return index($data, $PATH_LINE_LABEL) >= 0 || $data =~ /\.local\/bin/ ? 1 : 0;
+    return defined path_line_at($data) || path_sets_local_bin($data) ? 1 : 0;
+}
+
+# Whether shell settings have a line, not a comment, that puts ~/.local/bin on PATH.
+# A line that only runs a program from that folder does not count.
+sub path_sets_local_bin {
+    my ($data) = @_;
+    return $data =~ /^[ \t]*(?:export[ \t]+)?(?:PATH|path)[ \t]*\+?=[^#\n]*\.local\/bin/m ? 1 : 0;
 }
 
 sub settings_error {
@@ -6693,6 +6700,7 @@ sub add_app_to_path {
     my $title = phrase('advanced.add_h2macmods_to_path');
     my $result = eval { add_to_path() };
     return show_message($state, $title, $@) unless $result;
+    # The PATH line that the app can remove shows Remove instead, so another setting put the folder on PATH.
     return show_message($state, $title, phrase('add_app_to_path.h2macmods_is_already_on_path')) if $result->{result} eq 'exists';
     my @text = (phrase('add_app_to_path.the_app_added_the_path_line_to', path => display_name($result->{file})));
     push @text, phrase('add_app_to_path.a_copy_of_the_earlier_file_is', path => display_name($result->{backup})) if $result->{backup};

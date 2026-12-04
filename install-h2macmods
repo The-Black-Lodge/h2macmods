@@ -325,7 +325,9 @@ sub settings_has_path_line {
     local $/;
     my $data = <$file> // '';
     close $file;
-    return index($data, $PATH_LINE_LABEL) >= 0 || $data =~ /\.local\/bin/;
+    return 1 if index($data, $PATH_LINE_LABEL) >= 0;
+    # Only a line, not a comment, that puts ~/.local/bin on PATH. A line that only runs a program there does not count.
+    return $data =~ /^[ \t]*(?:export[ \t]+)?(?:PATH|path)[ \t]*\+?=[^#\n]*\.local\/bin/m ? 1 : 0;
 }
 
 # Ask on /dev/tty so curl|perl still works. Keep one handle, so that each
