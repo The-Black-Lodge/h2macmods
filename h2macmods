@@ -3725,6 +3725,121 @@ sub open_path {
     return 1;
 }
 
+# ---- Desktop shortcut and PATH, the same as install-h2macmods: no terminal code here ----
+
+# Keep these the same as in install-h2macmods. Its --remove deletes only a shortcut with this exact text.
+our $SHORTCUT_TEXT = <<'SHORTCUT';
+#!/bin/sh
+# Shortcut made by the h2macmods installer. Open it to start h2macmods.
+exec "$HOME/.local/bin/h2macmods"
+SHORTCUT
+our $PATH_LINE_LABEL = '# Added by the h2macmods installer';
+our $PATH_LINE = 'export PATH="$HOME/.local/bin:$PATH"';
+
+sub desktop_shortcut_path { return "$ENV{HOME}/Desktop/h2macmods.command" }
+
+# Whether a path is the shortcut that the installer or the app made. Never follows a link.
+sub is_our_shortcut {
+    my ($path) = @_;
+    return 0 if -l $path || !-f $path;
+    return 0 if -s _ != length $SHORTCUT_TEXT;
+    open my $file, '<:raw', $path or return 0;
+    local $/;
+    my $text = <$file>;
+    close $file;
+    return defined $text && $text eq $SHORTCUT_TEXT ? 1 : 0;
+}
+
+# Makes the Desktop shortcut. Never replaces a file. Returns made or exists, or dies with the reason.
+sub make_desktop_shortcut {
+    my $path = desktop_shortcut_path();
+    my $desktop = File::Basename::dirname($path);
+    die phrase('make_desktop_shortcut.there_is_no_desktop_folder_at_path', path => $desktop) . "\n"
+        if -l $desktop || !-d $desktop;
+    if (-e $path || -l $path) {
+        return 'exists' if is_our_shortcut($path);
+        die phrase('make_desktop_shortcut.a_different_file_is_at_path', path => $path) . "\n";
+    }
+    sysopen my $file, $path, Fcntl::O_WRONLY() | Fcntl::O_CREAT() | Fcntl::O_EXCL() | Fcntl::O_NOFOLLOW(), 0755
+        or die phrase('shared.cannot_make_path_error', path => $path, error => $!) . "\n";
+    my $ok = print {$file} $SHORTCUT_TEXT;
+    $ok = close($file) && $ok;
+    if (!$ok) {
+        my $error = "$!";
+        # The app made this file with O_EXCL, so it can remove it.
+        unlink $path;
+        die phrase('shared.cannot_make_path_error', path => $path, error => $error) . "\n";
+    }
+    chmod 0755, $path;
+    return 'made';
+}
+
+# The shell settings file for PATH, or undef for a shell that is not zsh or bash.
+sub path_settings_file {
+    my $shell = $ENV{SHELL} // '';
+    if ($shell =~ m{/zsh\z}) {
+        my $zdot = $ENV{ZDOTDIR};
+        my $dir = defined $zdot && length $zdot ? $zdot =~ s/\A~/$ENV{HOME}/r : $ENV{HOME};
+        return "$dir/.zshrc";
+    }
+    if ($shell =~ m{/bash\z}) {
+        for my $name (qw(.bash_profile .bash_login .profile)) {
+            my $path = "$ENV{HOME}/$name";
+            return $path if -e $path || -l $path;
+        }
+        return "$ENV{HOME}/.bash_profile";
+    }
+    return undef;
+}
+
+# Whether this Terminal or the settings file already has ~/.local/bin on PATH.
+sub local_bin_on_path {
+    my ($file) = @_;
+    my $local = "$ENV{HOME}/.local/bin";
+    return 1 if grep { $_ eq $local || $_ eq "$local/" } split /:/, $ENV{PATH} // '';
+    return 0 unless defined $file && -f $file && !-l $file;
+    open my $in, '<:raw', $file or return 0;
+    local $/;
+    my $data = <$in> // '';
+    close $in;
+    return index($data, $PATH_LINE_LABEL) >= 0 || $data =~ /\.local\/bin/ ? 1 : 0;
+}
+
+# Adds the PATH line, as the installer does. Saves a copy of the earlier file first.
+# Returns { result => 'exists' } or { result => 'added', file, backup }, or dies with the reason.
+sub add_to_path {
+    my $file = path_settings_file();
+    die phrase('add_to_path.the_app_changes_path_only_for_zsh') . "\n" unless defined $file;
+    return { result => 'exists', file => $file } if local_bin_on_path($file);
+    die phrase('add_to_path.path_is_a_link_or_not_a_file', path => $file) . "\n"
+        if -l $file || (-e $file && !-f $file);
+    my $backup;
+    if (-e $file) {
+        open my $in, '<:raw', $file
+            or die phrase('apply_update_mod.cannot_update_name_error', name => $file, error => $!) . "\n";
+        my $data = do { local $/; <$in> } // '';
+        close $in;
+        for my $n (1 .. 100) {
+            my $name = $n == 1 ? "$file.h2macmods-bak" : "$file.h2macmods-bak-$n";
+            next if -e $name || -l $name;
+            sysopen my $out, $name, Fcntl::O_WRONLY() | Fcntl::O_CREAT() | Fcntl::O_EXCL() | Fcntl::O_NOFOLLOW(), 0600
+                or next;
+            my $ok = print {$out} $data;
+            $ok = close($out) && $ok;
+            die phrase('apply_update_mod.cannot_update_name_error', name => $file, error => $!) . "\n" unless $ok;
+            $backup = $name;
+            last;
+        }
+        die phrase('apply_update_mod.cannot_update_name_error', name => $file, error => $!) . "\n" unless $backup;
+    }
+    sysopen my $out, $file, Fcntl::O_WRONLY() | Fcntl::O_APPEND() | Fcntl::O_CREAT() | Fcntl::O_NOFOLLOW(), 0644
+        or die phrase('apply_update_mod.cannot_update_name_error', name => $file, error => $!) . "\n";
+    my $ok = print {$out} "\n$PATH_LINE_LABEL\n$PATH_LINE\n";
+    $ok = close($out) && $ok;
+    die phrase('apply_update_mod.cannot_update_name_error', name => $file, error => $!) . "\n" unless $ok;
+    return { result => 'added', file => $file, backup => $backup };
+}
+
 # ---- Install Hell2Pomegranate with the first mod that needs it: no terminal code here ----
 
 my $LOADER_FILE = 'libsdkencryptedappticket.dylib';
@@ -6459,6 +6574,8 @@ sub open_advanced {
                 buttons => [
                     { id => 'backup', label => phrase('advanced.back_up_saves'), run => sub { back_up_saves($state) } },
                     { id => 'backups', label => phrase('advanced.view_save_backups'), run => sub { view_save_backups($state) } },
+                    { id => 'shortcut', label => phrase('advanced.create_desktop_shortcut'), run => sub { create_shortcut($state) } },
+                    { id => 'path', label => phrase('advanced.add_h2macmods_to_path'), run => sub { add_app_to_path($state) } },
                     { id => 'reinstall', label => phrase('advanced.reinstall_mod_loader'), run => sub { reinstall_loader($state) } },
                     { id => 'uninstall', label => phrase('advanced.uninstall_mod_loader_and_all_mods'), run => sub { ask_to_uninstall_all($state) } },
                     { id => 'cancel', label => phrase('shared.cancel') },
@@ -6484,6 +6601,29 @@ sub view_save_backups {
     my ($state) = @_;
     eval { open_path(save_backups_root($state->{data_root})); 1 }
         or show_message($state, phrase('advanced.view_save_backups'), $@);
+}
+
+sub create_shortcut {
+    my ($state) = @_;
+    my $title = phrase('advanced.create_desktop_shortcut');
+    my $result = eval { make_desktop_shortcut() };
+    return show_message($state, $title, $@) unless $result;
+    my $path = display_name(desktop_shortcut_path());
+    show_message($state, $title, $result eq 'made'
+        ? phrase('create_shortcut.the_app_made_a_shortcut_at_path', path => $path)
+        : phrase('create_shortcut.the_shortcut_is_already_at_path', path => $path));
+}
+
+sub add_app_to_path {
+    my ($state) = @_;
+    my $title = phrase('advanced.add_h2macmods_to_path');
+    my $result = eval { add_to_path() };
+    return show_message($state, $title, $@) unless $result;
+    return show_message($state, $title, phrase('add_app_to_path.h2macmods_is_already_on_path')) if $result->{result} eq 'exists';
+    my @text = (phrase('add_app_to_path.the_app_added_the_path_line_to', path => display_name($result->{file})));
+    push @text, phrase('add_app_to_path.a_copy_of_the_earlier_file_is', path => display_name($result->{backup})) if $result->{backup};
+    push @text, phrase('add_app_to_path.open_a_new_terminal_window_and_type');
+    show_message($state, $title, join(' ', @text));
 }
 
 # The checks before the app changes Hell2Pomegranate from Advanced. Dies with the reason.

@@ -3,6 +3,8 @@ use strict;
 use warnings;
 use Test::More;
 use Time::HiRes ();
+use Cwd ();
+use File::Basename ();
 use SafeTest qw(setup load_app make_command read_file write_file);
 
 my $root = setup();
@@ -32,20 +34,105 @@ my ($item) = grep { $_->{id} eq 'advanced' } main::menu_items($state);
 ok($item && $item->{run}, 'Home has Advanced');
 $item->{run}->();
 is($state->{dialog}{title}, 'Advanced options', 'Advanced options opens a question');
-is_deeply([ids()], [qw(backup backups reinstall uninstall cancel)], '...with these buttons in this order');
+is_deeply([ids()], [qw(backup backups shortcut path reinstall uninstall cancel)], '...with these buttons in this order');
 is_deeply([map { $_->{label} } main::dialog_buttons($state->{dialog})],
-    ['Back up saves', 'View save backups', 'Reinstall mod loader', 'Uninstall mod loader and all mods', 'Cancel'],
+    ['Back up saves', 'View save backups', 'Create desktop shortcut', 'Add h2macmods to PATH', 'Reinstall mod loader', 'Uninstall mod loader and all mods', 'Cancel'],
     '...and these names');
-is(scalar(main::dialog_button_layout($state->{dialog}, 76)), 5, 'each button has its own line');
-is((main::dialog_button_layout($state->{dialog}, 76))[4][0][1], 70, '...as wide as the question');
+is(scalar(main::dialog_button_layout($state->{dialog}, 76)), 7, 'each button has its own line');
+is((main::dialog_button_layout($state->{dialog}, 76))[6][0][1], 70, '...as wide as the question');
 my ($t, $l, @box) = main::render_box($state, 90, 40);
 my @edges = grep { /\x{2502} \x{250C}\x{2500}{74}\x{2510} \x{2502}/ } map { s/\e\[[\d;]*m//gr } @box;
-is(scalar @edges, 5, 'the drawn buttons fill the question');
+is(scalar @edges, 7, 'the drawn buttons fill the question');
 main::handle_action($state, 'down', 20);
 is($state->{dialog}{choice}, 'backups', 'Down moves to the next button');
 main::handle_action($state, 'up', 20);
 is($state->{dialog}{choice}, 'backup', 'Up moves back');
 main::cancel_dialog($state);
+
+# ---- Desktop shortcut ----
+{
+    local $ENV{HOME} = $home;
+    my $shortcut = "$home/Desktop/h2macmods.command";
+    main::create_shortcut($state);
+    like(message(), qr/no Desktop folder/, 'without a Desktop folder, the app says so');
+    main::cancel_dialog($state);
+    mkdir "$home/Desktop" or die $!;
+    main::create_shortcut($state);
+    like(message(), qr/made a shortcut/, 'the app makes the Desktop shortcut');
+    main::cancel_dialog($state);
+    ok(-x $shortcut, '...and it can run');
+    main::create_shortcut($state);
+    like(message(), qr/already at/, 'a second time, the app says that it is there');
+    main::cancel_dialog($state);
+
+    # The installer must know the shortcut that the app makes, so that --remove can delete it.
+    my $installer = do { open my $f, '<', Cwd::realpath(File::Basename::dirname(__FILE__) . '/..') . "/install-h2macmods" or die $!; local $/; <$f> };
+    ok(defined $installer && index($installer, $main::SHORTCUT_TEXT) >= 0, 'the installer has the same shortcut text');
+    ok(defined $installer && index($installer, q{our $PATH_LINE = '} . $main::PATH_LINE . q{'}) >= 0, '...and the same PATH line');
+
+    unlink $shortcut;
+    write_file($shortcut, "#!/bin/sh\necho mine\n");
+    main::create_shortcut($state);
+    like(message(), qr/different file/, 'the app does not replace a different file');
+    main::cancel_dialog($state);
+    is(read_file($shortcut), "#!/bin/sh\necho mine\n", '...and the file is unchanged');
+    unlink $shortcut;
+    write_file("$home/target", 'x');
+    symlink "$home/target", $shortcut or die $!;
+    main::create_shortcut($state);
+    like(message(), qr/different file/, 'the app does not write through a link');
+    main::cancel_dialog($state);
+    is(read_file("$home/target"), 'x', '...and the link target is unchanged');
+    unlink $shortcut;
+}
+
+# ---- Add to PATH ----
+{
+    local $ENV{HOME} = $home;
+    local $ENV{PATH} = '/usr/bin:/bin';
+    local $ENV{SHELL} = '/bin/zsh';
+    local $ENV{ZDOTDIR};
+    my $rc = "$home/.zshrc";
+    write_file($rc, "export EDITOR=vim\n");
+    main::add_app_to_path($state);
+    like(message(), qr/added the PATH line to .*\.zshrc.*copy of the earlier file/s, 'the app adds the PATH line and keeps a copy');
+    main::cancel_dialog($state);
+    like(read_file($rc), qr/EDITOR=vim\n\n# Added by the h2macmods installer\nexport PATH="\$HOME\/\.local\/bin:\$PATH"\n\z/, '...at the end of the file');
+    is(read_file("$rc.h2macmods-bak"), "export EDITOR=vim\n", '...and the copy has the earlier text');
+    main::add_app_to_path($state);
+    like(message(), qr/already on PATH/, 'a second time, the app does not add it again');
+    main::cancel_dialog($state);
+
+    # An earlier copy is never replaced.
+    write_file($rc, "first\n");
+    main::add_app_to_path($state);
+    main::cancel_dialog($state);
+    is(read_file("$rc.h2macmods-bak"), "export EDITOR=vim\n", 'an earlier copy stays');
+    is(read_file("$rc.h2macmods-bak-2"), "first\n", '...and the new copy has a different name');
+
+    {
+        local $ENV{PATH} = "/usr/bin:$home/.local/bin";
+        write_file($rc, "nothing\n");
+        main::add_app_to_path($state);
+        like(message(), qr/already on PATH/, 'the app does not change the file when PATH has the folder');
+        main::cancel_dialog($state);
+        is(read_file($rc), "nothing\n", '...and the file is unchanged');
+    }
+
+    unlink $rc;
+    write_file("$home/real-rc", "x\n");
+    symlink "$home/real-rc", $rc or die $!;
+    main::add_app_to_path($state);
+    like(message(), qr/is a link or not a file/, 'the app does not change a linked settings file');
+    main::cancel_dialog($state);
+    is(read_file("$home/real-rc"), "x\n", '...and the target is unchanged');
+    unlink $rc;
+
+    local $ENV{SHELL} = '/opt/homebrew/bin/fish';
+    main::add_app_to_path($state);
+    like(message(), qr/only for zsh and bash/, 'other shells get the manual step');
+    main::cancel_dialog($state);
+}
 
 # ---- Back up saves ----
 my $saves = "$home/Library/Application Support/Supergiant Games/Hades II";

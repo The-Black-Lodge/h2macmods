@@ -163,17 +163,24 @@ ok(!$has, 'detects when ~/.local/bin is missing');
 # ---- Ask PATH: yes, no, none ----
 fake_app("$home/.local/bin/h2macmods");
 {
-    local *STDERR;
-    open STDERR, '>', "$root/ask-err.txt" or die $!;
+    local *STDOUT;
+    open STDOUT, '>', "$root/ask-out.txt" or die $!;
     write_file("$root/tty-yes", "yes\n");
     $ENV{H2_INSTALL_TTY} = "$root/tty-yes";
-    is(main::ask_path_change("$home/.zshrc", $main::PATH_LINE), 1, 'PATH answer yes');
+    is(main::ask_yes_no('Add to PATH?'), 1, 'answer yes');
     write_file("$root/tty-no", "no\n");
     $ENV{H2_INSTALL_TTY} = "$root/tty-no";
-    is(main::ask_path_change("$home/.zshrc", $main::PATH_LINE), 0, 'PATH answer no');
+    is(main::ask_yes_no('Add to PATH?'), 0, 'answer no');
     write_file("$root/tty-blank", "\n");
     $ENV{H2_INSTALL_TTY} = "$root/tty-blank";
-    ok(!defined main::ask_path_change("$home/.zshrc", $main::PATH_LINE), 'blank PATH answer is no answer');
+    ok(!defined main::ask_yes_no('Add to PATH?'), 'blank answer is no answer');
+    write_file("$root/tty-short", "maybe\nY\nn\n");
+    $ENV{H2_INSTALL_TTY} = "$root/tty-short";
+    is(main::ask_yes_no('First?'), 1, 'asks again after an unknown answer, and Y is yes');
+    is(main::ask_yes_no('Second?'), 0, '...and the next question reads the next answer');
+    close STDOUT;
+    like(read_file("$root/ask-out.txt"), qr/Add to PATH\? Y\/N /, 'the question ends with Y/N');
+    $ENV{H2_INSTALL_TTY} = "$root/tty-blank";
 }
 
 # Add line with backup; do not add twice
@@ -183,6 +190,10 @@ is(main::add_path_line("$home/.zshrc"), 'added', 'adds the PATH line');
 like(read_file("$home/.zshrc"), qr/Added by the h2macmods installer/, '...with the label');
 like(read_file("$home/.zshrc.h2macmods-bak"), qr/EDITOR/, '...and keeps a backup');
 is(main::add_path_line("$home/.zshrc"), 'exists', 'does not add the line two times');
+write_file("$home/.zshrc", "second\n");
+is(main::add_path_line("$home/.zshrc"), 'added', 'adds the line to a changed file');
+like(read_file("$home/.zshrc.h2macmods-bak"), qr/EDITOR/, '...and keeps the earlier backup');
+is(read_file("$home/.zshrc.h2macmods-bak-2"), "second\n", '...and puts the new backup next to it');
 
 # Linked settings file
 unlink "$home/.zshrc";
@@ -277,9 +288,36 @@ my $code;
 }
 is($code, 0, 'full install succeeds with a local package');
 ok(-f "$home/.local/bin/h2macmods", '...and places the app');
-like(read_file("$root/out.txt"), qr/already on PATH/, '...and skips PATH when present');
-ok(main::is_our_shortcut("$home/Desktop/h2macmods.command"), '...and makes the Desktop shortcut');
-like(read_file("$root/out.txt"), qr/Made a Desktop shortcut/, '...and says so');
+unlike(read_file("$root/out.txt"), qr/Add to PATH/, '...and does not ask about PATH when it is set');
+ok(!-e "$home/Desktop/h2macmods.command", '...and makes no shortcut without a yes');
+like(read_file("$root/out.txt"), qr/\AH2macmods successfully installed at:\n\Q$home\E\/\.local\/bin\/h2macmods\n/,
+    '...and starts with the install location');
+like(read_file("$root/out.txt"), qr/Setup is complete!\nStart H2macmods now\? Y\/N /, '...and ends with the start question');
+
+# Yes to all questions: shortcut, PATH, and start.
+unlink "$home/.local/bin/h2macmods";
+$ENV{H2_TEST_LOGIN_PATH} = '/usr/bin';
+unlink "$home/.zshrc" if -e "$home/.zshrc" || -l "$home/.zshrc";
+write_file("$root/tty-all", "y\ny\ny\n");
+$ENV{H2_INSTALL_TTY} = "$root/tty-all";
+my $started;
+{
+    no warnings 'once';
+    local $main::START_APP = sub { $started = $_[0] };
+    local *STDOUT;
+    open STDOUT, '>', "$root/out-yes.txt" or die $!;
+    $code = main::run_install(url => "file://$pkg", sha256 => $sha);
+}
+is($code, 0, 'install with yes answers succeeds');
+my $said = read_file("$root/out-yes.txt");
+like($said, qr/A desktop shortcut will allow you to start H2macmods easily\.\nCreate desktop shortcut\? Y\/N /, '...asks about the shortcut');
+ok(main::is_our_shortcut("$home/Desktop/h2macmods.command"), '...and makes it');
+like($said, qr/Updating your PATH will allow you to start H2macmods by typing `h2macmods` in the terminal\.\nAdd to PATH\? Y\/N /,
+    '...asks about PATH');
+like(read_file("$home/.zshrc"), qr/Added by the h2macmods installer/, '...and adds the line');
+is($started, "$home/.local/bin/h2macmods", '...and starts the installed app');
+$ENV{H2_INSTALL_TTY} = "$root/tty-blank";
+$ENV{H2_TEST_LOGIN_PATH} = "$home/.local/bin:/usr/bin";
 
 # Removal through the flag removes the app and the shortcut.
 {

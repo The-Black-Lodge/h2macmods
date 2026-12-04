@@ -36,10 +36,10 @@ All text that a user can see is in `localization.en.json`. This includes errors.
 2. Open Terminal, and run `curl -fsSL https://github.com/The-Black-Lodge/h2macmods/releases/latest/download/install-h2macmods | /usr/bin/perl`. Add ` - --help` to the end of the command for offline help. The installer checks the Mac and macOS version first.
 3. It downloads a set app release and checks the SHA-256 in the installer.
 4. It installs the app at `~/.local/bin/h2macmods`. It does not replace an unknown file or a link.
-5. It puts the shortcut `h2macmods.command` on your Desktop. Double-click the shortcut to open the app in Terminal. If a different file has that name, the installer does not change it.
+5. It asks if you want the shortcut `h2macmods.command` on your Desktop. Double-click the shortcut to open the app in Terminal. If a different file has that name, the installer does not change it.
 6. If `~/.local/bin` is not on PATH, it asks before it changes shell settings. The question uses the Terminal. It does not read the answer from a `curl` pipe.
 7. If you say no, or if it cannot ask, it still installs the app. It shows the full path and the manual PATH steps.
-8. Open the app with the Desktop shortcut or the full path. You can also open a new Terminal window and type `h2macmods` after PATH is set.
+8. At the end, it asks if you want to start the app now. You can also open the app with the Desktop shortcut or the full path. After PATH is set, you can open a new Terminal window and type `h2macmods`.
 
 If macOS shows **Possible malware, Paste blocked** for a command from the official page, make sure that the command is from that page. Select **Paste Anyway** only if you trust the command. If macOS shows **Malware Detected, Paste Blocked**, stop and report the problem. Do not bypass **Malware Detected**.
 

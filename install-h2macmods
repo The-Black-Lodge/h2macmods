@@ -328,21 +328,32 @@ sub settings_has_path_line {
     return index($data, $PATH_LINE_LABEL) >= 0 || $data =~ /\.local\/bin/;
 }
 
-# Ask on /dev/tty so curl|perl still works. Prompts go to STDERR. Returns 1, 0, or undef if no answer.
-sub ask_path_change {
-    my ($file, $line) = @_;
+# Ask on /dev/tty so curl|perl still works. Keep one handle, so that each
+# question reads the next answer. Returns 1, 0, or undef if there is no answer.
+our @ANSWER_HANDLE;
+sub answer_handle {
     my $tty_path = $ENV{H2_INSTALL_TTY} // '/dev/tty';
+    return $ANSWER_HANDLE[1] if @ANSWER_HANDLE && $ANSWER_HANDLE[0] eq $tty_path;
     open my $tty_in, '<', $tty_path or return undef;
-    print STDERR "\nThe app is at $INSTALL_PATH.\n";
-    print STDERR "To open it as h2macmods, the installer can add this line to $file:\n";
-    print STDERR "  $PATH_LINE_LABEL\n  $line\n";
-    print STDERR "Add this line? Type yes or no, and then push Enter: ";
-    my $answer = <$tty_in>;
-    close $tty_in;
-    return undef unless defined $answer;
-    $answer =~ s/^\s+|\s+$//g;
-    return 1 if $answer =~ /\Ayes\z/i;
-    return 0 if $answer =~ /\Ano\z/i;
+    @ANSWER_HANDLE = ($tty_path, $tty_in);
+    return $tty_in;
+}
+
+sub ask_yes_no {
+    my ($question) = @_;
+    my $tty_in = answer_handle() or return undef;
+    for (1 .. 3) {
+        print "$question Y/N ";
+        my $answer = <$tty_in>;
+        if (!defined $answer) {
+            print "\n";
+            return undef;
+        }
+        $answer =~ s/^\s+|\s+$//g;
+        return 1 if $answer =~ /\Ay(?:es)?\z/i;
+        return 0 if $answer =~ /\An(?:o)?\z/i;
+        return undef if $answer eq '';
+    }
     return undef;
 }
 
@@ -356,18 +367,31 @@ sub add_path_line {
     if (-f $file && settings_has_path_line($file)) {
         return 'exists';
     }
-    my $backup = "$file.h2macmods-bak";
+    require Fcntl;
+    my $backup;
     if (-f $file) {
         open my $in, '<:raw', $file or die "Cannot read $file: $!\n";
-        open my $out, '>:raw', $backup or die "Cannot write the settings backup: $!\n";
-        my $buf;
-        print {$out} $buf while read $in, $buf, 1024 * 1024;
+        my $data = do { local $/; <$in> } // '';
         close $in;
-        close $out;
+        # Never replace an earlier copy or write through a link.
+        for my $n (1 .. 100) {
+            my $name = $n == 1 ? "$file.h2macmods-bak" : "$file.h2macmods-bak-$n";
+            next if -e $name || -l $name;
+            sysopen my $out, $name, Fcntl::O_WRONLY() | Fcntl::O_CREAT() | Fcntl::O_EXCL() | Fcntl::O_NOFOLLOW(), 0600
+                or next;
+            my $ok = print {$out} $data;
+            $ok = close($out) && $ok;
+            die "Cannot write the settings backup: $!\n" unless $ok;
+            $backup = $name;
+            last;
+        }
+        die "Cannot write the settings backup.\n" unless $backup;
     }
-    open my $out, '>>:raw', $file or die "Cannot update $file: $!\n";
-    print {$out} "\n$PATH_LINE_LABEL\n$PATH_LINE\n";
-    close $out or die "Cannot update $file: $!\n";
+    sysopen my $out, $file, Fcntl::O_WRONLY() | Fcntl::O_APPEND() | Fcntl::O_CREAT() | Fcntl::O_NOFOLLOW(), 0644
+        or die "Cannot update $file: $!\n";
+    my $ok = print {$out} "\n$PATH_LINE_LABEL\n$PATH_LINE\n";
+    $ok = close($out) && $ok;
+    die "Cannot update $file: $!\n" unless $ok;
     return 'added';
 }
 
@@ -413,22 +437,24 @@ sub make_shortcut {
 sub report_shortcut {
     my $result = make_shortcut();
     my $path = shortcut_path();
-    if ($result eq 'made') {
-        print "Made a Desktop shortcut: $path\n";
-        print "Double-click it to open h2macmods in Terminal.\n";
+    if ($result eq 'kept') {
+        print "A different file is at $path. The installer did not change it.\n";
     }
-    elsif ($result eq 'exists') {
-        print "The Desktop shortcut is already at $path\n";
-    }
-    elsif ($result eq 'kept') {
-        print "A different file is at $path. The installer did not change it or make a shortcut.\n";
-    }
-    else {
+    elsif ($result ne 'made' && $result ne 'exists') {
         print "$result\n";
-        print "The app is installed without a Desktop shortcut.\n";
     }
     return $result;
 }
+
+# Open the installed app in this Terminal. A curl pipe is the input, so use the terminal.
+sub start_app {
+    my ($dest) = @_;
+    my $tty_path = $ENV{H2_INSTALL_TTY} // '/dev/tty';
+    open STDIN, '<', $tty_path or do { print "Cannot start h2macmods: $!\n"; return 0 };
+    exec { $dest } $dest or print "Cannot start h2macmods: $!\n";
+    return 0;
+}
+our $START_APP = \&start_app;
 
 sub remove_shortcut {
     my $path = shortcut_path();
@@ -456,7 +482,7 @@ Supported Macs
 
 Install location
 - The app installs at ~/.local/bin/h2macmods
-- The installer also makes a shortcut at ~/Desktop/h2macmods.command. Double-click it to open the app in Terminal
+- The installer can make a shortcut at ~/Desktop/h2macmods.command. Double-click it to open the app in Terminal
 - Open it with that full path, or open a new Terminal window and type h2macmods after PATH is set
 
 App Management
@@ -471,7 +497,7 @@ Steam file check
 3. Open the properties of Hades II
 4. Select Installed Files
 5. Select Verify integrity of game files
-6. Wait until Steam finishes. Steam can remove h2macos during this check
+6. Wait until Steam finishes. Steam can remove Hell2Pomegranate during this check
 7. Open h2macmods again
 
 Paste warnings
@@ -482,7 +508,7 @@ Restore and removal
 - Add --restore to the install command to restore the checked previous app version
 - Add --remove to the install command to remove the app file, the Desktop shortcut, and an unchanged PATH line
 - With a curl install, put - --remove or - --restore after perl. Example: curl ... | /usr/bin/perl - --remove
-- Removal keeps mods, saves, backups, and h2macos
+- Removal keeps mods, saves, backups, and Hell2Pomegranate
 
 HELP
 }
@@ -491,8 +517,6 @@ HELP
 
 sub print_manual_path_steps {
     my ($file) = @_;
-    print "The app is installed at $INSTALL_PATH\n";
-    print "Open it now with:\n  $INSTALL_PATH\n";
     if ($file) {
         print "To add it to PATH yourself, add these lines to $file:\n";
     }
@@ -508,7 +532,7 @@ sub run_restore {
     $INSTALL_PATH = "$INSTALL_DIR/$APP_NAME";
     print "h2macmods restore\n";
     print "This replaces the app with the checked previous version.\n";
-    print "It keeps mods, settings, saves, backups, and h2macos.\n";
+    print "It keeps mods, settings, saves, backups, and Hell2Pomegranate.\n";
     my $prev = "$INSTALL_PATH.previous";
     my $meta_path = "$prev.json";
     die "There is no previous h2macmods version to restore.\n" unless -f $prev || -f $meta_path;
@@ -553,7 +577,7 @@ sub run_restore {
     }
     print "Restored h2macmods $version at $INSTALL_PATH\n";
     print "Stopped offering $skipped until you select it again.\n";
-    print "Mods, settings, saves, and h2macos were not changed.\n";
+    print "Mods, settings, saves, and Hell2Pomegranate were not changed.\n";
     return 0;
 }
 
@@ -562,7 +586,7 @@ sub run_remove {
     $INSTALL_PATH = "$INSTALL_DIR/$APP_NAME";
     print "h2macmods remover\n";
     print "This removes the app file and the Desktop shortcut, and can remove an unchanged PATH line.\n";
-    print "It keeps mods, saves, backups, and h2macos.\n";
+    print "It keeps mods, saves, backups, and Hell2Pomegranate.\n";
     if (-l $INSTALL_PATH) {
         die "The install path is a link. The remover did not change it: $INSTALL_PATH\n";
     }
@@ -608,7 +632,7 @@ sub run_remove {
             print "Kept shell settings in $file (PATH line missing or edited).\n";
         }
     }
-    print "Saves, mods, backups, and h2macos were not removed.\n";
+    print "Saves, mods, backups, and Hell2Pomegranate were not removed.\n";
     return 0;
 }
 
@@ -628,12 +652,12 @@ sub run_install {
         return run_restore();
     }
 
-    print "h2macmods installer\n";
-    print "Before you use this installer, make sure that you trust its source.\n";
-
+    local $| = 1;
     my ($mac_ok, $mac_msg) = check_mac();
-    print "$mac_msg\n";
-    return 2 unless $mac_ok;
+    if (!$mac_ok) {
+        print "$mac_msg\n";
+        return 2;
+    }
 
     my $url = $opts{url} // $RELEASE_URL;
     my $sha = $opts{sha256} // $RELEASE_SHA256;
@@ -641,63 +665,46 @@ sub run_install {
     my $package = "$tmp_dir/h2macmods";
     download_release($url, $package);
     my $dest = install_app($package, $sha);
-    print "Installed $APP_NAME at $dest\n";
-    report_shortcut();
+    print "H2macmods successfully installed at:\n$dest\n";
 
     my @earlier = earlier_copies($dest);
     if (@earlier) {
-        print "Another copy would open first:\n";
+        print "\nAnother copy would open first:\n";
         print "  $_\n" for @earlier;
         print "  $dest\n";
         print "The installer did not remove any copy. Use the full path above to open this install.\n";
     }
 
+    if (!is_our_shortcut(shortcut_path())) {
+        print "\nA desktop shortcut will allow you to start H2macmods easily.\n";
+        report_shortcut() if ask_yes_no('Create desktop shortcut?');
+    }
+
     my ($has_path, $path_state) = path_has_local_bin();
-    if ($has_path) {
-        print "~/.local/bin is already on PATH. No shell settings changed.\n";
-        print "Open a new Terminal window and type h2macmods, or run:\n  $dest\n";
-        return 0;
-    }
-    if ($path_state eq 'timeout' || $path_state eq 'failed') {
-        print "The installer could not check PATH in time.\n";
-        my ($file) = path_settings_file();
-        print_manual_path_steps($file);
-        return 0;
-    }
-
-    my ($file, $reason) = path_settings_file();
-    if (!$file) {
-        print "$reason\n";
-        print_manual_path_steps(undef);
-        return 0;
-    }
-
-    my $answer = ask_path_change($file, $PATH_LINE);
-    if (!defined $answer) {
-        print "No PATH answer. The app is installed without a shell settings change.\n";
-        print_manual_path_steps($file);
-        return 0;
-    }
-    if (!$answer) {
-        print "PATH change skipped.\n";
-        print_manual_path_steps($file);
-        return 0;
+    if (!$has_path) {
+        my ($file, $reason) = path_settings_file();
+        if ($path_state eq 'timeout' || $path_state eq 'failed') {
+            print "\nThe installer could not check PATH in time.\n";
+            print_manual_path_steps($file);
+        }
+        elsif (!$file) {
+            print "\n$reason\n";
+            print_manual_path_steps(undef);
+        }
+        else {
+            print "\nUpdating your PATH will allow you to start H2macmods by typing `h2macmods` in the terminal.\n";
+            if (ask_yes_no('Add to PATH?')) {
+                my $result = eval { add_path_line($file) };
+                if ($@) {
+                    print clean_error($@);
+                    print_manual_path_steps($file);
+                }
+            }
+        }
     }
 
-    my $result = eval { add_path_line($file) };
-    if ($@) {
-        print clean_error($@);
-        print_manual_path_steps($file);
-        return 0;
-    }
-    if ($result eq 'exists') {
-        print "The PATH line is already in $file.\n";
-    }
-    else {
-        print "Added the PATH line to $file. A backup is at $file.h2macmods-bak if the file existed.\n";
-    }
-    print "Open the app now with:\n  $dest\n";
-    print "Or open a new Terminal window and type h2macmods.\n";
+    print "\nSetup is complete!\n";
+    $START_APP->($dest) if ask_yes_no('Start H2macmods now?');
     return 0;
 }
 

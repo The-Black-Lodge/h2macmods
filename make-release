@@ -23,7 +23,8 @@ use Time::HiRes ();
 our $REPO = Cwd::realpath(File::Basename::dirname(Cwd::abs_path($0)));
 our %COMMANDS = (
     ssh_keygen => '/usr/bin/ssh-keygen',
-    gh         => '/usr/bin/gh',
+    # gh is not part of macOS. Use the first copy in the usual Homebrew and system places.
+    gh         => (grep { -x } '/opt/homebrew/bin/gh', '/usr/local/bin/gh', '/usr/bin/gh')[0] // 'gh',
     sh         => '/bin/sh',
 );
 
@@ -184,7 +185,7 @@ sub run_repo_tests {
     my ($repo) = @_;
     my $script = "$repo/run-tests";
     die "run-tests is missing.\n" unless -f $script;
-    system($COMMANDS{sh}, $script) == 0 or die "The automatic tests failed. The release tool stopped.\n";
+    system('/usr/bin/perl', $script) == 0 or die "The automatic tests failed. The release tool stopped.\n";
     return 1;
 }
 
