@@ -562,7 +562,8 @@
     "macos_may_have_stopped_the_change_if": "macOS may have stopped the change. If App Management is on, permit only the app that runs h2macmods. You may need to open that app again after you change the setting. An Operation not permitted error does not prove that App Management is the cause."
   },
   "render_box": {
-    "lines_first_last_of_total_up_down": "Lines {first}-{last} of {total} (Up/Down)"
+    "lines_first_last_of_total_up_down": "Lines {first}-{last} of {total} (Up/Down)",
+    "buttons_first_last_of_total": "Buttons {first}-{last} of {total}"
   },
   "render_footer": {
     "dialog_keys": "Left/Right: select  Enter or Space: confirm  Up/Down: scroll  Esc or q: cancel",
@@ -585,9 +586,7 @@
     "value_hidden": ", {value} hidden"
   },
   "render_too_small": {
-    "esc_or_q_cancel": "Esc or q: cancel",
-    "make_the_window_larger_to_continue": "Make the window larger to continue.",
-    "make_the_window_larger_to_read_this": "Make the window larger to read this question. Nothing changed."
+    "please_make_your_terminal_larger": "Please make your terminal larger."
   },
   "replace_item": {
     "the_active_library_changed_and_the_app": "The active library changed, and the app did not replace it: {to}"
@@ -842,7 +841,9 @@
     "back_up_saves": "Back up saves",
     "view_save_backups": "View save backups",
     "create_desktop_shortcut": "Create desktop shortcut",
+    "remove_desktop_shortcut": "Remove desktop shortcut",
     "add_h2macmods_to_path": "Add h2macmods to PATH",
+    "remove_h2macmods_from_path": "Remove h2macmods from PATH",
     "reinstall_mod_loader": "Reinstall mod loader",
     "uninstall_mod_loader_and_all_mods": "Uninstall mod loader and all mods"
   },
@@ -900,5 +901,18 @@
     "the_app_added_the_path_line_to": "The app added the PATH line to {path}.",
     "a_copy_of_the_earlier_file_is": "A copy of the earlier file is at {path}.",
     "open_a_new_terminal_window_and_type": "Open a new Terminal window, and type h2macmods."
+  },
+  "remove_from_path": {
+    "the_app_did_not_find_its_path": "The app did not find the PATH line that it added in the shell settings file. It did not change the file."
+  },
+  "remove_desktop_shortcut": {
+    "the_shortcut_at_path_changed_or": "The shortcut at {path} changed or is not there. The app did not remove it."
+  },
+  "remove_shortcut": {
+    "the_app_removed_the_shortcut_at": "The app removed the shortcut at {path}."
+  },
+  "remove_app_from_path": {
+    "the_app_removed_the_path_line": "The app removed the PATH line from {path}.",
+    "the_change_applies_to_new_terminal": "The change applies to new Terminal windows."
   }
 }

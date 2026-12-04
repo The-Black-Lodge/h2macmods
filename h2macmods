@@ -3805,6 +3805,57 @@ sub local_bin_on_path {
     return index($data, $PATH_LINE_LABEL) >= 0 || $data =~ /\.local\/bin/ ? 1 : 0;
 }
 
+sub settings_error {
+    my ($file) = @_;
+    return phrase('apply_update_mod.cannot_update_name_error', name => $file, error => $!) . "\n";
+}
+
+sub read_settings_file {
+    my ($file) = @_;
+    open my $in, '<:raw', $file or die settings_error($file);
+    my $data = do { local $/; <$in> } // '';
+    close $in;
+    return $data;
+}
+
+# Saves a copy of the shell settings file before a change. Never replaces an earlier copy.
+sub save_settings_copy {
+    my ($file, $data) = @_;
+    for my $n (1 .. 100) {
+        my $name = $n == 1 ? "$file.h2macmods-bak" : "$file.h2macmods-bak-$n";
+        next if -e $name || -l $name;
+        sysopen my $out, $name, Fcntl::O_WRONLY() | Fcntl::O_CREAT() | Fcntl::O_EXCL() | Fcntl::O_NOFOLLOW(), 0600
+            or next;
+        my $ok = print {$out} $data;
+        $ok = close($out) && $ok;
+        die settings_error($file) unless $ok;
+        return $name;
+    }
+    die settings_error($file);
+}
+
+# Where the PATH line that the installer or the app added starts, or undef.
+sub path_line_at {
+    my ($data) = @_;
+    my $block = "$PATH_LINE_LABEL\n$PATH_LINE";
+    my $at = 0;
+    while (($at = index($data, $block, $at)) >= 0) {
+        my $after = $at + length $block;
+        return $at if ($at == 0 || substr($data, $at - 1, 1) eq "\n")
+            && ($after == length $data || substr($data, $after, 1) eq "\n");
+        $at++;
+    }
+    return undef;
+}
+
+# The shell settings file, if it has the PATH line that the installer or the app added.
+sub path_line_file {
+    my $file = path_settings_file();
+    return undef unless defined $file && -f $file && !-l $file;
+    my $data = eval { read_settings_file($file) };
+    return defined $data && defined path_line_at($data) ? $file : undef;
+}
+
 # Adds the PATH line, as the installer does. Saves a copy of the earlier file first.
 # Returns { result => 'exists' } or { result => 'added', file, backup }, or dies with the reason.
 sub add_to_path {
@@ -3813,31 +3864,50 @@ sub add_to_path {
     return { result => 'exists', file => $file } if local_bin_on_path($file);
     die phrase('add_to_path.path_is_a_link_or_not_a_file', path => $file) . "\n"
         if -l $file || (-e $file && !-f $file);
-    my $backup;
-    if (-e $file) {
-        open my $in, '<:raw', $file
-            or die phrase('apply_update_mod.cannot_update_name_error', name => $file, error => $!) . "\n";
-        my $data = do { local $/; <$in> } // '';
-        close $in;
-        for my $n (1 .. 100) {
-            my $name = $n == 1 ? "$file.h2macmods-bak" : "$file.h2macmods-bak-$n";
-            next if -e $name || -l $name;
-            sysopen my $out, $name, Fcntl::O_WRONLY() | Fcntl::O_CREAT() | Fcntl::O_EXCL() | Fcntl::O_NOFOLLOW(), 0600
-                or next;
-            my $ok = print {$out} $data;
-            $ok = close($out) && $ok;
-            die phrase('apply_update_mod.cannot_update_name_error', name => $file, error => $!) . "\n" unless $ok;
-            $backup = $name;
-            last;
-        }
-        die phrase('apply_update_mod.cannot_update_name_error', name => $file, error => $!) . "\n" unless $backup;
-    }
+    my $backup = -e $file ? save_settings_copy($file, read_settings_file($file)) : undef;
     sysopen my $out, $file, Fcntl::O_WRONLY() | Fcntl::O_APPEND() | Fcntl::O_CREAT() | Fcntl::O_NOFOLLOW(), 0644
-        or die phrase('apply_update_mod.cannot_update_name_error', name => $file, error => $!) . "\n";
+        or die settings_error($file);
     my $ok = print {$out} "\n$PATH_LINE_LABEL\n$PATH_LINE\n";
     $ok = close($out) && $ok;
-    die phrase('apply_update_mod.cannot_update_name_error', name => $file, error => $!) . "\n" unless $ok;
+    die settings_error($file) unless $ok;
     return { result => 'added', file => $file, backup => $backup };
+}
+
+# Removes only the exact PATH line that the installer or the app added. Saves a copy of the file first.
+# Returns { file, backup }, or dies with the reason.
+sub remove_from_path {
+    my $file = path_line_file();
+    die phrase('remove_from_path.the_app_did_not_find_its_path') . "\n" unless defined $file;
+    my $data = read_settings_file($file);
+    my $at = path_line_at($data);
+    die phrase('remove_from_path.the_app_did_not_find_its_path') . "\n" unless defined $at;
+    my $backup = save_settings_copy($file, $data);
+    my $end = $at + length("$PATH_LINE_LABEL\n$PATH_LINE");
+    $end++ if $end < length $data;    # the new line after it
+    # The installer and the app put an empty line before it.
+    $at-- if $at >= 2 && substr($data, $at - 2, 2) eq "\n\n";
+    substr($data, $at, $end - $at, '');
+    my $mode = (stat $file)[2] & 07777;
+    my $tmp = "$file.h2macmods-tmp-$$";
+    sysopen my $out, $tmp, Fcntl::O_WRONLY() | Fcntl::O_CREAT() | Fcntl::O_EXCL() | Fcntl::O_NOFOLLOW(), $mode
+        or die settings_error($file);
+    my $ok = print {$out} $data;
+    $ok = close($out) && $ok;
+    if (!$ok || !rename($tmp, $file)) {
+        my $error = settings_error($file);
+        # The app made this file with O_EXCL, so it can remove it.
+        unlink $tmp;
+        die $error;
+    }
+    return { file => $file, backup => $backup };
+}
+
+# Removes the Desktop shortcut only if it has the exact text that the installer or the app wrote.
+sub remove_desktop_shortcut {
+    my $path = desktop_shortcut_path();
+    die phrase('remove_desktop_shortcut.the_shortcut_at_path_changed_or', path => $path) . "\n" unless is_our_shortcut($path);
+    unlink $path or die phrase('remove_h2macmods.cannot_remove_path_error', path => $path, error => $!) . "\n";
+    return 1;
 }
 
 # ---- Install Hell2Pomegranate with the first mod that needs it: no terminal code here ----
@@ -6574,8 +6644,12 @@ sub open_advanced {
                 buttons => [
                     { id => 'backup', label => phrase('advanced.back_up_saves'), run => sub { back_up_saves($state) } },
                     { id => 'backups', label => phrase('advanced.view_save_backups'), run => sub { view_save_backups($state) } },
-                    { id => 'shortcut', label => phrase('advanced.create_desktop_shortcut'), run => sub { create_shortcut($state) } },
-                    { id => 'path', label => phrase('advanced.add_h2macmods_to_path'), run => sub { add_app_to_path($state) } },
+                    is_our_shortcut(desktop_shortcut_path())
+                        ? { id => 'shortcut', label => phrase('advanced.remove_desktop_shortcut'), run => sub { remove_shortcut($state) } }
+                        : { id => 'shortcut', label => phrase('advanced.create_desktop_shortcut'), run => sub { create_shortcut($state) } },
+                    path_line_file()
+                        ? { id => 'path', label => phrase('advanced.remove_h2macmods_from_path'), run => sub { remove_app_from_path($state) } }
+                        : { id => 'path', label => phrase('advanced.add_h2macmods_to_path'), run => sub { add_app_to_path($state) } },
                     { id => 'reinstall', label => phrase('advanced.reinstall_mod_loader'), run => sub { reinstall_loader($state) } },
                     { id => 'uninstall', label => phrase('advanced.uninstall_mod_loader_and_all_mods'), run => sub { ask_to_uninstall_all($state) } },
                     { id => 'cancel', label => phrase('shared.cancel') },
@@ -6624,6 +6698,24 @@ sub add_app_to_path {
     push @text, phrase('add_app_to_path.a_copy_of_the_earlier_file_is', path => display_name($result->{backup})) if $result->{backup};
     push @text, phrase('add_app_to_path.open_a_new_terminal_window_and_type');
     show_message($state, $title, join(' ', @text));
+}
+
+sub remove_shortcut {
+    my ($state) = @_;
+    my $title = phrase('advanced.remove_desktop_shortcut');
+    eval { remove_desktop_shortcut(); 1 } or return show_message($state, $title, $@);
+    show_message($state, $title, phrase('remove_shortcut.the_app_removed_the_shortcut_at', path => display_name(desktop_shortcut_path())));
+}
+
+sub remove_app_from_path {
+    my ($state) = @_;
+    my $title = phrase('advanced.remove_h2macmods_from_path');
+    my $result = eval { remove_from_path() };
+    return show_message($state, $title, $@) unless $result;
+    show_message($state, $title, join ' ',
+        phrase('remove_app_from_path.the_app_removed_the_path_line', path => display_name($result->{file})),
+        phrase('add_app_to_path.a_copy_of_the_earlier_file_is', path => display_name($result->{backup})),
+        phrase('remove_app_from_path.the_change_applies_to_new_terminal'));
 }
 
 # The checks before the app changes Hell2Pomegranate from Advanced. Dies with the reason.
@@ -7542,8 +7634,8 @@ sub fit_screen {
     my $dialog = $state->{dialog} or return;
     $dialog->{choice} = 'cancel' if $resized;
     my $was_hidden = $dialog->{hidden};
-    $dialog->{hidden} = $width < 40 || $width < dialog_button_width($dialog) + 4
-        || $height < 6 + 3 * dialog_button_rows($dialog, $width);
+    # A question never hides. Its text and buttons scroll when the window is small (UI-10).
+    $dialog->{hidden} = $state->{too_small} ? 1 : 0;
     check_dialog($state) if $was_hidden && !$dialog->{hidden};
 }
 
@@ -8329,20 +8421,27 @@ sub render_box {
     my $title  = join "\n", wrap(clean($box->{title}), $inner);
     my @text   = (
         (map { paint('message', fit($_, $inner)) } split /\n/, $title),
-        (map { fit($_, $inner) } '', map { wrap_indented($_, $inner) } @{ $box->{text} }),
+        # The empty line is between the title and the text, so a question without text does not need it.
+        (map { fit($_, $inner) } (@{ $box->{text} } ? '' : ()), map { wrap_indented($_, $inner) } @{ $box->{text} }),
     );
 
-    my $button_lines = 3 * dialog_button_rows($dialog, $width);
+    my ($style, $shown, $total) = dialog_button_style($dialog, $inner, $height, scalar @text);
+    my $button_top = dialog_button_top($dialog, $inner, $shown);
+    my ($drawn, %spans) = dialog_button_lines($dialog, $inner, $style, $button_top, $shown);
+    my @button_lines = @$drawn;
+    my $button_lines = @button_lines;
     $dialog->{button_lines} = $button_lines;
+    $dialog->{style} = $style;
     my $rows    = dialog_rows(page_size($height), $button_lines);
     $rows       = @text if $rows > @text;
     my $max_top = @text - $rows;
     $box->{top} = $max_top if $box->{top} > $max_top;
     my ($first, $last) = ($box->{top}, $box->{top} + $rows - 1);
-    my $range = $max_top ? phrase('render_box.lines_first_last_of_total_up_down', first => $first + 1, last => $last + 1, total => scalar(@text)) : '';
-
-    my ($drawn, %spans) = dialog_button_lines($dialog, $inner);
-    my @button_lines = @$drawn;
+    my @range;
+    push @range, phrase('render_box.lines_first_last_of_total_up_down', first => $first + 1, last => $last + 1, total => scalar(@text)) if $max_top;
+    push @range, phrase('render_box.buttons_first_last_of_total', first => $button_top + 1, last => $button_top + $shown, total => $total)
+        if $shown < $total;
+    my $range = join '  ', @range;
 
     my $edge  = "\x{2500}" x ($inner + 2);
     my $side  = "\x{2502}";
@@ -8362,6 +8461,8 @@ sub render_box {
         y1 => $top + @lines - $button_lines - 1,
         y2 => $top + @lines - 2,
         x => $left + 2,
+        per_row => { full => 3, shared => 2, line => 1 }->{$style},
+        first => $button_top,
         spans => \%spans,
     };
     return ($top, $left, @lines);
@@ -8376,20 +8477,6 @@ sub dialog_buttons {
         { id => 'cancel',  label => phrase('shared.cancel') },
         { id => 'confirm', label => defined $dialog->{action} ? $dialog->{action} : '' },
     );
-}
-
-# The columns that the buttons need to be shown. Each button adds the Home border around its name.
-# Buttons that are not Cancel can move to a new row, so the widest one decides.
-sub dialog_button_width {
-    my ($dialog) = @_;
-    my @buttons = dialog_buttons($dialog);
-    return text_width($buttons[0]{label}) + text_width($buttons[1]{label}) + 14 if !$dialog->{buttons};
-    my $widest = 0;
-    for my $button (@buttons) {
-        my $width = text_width($button->{label});
-        $widest = $width if $width > $widest;
-    }
-    return $widest + 6;
 }
 
 # The buttons that go on each row. Each one is [button, label width]. A button moves to a new row when it does not fit.
@@ -8415,20 +8502,86 @@ sub dialog_button_layout {
     return @rows;
 }
 
-# How many rows of buttons a question needs when the window is $width columns wide.
-sub dialog_button_rows {
-    my ($dialog, $width) = @_;
-    my $inner = $width - 4 < 76 ? $width - 4 : 76;
-    return scalar(my @rows = dialog_button_layout($dialog, $inner));
+# How the buttons of a question are drawn, so that they fit in the window. Returns the style, the number of rows
+# of buttons to show, and the number of rows in all. The styles are: full (a box for each button), shared (a
+# stack of boxes with shared borders), and line (one line for each row, without boxes).
+# The box also needs its borders, the line for scrolling, and some text.
+sub dialog_button_style {
+    my ($dialog, $inner, $height, $text_lines) = @_;
+    my $rows = scalar(my @all = dialog_button_layout($dialog, $inner));
+    my $text = $text_lines < 3 ? $text_lines : 3;
+    my $room = $height - 3 - $text;
+    return ('full', $rows, $rows) if 3 * $rows <= $room;
+    return ('shared', $rows, $rows) if $dialog->{stack} && 2 * $rows + 1 <= $room;
+    return ('line', $rows, $rows) if $rows <= $room;
+    # Even one line for each row does not fit: show the rows near the selected button, and scroll.
+    my $most = $height - 4;
+    $most = 1 if $most < 1;
+    return ('line', ($rows < $most ? $rows : $most), $rows);
+}
+
+# The first row of buttons to show, so that the selected button can be seen.
+sub dialog_button_top {
+    my ($dialog, $inner, $shown) = @_;
+    my @rows = dialog_button_layout($dialog, $inner);
+    my ($selected) = grep { my $r = $_; grep { $_->[0]{id} eq $dialog->{choice} } @{ $rows[$r] } } 0 .. $#rows;
+    $selected //= 0;
+    my $top = $dialog->{button_top} // 0;
+    $top = $selected if $selected < $top;
+    $top = $selected - $shown + 1 if $selected > $top + $shown - 1;
+    $top = @rows - $shown if $top > @rows - $shown;
+    $top = 0 if $top < 0;
+    return $dialog->{button_top} = $top;
 }
 
 # The buttons, drawn like Home buttons. Returns the lines (three for each row) and the click spans.
 # A span is [row, first column, end column].
 sub dialog_button_lines {
-    my ($dialog, $inner) = @_;
+    my ($dialog, $inner, $style, $first, $shown) = @_;
+    $style //= 'full';
     my @out;
     my %spans;
-    my @rows = dialog_button_layout($dialog, $inner);
+    my @all = dialog_button_layout($dialog, $inner);
+    $first //= 0;
+    $shown //= @all;
+    my @rows = @all[$first .. $first + $shown - 1];
+    if ($style eq 'line') {
+        # One line for each row of buttons, without boxes.
+        for my $row (0 .. $#rows) {
+            my $line = '';
+            my $at = 0;
+            for my $i (0 .. $#{ $rows[$row] }) {
+                my ($button, $label_w) = @{ $rows[$row][$i] };
+                if ($i) {
+                    $line .= '  ';
+                    $at += 2;
+                }
+                my $on = $dialog->{choice} eq $button->{id};
+                my $body = ' ' . button_mark($on) . fit($button->{label}, $label_w) . ' ';
+                my $wide = text_width($body);
+                $spans{ $button->{id} } = [$first + $row, $at, $at + $wide];
+                $line .= paint_label($body, $on);
+                $at += $wide;
+            }
+            push @out, $line . ' ' x ($inner - $at);
+        }
+        return \@out, %spans;
+    }
+    if ($style eq 'shared') {
+        # One button on each line, with a shared border between two buttons.
+        for my $row (0 .. $#rows) {
+            my ($button, $label_w) = @{ $rows[$row][0] };
+            my $on = $dialog->{choice} eq $button->{id};
+            my @shape = button_box($button->{label}, $label_w, $on);
+            my $wide = text_width($shape[0]);
+            my $pad = ' ' x ($inner - $wide);
+            my $edge = $row ? "\x{251C}" . substr($shape[0], 1, -1) . "\x{2524}" : $shape[0];
+            push @out, paint_box_line($edge, 0, 0) . $pad, paint_box_line($shape[1], 1, $on) . $pad;
+            push @out, paint_box_line($shape[2], 2, 0) . $pad if $row == $#rows;
+            $spans{ $button->{id} } = [$first + $row, 0, $wide];
+        }
+        return \@out, %spans;
+    }
     for my $row (0 .. $#rows) {
         my @line = ('', '', '');
         my $at = 0;
@@ -8441,7 +8594,7 @@ sub dialog_button_lines {
             my $on = $dialog->{choice} eq $button->{id};
             my @shape = button_box($button->{label}, $label_w, $on);
             my $wide = text_width($shape[0]);
-            $spans{ $button->{id} } = [$row, $at, $at + $wide];
+            $spans{ $button->{id} } = [$first + $row, $at, $at + $wide];
             $line[$_] .= paint_box_line($shape[$_], $_, $on) for 0 .. 2;
             $at += $wide;
         }
@@ -8457,7 +8610,7 @@ sub dialog_button_at {
     my ($state, $x, $y) = @_;
     my $at = $state->{dialog} && $state->{dialog}{button_at} or return;
     return if $y < $at->{y1} || $y > $at->{y2};
-    my $row    = int(($y - $at->{y1}) / 3);
+    my $row    = ($at->{first} || 0) + int(($y - $at->{y1}) / ($at->{per_row} || 3));
     my $offset = $x - $at->{x};
     for my $id (keys %{ $at->{spans} }) {
         my ($span_row, $from, $to) = @{ $at->{spans}{$id} };
@@ -8469,12 +8622,14 @@ sub dialog_button_at {
 # Returns the whole screen if the window is too small for the list or confirmation, or nothing if it isn't.
 sub render_too_small {
     my ($state, $width, $height) = @_;
-    my $hidden = $state->{dialog} && $state->{dialog}{hidden};
-    return unless $state->{too_small} || $hidden;
-    my @text = $state->{too_small}
-        ? (phrase('shared.esc_or_q_quit'), phrase('render_too_small.make_the_window_larger_to_continue'))
-        : (phrase('render_too_small.esc_or_q_cancel'), phrase('render_too_small.make_the_window_larger_to_read_this'));
-    my @lines = map { wrap($_, $width) } @text;
+    return unless $state->{too_small};
+    # How to quit always shows. The request to make the terminal larger uses the lines that are left.
+    my @quit = wrap(phrase('shared.esc_or_q_quit'), $width);
+    my @ask = wrap(phrase('render_too_small.please_make_your_terminal_larger'), $width);
+    my $room = $height - @quit;
+    $room = 0 if $room < 0;
+    $#ask = $room - 1 if @ask > $room;
+    my @lines = (@ask, @quit);
     $#lines = $height - 1 if @lines > $height;
     return map { fit($_, $width) } @lines;
 }

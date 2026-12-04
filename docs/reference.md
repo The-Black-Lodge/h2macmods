@@ -124,6 +124,8 @@ Select **Advanced options** on Home to open a question with these buttons:
 
 - **Back up saves** copies the Hades II save folder (`~/Library/Application Support/Supergiant Games/Hades II`) into a new folder. The name of the folder is the date and time. The app checks each copy. It does not change the saves. Close the game first.
 - **View save backups** opens the folder that holds the backup folders in Finder.
+- **Create desktop shortcut** makes `h2macmods.command` on the Desktop, the same as the installer. It does not replace a different file. If the shortcut is there, the button is **Remove desktop shortcut**. The app removes the file only if its text did not change.
+- **Add h2macmods to PATH** adds the installer's PATH line to the zsh or bash settings file. If the file has that exact line, the button is **Remove h2macmods from PATH**. Before each change, the app saves a copy of the file as `.h2macmods-bak`, or `.h2macmods-bak-2` and so on. It never replaces an earlier copy. It does not change a link.
 - **Reinstall mod loader** downloads the newest Hell2Pomegranate release from the signed list, checks it, and puts it in place of the active library. The renamed original does not change. If Hell2Pomegranate is not installed, this installs it.
 - **Uninstall mod loader and all mods** asks first, with Cancel selected. The buttons are **Cancel**, **Uninstall**, and **Uninstall and remove settings**. Both uninstall buttons put the original game library back and remove all installed mods. **Uninstall** keeps the settings in `config/`. **Uninstall and remove settings** moves everything in `config/` to a new folder in `removed-settings` in the h2macmods data folder. The name of the folder is the date and time. It does not delete the settings. If the renamed original is missing, the app does not change the game.
 - **Cancel** closes the question.
@@ -289,7 +291,7 @@ These rules prevent an accidental change:
 - Before the change, the app examines the plan again. If the plan changed, read the new plan and make your selection again.
 - If the window size changes, the app selects Cancel.
 
-The window must have a minimum of 40 columns and 9 lines to show the question. If the window is too small, the app hides the question, and you cannot confirm the change. Make the window larger to see the question again. The app then examines the plan again. To cancel, push Esc. If the window has fewer than 20 columns or 5 lines, the app hides the full screen. To close the app, push q.
+The app always shows the question. In a small window, the buttons use less space: first they share borders, then each row of buttons uses one line. If the buttons still do not fit, they scroll, and the app shows which buttons you can see. If the window has fewer than 20 columns or 5 lines, the app shows only "Please make your terminal larger." and how to quit. Then you cannot confirm a change. When the window is larger, the app shows the question again and examines the plan again.
 
 ### If there is an error
 

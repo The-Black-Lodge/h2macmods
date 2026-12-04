@@ -47,10 +47,25 @@ main::handle_action($state, 'down', 20);
 is($state->{dialog}{choice}, 'backups', 'Down moves to the next button');
 main::handle_action($state, 'up', 20);
 is($state->{dialog}{choice}, 'backup', 'Up moves back');
+
+# In Terminal's first window size, 80 by 24, the buttons share borders so that all of them fit.
+main::fit_screen($state, 80, 24);
+ok(!$state->{dialog}{hidden}, 'Advanced options shows in an 80 by 24 window');
+my ($top24, $left24, @box24) = main::render_box($state, 80, 24);
+is($state->{dialog}{style}, 'shared', '...with shared borders');
+ok($top24 + @box24 - 1 <= 24, '...and the whole box fits');
+my @labels24 = grep { /\x{2502} \x{2502}/ } map { s/\e\[[\d;]*m//gr } @box24;
+is(scalar @labels24, 7, '...with all the buttons');
+my @found = map { main::dialog_button_at($state, $state->{dialog}{button_at}{x} + 3, $state->{dialog}{button_at}{y1} + 1 + 2 * $_) } 0 .. 6;
+is_deeply(\@found, [ids()], '...and a click on each one finds it');
+main::fit_screen($state, 100, 40);
+main::render_box($state, 100, 40);
+is($state->{dialog}{style}, 'full', 'a tall window has the usual buttons');
 main::cancel_dialog($state);
 
 # ---- Desktop shortcut ----
 {
+    no warnings 'once';
     local $ENV{HOME} = $home;
     my $shortcut = "$home/Desktop/h2macmods.command";
     main::create_shortcut($state);
@@ -64,6 +79,21 @@ main::cancel_dialog($state);
     main::create_shortcut($state);
     like(message(), qr/already at/, 'a second time, the app says that it is there');
     main::cancel_dialog($state);
+    main::open_advanced($state);
+    my ($button) = grep { $_->{id} eq 'shortcut' } main::dialog_buttons($state->{dialog});
+    is($button->{label}, 'Remove desktop shortcut', 'with the shortcut there, Advanced offers to remove it');
+    main::cancel_dialog($state);
+    main::remove_shortcut($state);
+    like(message(), qr/removed the shortcut/, 'the app removes its shortcut');
+    main::cancel_dialog($state);
+    ok(!-e $shortcut, '...and the file is gone');
+    main::open_advanced($state);
+    ($button) = grep { $_->{id} eq 'shortcut' } main::dialog_buttons($state->{dialog});
+    is($button->{label}, 'Create desktop shortcut', '...and Advanced offers to make it again');
+    main::cancel_dialog($state);
+    main::remove_shortcut($state);
+    like(message(), qr/changed or is not there/, 'with no shortcut, the app says so');
+    main::cancel_dialog($state);
 
     # The installer must know the shortcut that the app makes, so that --remove can delete it.
     my $installer = do { open my $f, '<', Cwd::realpath(File::Basename::dirname(__FILE__) . '/..') . "/install-h2macmods" or die $!; local $/; <$f> };
@@ -74,6 +104,9 @@ main::cancel_dialog($state);
     write_file($shortcut, "#!/bin/sh\necho mine\n");
     main::create_shortcut($state);
     like(message(), qr/different file/, 'the app does not replace a different file');
+    main::cancel_dialog($state);
+    main::remove_shortcut($state);
+    like(message(), qr/changed or is not there/, '...and does not remove it');
     main::cancel_dialog($state);
     is(read_file($shortcut), "#!/bin/sh\necho mine\n", '...and the file is unchanged');
     unlink $shortcut;
@@ -101,6 +134,35 @@ main::cancel_dialog($state);
     is(read_file("$rc.h2macmods-bak"), "export EDITOR=vim\n", '...and the copy has the earlier text');
     main::add_app_to_path($state);
     like(message(), qr/already on PATH/, 'a second time, the app does not add it again');
+    main::cancel_dialog($state);
+    main::open_advanced($state);
+    my ($button) = grep { $_->{id} eq 'path' } main::dialog_buttons($state->{dialog});
+    is($button->{label}, 'Remove h2macmods from PATH', 'with the line there, Advanced offers to remove it');
+    main::cancel_dialog($state);
+    main::remove_app_from_path($state);
+    like(message(), qr/removed the PATH line from .*copy of the earlier file.*new Terminal windows/s, 'the app removes the PATH line');
+    main::cancel_dialog($state);
+    is(read_file($rc), "export EDITOR=vim\n", '...and the file is the same as before the app added it');
+    like(read_file("$rc.h2macmods-bak-2"), qr/Added by the h2macmods installer/, '...and a copy has the line');
+    main::open_advanced($state);
+    ($button) = grep { $_->{id} eq 'path' } main::dialog_buttons($state->{dialog});
+    is($button->{label}, 'Add h2macmods to PATH', '...and Advanced offers to add it again');
+    main::cancel_dialog($state);
+
+    # Text around the line stays. A changed line is not removed.
+    write_file($rc, "a\n# Added by the h2macmods installer\nexport PATH=\"\$HOME/.local/bin:\$PATH\"\nb\n");
+    main::remove_app_from_path($state);
+    main::cancel_dialog($state);
+    is(read_file($rc), "a\nb\n", 'the app removes only the line and its label');
+    write_file($rc, "# Added by the h2macmods installer\nexport PATH=\"\$HOME/.local/bin:\$PATH:/x\"\n");
+    main::remove_app_from_path($state);
+    like(message(), qr/did not find the PATH line/, 'the app does not remove a changed line');
+    main::cancel_dialog($state);
+    is(read_file($rc), "# Added by the h2macmods installer\nexport PATH=\"\$HOME/.local/bin:\$PATH:/x\"\n", '...and the file is unchanged');
+    unlink $rc;
+    unlink glob("$rc.h2macmods-bak*");
+    write_file($rc, "export EDITOR=vim\n");
+    main::add_app_to_path($state);
     main::cancel_dialog($state);
 
     # An earlier copy is never replaced.

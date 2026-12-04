@@ -199,6 +199,8 @@ Settings in `config/` stay. Changed files can be saved when records exist. If a 
 2. Select one of these buttons:
    - **Back up saves**: the app copies your Hades II saves into a new folder. The name of the folder is the date and time. Close the game first.
    - **View save backups**: the app opens the folder of save backups in Finder.
+   - **Create desktop shortcut**: the app makes `h2macmods.command` on the Desktop, the same as the installer. If you have this shortcut, the button is **Remove desktop shortcut**. The app removes only a shortcut that did not change.
+   - **Add h2macmods to PATH**: the app adds the installer's PATH line to the zsh or bash settings file. It saves a copy of the file first. If the file has this line, the button is **Remove h2macmods from PATH**. The app removes only that exact line, and it saves a copy of the file first.
    - **Reinstall mod loader**: the app downloads Hell2Pomegranate again and puts it in the game. Close the game first.
    - **Uninstall mod loader and all mods**: the app asks first. Cancel is selected first. Select **Uninstall** to put the original game library back and remove all mods. Settings stay. Select **Uninstall and remove settings** to also move the mod settings to the `removed-settings` folder in the h2macmods data folder.
    - **Cancel**: close the question.
@@ -288,9 +290,9 @@ When you update or remove a mod, the app can save a copy of changed and added fi
 
 The app never deletes saved copies. Do not delete a copy until you know that you do not need it. At this time, the app does not show the copies, and it cannot restore them.
 
-### The app tells you to make the window larger
+### The app tells you to make your terminal larger
 
-Make the Terminal window larger. The app shows the question again and selects **Cancel**. To cancel without a larger window, push Esc or q. If the app tells you to push Esc or q, this closes the app.
+The window has fewer than 20 columns or 5 lines. Make the Terminal window larger. If a question was open, the app shows it again, selects **Cancel**, and examines the plan again. To close the app, push Esc or q.
 
 ### Get help or report a problem
 

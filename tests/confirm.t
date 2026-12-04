@@ -105,25 +105,46 @@ is(join('', main::wrap('a' x 25, 10)), 'a' x 25, 'wrapping keeps all of a long w
 is_deeply([main::wrap("e\x{301}" x 4, 2)], ["e\x{301}" x 2, "e\x{301}" x 2], 'wrapping keeps accents with their letters');
 
 # ---- Small windows ----
+# A question never hides (UI-10). Its buttons get smaller, and they scroll if necessary.
+for my $size ([39, 24], [80, 8], [40, 6], [20, 5]) {
+    open_question();
+    press('right', 1);
+    main::fit_screen($state, @$size);
+    ok(!main::render_too_small($state, @$size), "@$size shows the question");
+    is(choice(), 'cancel', '...with Cancel selected after the change of size');
+    my (undef, undef, @box) = main::render_box($state, @$size);
+    ok(@box <= $size->[1], '...and the box fits in the window');
+    my @wide = grep { main::text_width(s/\e\[[\d;]*m//gr) > $size->[0] } @box;
+    is_deeply(\@wide, [], '...and is not too wide');
+    my $all = shown(@$size);
+    press('right', 1);
+    $all .= shown(@$size);
+    like($all, qr/Cancel/, '...and Cancel can be seen');
+    like($all, qr/Chan/, '...and the action can be seen');
+    press('enter', 1);
+    is_deeply(\@ran, [['A']], '...and it can be confirmed');
+}
+
+# Only a window that is too small for the app hides the question.
 open_question();
 press('right', 1);
-for my $size ([39, 24], [80, 8], [10, 3]) {
-    main::fit_screen($state, @$size);
-    ok(join(' ', main::render_too_small($state, @$size)) =~ /quit|cancel/, "@$size says how to leave");
-    press($_, 1) for qw(right enter);
-    is_deeply(\@ran, [], '...and nothing can be confirmed');
-    is(choice(), 'cancel', '...with Cancel selected');
-    $plan = [@$plan, 'C'];
-    main::fit_screen($state, 80, 24);
-    is(choice(), 'cancel', '...even when the window is larger');
-    like(shown(), qr/The plan changed/, '...and the plan is checked again');
-}
+main::fit_screen($state, 10, 3);
+ok(join(' ', main::render_too_small($state, 10, 3)) =~ /quit|cancel/, '10 3 says how to leave');
+press($_, 1) for qw(right enter);
+is_deeply(\@ran, [], '...and nothing can be confirmed');
+is(choice(), 'cancel', '...with Cancel selected');
+$plan = [@$plan, 'C'];
+main::fit_screen($state, 80, 24);
+is(choice(), 'cancel', '...even when the window is larger');
+like(shown(), qr/The plan changed/, '...and the plan is checked again');
+
+open_question();
 press('right', 1);
 main::fit_screen($state, 81, 24);
 is(choice(), 'cancel', 'any change of size selects Cancel');
-main::fit_screen($state, 39, 24);
+main::fit_screen($state, 10, 3);
 press('escape', 1);
-is(choice(), 'closed', 'a hidden question can be canceled');
+is_deeply(\@ran, [], 'in a window too small for the app, Esc does not confirm the question');
 $state->{lists}{browse}{selected} = 2;
 main::fit_screen($state, 10, 3);
 press('down', 1);

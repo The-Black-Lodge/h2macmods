@@ -224,12 +224,15 @@ click_button('page');
 is(dialog()->{title}, 'Open browser?', 'a click on a button in the second row uses it');
 main::cancel_dialog($state);
 
-# A window that is too short for two rows of buttons hides the card.
+# A window that is too short for two rows of boxes shows the buttons as lines (UI-10).
 card('A-On');
-drawn(50, 11);
-ok(dialog()->{hidden}, 'a window that is too small hides the card');
-press('right');
-is(dialog()->{choice}, 'cancel', '...and the keys do not move the selection');
+($top, $left, @lines) = drawn(50, 11);
+ok(!dialog()->{hidden}, 'a short window still shows the card');
+is(dialog()->{style}, 'line', '...with a line for each row of buttons');
+ok($top + @lines - 1 <= 11, '...and the card fits');
+my $before_choice = dialog()->{choice};
+press('left');
+isnt(dialog()->{choice}, $before_choice, '...and the keys move the selection');
 main::cancel_dialog($state);
 
 # ---- Opening the card from a list ----
