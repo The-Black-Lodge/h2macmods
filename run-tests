@@ -23,6 +23,10 @@ die "No tests found.\n" unless @tests;
 my $run = File::Temp->newdir('h2macmods-tests-XXXXXXXX', TMPDIR => 1);
 $ENV{H2_TEST_RUN} = Cwd::realpath("$run");
 
+# The tests never read the terminal. A test that asks a question gets no answer, and a tool under test does not
+# act as if a person runs it.
+open STDIN, '<', '/dev/null' or die "Cannot give the tests empty input: $!\n";
+
 my $harness = TAP::Harness->new({
     lib       => ["$repo/tests/lib"],
     exec      => ['/usr/bin/perl', "-I$repo/tests/lib"],

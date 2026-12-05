@@ -229,7 +229,7 @@ is($final->{releases}[0]{type}, 'final', 'final version is marked final');
         print {$to} <$in>;
         exit 0;
     });
-    ok(!eval { main::main('--version', '0.2.2', '--outdir', "$root/x", '--key', $key, '--skip-tests'); 1 },
+    ok(!eval { main::main('--version', '0.2.2', '--outdir', "$root/x", '--key', $key, '--skip-tests', '--no-publish'); 1 },
         'if the newest list cannot be downloaded, the tool stops');
     like($@, qr/--previous/, '...and says how to give the list');
     ok(!-e "$root/x/h2macmods", '...before it builds');
@@ -238,7 +238,7 @@ is($final->{releases}[0]{type}, 'final', 'final version is marked final');
     {
         open my $capture, '>', \$printed or die;
         local *STDOUT = $capture;
-        main::main('--version', '0.2.2', '--key', $key, '--skip-tests');
+        main::main('--version', '0.2.2', '--key', $key, '--skip-tests', '--no-publish');
     }
     my ($auto_out) = $printed =~ /^Built h2macmods 0\.2\.2 \(final\) in (.+)$/m;
     ok($auto_out && -d $auto_out, 'without --outdir, the tool makes a new folder and shows where it is');
@@ -250,10 +250,10 @@ is($final->{releases}[0]{type}, 'final', 'final version is marked final');
     $changed = read_file("$next_out/release-data.signed");
     $changed =~ s/"0\.2\.1"/"0.2.8"/;
     write_file("$home/serve-list", $changed);
-    ok(!eval { main::main('--version', '0.2.3', '--outdir', "$root/y", '--key', $key, '--skip-tests'); 1 },
+    ok(!eval { main::main('--version', '0.2.3', '--outdir', "$root/y", '--key', $key, '--skip-tests', '--no-publish'); 1 },
         'a downloaded list with a wrong signature is refused');
     like($@, qr/signature/, '...and the tool says why');
-    ok(!eval { main::main('--version', '0.2.3', '--outdir', "$root/y", '--key', $key, '--first', '--previous', "$out/release-data.signed"); 1 },
+    ok(!eval { main::main('--version', '0.2.3', '--outdir', "$root/y", '--key', $key, '--first', '--previous', "$out/release-data.signed", '--no-publish'); 1 },
         '--first and --previous together are refused');
 }
 
