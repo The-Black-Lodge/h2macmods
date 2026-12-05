@@ -257,6 +257,104 @@ is($final->{releases}[0]{type}, 'final', 'final version is marked final');
         '--first and --previous together are refused');
 }
 
+# ---- The settings file ----
+{
+    my $conf = "$root/conf/make-release.conf";
+    is_deeply(main::read_config($conf), {}, 'without a settings file, there are no settings');
+    write_file($conf, "# The release key\nkey = ~/keys/release\n\n");
+    is(main::read_config($conf)->{key}, "$ENV{HOME}/keys/release", 'the settings file gives the key, and ~/ is the home folder');
+    write_file($conf, "key = /a\nsomething = b\n");
+    ok(!eval { main::read_config($conf); 1 }, 'a setting that the tool does not know is refused');
+    like($@, qr/does not know: something/, '...and named');
+    write_file($conf, "key /a\n");
+    ok(!eval { main::read_config($conf); 1 }, 'a line that is not "name = value" is refused');
+    unlink $conf;
+    symlink "$root/elsewhere", $conf or die $!;
+    ok(!eval { main::read_config($conf); 1 }, 'a link is refused');
+    unlink $conf;
+}
+
+# ---- Release notes, the question, publish, and the check ----
+{
+    my $notes = main::release_notes('0.3.0', 'Add a button', 'Download the newest release data in make-release', 'Set the repository version to 0.2.9-dev', 'Fix a crash');
+    like($notes, qr/\Ah2macmods 0\.3\.0\. Created by Jowday\./, 'the notes start with the version and the credit');
+    like($notes, qr/## Changes\n\n- Add a button\n- Fix a crash\n/, '...and list the changes that users see');
+    unlike($notes, qr/make-release|repository version/, '...without the changes to the release tool or the dev version');
+    like($notes, qr{releases/latest/download/install-h2macmods \| /usr/bin/perl}, '...and give the install command');
+    like(main::release_notes('0.3.0'), qr/- Small changes\./, 'with no changes that users see, the notes say so');
+
+    my $path = "$root/notes.md";
+    write_file($path, "Notes\n");
+    my $ask = sub {
+        my ($typed) = @_;
+        open my $in, '<', \$typed or die;
+        my $shown = '';
+        open my $out, '>', \$shown or die;
+        return (main::confirm_publish('0.3.0', $path, $in, $out), $shown);
+    };
+    my ($yes, $shown) = $ask->("y\n");
+    ok($yes, 'y publishes');
+    like($shown, qr/Notes.*Publish h2macmods 0\.3\.0 on GitHub as the latest release\? Published files can never be replaced\./s, '...after the notes and the question');
+    ok(!($ask->("n\n"))[0], 'n does not publish');
+    ok(!($ask->("\n"))[0], 'Enter does not publish');
+    ok(!($ask->(''))[0], 'the end of the input does not publish');
+    local $ENV{VISUAL} = make_command('editor', 'open my $f, ">>", $ARGV[0] or exit 1; print {$f} "Added\n"; exit 0;');
+    ($yes, $shown) = $ask->("e\ny\n");
+    ok($yes, 'e opens the editor, and then the tool asks again');
+    like($shown, qr/Notes\nAdded/, '...and shows the changed notes');
+
+    my $built = "$root/built";
+    write_file("$built/$_", "bytes of $_\n") for qw(h2macmods install-h2macmods h2macmods.sha256 LICENSE release-data.json release-data.signed);
+    local $main::COMMANDS{gh} = make_command('gh', 'open my $log, ">", "$ENV{HOME}/gh-args" or exit 9; print {$log} join("\n", @ARGV), "\n"; exit 0;');
+    main::publish_release(outdir => $built, version => '0.3.0', commit => 'c' x 40, notes => $path);
+    my @args = split /\n/, read_file("$home/gh-args");
+    is_deeply([@args[0 .. 9]], ['release', 'create', 'v0.3.0', '-R', 'The-Black-Lodge/h2macmods', '--target', 'c' x 40, '--title', 'h2macmods 0.3.0', '--notes-file'],
+        'publish makes the tag on the commit, with the title and the notes');
+    ok((grep { $_ eq '--latest' } @args), '...as the latest release');
+    is(scalar(grep { m{/built/} } @args), 6, '...with the six release files');
+    unlink "$built/LICENSE";
+    ok(!eval { main::publish_release(outdir => $built, version => '0.3.0', commit => 'c' x 40, notes => $path); 1 }, 'a missing file stops publish');
+    write_file("$built/LICENSE", "bytes of LICENSE\n");
+
+    local $main::COMMANDS{curl} = make_command('curl', q{
+        my ($out) = map { $ARGV[$_ + 1] } grep { $ARGV[$_] eq '-o' } 0 .. $#ARGV;
+        my ($name) = $ARGV[-1] =~ m{/([^/]+)\z} or exit 22;
+        open my $in, '<:raw', "$ENV{HOME}/served/$name" or exit 22;
+        open my $to, '>:raw', $out or exit 23;
+        local $/;
+        print {$to} <$in>;
+        exit 0;
+    });
+    write_file("$home/served/$_", "bytes of $_\n") for qw(h2macmods install-h2macmods release-data.signed);
+    is(main::check_published($built, '0.3.0'), 4, 'the check downloads the app, the installer, and the release data, also from the latest address');
+    write_file("$home/served/h2macmods", "something else\n");
+    ok(!eval { main::check_published($built, '0.3.0'); 1 }, 'a published file that is not the built file is found');
+    like($@, qr/not the same/, '...and the tool says so');
+}
+
+# ---- The repository must be committed and pushed ----
+{
+    local $ENV{GIT_AUTHOR_NAME} = local $ENV{GIT_COMMITTER_NAME} = 'Test';
+    local $ENV{GIT_AUTHOR_EMAIL} = local $ENV{GIT_COMMITTER_EMAIL} = 'test@example.invalid';
+    my $git = sub { system('/usr/bin/git', @_) == 0 or die "git @_ failed\n" };
+    $git->('init', '--quiet', '--bare', "$root/remote.git");
+    $git->('init', '--quiet', "$root/work");
+    write_file("$root/work/h2macmods", "our \$APP_VERSION = '0.3.0-dev';\n");
+    $git->('-C', "$root/work", 'add', 'h2macmods');
+    $git->('-C', "$root/work", 'commit', '--quiet', '-m', 'Start');
+    $git->('-C', "$root/work", 'remote', 'add', 'origin', "$root/remote.git");
+    $git->('-C', "$root/work", 'push', '--quiet', '-u', 'origin', 'HEAD');
+    like(main::check_repo_ready("$root/work"), qr/\A[0-9a-f]{40}\z/, 'a committed and pushed repository is ready, and the tool gets its commit');
+    write_file("$root/work/notes.txt", "not tracked\n");
+    ok(main::check_repo_ready("$root/work"), '...also with a file that git does not track');
+    write_file("$root/work/h2macmods", "our \$APP_VERSION = '0.3.1-dev';\n");
+    ok(!eval { main::check_repo_ready("$root/work"); 1 }, 'a change that is not committed stops the tool');
+    like($@, qr/not committed/, '...and says so');
+    $git->('-C', "$root/work", 'commit', '--quiet', '-am', 'Change');
+    ok(!eval { main::check_repo_ready("$root/work"); 1 }, 'a commit that is not pushed stops the tool');
+    like($@, qr/not on GitHub/, '...and says so');
+}
+
 # ---- Choose the next version ----
 is(main::newest_final_version({ releases => [{ version => '0.1.9' }, { version => '0.1.10' }, { version => '0.2.0-test.1' }] }, { releases => [{ version => '0.1.2' }] }),
     '0.1.10', 'the newest final version is found in all lists, by number, without test versions');

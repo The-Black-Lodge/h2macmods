@@ -1,6 +1,6 @@
 #!/usr/bin/perl
-# Build and check h2macmods release files. Never publishes. Never reads a private
-# key unless the maintainer passes its path. Automatic tests use a temporary key.
+# Build and check h2macmods release files. In a terminal, it publishes a final release only after the
+# maintainer confirms. Never reads a private key unless the maintainer passes its path. Automatic tests use a temporary key.
 use strict;
 use warnings;
 
@@ -28,7 +28,28 @@ our %COMMANDS = (
     gh         => (grep { -x } '/opt/homebrew/bin/gh', '/usr/local/bin/gh', '/usr/bin/gh')[0] // 'gh',
     sh         => '/bin/sh',
     curl       => '/usr/bin/curl',
+    git        => '/usr/bin/git',
 );
+our $GITHUB_REPO = 'The-Black-Lodge/h2macmods';
+# Settings of this Mac, outside the repository, so a private path is never committed. Only key is read.
+our $CONFIG = "$ENV{HOME}/.config/h2macmods/make-release.conf";
+
+# Reads "name = value" lines. Lines that start with # are comments. A value that starts with ~/ is in the home folder.
+sub read_config {
+    my ($path) = @_;
+    return {} unless -e $path || -l $path;
+    die "The settings file is not a file: $path\n" if -l $path || !-f $path;
+    my %config;
+    for my $line (split /\n/, release_read_file($path)) {
+        next if $line =~ /\A\s*(?:#|\z)/;
+        my ($name, $value) = $line =~ /\A\s*([a-z_]+)\s*=\s*(.*?)\s*\z/
+            or die "This line in $path is not \"name = value\": $line\n";
+        die "$path has a setting that the tool does not know: $name\n" unless $name eq 'key';
+        $value =~ s{\A~/}{$ENV{HOME}/};
+        $config{$name} = $value;
+    }
+    return \%config;
+}
 # The signed list of the newest release. It has every earlier release in it.
 our $LATEST_LIST_URL = 'https://github.com/The-Black-Lodge/h2macmods/releases/latest/download/release-data.signed';
 
@@ -287,6 +308,109 @@ sub download_latest_list {
     return $path;
 }
 
+# Runs git in the repository, and returns its output. Dies if git fails.
+sub run_git {
+    my ($repo, @args) = @_;
+    open my $pipe, '-|', $COMMANDS{git}, '-C', $repo, @args or die "Cannot run git: $!\n";
+    local $/;
+    my $output = <$pipe> // '';
+    close $pipe or die "git @args failed.\n";
+    return $output;
+}
+
+# Before a release that the tool publishes: no changed tracked files, and the commit is on GitHub. Then the files
+# that the tool builds are the files of that commit, and the tag can point to it.
+sub check_repo_ready {
+    my ($repo) = @_;
+    die "The repository has changes that are not committed. Commit them, and run the tool again.\n"
+        if length run_git($repo, 'status', '--porcelain', '--untracked-files=no');
+    run_git($repo, 'fetch', '--quiet');
+    my $head = run_git($repo, 'rev-parse', 'HEAD');
+    my $upstream = run_git($repo, 'rev-parse', '@{u}');
+    die "This commit is not on GitHub. Push it, and run the tool again.\n" unless $head eq $upstream;
+    chomp $head;
+    return $head;
+}
+
+# The draft notes of a release. Each change is a commit title since the last release. Commits about the release
+# tool and the version of the repository copy are not changes that users see.
+sub release_notes {
+    my ($version, @titles) = @_;
+    my @changes = grep { length && !/make-release|^Set the repository version/i } @titles;
+    my $list = @changes ? join('', map { "- $_\n" } @changes) : "- Small changes.\n";
+    return <<"NOTES";
+h2macmods $version. Created by Jowday.
+
+## Changes
+
+$list
+## Install or update
+
+On Home, select **Update available!**.
+
+Or open Terminal, and run this command:
+
+```sh
+curl -fsSL https://github.com/$GITHUB_REPO/releases/latest/download/install-h2macmods | /usr/bin/perl
+```
+
+You need an Apple silicon Mac with macOS 13.3 or later, and the Steam version of Hades II. You can read `install-h2macmods` before you run it.
+
+License: MIT. See the [README](https://github.com/$GITHUB_REPO#readme) for the steps to use the app.
+NOTES
+}
+
+# Shows the notes, and asks to publish. e opens the notes in an editor. Returns true only for y.
+sub confirm_publish {
+    my ($version, $notes_path, $in, $out) = @_;
+    while (1) {
+        print {$out} "\n", release_read_file($notes_path), "\n";
+        print {$out} "Publish h2macmods $version on GitHub as the latest release? Published files can never be replaced.\n";
+        print {$out} "Type y to publish, e to change the notes, or n to stop: ";
+        my $answer = <$in>;
+        return 0 unless defined $answer;
+        $answer =~ s/\s+//g;
+        return 1 if $answer =~ /\Ay(?:es)?\z/i;
+        return 0 unless $answer =~ /\Ae\z/i;
+        my $editor = $ENV{VISUAL} || $ENV{EDITOR} || '/usr/bin/nano';
+        system('/bin/sh', '-c', 'exec $1 "$2"', 'sh', $editor, $notes_path);
+    }
+}
+
+# Publishes the release files as the latest release, with the tag on $commit.
+sub publish_release {
+    my (%opts) = @_;
+    my ($outdir, $version, $commit, $notes) = @opts{qw(outdir version commit notes)};
+    my @files = map { "$outdir/$_" } qw(h2macmods install-h2macmods h2macmods.sha256 LICENSE release-data.json release-data.signed);
+    -f $_ or die "This release file is missing: $_\n" for @files;
+    system($COMMANDS{gh}, 'release', 'create', "v$version", '-R', $GITHUB_REPO, '--target', $commit,
+        '--title', "h2macmods $version", '--notes-file', $notes, '--latest', @files) == 0
+        or die "gh could not publish the release. Look at the release page before you try again.\n";
+    return 1;
+}
+
+# Downloads the published files, and compares them with the built files. GitHub can need a short time before the
+# files are available, so curl tries again.
+sub check_published {
+    my ($outdir, $version) = @_;
+    my $dir = File::Temp->newdir('h2macmods-published-XXXXXXXX', TMPDIR => 1);
+    my $base = "https://github.com/$GITHUB_REPO/releases";
+    my @checks = (
+        (map { [$_, "$base/download/v$version/$_"] } qw(h2macmods install-h2macmods release-data.signed)),
+        ['release-data.signed', "$base/latest/download/release-data.signed"],
+    );
+    my $n = 0;
+    for my $check (@checks) {
+        my ($name, $url) = @$check;
+        my $path = "$dir/" . $n++;
+        system($COMMANDS{curl}, '-fsSL', '--retry', '12', '--retry-all-errors', '--retry-delay', '10', '-o', $path, $url) == 0
+            or die "Cannot download $url to check it.\n";
+        release_read_file($path) eq release_read_file("$outdir/$name")
+            or die "The published file at $url is not the same as the built file.\n";
+    }
+    return scalar @checks;
+}
+
 sub sign_release_data {
     my ($json_bytes, $key) = @_;
     die "A signing key path is required.\n" unless defined $key && length $key;
@@ -445,15 +569,16 @@ sub prepare_github_draft {
 
 sub usage {
     return <<'USAGE';
-make-release — build checked h2macmods release files (never publishes)
+make-release — build, check, and publish h2macmods releases
 
-  ./make-release --key PATH [options]
+  ./make-release [options]
 
 Options:
   --version VERSION   Final (0.1.0) or test (0.1.0-test.1) SemVer. Without it, the tool
                       shows the next patch, minor, and major versions after the newest
                       release. Choose one (patch is the default), and then confirm it.
-  --key PATH          Path to the Ed25519 release key (private; not in the repo)
+  --key PATH          Path to the Ed25519 release key (private; not in the repo). Without
+                      it, the tool reads "key = PATH" from ~/.config/h2macmods/make-release.conf
   --outdir DIR        Folder for release files. Without it, the tool makes a new
                       folder in the temporary folder, and shows where it is.
   --previous FILE     release-data.signed of an earlier release. Without it, the tool
@@ -464,19 +589,23 @@ Options:
   --skip-tests        Do not run ./run-tests (maintainer use only when already run)
   --mark-bad VERSION --problem TEXT --from-signed FILE
                       Write new signed data that marks a release as bad
+  --no-publish        Only build. Do not ask to publish.
   --draft             Create a GitHub release draft with gh (never publishes)
   --help              Show this help
 
 The English language text goes inside h2macmods, so a release is one file.
 The tool writes: h2macmods, install-h2macmods, h2macmods.sha256, LICENSE,
 release-data.json, release-data.signed. It checks private paths and matching
-checksums. It never replaces a published GitHub asset automatically.
+checksums. In a terminal, it then shows the release notes and asks to publish a
+final release. After it publishes, it downloads the files to check them, and it
+commits and pushes the new version of the repository copy. It never replaces a
+published GitHub asset.
 USAGE
 }
 
 sub main {
     my @argv = @_;
-    return print usage() if !@argv || grep { $_ eq '--help' || $_ eq '-h' } @argv;
+    return print usage() if grep { $_ eq '--help' || $_ eq '-h' } @argv;
     my %opts;
     while (@argv) {
         my $arg = shift @argv;
@@ -491,8 +620,10 @@ sub main {
         elsif ($arg eq '--number') { $opts{number} = shift @argv }
         elsif ($arg eq '--previous') { push @{ $opts{previous_files} }, shift @argv }
         elsif ($arg eq '--first') { $opts{first} = 1 }
+        elsif ($arg eq '--no-publish') { $opts{no_publish} = 1 }
         else { die "Unknown option: $arg\n" . usage() }
     }
+    $opts{key} //= read_config($CONFIG)->{key};
 
     if ($opts{mark_bad}) {
         die "mark-bad needs --problem, --from-signed, --outdir, and --key.\n"
@@ -509,10 +640,13 @@ sub main {
         return 0;
     }
 
-    die "Need --key.\n" . usage() unless $opts{key};
+    die "Need --key, or key = PATH in $CONFIG.\n" . usage() unless $opts{key};
     die "Use --first or --previous, not both.\n" if $opts{first} && $opts{previous_files};
     die "Give --version for the first release.\n" if $opts{first} && !$opts{version};
     die "Give --version, or run the tool in a terminal to choose the version.\n" if !$opts{version} && !-t STDIN;
+    # In a terminal, a final release is published after the user confirms. Without a terminal, the tool only builds.
+    my $publish = -t STDIN && !$opts{no_publish} && !$opts{draft};
+    my $commit = $publish ? check_repo_ready($REPO) : undef;
     my $download = File::Temp->newdir('h2macmods-latest-XXXXXXXX', TMPDIR => 1);
     if (!$opts{first} && !$opts{previous_files}) {
         print "Downloading the release data of the newest release from GitHub.\n";
@@ -523,21 +657,37 @@ sub main {
         my $newest = newest_final_version(@{ $opts{previous} }) or die "The earlier lists have no final release. Give --version.\n";
         $opts{version} = choose_version($newest, \*STDIN, \*STDOUT);
     }
+    $publish = 0 if release_type($opts{version}) ne 'final';
+    my $last_tag = $publish && $opts{previous} ? newest_final_version(@{ $opts{previous} }) : undef;
     # A new, empty folder, so the build never removes files that it did not make.
     $opts{outdir} //= File::Temp::tempdir("h2macmods-release-$opts{version}-XXXXXX", TMPDIR => 1, CLEANUP => 0);
 
     my $built = build_release(%opts, clean => 1);
     print "Built h2macmods $built->{version} ($built->{type}) in $built->{outdir}\n";
     print "SHA-256: $built->{sha256}\n";
-    if (my $dev = set_dev_version($REPO, $built->{version})) {
-        print "The repository copy now has version $dev. Commit this change.\n";
+    if ($publish) {
+        my @titles = split /\n/, run_git($REPO, 'log', '--format=%s', $last_tag ? ("v$last_tag..HEAD") : ('-20'));
+        my $notes = "$built->{outdir}/release-notes.md";
+        release_write_file($notes, release_notes($built->{version}, @titles));
+        if (!confirm_publish($built->{version}, $notes, \*STDIN, \*STDOUT)) {
+            print "Not published. The files are in $built->{outdir}\n";
+            return 0;
+        }
+        publish_release(outdir => $built->{outdir}, version => $built->{version}, commit => $commit, notes => $notes);
+        print "Published https://github.com/$GITHUB_REPO/releases/tag/v$built->{version}\n";
+        my $count = check_published($built->{outdir}, $built->{version});
+        print "Checked $count downloads. They are the same as the built files.\n";
+        # Only a published release changes the version of the repository copy.
+        if (my $dev = set_dev_version($REPO, $built->{version})) {
+            run_git($REPO, 'commit', '--quiet', '-m', "Set the repository version to $dev", '--', 'h2macmods');
+            run_git($REPO, 'push', '--quiet');
+            print "The repository copy now has version $dev. The change is committed and pushed.\n";
+        }
+        return 0;
     }
     if ($opts{draft}) {
         my $draft = prepare_github_draft(outdir => $opts{outdir}, version => $opts{version});
         print "Created GitHub draft for $draft->{tag}\n";
-    }
-    else {
-        print "Draft not created. Pass --draft when you are ready for a GitHub draft.\n";
     }
     return 0;
 }

@@ -79,10 +79,14 @@ The installer removes the app file, the Desktop shortcut, and an unchanged PATH 
 
 ### Make a release (maintainer)
 
-1. Choose a final version such as `0.1.0`, or a test version such as `0.1.0-test.1`.
-2. Download `release-data.signed` from each earlier release. Run `./make-release --version VERSION --outdir DIR --key PATH --previous FILE` with the offline release key. Give `--previous` once for each earlier file. The new release data keeps the earlier releases and gets a higher number. The app does not accept older release data, or different data with the same number. The tool puts the English text inside the app file. The app checks that data with the two public keys in `@RELEASE_KEYS` (release and backup). Never put a private key in the repository.
-3. Read the files in `DIR`. Confirm the checksum and installer match. The tool does not publish.
-4. When ready for a GitHub draft only, add `--draft`. Never replace a published asset. For a bad release, use `--mark-bad` with a higher list number.
+1. Commit and push all changes.
+2. Run `./make-release`. The first time, put the line `key = PATH` in `~/.config/h2macmods/make-release.conf`, with the path of the offline release key. Never put a private key in the repository.
+3. The tool shows the newest release and the next versions. Push Enter for the patch version, or type 2 for minor or 3 for major. Type y to confirm.
+4. The tool runs the tests and builds the release. The app checks the release data with the two public keys in `@RELEASE_KEYS` (release and backup).
+5. Read the release notes. Type `e` to change them, `y` to publish, or `n` to stop.
+6. After it publishes, the tool checks the downloads, and commits and pushes the new `-dev` version.
+
+For a test version, use `--version 0.1.0-test.1` and `--draft`. For a bad release, use `--mark-bad` with a higher list number. Never replace a published asset.
 
 ## 3. Find Hades II
 
