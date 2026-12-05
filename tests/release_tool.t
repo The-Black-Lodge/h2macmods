@@ -257,6 +257,33 @@ is($final->{releases}[0]{type}, 'final', 'final version is marked final');
         '--first and --previous together are refused');
 }
 
+# ---- Choose the next version ----
+is(main::newest_final_version({ releases => [{ version => '0.1.9' }, { version => '0.1.10' }, { version => '0.2.0-test.1' }] }, { releases => [{ version => '0.1.2' }] }),
+    '0.1.10', 'the newest final version is found in all lists, by number, without test versions');
+is_deeply([map { $_->[1] } main::next_versions('0.1.9')], ['0.1.10', '0.2.0', '1.0.0'], 'the next patch, minor, and major versions');
+sub choose {
+    my ($typed) = @_;
+    open my $in, '<', \$typed or die;
+    my $shown = '';
+    open my $out, '>', \$shown or die;
+    my $version = eval { main::choose_version('0.1.5', $in, $out) };
+    return ($version, $shown, $@);
+}
+my ($chosen, $shown) = choose("\ny\n");
+is($chosen, '0.1.6', 'Enter chooses the patch version');
+like($shown, qr/newest release is 0\.1\.5.*1\. Patch: +0\.1\.6.*2\. Minor: +0\.2\.0.*3\. Major: +1\.0\.0/s, '...after it shows all three');
+like($shown, qr/Build h2macmods 0\.1\.6\? Type y to build/, '...and asks to confirm the version');
+is((choose("2\ny\n"))[0], '0.2.0', '2 chooses the minor version');
+is((choose("3\nY\n"))[0], '1.0.0', '3 chooses the major version');
+($chosen, $shown) = choose("4\n1\nyes\n");
+is($chosen, '0.1.6', 'a wrong choice asks again');
+like($shown, qr/Type 1, 2, or 3/, '...and says what to type');
+my $error;
+($chosen, $shown, $error) = choose("1\nn\n");
+ok(!defined $chosen, 'no confirmation stops the tool');
+like($error, qr/Nothing was built/, '...and says that nothing was built');
+ok(!defined((choose("1\n"))[0]), 'the end of the input also stops it');
+
 # ---- The version of the repository copy ----
 chmod 0755, "$root/repo/h2macmods";
 is(main::set_dev_version("$root/repo", '0.2.0'), '0.2.0-dev', 'after a final release, the repository copy gets its version with -dev');

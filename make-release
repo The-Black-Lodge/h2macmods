@@ -44,6 +44,52 @@ sub is_release_version {
     return release_type($version) ne '';
 }
 
+# The newest final version in the earlier lists, or undef if there is none.
+sub newest_final_version {
+    my (@lists) = @_;
+    my @finals = grep { release_type($_) eq 'final' } map { $_->{version} // '' } map { @{ $_->{releases} || [] } } @lists;
+    my ($newest) = sort {
+        my @b = split /\./, $b;
+        my @a = split /\./, $a;
+        $b[0] <=> $a[0] || $b[1] <=> $a[1] || $b[2] <=> $a[2]
+    } @finals;
+    return $newest;
+}
+
+# The next patch, minor, and major versions after a final version.
+sub next_versions {
+    my ($version) = @_;
+    my ($major, $minor, $patch) = split /\./, $version;
+    return (
+        [patch => join('.', $major, $minor, $patch + 1)],
+        [minor => join('.', $major, $minor + 1, 0)],
+        [major => join('.', $major + 1, 0, 0)],
+    );
+}
+
+# Shows the next versions, and asks which one to build. Patch is the default. Then asks to confirm.
+# Returns the version, or dies if the user does not confirm.
+sub choose_version {
+    my ($newest, $in, $out) = @_;
+    my @next = next_versions($newest);
+    my $version;
+    while (!defined $version) {
+        print {$out} "The newest release is $newest.\n";
+        printf {$out} "  %d. %-6s %s\n", $_ + 1, ucfirst($next[$_][0]) . ':', $next[$_][1] for 0 .. $#next;
+        print {$out} "Choose 1, 2, or 3. Push Enter for 1: ";
+        my $answer = <$in>;
+        die "Stopped. Nothing was built.\n" unless defined $answer;
+        $answer =~ s/\s+//g;
+        $answer = 1 if $answer eq '';
+        if ($answer =~ /\A[1-3]\z/) { $version = $next[$answer - 1][1] }
+        else { print {$out} "Type 1, 2, or 3.\n" }
+    }
+    print {$out} "Build h2macmods $version? Type y to build: ";
+    my $yes = <$in>;
+    die "Stopped. Nothing was built.\n" unless defined $yes && $yes =~ /\A\s*y(?:es)?\s*\z/i;
+    return $version;
+}
+
 sub release_read_file {
     my ($path) = @_;
     open my $file, '<:raw', $path or die "Cannot read $path: $!\n";
@@ -401,10 +447,12 @@ sub usage {
     return <<'USAGE';
 make-release — build checked h2macmods release files (never publishes)
 
-  ./make-release --version VERSION --key PATH [options]
+  ./make-release --key PATH [options]
 
 Options:
-  --version VERSION   Final (0.1.0) or test (0.1.0-test.1) SemVer
+  --version VERSION   Final (0.1.0) or test (0.1.0-test.1) SemVer. Without it, the tool
+                      shows the next patch, minor, and major versions after the newest
+                      release. Choose one (patch is the default), and then confirm it.
   --key PATH          Path to the Ed25519 release key (private; not in the repo)
   --outdir DIR        Folder for release files. Without it, the tool makes a new
                       folder in the temporary folder, and shows where it is.
@@ -461,14 +509,20 @@ sub main {
         return 0;
     }
 
-    die "Need --version and --key.\n" . usage() unless $opts{version} && $opts{key};
+    die "Need --key.\n" . usage() unless $opts{key};
     die "Use --first or --previous, not both.\n" if $opts{first} && $opts{previous_files};
+    die "Give --version for the first release.\n" if $opts{first} && !$opts{version};
+    die "Give --version, or run the tool in a terminal to choose the version.\n" if !$opts{version} && !-t STDIN;
     my $download = File::Temp->newdir('h2macmods-latest-XXXXXXXX', TMPDIR => 1);
     if (!$opts{first} && !$opts{previous_files}) {
         print "Downloading the release data of the newest release from GitHub.\n";
         $opts{previous_files} = [download_latest_list("$download")];
     }
     $opts{previous} = [map { read_previous_list($_, $REPO) } @{ $opts{previous_files} || [] }];
+    if (!$opts{version}) {
+        my $newest = newest_final_version(@{ $opts{previous} }) or die "The earlier lists have no final release. Give --version.\n";
+        $opts{version} = choose_version($newest, \*STDIN, \*STDOUT);
+    }
     # A new, empty folder, so the build never removes files that it did not make.
     $opts{outdir} //= File::Temp::tempdir("h2macmods-release-$opts{version}-XXXXXX", TMPDIR => 1, CLEANUP => 0);
 
