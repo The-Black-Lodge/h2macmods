@@ -5,7 +5,7 @@ use Test::More;
 use Time::HiRes ();
 use Cwd ();
 use File::Basename ();
-use SafeTest qw(setup load_app make_command read_file write_file);
+use SafeTest qw(setup load_app make_command make_folder read_file write_file);
 
 my $root = setup();
 my $home = "$root/home";
@@ -34,19 +34,29 @@ my ($item) = grep { $_->{id} eq 'advanced' } main::menu_items($state);
 ok($item && $item->{run}, 'Home has Advanced');
 $item->{run}->();
 is($state->{dialog}{title}, 'Advanced options', 'Advanced options opens a question');
-is_deeply([ids()], [qw(backup backups shortcut path reinstall uninstall cancel)], '...with these buttons in this order');
+is_deeply([ids()], [qw(backup backups folder shortcut path reinstall uninstall cancel)], '...with these buttons in this order');
 is_deeply([map { $_->{label} } main::dialog_buttons($state->{dialog})],
-    ['Back up saves', 'View save backups', 'Create desktop shortcut', 'Add h2macmods to PATH', 'Reinstall mod loader', 'Uninstall mod loader and all mods', 'Cancel'],
+    ['Back up saves', 'Open save backups folder', 'Open mod folder', 'Create desktop shortcut', 'Add h2macmods to PATH', 'Reinstall mod loader', 'Uninstall mod loader and all mods', 'Cancel'],
     '...and these names');
-is(scalar(main::dialog_button_layout($state->{dialog}, 76)), 7, 'each button has its own line');
-is((main::dialog_button_layout($state->{dialog}, 76))[6][0][1], 70, '...as wide as the question');
+is(scalar(main::dialog_button_layout($state->{dialog}, 76)), 8, 'each button has its own line');
+is((main::dialog_button_layout($state->{dialog}, 76))[7][0][1], 70, '...as wide as the question');
 my ($t, $l, @box) = main::render_box($state, 90, 40);
 my @edges = grep { /\x{2502} \x{250C}\x{2500}{74}\x{2510} \x{2502}/ } map { s/\e\[[\d;]*m//gr } @box;
-is(scalar @edges, 7, 'the drawn buttons fill the question');
+is(scalar @edges, 8, 'the drawn buttons fill the question');
 main::handle_action($state, 'down', 20);
 is($state->{dialog}{choice}, 'backups', 'Down moves to the next button');
 main::handle_action($state, 'up', 20);
 is($state->{dialog}{choice}, 'backup', 'Up moves back');
+main::handle_mouse($state, { kind => 'wheel', way => 'down' }, 90, 40) for 1 .. 2;
+is($state->{dialog}{choice}, 'folder', 'the mouse wheel moves down the buttons, one for each step');
+main::handle_mouse($state, { kind => 'wheel', way => 'up' }, 90, 40);
+is($state->{dialog}{choice}, 'backups', '...and up');
+main::handle_mouse($state, { kind => 'wheel', way => 'up' }, 90, 40) for 1 .. 3;
+is($state->{dialog}{choice}, 'backup', '...and stops at the first button');
+main::handle_mouse($state, { kind => 'wheel', way => 'down' }, 90, 40) for 1 .. 20;
+is($state->{dialog}{choice}, 'cancel', '...and at the last button');
+main::handle_mouse($state, { kind => 'wheel', way => 'up' }, 90, 40) for 1 .. 20;
+ok($state->{dialog}, '...and it never uses a button');
 
 # In Terminal's first window size, 80 by 24, the buttons share borders so that all of them fit.
 main::fit_screen($state, 80, 24);
@@ -55,8 +65,8 @@ my ($top24, $left24, @box24) = main::render_box($state, 80, 24);
 is($state->{dialog}{style}, 'shared', '...with shared borders');
 ok($top24 + @box24 - 1 <= 24, '...and the whole box fits');
 my @labels24 = grep { /\x{2502} \x{2502}/ } map { s/\e\[[\d;]*m//gr } @box24;
-is(scalar @labels24, 7, '...with all the buttons');
-my @found = map { main::dialog_button_at($state, $state->{dialog}{button_at}{x} + 3, $state->{dialog}{button_at}{y1} + 1 + 2 * $_) } 0 .. 6;
+is(scalar @labels24, 8, '...with all the buttons');
+my @found = map { main::dialog_button_at($state, $state->{dialog}{button_at}{x} + 3, $state->{dialog}{button_at}{y1} + 1 + 2 * $_) } 0 .. 7;
 is_deeply(\@found, [ids()], '...and a click on each one finds it');
 main::fit_screen($state, 100, 40);
 main::render_box($state, 100, 40);
@@ -246,10 +256,27 @@ my $first = main::make_save_backup(data_root => $data);
 my $second = main::make_save_backup(data_root => $data);
 isnt($first->{path}, $second->{path}, 'each backup has its own folder');
 
-# ---- View save backups ----
+# ---- Open save backups folder ----
 main::view_save_backups($state);
-is(read_file("$home/opened"), "$data/save-backups\n", 'View save backups opens the folder of backups');
+is(read_file("$home/opened"), "$data/save-backups\n", 'Open save backups folder opens the folder of backups');
 ok(!$state->{dialog}, '...with no message');
+
+# ---- Open mod folder ----
+my $loader_root = "$home/Library/Application Support/Hell2Pomegranate";
+unlink "$home/opened";
+main::open_mod_folder($state);
+like(message(), qr/not there/, 'Open mod folder says so when the folder is not there');
+main::cancel_dialog($state);
+ok(!-e "$home/opened", '...and opens nothing');
+make_folder($loader_root);
+main::open_mod_folder($state);
+is(read_file("$home/opened"), "$loader_root\n", 'Open mod folder opens the Hell2Pomegranate folder');
+ok(!$state->{dialog}, '...with no message');
+unlink "$home/opened";
+write_file("$loader_root/LogOutput.log", "log\n");
+main::open_mod_folder($state);
+is(read_file("$home/opened"), "-R $loader_root/LogOutput.log\n", '...and selects LogOutput.log when it is there');
+unlink "$home/opened";
 
 
 # ---- While the app works ----

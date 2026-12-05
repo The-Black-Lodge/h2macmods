@@ -1,0 +1,113 @@
+#!/usr/bin/perl
+# Makes a signed local h2macos list and a saved package for Install.
+# Use this before the public list has an address. Do not commit the result.
+# The private key stays on this Mac. The app still checks the signature.
+use strict;
+use warnings;
+use Digest::SHA qw(sha256_hex);
+use Cwd ();
+use File::Basename qw(dirname);
+use File::Copy qw(copy);
+use File::Path qw(make_path);
+use JSON::PP ();
+
+my $repo = dirname(Cwd::realpath($0));
+
+my $home = $ENV{HOME} or die "HOME is not set.\n";
+my $dylib = "$repo/../h2macos/build/libsdkencryptedappticket.dylib";
+my $key = "$home/h2-release-keys/release";
+my $data_root = "$home/Library/Application Support/h2macmods";
+my $version = '0.0.1';
+my $original = "$home/Library/Application Support/Steam/steamapps/common/Hades II/Hades II.app/Contents/Frameworks/libsdkencryptedappticket.dylib";
+my $acf = "$home/Library/Application Support/Steam/steamapps/appmanifest_1145350.acf";
+
+die "Cannot read the dylib: $dylib\n" unless -f $dylib && !-l $dylib;
+die "Cannot read the release key: $key\n" unless -f $key && !-l $key;
+
+my $dylib_bytes = read_file($dylib);
+my $dylib_sha = sha256_hex($dylib_bytes);
+my $size = length $dylib_bytes;
+
+my $commit = 'b423d2f04dee6b39c675774bca7005aa3ca75dee';
+if (open my $git, '-|', 'git', '-C', "$repo/../h2macos", 'rev-parse', 'HEAD') {
+    chomp(my $head = <$git> // '');
+    close $git;
+    $commit = $head if $head =~ /\A[0-9a-f]{40}\z/;
+}
+
+my @originals;
+if (-f $original && !-l $original && -f $acf && !-l $acf) {
+    my $text = read_file($acf);
+    my ($depot, $manifest) = $text =~ /"1145355"\s*\{[^}]*"manifest"\s+"([0-9]+)"/s
+        ? ('1145355', $1) : ();
+    if ($depot && $manifest) {
+        my $orig_bytes = read_file($original);
+        push @originals, {
+            depot => $depot,
+            manifest => $manifest,
+            size => length($orig_bytes) . '',
+            sha256 => sha256_hex($orig_bytes),
+        };
+    }
+}
+
+my $list = {
+    project => 'h2macos',
+    format => '1',
+    number => '1',
+    date => '2026-12-01',
+    releases => [{
+        version => $version,
+        type => 'final',
+        commit => $commit,
+        url => "https://github.com/The-Black-Lodge/h2macos/releases/download/v$version/libsdkencryptedappticket.dylib",
+        sha256 => $dylib_sha,
+        size => "$size",
+        dylib_sha256 => $dylib_sha,
+        min_h2macmods => '0.0.1',
+    }],
+    (@originals ? (originals => \@originals) : ()),
+};
+my $json = JSON::PP->new->canonical->utf8->encode($list);
+$json .= "\n" unless $json =~ /\n\z/;
+
+my $work = "$data_root/local-fixture";
+make_path($work);
+chmod 0700, $data_root if -d $data_root;
+chmod 0700, $work;
+my $json_path = "$work/h2macos.json";
+write_file($json_path, $json);
+system('/usr/bin/ssh-keygen', '-Y', 'sign', '-f', $key, '-n', 'h2macos-release', $json_path) == 0
+    or die "Cannot sign the local list.\n";
+my $sig = read_file("$json_path.sig");
+die "The signature file is not complete.\n" unless $sig =~ /-----BEGIN SSH SIGNATURE-----/;
+write_file("$work/h2macos.signed", "H2-SIGNED-1\n$sig$json");
+chmod 0600, "$work/h2macos.signed";
+
+my $package = "$data_root/h2macos-releases/$version";
+make_path($package);
+chmod 0700, "$data_root/h2macos-releases" if -d "$data_root/h2macos-releases";
+chmod 0700, $package;
+copy($dylib, "$package/libsdkencryptedappticket.dylib") or die "Cannot copy the dylib: $!\n";
+chmod 0644, "$package/libsdkencryptedappticket.dylib";
+write_file("$package/NOTICE.txt", "Local test fixture for h2macos $version. This is not a published release.\n");
+write_file("$package/LGPL-SOURCE.txt", "Source: https://github.com/The-Black-Lodge/h2macos\n");
+
+print "Wrote $work/h2macos.signed\n";
+print "Wrote $package\n";
+print "Version $version. dylib $dylib_sha\n";
+print "Quit h2macmods and start it again. Scan the game files, then select Install h2macos.\n";
+
+sub read_file {
+    my ($path) = @_;
+    open my $fh, '<:raw', $path or die "Cannot read $path: $!\n";
+    local $/;
+    return scalar <$fh>;
+}
+
+sub write_file {
+    my ($path, $bytes) = @_;
+    open my $fh, '>:raw', $path or die "Cannot write $path: $!\n";
+    print {$fh} $bytes or die "Cannot write $path: $!\n";
+    close $fh or die "Cannot finish $path: $!\n";
+}

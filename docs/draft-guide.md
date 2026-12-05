@@ -216,7 +216,8 @@ Settings in `config/` stay. Changed files can be saved when records exist. If a 
 1. On Home, select **Advanced options**.
 2. Select one of these buttons:
    - **Back up saves**: the app copies your Hades II saves into a new folder. The name of the folder is the date and time. Close the game first.
-   - **View save backups**: the app opens the folder of save backups in Finder.
+   - **Open save backups folder**: the app opens the folder of save backups in Finder.
+   - **Open mod folder**: the app opens the Hell2Pomegranate folder in Finder, and selects `LogOutput.log`. To report a problem, send this file. `lovely.log` is in the same folder.
    - **Create desktop shortcut**: the app makes `h2macmods.command` on the Desktop, the same as the installer. If you have this shortcut, the button is **Remove desktop shortcut**. The app removes only a shortcut that did not change.
    - **Add h2macmods to PATH**: the app adds the installer's PATH line to the zsh or bash settings file. It saves a copy of the file first. If the file has this line, the button is **Remove h2macmods from PATH**. The app removes only that exact line, and it saves a copy of the file first.
    - **Reinstall mod loader**: the app downloads Hell2Pomegranate again and puts it in the game. Close the game first.

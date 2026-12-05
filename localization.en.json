@@ -843,7 +843,8 @@
   },
   "advanced": {
     "back_up_saves": "Back up saves",
-    "view_save_backups": "View save backups",
+    "open_save_backups_folder": "Open save backups folder",
+    "open_mod_folder": "Open mod folder",
     "create_desktop_shortcut": "Create desktop shortcut",
     "remove_desktop_shortcut": "Remove desktop shortcut",
     "add_h2macmods_to_path": "Add h2macmods to PATH",

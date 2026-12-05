@@ -505,6 +505,14 @@ sub row_matches_filters {
 }
 
 # Returns the rows to show, with their current status. Installed mods are never hidden by NSFW/deprecated.
+# Packages on Thunderstore that are not mods. Hell2Pomegranate gives Hell2Modding, and r2modman is a separate mod
+# manager app. Browse mods does not show them, unless one is installed.
+my %NOT_MODS = map { $_ => 1 } qw(ebkr-r2modman);
+sub is_not_a_mod {
+    my ($name) = @_;
+    return is_hell2modding($name) || (is_text($name) && $NOT_MODS{$name}) ? 1 : 0;
+}
+
 sub visible_rows {
     my ($all, $installed, $find) = @_;
     $find ||= default_find_state();
@@ -513,6 +521,7 @@ sub visible_rows {
     for my $row (@$all) {
         my $package = $row->{package};
         my $status  = $installed->{ $package->{full_name} };
+        next if !$status && is_not_a_mod($package->{full_name});
         next if !$status && ($filters->{deprecated} || '') eq 'exclude' && $package->{is_deprecated};
         next if !$status && ($filters->{nsfw} || '') eq 'exclude' && $package->{has_nsfw_content};
         set_status($row, $status);
@@ -584,6 +593,7 @@ sub all_list_categories {
     my ($state) = @_;
     my %seen;
     for my $row (@{ $state->{all} || [] }) {
+        next if is_not_a_mod($row->{package}{full_name});
         $seen{$_} = 1 for package_categories($row->{package});
     }
     $seen{'No category'} = 1;
@@ -6494,7 +6504,9 @@ sub update_lists {
     my %listed  = map { $_->{package}{full_name} => $_ } @{ $state->{all} };
     my $records = $state->{records};
     $state->{local}  = [map { local_row($_, $records->{$_}, $state->{mods}{$_}) } grep { !$listed{$_} } sort keys %{ $state->{mods} }];
-    $state->{hidden} = @{ $state->{all} } - @$browse_pool;
+    # The hidden count is for the deprecated and NSFW filters. Packages that are not mods are never counted.
+    $state->{hidden} = @{ $state->{all} } - @$browse_pool
+        - grep { is_not_a_mod($_->{package}{full_name}) && !$state->{mods}{ $_->{package}{full_name} } } @{ $state->{all} };
     for my $row (@{ $state->{all} }) {
         set_status($row, $state->{mods}{ $row->{package}{full_name} });
     }
@@ -6790,7 +6802,8 @@ sub open_advanced {
                 stack   => 1,
                 buttons => [
                     { id => 'backup', label => phrase('advanced.back_up_saves'), run => sub { back_up_saves($state) } },
-                    { id => 'backups', label => phrase('advanced.view_save_backups'), run => sub { view_save_backups($state) } },
+                    { id => 'backups', label => phrase('advanced.open_save_backups_folder'), run => sub { view_save_backups($state) } },
+                    { id => 'folder', label => phrase('advanced.open_mod_folder'), run => sub { open_mod_folder($state) } },
                     is_our_shortcut(desktop_shortcut_path())
                         ? { id => 'shortcut', label => phrase('advanced.remove_desktop_shortcut'), run => sub { remove_shortcut($state) } }
                         : { id => 'shortcut', label => phrase('advanced.create_desktop_shortcut'), run => sub { create_shortcut($state) } },
@@ -6821,7 +6834,24 @@ sub back_up_saves {
 sub view_save_backups {
     my ($state) = @_;
     eval { open_path(save_backups_root($state->{data_root})); 1 }
-        or show_message($state, phrase('advanced.view_save_backups'), $@);
+        or show_message($state, phrase('advanced.open_save_backups_folder'), $@);
+}
+
+# Opens the Hell2Pomegranate folder in Finder. Its logs are at the top, so LogOutput.log is selected, and a user can
+# send it with a problem report. Hell2Pomegranate always uses this folder, also when H2_MOD_ROOT is set.
+sub open_mod_folder {
+    my ($state) = @_;
+    my $log = "$LOADER_ROOT/LogOutput.log";
+    my $ok = eval {
+        if (-d $LOADER_ROOT && !-l $LOADER_ROOT && -f $log && !-l $log) {
+            system($COMMANDS{open}, '-R', $log) == 0 or die phrase('open_path.cannot_open_path', path => $LOADER_ROOT) . "\n";
+        }
+        else {
+            open_path($LOADER_ROOT);
+        }
+        1;
+    };
+    show_message($state, phrase('advanced.open_mod_folder'), $@) if !$ok;
 }
 
 sub create_shortcut {
@@ -9298,6 +9328,15 @@ sub read_keys {
 
 # A click uses the row or button under the pointer. The wheel scrolls and leaves the selection where it is.
 # Mouse reports are never passed to the text field.
+# The index of the list row on screen line $y, or undef. The first two lines are the title and the headings. The
+# last line is the keys.
+sub list_row_at {
+    my ($list, $y, $height) = @_;
+    return if !defined $y || $y < 3 || $y > $height - 1;
+    my $index = ($list->{top} || 0) + $y - 3;
+    return $index > $#{ $list->{rows} } ? undef : $index;
+}
+
 sub handle_mouse {
     my ($state, $event, $width, $height) = @_;
     return if $state->{too_small} || $state->{field} || !$width || !$height;
@@ -9306,10 +9345,15 @@ sub handle_mouse {
     if ($event->{kind} eq 'wheel') {
         my $action = $event->{way};
         if ($state->{dialog} && !$state->{dialog}{hidden}) {
-            scroll($state->{dialog}, $action, dialog_rows($page, $state->{dialog}{button_lines} || 3));
+            # In a stack of buttons, the wheel moves between the buttons, the same as Up and Down.
+            if ($state->{dialog}{stack}) { handle_dialog($state, $action, $page) }
+            else { scroll($state->{dialog}, $action, dialog_rows($page, $state->{dialog}{button_lines} || 3)) }
         }
         elsif (my $list = current_list($state)) {
             scroll_view($list, $action, $page, scalar @{ $list->{rows} });
+            # The row under the pointer is selected, so the selection follows the scroll.
+            my $index = list_row_at($list, $event->{y}, $height);
+            $list->{selected} = $index if defined $index;
         }
         elsif (filter_board($state)) {
             my $screen = screen($state);
@@ -9393,17 +9437,17 @@ sub handle_mouse {
         }
         return;
     }
-    # The first two lines are the title and the headings. The last line is the keys.
-    return if $y < 3 || $y > $height - 1;
-    my $on_page = $y - 3;
     if (my $list = current_list($state)) {
-        my $index = ($list->{top} || 0) + $on_page;
-        return if $index > $#{ $list->{rows} };
+        my $index = list_row_at($list, $y, $height);
+        return if !defined $index;
         $list->{selected} = $index;
         my $row = $list->{rows}[$index];
         open_mod_card($state, $row) if $row && $row->{package};
         return;
     }
+    # The first two lines are the title and the headings. The last line is the keys.
+    return if $y < 3 || $y > $height - 1;
+    my $on_page = $y - 3;
     my @lines = menu_lines($state, $width);
     return if !@lines;
     my $screen = screen($state);
@@ -9433,11 +9477,15 @@ sub run {
             my @small = render_too_small($state, $width, $height);
             my @lines = @small ? @small : render_screen($state, $width, $height);
             $#lines = $height - 1 if @lines > $height;
-            print "\e[H", join("\n", map { "$_\e[K" } @lines), "\e[J";
+            # One write for each frame, with the question box in it. Two writes let the terminal show the screen
+            # without the box for a moment, so the area under the box flickered. The terminal shows a frame
+            # only when it is complete (synchronized output, mode 2026). A terminal that does not know it ignores it.
+            my $frame = "\e[?2026h\e[H" . join("\n", map { "$_\e[K" } @lines) . "\e[J";
             if (!@small && $state->{dialog}) {
                 my ($top, $left, @box) = render_box($state, $width, $height);
-                print map { "\e[" . ($top + $_) . ";${left}H$box[$_]" } 0 .. $#box;
+                $frame .= join '', map { "\e[" . ($top + $_) . ";${left}H$box[$_]" } 0 .. $#box;
             }
+            print $frame, "\e[?2026l";
             my $showing = $state->{dialog} && !@small ? "$state->{dialog} $state->{dialog}{key}" : '';
             if ($showing && $showing ne $shown) {
                 # Throw away keys pressed before the question was shown, and start the wait again.

@@ -99,6 +99,56 @@ ok(!main::row_matches_filters($tools, with('category:Tools' => 'include', 'categ
 ok(!main::row_matches_filters($tools, with('category:Tools' => 'include', 'status:enabled' => 'include'), {}),
     'each group with an included filter must match');
 
+# ---- The wheel selects the row under the pointer ----
+{
+    my $state = main::new_state(root => "$root/wheel");
+    $state->{all} = main::prepare_rows([map { package_data(sprintf 'A-Mod%02d', $_) } 1 .. 30]);
+    main::update_lists($state);
+    main::go_to($state, 'browse');
+    my $list = $state->{lists}{browse};
+    my $wheel = sub { my ($way, $y) = @_; main::handle_mouse($state, { kind => 'wheel', way => $way, x => 5, y => $y }, 100, 12) };
+    $wheel->('down', 5);
+    is($list->{top}, 1, 'the wheel scrolls the list');
+    is($list->{selected}, 3, '...and selects the row under the pointer');
+    $wheel->('down', 5) for 1 .. 3;
+    is($list->{selected}, 6, '...and the selection follows each step');
+    $wheel->('up', 3);
+    is($list->{selected}, $list->{top}, 'on the first row line, it selects the top row');
+    my $before = $list->{selected};
+    $wheel->('down', 1);
+    is($list->{selected}, $before, 'on the title, the selection stays');
+    $wheel->('down', 12);
+    is($list->{selected}, $before, 'on the key line, the selection stays');
+    $state->{all} = main::prepare_rows([map { package_data(sprintf 'B-Mod%02d', $_) } 1 .. 2]);
+    main::update_lists($state);
+    $list->{selected} = 0;
+    $wheel->('down', 8);
+    is($list->{selected}, 0, 'below the last row, the selection stays');
+}
+
+# ---- Packages that are not mods ----
+{
+    my $state = main::new_state(root => "$root/not-mods");
+    $state->{all} = main::prepare_rows([
+        package_data('Hell2Modding-Hell2Modding'),
+        package_data('ebkr-r2modman', categories => ['Tools']),
+        package_data('Enderclem-Hell2ModdingCG3H', categories => ['Libraries']),
+        package_data('A-Mod'),
+    ]);
+    main::update_lists($state);
+    my @names = map { $_->{package}{full_name} } @{ $state->{lists}{browse}{rows} };
+    is_deeply([sort @names], ['A-Mod', 'Enderclem-Hell2ModdingCG3H'], 'Browse mods does not show Hell2Modding or r2modman, but a mod with Hell2Modding in its name stays');
+    is($state->{hidden}, 0, '...and they are not in the hidden count');
+    ok(!grep({ $_ eq 'Tools' } main::all_list_categories($state)), '...and their categories are not filters');
+    $state->{lists}{browse}{find}{search} = 'r2modman';
+    main::update_lists($state);
+    is(scalar @{ $state->{lists}{browse}{rows} }, 0, '...and a search does not find them');
+    $state->{lists}{browse}{find}{search} = '';
+    $state->{mods} = { 'ebkr-r2modman' => 'on' };
+    main::update_lists($state);
+    ok(grep({ $_->{package}{full_name} eq 'ebkr-r2modman' } @{ $state->{lists}{browse}{rows} }), 'an installed copy still shows, so it can be removed');
+}
+
 # ---- Lists: separate find, empty results, restore, sort ----
 make_mod("$root/mods", 'A-On');
 make_mod("$root/mods/disabled", 'B-Off');
