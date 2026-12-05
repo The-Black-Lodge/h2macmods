@@ -5,7 +5,7 @@ This is the draft text for the Mac page on the wiki. Do not put it on the wiki b
 | Field | Value |
 |---|---|
 | Draft date | 2026-12-03 |
-| App version (placeholder) | `0.1.0-dev` until the test build version is set |
+| App version | The newest release. A copy from the repository shows it with `-dev`, for example `0.1.5-dev`. |
 | Hell2Pomegranate version (placeholder) | set when the matching release is chosen |
 | Supported terminal apps | Terminal.app (tested in development). Other terminal apps: not tested |
 
@@ -188,6 +188,15 @@ If a mod in the plan needs Hell2Modding and Hell2Pomegranate is not in the game,
 
 The app downloads the new package from Thunderstore and checks it before it changes the mod. Changed files can be saved when records exist. If a later step fails, the app undoes the change.
 
+### Update Hell2Pomegranate and all mods
+
+1. Close Hades II. Finish any change that is not complete.
+2. On Home, select the orange button **Update Hell2Pomegranate and mods**. If only one of them has an update, the button says **Update Hell2Pomegranate** or **Update mods**.
+3. Read the list of mods, with the current and new versions. Cancel is selected first.
+4. Select **Update**.
+
+The app installs Hell2Pomegranate first. Then it updates the mods one at a time. If a step fails, the app stops and shows why.
+
 ### Remove a mod
 
 1. Close Hades II. Finish any change that is not complete.
@@ -220,7 +229,7 @@ Settings in `config/` stay. Changed files can be saved when records exist. If a 
 6. Use the arrow keys or the mouse to select a filter button. Each select changes it: blank, then include (green ✓), then exclude (orange ✗), then blank again.
 7. To put the defaults back, select **Restore defaults**.
 
-Each filter is a button with one of three states. A green check (✓) includes only mods that have the filter. An orange X (✗) hides mods that have the filter. A blank button has no effect. Select a button to change it from blank, to include, to exclude, and then to blank again. The filters are in groups: Status, Categories, and Content (Deprecated, then NSFW). If a group has included filters, a mod must have one of them. The NSFW button is pink red. All filters start blank, but Deprecated and NSFW start as exclude. Browse mods keeps the search and filters until you close the app. Exclude on Deprecated and NSFW does not hide installed mods.
+Each filter is a button with one of three states. A green check (✓) includes only mods that have the filter. An orange X (✗) hides mods that have the filter. A blank button has no effect. Select a button to change it from blank, to include, to exclude, and then to blank again. The filters are in groups: Status, Categories, and Content (Deprecated, then NSFW). If a group has included filters, a mod must have one of them. An installed mod with an update has two statuses: Enabled or Disabled, and Update available. Update available uses the same test as the **Update** button on the mod card. The NSFW button is pink red. All filters start blank, but Deprecated and NSFW start as exclude. Browse mods keeps the search and filters until you close the app. Exclude on Deprecated and NSFW does not hide installed mods.
 
 ### Enable or disable a mod
 

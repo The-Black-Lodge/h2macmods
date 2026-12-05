@@ -942,5 +942,16 @@
     "its_checksum_is_wrong": "its checksum is wrong.",
     "it_is_not_a_h2macmods_app": "it is not a h2macmods app.",
     "its_version_is_wrong": "its version is wrong."
+  },
+  "update_items": {
+    "update_hell2pomegranate_and_mods": "Update Hell2Pomegranate and mods",
+    "update_hell2pomegranate": "Update Hell2Pomegranate",
+    "update_mods": "Update mods"
+  },
+  "ask_to_update_all": {
+    "update_hell2pomegranate_and_mods": "Update Hell2Pomegranate and mods?",
+    "update_hell2pomegranate": "Update Hell2Pomegranate?",
+    "update_mods": "Update mods?",
+    "name_from_to": "{name}: {from} to {to}"
   }
 }

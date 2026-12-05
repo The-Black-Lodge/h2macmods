@@ -59,12 +59,22 @@ my $new = row_for('C-New', version => '2.0.0');
 main::set_status($on, 'on');
 main::set_status($off, 'off');
 main::set_status($new, undef);
-is(main::row_status_filter($new, {}), 'not_installed', 'status: not installed');
-is(main::row_status_filter($on, {}), 'enabled', 'status: enabled');
-is(main::row_status_filter($off, {}), 'disabled', 'status: disabled');
+is_deeply([main::row_statuses($new, {})], ['not_installed'], 'status: not installed');
+is_deeply([main::row_statuses($on, {})], ['enabled'], 'status: enabled');
+is_deeply([main::row_statuses($off, {})], ['disabled'], 'status: disabled');
 my $records = { 'C-New' => { version => '1.0.0', confirmed => 1, source => 'thunderstore' } };
 main::set_status($new, 'on');
-is(main::row_status_filter($new, $records), 'update_available', 'status: update available');
+is_deeply([main::row_statuses($new, $records)], ['enabled', 'update_available'], 'status: enabled, with an update available');
+my $unconfirmed = { 'C-New' => { version => '1.0.0', confirmed => 0, source => 'existing', manifest => '1.0.0' } };
+is_deeply([main::row_statuses($new, $unconfirmed)], ['enabled', 'update_available'],
+    '...also when the app cannot confirm the installed version, the same as the mod card');
+main::set_status($new, 'off');
+is_deeply([main::row_statuses($new, $records)], ['disabled', 'update_available'], '...and for a disabled mod');
+ok(main::row_matches_filters($new, with('status:update_available' => 'include'), $records), '...which the filter keeps');
+my $current = { 'C-New' => { version => '2.0.0', confirmed => 1, source => 'thunderstore' } };
+is_deeply([main::row_statuses($new, $current)], ['disabled'], 'a current mod has no update');
+ok(!main::row_matches_filters($new, with('status:update_available' => 'include'), $current), '...and the filter hides it');
+main::set_status($new, 'on');
 ok(main::row_matches_filters($on, with('status:enabled' => 'include'), {}), 'include enabled keeps enabled mods');
 ok(!main::row_matches_filters($off, with('status:enabled' => 'include'), {}), '...and hides disabled mods');
 ok(main::row_matches_filters($off, with('status:enabled' => 'include', 'status:disabled' => 'include'), {}),

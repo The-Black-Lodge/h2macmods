@@ -15,6 +15,7 @@ use Cwd ();
 use Digest::SHA ();
 use File::Basename ();
 use File::Path ();
+use Fcntl qw(O_WRONLY O_CREAT O_EXCL O_NOFOLLOW);
 use File::Temp ();
 use JSON::PP ();
 use POSIX ();
@@ -102,6 +103,30 @@ sub set_app_version {
     $bytes =~ s/\bour \$APP_VERSION = '[^']*'/our \$APP_VERSION = '$version'/
         or die "Cannot set APP_VERSION in the app file.\n";
     return $bytes;
+}
+
+# After a final release, the copy in the repository gets that version with -dev, so it shows the newest release.
+# Returns the new version, or an empty string if nothing changed. It writes a new file and renames it, so the
+# app file is never half written.
+sub set_dev_version {
+    my ($repo, $version) = @_;
+    return '' unless release_type($version) eq 'final';
+    my $path = "$repo/h2macmods";
+    die "The app file in the repository is not a file: $path\n" if -l $path || !-f $path;
+    my $bytes = release_read_file($path);
+    my $dev = "$version-dev";
+    my $new = set_app_version($bytes, $dev);
+    return '' if $new eq $bytes;
+    my $mode = (stat $path)[2] & 07777;
+    my $temp = "$path.dev-version-$$";
+    sysopen(my $file, $temp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0600) or die "Cannot write $temp: $!\n";
+    my $ok = (print {$file} $new) && close($file) && chmod($mode, $temp) && rename($temp, $path);
+    if (!$ok) {
+        my $error = $!;
+        unlink $temp if -f $temp && !-l $temp;
+        die "Cannot set the version of the repository copy: $error\n";
+    }
+    return $dev;
 }
 
 # Puts the English language text inside the app file, so a release is still one file.
@@ -430,6 +455,9 @@ sub main {
     my $built = build_release(%opts, clean => 1);
     print "Built h2macmods $built->{version} ($built->{type}) in $built->{outdir}\n";
     print "SHA-256: $built->{sha256}\n";
+    if (my $dev = set_dev_version($REPO, $built->{version})) {
+        print "The repository copy now has version $dev. Commit this change.\n";
+    }
     if ($opts{draft}) {
         my $draft = prepare_github_draft(outdir => $opts{outdir}, version => $opts{version});
         print "Created GitHub draft for $draft->{tag}\n";

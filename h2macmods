@@ -34,8 +34,9 @@ my $LOADER_ROOT = "$ENV{HOME}/Library/Application Support/Hell2Pomegranate";    
 my $MOD_ROOT   = $ENV{H2_MOD_ROOT} || $LOADER_ROOT;
 
 # This app's version, using SemVer. Test builds end with -test.1, -test.2 and so on. Copies run from the
-# repository end with -dev, and are never offered test builds.
-our $APP_VERSION = '0.1.0-dev';
+# repository end with -dev, and are never offered updates. make-release sets this to the newest final release
+# with -dev after it builds that release.
+our $APP_VERSION = '0.1.5-dev';
 
 # The public release key and backup key, for both projects, like "ssh-ed25519 AAAA...". Without them, the app
 # rejects all signed data. Never put a private key or a test key here. Nothing outside this script can change them.
@@ -448,16 +449,16 @@ sub row_matches_search {
     return 0;
 }
 
-# Status key for filters: not_installed, enabled, disabled, update_available.
-sub row_status_filter {
+# Status keys for filters: not_installed, or enabled or disabled. An installed mod can also have update_available.
+# That uses the same test as the Update button on the mod card, so it includes a version that the app cannot confirm.
+sub row_statuses {
     my ($row, $records) = @_;
-    return 'not_installed' unless $row->{installed};
-    return 'disabled' if $row->{status} eq 'off' || $row->{status} eq 'removed';
-    my $record = ($records || {})->{ $row->{package}{full_name} };
-    my $latest = $row->{local} ? undef : $row->{version};
-    return 'update_available' if update_status($record, $latest) eq 'update';
-    return 'enabled' if $row->{status} eq 'on' || $row->{installed};
-    return 'disabled';
+    return ('not_installed') unless $row->{installed};
+    my $status = $row->{status} || '';
+    my $name   = $row->{package}{full_name};
+    my $update = !$row->{local} && $status =~ /\A(?:on|off)\z/ && !is_hell2modding($name)
+        && update_status(($records || {})->{$name}, $row->{version}) =~ /\A(?:update|maybe)\z/;
+    return ($status eq 'off' || $status eq 'removed' ? 'disabled' : 'enabled', $update ? 'update_available' : ());
 }
 
 # The filters that a row has: its status, its categories, and deprecated and nsfw when they apply.
@@ -465,7 +466,7 @@ sub row_filter_tags {
     my ($row, $records) = @_;
     my $package = $row->{package} || {};
     return (
-        'status:' . row_status_filter($row, $records),
+        (map { "status:$_" } row_statuses($row, $records)),
         (map { "category:$_" } package_categories($package)),
         ($package->{is_deprecated} ? 'deprecated' : ()),
         ($package->{has_nsfw_content} ? 'nsfw' : ()),
@@ -6583,6 +6584,7 @@ sub home_items {
         { id => 'mods', text => phrase('home.mods'), run => $go->('browse') },
         { id => 'advanced', text => phrase('home.advanced'), run => sub { open_advanced($state) } },
         app_update_items($state),
+        update_items($state),
         $open->('discord', phrase('home.discord')),
         $open->('repo', phrase('home.github')),
         game_location_items($state),
@@ -6916,6 +6918,143 @@ sub run_app_update {
         # Start the new app. It shows its version (APP-08).
         done   => sub { $state->{restart} = $target; $state->{quit} = 1 },
         failed => sub { show_message($state, $title, join "\n", $_[0], phrase('run_app_update.the_app_did_not_change')) },
+    );
+}
+
+# ---- Updates of Hell2Pomegranate and mods, from one Home button ----
+
+# A Hell2Pomegranate release that is newer than the installed one, or nothing. A local build is never updated.
+sub loader_update {
+    my ($state) = @_;
+    my $libraries = $state->{libraries} or return;
+    return unless ($libraries->{state} || '') eq 'installed' && $libraries->{can_change};
+    my $now = $libraries->{h2macos_version};
+    return unless is_text($now) && parse_version($now);
+    my $release = eval { select_loader_release(($state->{info}{tested} || {})->{data}, $APP_VERSION) } or return;
+    return compare_versions($release->{version}, $now) > 0 ? $release : undef;
+}
+
+# True if the saved Thunderstore list has a newer version of an installed mod. This is the same test as the
+# Update button on the mod card, so it includes a version that the app cannot confirm.
+sub mod_has_update {
+    my ($state, $mod, $latest) = @_;
+    my $status = ($state->{mods} || {})->{$mod};
+    return 0 if !$status || status_problem($status) || is_hell2modding($mod) || !defined $latest;
+    return update_status(($state->{records} || {})->{$mod}, $latest) =~ /\A(?:update|maybe)\z/ ? 1 : 0;
+}
+
+# The newest Thunderstore version of each mod in the saved list.
+sub latest_versions {
+    my ($state) = @_;
+    return { map { ($_->{package}{full_name} => $_->{version}) } grep { $_->{package} && !$_->{local} } @{ $state->{all} || [] } };
+}
+
+# What the Home update button offers: { loader => release or undef, mods => [names, in name order] }.
+sub pending_updates {
+    my ($state) = @_;
+    my $latest = latest_versions($state);
+    my @mods = sort { lc display_name($a) cmp lc display_name($b) || $a cmp $b }
+        grep { mod_has_update($state, $_, $latest->{$_}) } keys %{ $state->{mods} || {} };
+    return { loader => scalar(loader_update($state)), mods => \@mods };
+}
+
+# The last part of the phrase keys for the update button and its question. Empty if there is nothing to update.
+sub updates_kind {
+    my ($found) = @_;
+    return $found->{loader} ? (@{ $found->{mods} } ? 'hell2pomegranate_and_mods' : 'hell2pomegranate')
+        : @{ $found->{mods} } ? 'mods' : '';
+}
+
+# The button label and the question title for each kind of update.
+my %UPDATES_TEXT = (
+    hell2pomegranate_and_mods => ['update_items.update_hell2pomegranate_and_mods', 'ask_to_update_all.update_hell2pomegranate_and_mods'],
+    hell2pomegranate          => ['update_items.update_hell2pomegranate', 'ask_to_update_all.update_hell2pomegranate'],
+    mods                      => ['update_items.update_mods', 'ask_to_update_all.update_mods'],
+);
+
+sub update_items {
+    my ($state) = @_;
+    my $kind = updates_kind(pending_updates($state)) or return ();
+    return { id => 'updates', text => phrase($UPDATES_TEXT{$kind}[0]), tint => 'update', run => sub { ask_to_update_all($state) } };
+}
+
+# The plan for the question. Each mod has its own plan now, so a problem shows before anything changes.
+sub updates_plan {
+    my ($state) = @_;
+    die phrase('shared.close_hades_ii_before_you_update_mods') . "\n" if game_running();
+    die phrase('shared.finish_or_undo_the_earlier_change_before') . "\n" if $state->{change} || $state->{changing};
+    my $found = pending_updates($state);
+    my (@mods, @warnings, %seen, %enable);
+    for my $mod (@{ $found->{mods} }) {
+        my $plan = eval { mod_update_plan($state, $mod) }
+            or die phrase('apply_update_mod.cannot_update_name_error', name => display_name($mod), error => clean($@)) . "\n";
+        push @mods, { mod => $mod, from => $plan->{from_version}, to => $plan->{to_version} };
+        push @warnings, grep { !$seen{$_}++ } @{ $plan->{warnings} || [] };
+        $enable{$_} = 1 for @{ $plan->{ask_enable} || [] };
+    }
+    return {
+        kind => updates_kind($found), loader => $found->{loader} ? $found->{loader}{version} : undef,
+        mods => \@mods, warnings => \@warnings, enable => [sort keys %enable],
+    };
+}
+
+sub ask_to_update_all {
+    my ($state) = @_;
+    my $plan = eval { updates_plan($state) };
+    return show_message($state, phrase('update_items.update_mods'), $@) if !$plan;
+    return if !$plan->{kind};
+    ask($state,
+        plan     => sub { return updates_plan($state) },
+        question => sub {
+            my ($plan) = @_;
+            my $unknown = phrase('shared.unknown');
+            return {
+                title  => phrase($UPDATES_TEXT{ $plan->{kind} }[1]),
+                text   => [
+                    (map { phrase('ask_to_update_all.name_from_to', name => display_name($_->{mod}),
+                        from => length $_->{from} ? $_->{from} : $unknown, to => $_->{to} // $unknown) } @{ $plan->{mods} }),
+                    (@{ $plan->{enable} } ? ('', phrase('shared.these_disabled_mods_would_be_enabled_list',
+                        list => join(', ', map { display_name($_) } @{ $plan->{enable} }))) : ()),
+                    (@{ $plan->{warnings} } ? ('', phrase('shared.warnings'), map { "- $_" } @{ $plan->{warnings} }) : ()),
+                ],
+                action => phrase('shared.update'),
+            };
+        },
+        run => sub { run_updates($state, $_[0]) },
+    );
+}
+
+# Hell2Pomegranate first, and then one mod at a time, each with its own new plan. The records are read again after
+# each mod. If a step fails, the app stops and shows why. A mod that is current by then is skipped.
+sub run_updates {
+    my ($state, $plan) = @_;
+    my $title = phrase($UPDATES_TEXT{ $plan->{kind} }[0]);
+    my @mods = map { $_->{mod} } @{ $plan->{mods} };
+    return run_next_update($state, $title, \@mods) if !$plan->{loader};
+    my $loader = eval { check_loader_change($state); loader_plan($state, 'reinstall') }
+        or return show_message($state, $title, $@);
+    my $after = sub { check_change($state); start_library_examine($state, force => 1) };
+    start_work($state,
+        busy   => 1,
+        work   => sub { install_loader(data_root => $state->{data_root}, loader => $loader, action => 'reinstall', report => $_[0]); return 1 },
+        done   => sub { $after->(); run_next_update($state, $title, \@mods) },
+        failed => sub { my ($error) = @_; $after->(); show_message($state, $title, $error) },
+    );
+}
+
+# Updates the first mod in @$mods, and then the next one when it is complete.
+sub run_next_update {
+    my ($state, $title, $mods) = @_;
+    my $mod = shift @$mods;
+    return if !defined $mod;
+    return run_next_update($state, $title, $mods) if !mod_has_update($state, $mod, latest_versions($state)->{$mod});
+    my $stop = sub { show_message($state, $title, phrase('apply_update_mod.cannot_update_name_error', name => display_name($mod), error => clean($_[0]))) };
+    my $update = eval { mod_update_plan($state, $mod) } or return $stop->($@);
+    start_work($state,
+        busy   => 1,
+        work   => sub { return install_downloaded_packages(state => $state, plan => $update, report => $_[0]) },
+        done   => sub { check_mods($state); run_next_update($state, $title, $mods) },
+        failed => sub { my ($error) = @_; check_mods($state); $stop->($error) },
     );
 }
 
@@ -7595,24 +7734,28 @@ sub remove_mods_now {
     update_lists($state);
 }
 
+# The update plan for one installed mod, from what the app knows now. Dies with the reason.
+sub mod_update_plan {
+    my ($state, $mod, $download_old) = @_;
+    die phrase('shared.close_hades_ii_before_you_update_mods') . "\n" if game_running();
+    die phrase('ask_to_update_mod.finish_or_undo_the_earlier_change_before_7') . "\n"
+        if $state->{change} || $state->{changing};
+    my @packages = map { $_->{package} } grep { $_->{package} && !$_->{local} } @{ $state->{all} || [] };
+    return plan_update_mod(
+        mod => $mod,
+        packages => \@packages,
+        mods => $state->{mods} || {},
+        records => $state->{records} || {},
+        compatibility => ($state->{info}{compatibility} || {})->{data},
+        download_old => $download_old,
+    );
+}
+
 sub ask_to_update_mod {
     my ($state, $opts) = @_;
     my $mod = $opts->{mod};
     ask($state,
-        plan => sub {
-            die phrase('shared.close_hades_ii_before_you_update_mods') . "\n" if game_running();
-            die phrase('ask_to_update_mod.finish_or_undo_the_earlier_change_before_7') . "\n"
-                if $state->{change} || $state->{changing};
-            my @packages = map { $_->{package} } grep { $_->{package} && !$_->{local} } @{ $state->{all} || [] };
-            return plan_update_mod(
-                mod => $mod,
-                packages => \@packages,
-                mods => $state->{mods} || {},
-                records => $state->{records} || {},
-                compatibility => ($state->{info}{compatibility} || {})->{data},
-                download_old => $opts->{download_old},
-            );
-        },
+        plan => sub { return mod_update_plan($state, $mod, $opts->{download_old}) },
         question => sub {
             my ($plan) = @_;
             my $mb = sprintf '%.1f', ($plan->{bytes} || 0) / (1024 * 1024);
@@ -7955,6 +8098,7 @@ my @LANDING_GROUPS = (
     [qw(modded unmodded)],
     [qw(mods advanced)],
     [qw(update)],
+    [qw(updates)],
 );
 my @LANDING_LINKS = qw(discord repo);
 

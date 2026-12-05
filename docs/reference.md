@@ -36,7 +36,7 @@ The app opens immediately. Then it opens the saved mod list and checks for a new
 
 ## Release tool
 
-`make-release` builds checked release files for a final or test version. It runs the automatic tests and sets the version. It writes the app with the English text inside it, the installer, the checksum, LICENSE, and the signed release data. It scans for private paths. Give the signed release data of the earlier releases with `--previous`. The new data keeps those releases and gets a higher number. It can create a GitHub draft with `--draft`. It never publishes and never reads a private key unless you pass `--key`. Real release keys are not in this repository.
+`make-release` builds checked release files for a final or test version. It runs the automatic tests and sets the version. It writes the app with the English text inside it, the installer, the checksum, LICENSE, and the signed release data. It scans for private paths. Give the signed release data of the earlier releases with `--previous`. The new data keeps those releases and gets a higher number. After it builds a final release, it sets the version of the app in the repository to that version with `-dev`, for example `0.1.5-dev`. Commit this change. A copy that runs from the repository shows this version at the bottom right, and it is never offered updates. It can create a GitHub draft with `--draft`. It never publishes and never reads a private key unless you pass `--key`. Real release keys are not in this repository.
 
 ## App updates
 
@@ -124,6 +124,15 @@ A start sends one Steam start request. There is no question first. After the req
 
 If the app does not have the Hades II location, Home shows the steps to find it below the buttons.
 
+If there is an update for Hell2Pomegranate or for installed mods, Home shows an orange button below the h2macmods update button. Its label is **Update Hell2Pomegranate and mods**, **Update Hell2Pomegranate**, or **Update mods**.
+
+- Hell2Pomegranate has an update if the newest final release in the signed list is newer than the installed version. A local build does not get updates.
+- A mod has an update if the saved Thunderstore list has a newer version. This is the same test as the **Update** button on the mod card. It includes disabled mods, and mods with a version that the app cannot confirm.
+
+Select the button to see the question. Its title is the label with a question mark. It lists each mod, with the current and new versions. It also shows disabled mods that the update would enable, and warnings. Cancel is selected first. The app does not ask while Hades II is open or while a change is not complete.
+
+Select **Update** to install Hell2Pomegranate first, with the same steps as **Reinstall mod loader**. Then the app updates one mod at a time, with the same steps as the mod card. After each mod, it reads the mod records again. If a mod is current by then, the app skips it. If a step fails, the app stops, and shows which step failed and why. Steps that are complete stay complete.
+
 ### Advanced options
 
 Select **Advanced options** on Home to open a question with these buttons:
@@ -182,7 +191,7 @@ The app always shows the Name column and the sorted column. The latest Thunderst
 
 The Updated column shows the date in UTC. The Downloads column shows the total for all versions.
 
-The app hides deprecated mods and NSFW mods that are not installed. The top line of Browse mods shows the number of hidden mods. Push `/` to search the current list. The app examines names, authors, and descriptions as you type. Push Enter, Up, or Down to keep the search. Up and Down also move in the list. Push Esc to clear the search. When the search field is closed, Esc clears the search before it goes back. It does not use capital letters or accents. It treats spaces and underscores as the same. Push `f` to open search and filters. Each filter is a button with one of three states. A green check (✓) includes only mods that have the filter. An orange X (✗) hides mods that have the filter. A blank button has no effect. Select a button to change it from blank, to include, to exclude, and then to blank again. The filters are in groups: Status, Categories, and Content (Deprecated, then NSFW). If a group has included filters, a mod must have one of them. The NSFW button is pink red. All filters start blank, but Deprecated and NSFW start as exclude. Browse mods keeps its search, filters, sort, and position until the app closes. The top line shows the active filters and the number of results. Select **Restore defaults** to put the default search and filters back. Exclude on Deprecated and NSFW does not hide installed mods.
+The app hides deprecated mods and NSFW mods that are not installed. The top line of Browse mods shows the number of hidden mods. Push `/` to search the current list. The app examines names, authors, and descriptions as you type. Push Enter, Up, or Down to keep the search. Up and Down also move in the list. Push Esc to clear the search. When the search field is closed, Esc clears the search before it goes back. It does not use capital letters or accents. It treats spaces and underscores as the same. Push `f` to open search and filters. Each filter is a button with one of three states. A green check (✓) includes only mods that have the filter. An orange X (✗) hides mods that have the filter. A blank button has no effect. Select a button to change it from blank, to include, to exclude, and then to blank again. The filters are in groups: Status, Categories, and Content (Deprecated, then NSFW). If a group has included filters, a mod must have one of them. An installed mod with an update has two statuses: Enabled or Disabled, and Update available. Update available uses the same test as the **Update** button on the mod card. The NSFW button is pink red. All filters start blank, but Deprecated and NSFW start as exclude. Browse mods keeps its search, filters, sort, and position until the app closes. The top line shows the active filters and the number of results. Select **Restore defaults** to put the default search and filters back. Exclude on Deprecated and NSFW does not hide installed mods.
 
 ## The mods folder
 

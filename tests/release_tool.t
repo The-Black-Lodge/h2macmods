@@ -222,4 +222,16 @@ is($final->{releases}[0]{type}, 'final', 'final version is marked final');
     like($@, qr/--previous/, '...and says so');
 }
 
+# ---- The version of the repository copy ----
+chmod 0755, "$root/repo/h2macmods";
+is(main::set_dev_version("$root/repo", '0.2.0'), '0.2.0-dev', 'after a final release, the repository copy gets its version with -dev');
+like(read_file("$root/repo/h2macmods"), qr/our \$APP_VERSION = '0\.2\.0-dev';/, '...in the app file');
+is((stat "$root/repo/h2macmods")[2] & 07777, 0755, '...which keeps its permissions');
+is(main::set_dev_version("$root/repo", '0.2.0'), '', '...and the same version again changes nothing');
+is(main::set_dev_version("$root/repo", '0.3.0-test.1'), '', 'a test release does not change the repository copy');
+like(read_file("$root/repo/h2macmods"), qr/'0\.2\.0-dev'/, '...which keeps the last final version');
+opendir my $dir, "$root/repo" or die $!;
+is_deeply([grep { /dev-version/ } readdir $dir], [], 'no temporary file stays');
+closedir $dir;
+
 done_testing();
