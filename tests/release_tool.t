@@ -218,8 +218,43 @@ is($final->{releases}[0]{type}, 'final', 'final version is marked final');
     write_file("$root/changed.signed", $changed);
     ok(!eval { main::read_previous_list("$root/changed.signed", "$root/repo"); 1 }, 'a changed earlier list is refused');
     like($@, qr/signature/, '...because of its signature');
-    ok(!eval { main::main('--version', '0.2.2', '--outdir', "$root/x", '--key', $key); 1 }, 'the tool needs --previous or --first');
-    like($@, qr/--previous/, '...and says so');
+
+    # Without --previous, the tool downloads the newest list. A test version of curl serves the 0.2.1 list.
+    local $main::COMMANDS{curl} = make_command('curl', q{
+        my ($out) = map { $ARGV[$_ + 1] } grep { $ARGV[$_] eq '-o' } 0 .. $#ARGV;
+        exit 22 unless -e "$ENV{HOME}/serve-list" && $ARGV[-1] eq 'https://github.com/The-Black-Lodge/h2macmods/releases/latest/download/release-data.signed';
+        open my $in, '<:raw', "$ENV{HOME}/serve-list" or exit 22;
+        open my $to, '>:raw', $out or exit 23;
+        local $/;
+        print {$to} <$in>;
+        exit 0;
+    });
+    ok(!eval { main::main('--version', '0.2.2', '--outdir', "$root/x", '--key', $key, '--skip-tests'); 1 },
+        'if the newest list cannot be downloaded, the tool stops');
+    like($@, qr/--previous/, '...and says how to give the list');
+    ok(!-e "$root/x/h2macmods", '...before it builds');
+    write_file("$home/serve-list", read_file("$next_out/release-data.signed"));
+    my $printed = '';
+    {
+        open my $capture, '>', \$printed or die;
+        local *STDOUT = $capture;
+        main::main('--version', '0.2.2', '--key', $key, '--skip-tests');
+    }
+    my ($auto_out) = $printed =~ /^Built h2macmods 0\.2\.2 \(final\) in (.+)$/m;
+    ok($auto_out && -d $auto_out, 'without --outdir, the tool makes a new folder and shows where it is');
+    like($auto_out // '', qr{/h2macmods-release-0\.2\.2-[^/]+\z}, '...with the version in its name');
+    my $auto = JSON::PP->new->utf8->decode(read_file("$auto_out/release-data.json"));
+    is_deeply([map { $_->{version} } @{ $auto->{releases} }], ['0.1.0-test.1', '0.2.0', '0.2.1', '0.2.2'],
+        'the downloaded list gives all earlier releases');
+    is($auto->{number}, $next->{number} + 1, '...and the next number');
+    $changed = read_file("$next_out/release-data.signed");
+    $changed =~ s/"0\.2\.1"/"0.2.8"/;
+    write_file("$home/serve-list", $changed);
+    ok(!eval { main::main('--version', '0.2.3', '--outdir', "$root/y", '--key', $key, '--skip-tests'); 1 },
+        'a downloaded list with a wrong signature is refused');
+    like($@, qr/signature/, '...and the tool says why');
+    ok(!eval { main::main('--version', '0.2.3', '--outdir', "$root/y", '--key', $key, '--first', '--previous', "$out/release-data.signed"); 1 },
+        '--first and --previous together are refused');
 }
 
 # ---- The version of the repository copy ----

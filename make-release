@@ -27,7 +27,10 @@ our %COMMANDS = (
     # gh is not part of macOS. Use the first copy in the usual Homebrew and system places.
     gh         => (grep { -x } '/opt/homebrew/bin/gh', '/usr/local/bin/gh', '/usr/bin/gh')[0] // 'gh',
     sh         => '/bin/sh',
+    curl       => '/usr/bin/curl',
 );
+# The signed list of the newest release. It has every earlier release in it.
+our $LATEST_LIST_URL = 'https://github.com/The-Black-Lodge/h2macmods/releases/latest/download/release-data.signed';
 
 sub release_type {
     my ($version) = @_;
@@ -229,6 +232,15 @@ sub read_previous_list {
     return $data;
 }
 
+# Downloads the signed list of the newest release into $dir. read_previous_list checks its signature.
+sub download_latest_list {
+    my ($dir) = @_;
+    my $path = "$dir/latest-release-data.signed";
+    system($COMMANDS{curl}, '-fsSL', '--max-filesize', '1048576', '-o', $path, $LATEST_LIST_URL) == 0 && -f $path
+        or die "Cannot download the release data of the newest release from GitHub. Give it with --previous, or use --first for the first release.\n";
+    return $path;
+}
+
 sub sign_release_data {
     my ($json_bytes, $key) = @_;
     die "A signing key path is required.\n" unless defined $key && length $key;
@@ -389,14 +401,17 @@ sub usage {
     return <<'USAGE';
 make-release — build checked h2macmods release files (never publishes)
 
-  ./make-release --version VERSION --outdir DIR --key PATH [options]
+  ./make-release --version VERSION --key PATH [options]
 
 Options:
   --version VERSION   Final (0.1.0) or test (0.1.0-test.1) SemVer
-  --outdir DIR        Folder for release files
   --key PATH          Path to the Ed25519 release key (private; not in the repo)
-  --previous FILE     release-data.signed of an earlier release. Give it once for each
-                      earlier list. The new list keeps those releases and has a higher number.
+  --outdir DIR        Folder for release files. Without it, the tool makes a new
+                      folder in the temporary folder, and shows where it is.
+  --previous FILE     release-data.signed of an earlier release. Without it, the tool
+                      downloads the release data of the newest release from GitHub. That
+                      data has all earlier releases. The new list keeps them and has a
+                      higher number.
   --first             The first release, without earlier release data
   --skip-tests        Do not run ./run-tests (maintainer use only when already run)
   --mark-bad VERSION --problem TEXT --from-signed FILE
@@ -446,11 +461,16 @@ sub main {
         return 0;
     }
 
-    die "Need --version, --outdir, and --key.\n" . usage()
-        unless $opts{version} && $opts{outdir} && $opts{key};
-    die "Give the signed release data of the earlier releases with --previous, or use --first for the first release.\n"
-        unless $opts{first} || $opts{previous_files};
+    die "Need --version and --key.\n" . usage() unless $opts{version} && $opts{key};
+    die "Use --first or --previous, not both.\n" if $opts{first} && $opts{previous_files};
+    my $download = File::Temp->newdir('h2macmods-latest-XXXXXXXX', TMPDIR => 1);
+    if (!$opts{first} && !$opts{previous_files}) {
+        print "Downloading the release data of the newest release from GitHub.\n";
+        $opts{previous_files} = [download_latest_list("$download")];
+    }
     $opts{previous} = [map { read_previous_list($_, $REPO) } @{ $opts{previous_files} || [] }];
+    # A new, empty folder, so the build never removes files that it did not make.
+    $opts{outdir} //= File::Temp::tempdir("h2macmods-release-$opts{version}-XXXXXX", TMPDIR => 1, CLEANUP => 0);
 
     my $built = build_release(%opts, clean => 1);
     print "Built h2macmods $built->{version} ($built->{type}) in $built->{outdir}\n";
