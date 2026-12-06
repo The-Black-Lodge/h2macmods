@@ -173,14 +173,19 @@ fake_app("$home/.local/bin/h2macmods");
     is(main::ask_yes_no('Add to PATH?'), 0, 'answer no');
     write_file("$root/tty-blank", "\n");
     $ENV{H2_INSTALL_TTY} = "$root/tty-blank";
-    ok(!defined main::ask_yes_no('Add to PATH?'), 'blank answer is no answer');
+    is(main::ask_yes_no('Add to PATH?', 1), 1, 'blank answer gives the default yes');
+    write_file("$root/tty-blank-no", "\n");
+    $ENV{H2_INSTALL_TTY} = "$root/tty-blank-no";
+    is(main::ask_yes_no('Add to PATH?', 0), 0, 'blank answer gives the default no');
     write_file("$root/tty-short", "maybe\nY\nn\n");
     $ENV{H2_INSTALL_TTY} = "$root/tty-short";
     is(main::ask_yes_no('First?'), 1, 'asks again after an unknown answer, and Y is yes');
     is(main::ask_yes_no('Second?'), 0, '...and the next question reads the next answer');
     close STDOUT;
-    like(read_file("$root/ask-out.txt"), qr/Add to PATH\? Y\/N /, 'the question ends with Y/N');
-    $ENV{H2_INSTALL_TTY} = "$root/tty-blank";
+    like(read_file("$root/ask-out.txt"), qr/Add to PATH\? Y \| n /, 'a default of yes shows Y | n');
+    like(read_file("$root/ask-out.txt"), qr/Add to PATH\? y \| N /, 'a default of no shows y | N');
+    write_file("$root/tty-none", "");
+    $ENV{H2_INSTALL_TTY} = "$root/tty-none";    # no answers: the installer does nothing optional
 }
 
 # Add line with backup; do not add twice
@@ -296,7 +301,7 @@ unlike(read_file("$root/out.txt"), qr/Add to PATH/, '...and does not ask about P
 ok(!-e "$home/Desktop/h2macmods.command", '...and makes no shortcut without a yes');
 like(read_file("$root/out.txt"), qr/\AH2macmods successfully installed at:\n\Q$home\E\/\.local\/bin\/h2macmods\n/,
     '...and starts with the install location');
-like(read_file("$root/out.txt"), qr/Setup is complete!\nStart H2macmods now\? Y\/N /, '...and ends with the start question');
+like(read_file("$root/out.txt"), qr/Setup is complete!\nStart H2macmods now\? Y \| n /, '...and ends with the start question');
 
 # Yes to all questions: shortcut, PATH, and start.
 unlink "$home/.local/bin/h2macmods";
@@ -314,13 +319,32 @@ my $started;
 }
 is($code, 0, 'install with yes answers succeeds');
 my $said = read_file("$root/out-yes.txt");
-like($said, qr/A desktop shortcut will allow you to start H2macmods easily\.\nCreate desktop shortcut\? Y\/N /, '...asks about the shortcut');
+like($said, qr/A desktop shortcut will allow you to start H2macmods easily\.\nCreate desktop shortcut\? Y \| n /, '...asks about the shortcut');
 ok(main::is_our_shortcut("$home/Desktop/h2macmods.command"), '...and makes it');
-like($said, qr/Updating your PATH will allow you to start H2macmods by typing `h2macmods` in the terminal\.\nAdd to PATH\? Y\/N /,
+like($said, qr/Updating your PATH will allow you to start H2macmods by typing `h2macmods` in the terminal\.\nAdd to PATH\? y \| N /,
     '...asks about PATH');
 like(read_file("$home/.zshrc"), qr/Added by the h2macmods installer/, '...and adds the line');
 is($started, "$home/.local/bin/h2macmods", '...and starts the installed app');
-$ENV{H2_INSTALL_TTY} = "$root/tty-blank";
+
+# Enter to all questions gives the defaults: a shortcut and a start, but no PATH change.
+unlink "$home/.local/bin/h2macmods";
+unlink "$home/Desktop/h2macmods.command";
+unlink "$home/.zshrc" if -e "$home/.zshrc" || -l "$home/.zshrc";
+write_file("$root/tty-enter", "\n\n\n");
+$ENV{H2_INSTALL_TTY} = "$root/tty-enter";
+undef $started;
+{
+    no warnings 'once';
+    local $main::START_APP = sub { $started = $_[0] };
+    local *STDOUT;
+    open STDOUT, '>', "$root/out-enter.txt" or die $!;
+    $code = main::run_install(url => "file://$pkg", sha256 => $sha);
+}
+is($code, 0, 'install with Enter answers succeeds');
+ok(main::is_our_shortcut("$home/Desktop/h2macmods.command"), '...and makes the shortcut');
+ok(!-e "$home/.zshrc", '...and does not change PATH');
+is($started, "$home/.local/bin/h2macmods", '...and starts the installed app');
+$ENV{H2_INSTALL_TTY} = "$root/tty-none";
 $ENV{H2_TEST_LOGIN_PATH} = "$home/.local/bin:/usr/bin";
 
 # Removal through the flag removes the app and the shortcut.
