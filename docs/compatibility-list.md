@@ -32,6 +32,8 @@ A scanned result applies to that mod version with any Hell2Pomegranate version. 
 
 ### Scans
 
+To find the mod versions that need a scan, run `./scan-compatibility --new`. It downloads the Thunderstore package list and shows each latest mod version that has no result in this list. It does not show deprecated packages. To use a saved package list, add `--packages packages.json`.
+
 List number 2 has one scanned result for the latest version of each current Thunderstore package on 2026-12-06, with Hell2Pomegranate 0.1.1. Nobody started the game with these mods. A person examined each problem that the scan found and wrote the reason.
 
 List number 3 adds scanned results for four new mod versions on 2026-12-06, with Hell2Pomegranate 0.1.2: BoonEdits 1.6.2, MoreDuosMod 1.6.2, ArcanaTuner 1.0.4, and FearRandomizer 1.2.12. The results for the earlier versions stay, because users can still have those versions. Hell2Pomegranate 0.1.2 changed no Lua functions, so the 0.1.1 results did not need a new scan.

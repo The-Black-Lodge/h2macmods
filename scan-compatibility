@@ -5,6 +5,7 @@
 # Usage:
 #   ./scan-compatibility path/to/mod.zip --mod Author-Name --version 1.0.0
 #   ./scan-compatibility --validate path/to/result.json
+#   ./scan-compatibility --new [--packages packages.json] [--list compatibility.json]
 use strict;
 use warnings;
 
@@ -143,21 +144,91 @@ sub build_scan_output {
     return $data;
 }
 
+# Finds the latest Thunderstore versions that the compatibility list has no result for.
+# Skips deprecated packages and packages that are not game mods. Returns rows sorted by mod name.
+sub find_unscanned {
+    my ($packages, $list) = @_;
+    die "The package list is not a JSON array.\n" unless ref $packages eq "ARRAY";
+    die "The compatibility list has no results.\n" unless ref $list eq "HASH" && ref $list->{results} eq "ARRAY";
+    my (%have, %known);
+    for my $result (@{ $list->{results} }) {
+        next unless ref $result eq "HASH" && defined $result->{mod} && defined $result->{version};
+        $have{"$result->{mod}\0$result->{version}"} = 1;
+        $known{ $result->{mod} } = 1;
+    }
+    my @rows;
+    for my $package (@$packages) {
+        next unless ref $package eq "HASH" && defined $package->{full_name} && !ref $package->{full_name};
+        next if $package->{is_deprecated};
+        my $latest = ref $package->{versions} eq "ARRAY" ? $package->{versions}[0] : undef;
+        next unless ref $latest eq "HASH" && defined $latest->{version_number};
+        my ($mod, $version) = ($package->{full_name}, $latest->{version_number});
+        next if $have{"$mod\0$version"};
+        next if !$known{$mod} && is_not_a_mod($mod);
+        push @rows, {
+            mod      => $mod,
+            version  => $version,
+            kind     => $known{$mod} ? "new version" : "new mod",
+            date     => substr($latest->{date_created} // "", 0, 10),
+            download => $latest->{download_url} // "",
+        };
+    }
+    return [sort { $a->{mod} cmp $b->{mod} } @rows];
+}
+
+sub read_json_file {
+    my ($path) = @_;
+    open my $fh, "<:raw", $path or die "Cannot read $path: $!\n";
+    local $/;
+    my $json = <$fh>;
+    close $fh;
+    return JSON::PP->new->utf8->decode($json);
+}
+
+sub print_unscanned {
+    my (@argv) = @_;
+    my ($packages_path, $list_path) = (undef, "$REPO/data/compatibility.json");
+    while (@argv) {
+        my $arg = shift @argv;
+        if ($arg eq "--packages") { $packages_path = shift @argv // die usage() }
+        elsif ($arg eq "--list") { $list_path = shift @argv // die usage() }
+        else { die "Unknown argument: $arg\n" }
+    }
+    my $packages = defined $packages_path
+        ? read_json_file($packages_path)
+        : JSON::PP->new->utf8->decode(fetch_list("thunderstore"));
+    my $list = read_json_file($list_path);
+    my $rows = find_unscanned($packages, $list);
+    if (!@$rows) {
+        print "No new mod versions. List number $list->{number} has a result for each latest version.\n";
+        return 0;
+    }
+    printf "%d mod %s no result in list number %s:\n", scalar @$rows, (@$rows == 1 ? "version has" : "versions have"), $list->{number};
+    printf "%-11s  %s  %s %s\n           %s\n", $_->{kind}, $_->{date} || "----------", $_->{mod}, $_->{version}, $_->{download}
+        for @$rows;
+    return 0;
+}
+
 sub usage {
     return <<'USAGE';
 scan-compatibility — local mod package checks (no GitHub, no list changes)
 
   ./scan-compatibility ZIP --mod Author-Name --version 1.2.3
   ./scan-compatibility --validate RESULT.json
+  ./scan-compatibility --new [--packages PACKAGES.json] [--list LIST.json]
 
 Writes one JSON object on stdout. Status is Not tested, Does not work, or
 could_not_check. Never Works or Partly works. Never runs package files.
+
+--new lists the latest Thunderstore mod versions that have no result in the
+compatibility list. It downloads the package list unless --packages is given.
 USAGE
 }
 
-sub main {
+sub scan_main {
     my @argv = @_;
     return print usage() if !@argv || grep { $_ eq '--help' || $_ eq '-h' } @argv;
+    return print_unscanned(@argv[1 .. $#argv]) if $argv[0] eq "--new";
     if ($argv[0] eq '--validate') {
         my $path = $argv[1] or die usage();
         open my $fh, '<:raw', $path or die "Cannot read $path: $!\n";
@@ -194,5 +265,5 @@ sub clean_scan_error {
     return length $text ? $text : 'could not check';
 }
 
-main(@ARGV) unless caller;
+exit scan_main(@ARGV) unless caller;
 1;

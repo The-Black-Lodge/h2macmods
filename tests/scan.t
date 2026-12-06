@@ -107,4 +107,27 @@ my $batch = main::build_scan_output([
 ]);
 is(scalar @{ $batch->{results} }, 1, 'duplicate mod versions are collapsed');
 
+# --new: latest Thunderstore versions without a result
+{
+    my $list = { number => 3, results => [
+        { mod => "A-Old", version => "1.0.0" },
+        { mod => "A-Same", version => "2.0.0" },
+    ] };
+    my $packages = [
+        { full_name => "A-Same", versions => [{ version_number => "2.0.0" }] },
+        { full_name => "A-Old", versions => [{ version_number => "1.1.0", date_created => "2026-12-06T01:02:03Z",
+            download_url => "https://thunderstore.io/package/download/A/Old/1.1.0/" }, { version_number => "1.0.0" }] },
+        { full_name => "B-New", versions => [{ version_number => "0.1.0" }] },
+        { full_name => "C-Gone", is_deprecated => JSON::PP::true(), versions => [{ version_number => "9.0.0" }] },
+        { full_name => "D-Broken" },
+    ];
+    my $rows = main::find_unscanned($packages, $list);
+    is_deeply([map { "$_->{kind}: $_->{mod} $_->{version}" } @$rows],
+        ["new version: A-Old 1.1.0", "new mod: B-New 0.1.0"],
+        "--new lists only latest versions with no result, and skips deprecated and broken packages");
+    is($rows->[0]{date}, "2026-12-06", "...with the date of the version");
+    is($rows->[0]{download}, "https://thunderstore.io/package/download/A/Old/1.1.0/", "...and its download address");
+    ok(!eval { main::find_unscanned({}, $list); 1 }, "a package list that is not an array is refused");
+}
+
 done_testing();
