@@ -34,6 +34,8 @@ A scanned result applies to that mod version with any Hell2Pomegranate version. 
 
 List number 2 has one scanned result for the latest version of each current Thunderstore package on 2026-12-06, with Hell2Pomegranate 0.1.1. Nobody started the game with these mods. A person examined each problem that the scan found and wrote the reason.
 
+List number 3 adds scanned results for four new mod versions on 2026-12-06, with Hell2Pomegranate 0.1.2: BoonEdits 1.6.2, MoreDuosMod 1.6.2, ArcanaTuner 1.0.4, and FearRandomizer 1.2.12. The results for the earlier versions stay, because users can still have those versions. Hell2Pomegranate 0.1.2 changed no Lua functions, so the 0.1.1 results did not need a new scan.
+
 Tested results wait until Jowday approves exact tests on released versions. First mod targets for those tests include the eight mods in the Hell2Pomegranate details document. They also include the file-keep candidates Zagreus Journey, Competitive Speedrunning, and Arcana Tuner (COPY-05).
 
 ## File-keep rules (`data/file-keep-rules.json`)

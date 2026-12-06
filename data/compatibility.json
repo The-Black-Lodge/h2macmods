@@ -1,7 +1,7 @@
 {
    "date" : "2026-12-06",
    "format" : 1,
-   "number" : 2,
+   "number" : 3,
    "results" : [
       {
          "check" : "scanned",
@@ -371,10 +371,26 @@
       {
          "check" : "scanned",
          "date" : "2026-12-06",
+         "hell2pomegranate" : "0.1.2",
+         "mod" : "dramtic_word-ArcanaTuner",
+         "status" : "no_problems_found",
+         "version" : "1.0.4"
+      },
+      {
+         "check" : "scanned",
+         "date" : "2026-12-06",
          "hell2pomegranate" : "0.1.1",
          "mod" : "dramtic_word-FearRandomizer",
          "status" : "no_problems_found",
          "version" : "1.2.10"
+      },
+      {
+         "check" : "scanned",
+         "date" : "2026-12-06",
+         "hell2pomegranate" : "0.1.2",
+         "mod" : "dramtic_word-FearRandomizer",
+         "status" : "no_problems_found",
+         "version" : "1.2.12"
       },
       {
          "check" : "scanned",
@@ -1397,10 +1413,26 @@
       {
          "check" : "scanned",
          "date" : "2026-12-06",
+         "hell2pomegranate" : "0.1.2",
+         "mod" : "SWu-BoonEdits",
+         "status" : "no_problems_found",
+         "version" : "1.6.2"
+      },
+      {
+         "check" : "scanned",
+         "date" : "2026-12-06",
          "hell2pomegranate" : "0.1.1",
          "mod" : "SWu-MoreDuosMod",
          "status" : "no_problems_found",
          "version" : "1.5.3"
+      },
+      {
+         "check" : "scanned",
+         "date" : "2026-12-06",
+         "hell2pomegranate" : "0.1.2",
+         "mod" : "SWu-MoreDuosMod",
+         "status" : "no_problems_found",
+         "version" : "1.6.2"
       },
       {
          "check" : "scanned",
