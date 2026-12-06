@@ -77,12 +77,6 @@ if (defined $previous_number) {
         unless $number > $previous_number;
 }
 
-# The repository starter file must stay empty of invented results.
-if (Cwd::realpath($path) eq Cwd::realpath($default)) {
-    die "data/compatibility.json must not contain invented results.\n"
-        if @{ $data->{results} || [] };
-}
-
 print "Compatibility list number $number ($date) is valid. "
     . scalar(@{ $data->{results} || [] }) . " results.\n";
 exit 0;

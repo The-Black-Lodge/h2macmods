@@ -121,7 +121,7 @@ my %KEEP = map { $_ => 1 } (
     '$ENV{HOME}/Library/Application Support/Hell2Pomegranate', 'Library/Application Support/Supergiant Games/Hades II',
     '$library/steamapps/common/$folder/Hades II.app', '$app/Contents/MacOS/Hades II', 'Hades II',
     # The words of the compatibility list and of the library check. They are data values, not text.
-    'Not tested', 'Partly works', 'Does not work', 'No category', 'Needs review', 'cannot tell', 'local build', 'not known',
+    'Not tested', 'Not a game mod', 'No problems found', 'Partly works', 'Does not work', 'No category', 'Needs review', 'cannot tell', 'local build', 'not known',
     'not listed', 'local fixture', 'show deprecated', 'show nsfw', 'needs review', 'rm none',
     'readme local', 'changelog local', 'readme thunderstore', 'changelog thunderstore',
     '@{ $result->{game} }{qw(depot manifest)}', 'h2-release namespaces=\"$project-release\" $_\n',

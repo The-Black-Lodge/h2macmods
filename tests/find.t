@@ -167,12 +167,12 @@ ok(!main::row_matches_filters($tools, with('category:Tools' => 'include', 'statu
     main::go_to($state, 'browse');
     my $list = $state->{lists}{browse};
     my $wheel = sub { my ($way, $y) = @_; main::handle_mouse($state, { kind => 'wheel', way => $way, x => 5, y => $y }, 100, 12) };
-    $wheel->('down', 5);
+    $wheel->('down', 6);
     is($list->{top}, 1, 'the wheel scrolls the list');
     is($list->{selected}, 3, '...and selects the row under the pointer');
-    $wheel->('down', 5) for 1 .. 3;
+    $wheel->('down', 6) for 1 .. 3;
     is($list->{selected}, 6, '...and the selection follows each step');
-    $wheel->('up', 3);
+    $wheel->('up', 4);
     is($list->{selected}, $list->{top}, 'on the first row line, it selects the top row');
     my $before = $list->{selected};
     $wheel->('down', 1);

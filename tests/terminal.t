@@ -282,14 +282,14 @@ is(settings($app->{pty}), $app->{before}, '...and puts back the terminal setting
 # Mouse clicks, the wheel, and Esc. The reports are the sequences a terminal sends for SGR mouse mode.
 $app = start(24, 100);
 ok(open_browse($app), 'the list is open for a click');
-press($app, "\e[<0;8;4M");
+press($app, "\e[<0;8;5M");
 my $card = wait_for($app, qr/Second .* by .*Cancel/s);
 ok($card, 'a click on a mod row opens the card of that mod');
 like($card, qr/Cancel/, '...with a Cancel button');
 press($app, 'qqqq');
 is(finish($app), 0, 'the click test closes');
 
-$app = start(5, 100);
+$app = start(6, 100);
 my $short = open_browse($app);
 ok($short, 'a short list opens');
 unlike($short, qr/Third/, 'the last mod starts off the page');
@@ -298,7 +298,7 @@ my $scrolled = wait_for($app, qr/Third/);
 ok($scrolled, 'the wheel scrolls the visible rows');
 like($scrolled, qr/1\/3/, '...and with the pointer on the title, the selected row stays selected');
 $app->{out} = '';
-press($app, "\e[<65;1;4M");
+press($app, "\e[<65;1;5M");
 ok(wait_for($app, qr/3\/3/), 'with the pointer on a row, the wheel selects the row under the pointer');
 press($app, 'q');
 press($app, 'q');

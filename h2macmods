@@ -78,7 +78,7 @@ our %LISTS = (
     compatibility => {
         name => 'list.compatibility', max => 8 * 1024 * 1024, old => 7 * 24 * 3600, format => 1, numbered => 1,
         read => \&read_compatibility,
-        # No url yet: the sample list is in the repository. Connect the public address when the repository is public.
+        # No url: the list is part of the app (load_app_compatibility). A new list comes with an app update.
     },
     tested => {
         name => 'list.tested', max => 8 * 1024 * 1024, old => 7 * 24 * 3600, format => 1,
@@ -117,19 +117,20 @@ our %COMMANDS = (
 # hidden. Colors are names from %COLORS. format changes how a value is shown, and right lines it up on the right.
 # Name also shows the version (see format_name).
 my @COLUMNS = (
-    { title => '',            key => 'mark',        width => 1,  color => 'installed' },
+    { title => 'column.compat',      key => 'compat',      width => 1 },
+    { title => 'column.installed',   key => 'mark',        width => 1,  color => 'installed' },
     { title => 'column.name',        key => 'name',        width => 33, color => 'name' },
     { title => 'column.author',      key => 'author',      width => 16, color => 'author' },
     { title => 'column.updated',     key => 'updated',     width => 10, format => \&format_date },
     { title => 'column.downloads',   key => 'downloads',   width => 10, format => \&format_number, right => 1 },
-    { title => 'column.rating',      key => 'rating',      width => 6,  format => \&format_number, right => 1 },
     { title => 'column.description', key => 'description', width => 0 },
 );
 
-# Columns to hide when the window is too narrow, in order. Each is hidden if the space left over is less than
+# Columns to hide when the window is too narrow, in order. The C (compatibility) and I (installed) columns are
+# never hidden. Each is hidden if the space left over is less than
 # its number: that space is for Description, until Description is hidden too. The sorted column always stays.
 my @HIDE_ORDER = (
-    ['rating', 30], ['downloads', 30], ['updated', 30],
+    ['downloads', 30], ['updated', 30],
     ['description', 11], ['author', 0],
 );
 
@@ -141,7 +142,6 @@ my @SORTS = (
     { title => 'column.author',     column => 'author',    compare => sub { $_[0]{author_key} cmp $_[1]{author_key} } },
     { title => 'sort.updated',    column => 'updated',   compare => sub { $_[1]{updated} cmp $_[0]{updated} } },
     { title => 'sort.downloads',  column => 'downloads', compare => sub { $_[1]{downloads} <=> $_[0]{downloads} } },
-    { title => 'sort.rating',     column => 'rating',    compare => sub { $_[1]{rating} <=> $_[0]{rating} } },
 );
 
 # Terminal color codes. These are the standard colors, so they follow the Terminal theme.
@@ -169,6 +169,9 @@ my %COLORS = (
     nsfw      => '38;5;204',    # pink red: the NSFW filter
     update    => $LIGHT_ORANGE, # light orange: the button for an app update
     match     => '30;43',   # black on yellow: the text that matches the search. With NO_COLOR, it is underlined.
+    compat_good   => '32',          # green: Works and No problems found in the C column
+    compat_partly => $LIGHT_ORANGE, # light orange: Partly works
+    compat_bad    => '31',          # red: Does not work
 );
 
 my %SCREENS = (
@@ -692,7 +695,6 @@ sub prepare_rows {
         push @rows, {
             updated     => clean($package->{date_updated}),
             downloads   => $downloads,    # all versions together
-            rating      => $package->{rating_score} || 0,
             name        => $name,
             name_key    => $collator->getSortKey($name),    # the _key values are only for sorting
             author      => $author,
@@ -715,6 +717,55 @@ sub set_status {
     $row->{mark}      = $status eq 'on' ? "\x{2713}" : $status eq 'off' ? "\x{25CB}" : $status eq 'removed' ? '-' : $status ? '!' : '';
 }
 
+# The installed version of a row's mod if it is older than the latest Thunderstore version, or undef.
+sub older_installed {
+    my ($state, $row) = @_;
+    return undef unless $row->{installed} && $row->{package};
+    my ($installed) = record_version(($state->{records} || {})->{ $row->{package}{full_name} });
+    return undef unless is_text($installed) && length $installed && is_text($row->{version});
+    my $order = eval { compare_versions($installed, $row->{version}) };
+    return defined $order && $order < 0 ? clean($installed) : undef;
+}
+
+# The mark and color of each status in the C column. Each status has its own shape, because colors are not
+# shown with NO_COLOR, and some users cannot see red and green as different colors. Each mark is one column wide.
+# Not tested has no mark.
+my %COMPAT_MARK = (
+    'Works'             => ["\x{2605}", 'compat_good'],      # star
+    'No problems found' => ["\x{25CF}", 'compat_good'],      # circle
+    'Partly works'      => ["\x{25D0}", 'compat_partly'],    # half circle
+    'Does not work'     => ["\x{2717}", 'compat_bad'],       # X
+    'Not a game mod'    => ["\x{2298}", 'disabled'],         # circle with a line
+);
+
+# Sets the Mac compatibility of a row from the compatibility list that is part of the app. The version is the
+# installed version, or the latest version if the mod is not installed. Needed mods count too (COMP-04). A tested
+# result also needs the installed Hell2Pomegranate version and the game files.
+sub set_compatibility {
+    my ($state, $row) = @_;
+    my $mod = $row->{package} && $row->{package}{full_name};
+    my $list = $state->{info}{compatibility}{data};
+    my %found = (h2macos => ($state->{libraries} || {})->{h2macos_version}, game => $state->{game});
+    my ($installed) = $row->{installed} ? record_version($state->{records}{ $mod // '' }) : ();
+    my $version = defined $installed && length $installed ? $installed : $row->{version};
+    my $result;
+    if ($list && is_text($mod) && is_text($version)) {
+        my ($entry) = grep { $_->{version_number} eq $version } @{ $row->{package}{versions} || [] };
+        my @needed;
+        for my $dep (@{ $entry && $entry->{dependencies} || [] }) {
+            my ($name, $dep_version) = is_text($dep) && $dep =~ /\A([A-Za-z0-9_]+-[A-Za-z0-9_]+)-(.+)\z/ or next;
+            my $dep_result = eval { compatibility_status(mod => $name, version => $dep_version, list => $list, %found) } or next;
+            push @needed, { mod => $name, version => $dep_version, result => $dep_result };
+        }
+        $result = eval { compatibility_status(mod => $mod, version => $version, list => $list, needed => \@needed, %found) };
+    }
+    my $status = !$result ? 'Not tested' : $result->{not_a_game_mod} ? 'Not a game mod' : $result->{status};
+    my ($mark, $color) = @{ $COMPAT_MARK{$status} || ['', undef] };
+    $row->{compat_result} = $result;
+    $row->{compat}        = $mark;
+    $row->{compat_color}  = $color;
+}
+
 # Makes a row for a mod that isn't in the Thunderstore list, using only what's on this Mac.
 sub local_row {
     my ($name, $record, $status) = @_;
@@ -727,7 +778,7 @@ sub local_row {
     my $collator = Unicode::Collate->new(level => 1);
     my $row = {
         name => $title, name_key => $collator->getSortKey($title), author => $author, author_key => $collator->getSortKey($author),
-        version => clean($version), description => '', updated => '', downloads => 0, rating => 0, local => 1,
+        version => clean($version), description => '', updated => '', downloads => 0, local => 1,
         package => { full_name => $name },
     };
     set_status($row, $status);
@@ -755,16 +806,50 @@ sub clean {
 
 # Display names and how bad each status is. A higher rank is worse. Automatic checks never give Works or Partly works.
 my %COMPAT_LABEL = (
-    works         => 'Works',
-    partly_works  => 'Partly works',
-    does_not_work => 'Does not work',
+    works             => 'Works',
+    no_problems_found => 'No problems found',
+    partly_works      => 'Partly works',
+    does_not_work     => 'Does not work',
 );
 my %COMPAT_RANK = (
-    'Not tested'    => 0,
-    'Works'         => 1,
-    'Partly works'  => 2,
-    'Does not work' => 3,
+    'Not tested'        => 0,
+    'Works'             => 1,
+    'No problems found' => 1,
+    'Partly works'      => 2,
+    'Does not work'     => 3,
 );
+# How a result was found, and the statuses each way can give (COMP-01). A scan reads the package files and
+# never runs the game, so it cannot give Works. A test in the game cannot give No problems found.
+my %COMPAT_CHECK_STATUS = (
+    scanned => { no_problems_found => 1, partly_works => 1, does_not_work => 1 },
+    tested  => { works => 1, partly_works => 1, does_not_work => 1 },
+);
+
+# The compatibility list that is part of the app. A release has it inside this script: the build replaces the
+# line below. A checkout reads data/compatibility.json from the folder of the script.
+our $EMBEDDED_COMPATIBILITY = undef;
+
+# The bytes of the app's compatibility list, or undef if a checkout has no list file.
+sub app_compatibility_bytes {
+    return $EMBEDDED_COMPATIBILITY if defined $EMBEDDED_COMPATIBILITY;
+    my $path = File::Basename::dirname(app_script_path()) . '/data/compatibility.json';
+    return undef if -l $path || !-f $path;
+    open my $fh, '<:raw', $path or return undef;
+    local $/;
+    my $bytes = <$fh>;
+    close $fh;
+    return $bytes;
+}
+
+# Reads the app's compatibility list into the state. A bad list is not used: the app then shows Not tested.
+sub load_app_compatibility {
+    my ($state) = @_;
+    my $bytes = app_compatibility_bytes();
+    return unless defined $bytes;
+    my ($data, $number, $date) = eval { read_compatibility($bytes) };
+    return unless $data;
+    use_list($state, 'compatibility', { data => $data, number => $number, date => $date, source => 'app' });
+}
 
 # Checks the whole compatibility list. Rejects it if any entry is bad. Returns (data, number, date).
 # data is { results => [...], by_mod => { Mod => [results...] } }. Never run anything from this list.
@@ -783,7 +868,7 @@ sub read_compatibility {
     my (@results, %by_mod, %seen);
     for my $entry (@{ $list->{results} }) {
         my $result = read_compatibility_entry($entry);
-        my $key = join "\0", $result->{mod}, $result->{version}, $result->{h2macos} || '',
+        my $key = join "\0", $result->{mod}, $result->{version}, $result->{check}, $result->{h2macos} || '',
             ($result->{game} ? "@{ $result->{game} }{qw(depot manifest)}" : ''),
             $result->{not_a_game_mod} ? 'app' : ($result->{status_key} || '');
         die phrase('read_compatibility.the_compatibility_list_has_a_duplicate_entry', mod => $result->{mod}) . "\n" if $seen{$key}++;
@@ -810,10 +895,15 @@ sub read_compatibility_entry {
     elsif ($not_app =~ /\A[01]\z/) { $not_app = 0 + $not_app }
     else { die phrase('shared.the_app_cannot_read_the_compatibility_list') . "\n" }
 
+    my $check = $entry->{check};
+    die phrase('shared.the_app_cannot_read_the_compatibility_list') . "\n"
+        unless is_text($check) && $COMPAT_CHECK_STATUS{$check};
+
     my ($status_key, $status);
     if (!$not_app) {
         $status_key = $entry->{status};
-        die phrase('shared.the_app_cannot_read_the_compatibility_list') . "\n" unless is_text($status_key) && $COMPAT_LABEL{$status_key};
+        die phrase('shared.the_app_cannot_read_the_compatibility_list') . "\n"
+            unless is_text($status_key) && $COMPAT_LABEL{$status_key} && $COMPAT_CHECK_STATUS{$check}{$status_key};
         $status = $COMPAT_LABEL{$status_key};
     }
     else {
@@ -822,6 +912,9 @@ sub read_compatibility_entry {
 
     my $reason = defined $entry->{reason} ? clean($entry->{reason}) : '';
     die phrase('shared.the_app_cannot_read_the_compatibility_list') . "\n" if length $reason > 500;
+    # Partly works and Does not work must say what does not work (COMP-02).
+    die phrase('shared.the_app_cannot_read_the_compatibility_list') . "\n"
+        if !$not_app && !length $reason && ($status_key eq 'partly_works' || $status_key eq 'does_not_work');
 
     my @problems;
     if (defined $entry->{problems}) {
@@ -845,14 +938,17 @@ sub read_compatibility_entry {
         die phrase('shared.the_app_cannot_read_the_compatibility_list') . "\n" if @links > 20;
     }
 
-    my $tested = $entry->{tested};
+    # Every result has the date and the Hell2Pomegranate version of its check.
+    my $date = $entry->{date};
     die phrase('shared.the_app_cannot_read_the_compatibility_list') . "\n"
-        unless !defined $tested || (is_text($tested) && $tested =~ /\A[0-9]{4}-[0-9]{2}-[0-9]{2}\z/);
+        unless is_text($date) && $date =~ /\A[0-9]{4}-[0-9]{2}-[0-9]{2}\z/;
 
-    my $h2macos = $entry->{h2macos};
+    my $h2macos = $entry->{hell2pomegranate};
     die phrase('shared.the_app_cannot_read_the_compatibility_list') . "\n"
-        unless !defined $h2macos || (is_text($h2macos) && $h2macos =~ /\A[A-Za-z0-9._+-]{1,64}\z/);
+        unless is_text($h2macos) && $h2macos =~ /\A[A-Za-z0-9._+-]{1,64}\z/;
     my $game;
+    # A scan does not use the game, so it has no game files.
+    die phrase('shared.the_app_cannot_read_the_compatibility_list') . "\n" if $check eq 'scanned' && defined $entry->{game};
     if (defined $entry->{game}) {
         die phrase('shared.the_app_cannot_read_the_compatibility_list') . "\n" unless ref $entry->{game} eq 'HASH';
         my ($depot, $manifest) = @{ $entry->{game} }{qw(depot manifest)};
@@ -861,8 +957,8 @@ sub read_compatibility_entry {
             && is_text($manifest) && $manifest =~ /\A[0-9]{1,20}\z/;
         $game = { depot => $depot, manifest => $manifest };
     }
-    if (!$not_app && ($status_key eq 'works' || $status_key eq 'partly_works')) {
-        die phrase('shared.the_app_cannot_read_the_compatibility_list') . "\n" unless defined $h2macos && $game;
+    if (!$not_app && $check eq 'tested' && ($status_key eq 'works' || $status_key eq 'partly_works')) {
+        die phrase('shared.the_app_cannot_read_the_compatibility_list') . "\n" unless $game;
     }
 
     my %dependencies;
@@ -893,8 +989,8 @@ sub read_compatibility_entry {
     }
 
     return {
-        mod => $mod, version => $version, status_key => $status_key, status => $status,
-        reason => $reason, problems => \@problems, links => \@links, tested => $tested,
+        mod => $mod, version => $version, check => $check, status_key => $status_key, status => $status,
+        reason => $reason, problems => \@problems, links => \@links, date => $date,
         h2macos => $h2macos, game => $game, dependencies => \%dependencies,
         exceptions => \@exceptions, not_a_game_mod => $not_app,
     };
@@ -906,12 +1002,15 @@ sub is_hell2modding {
     return is_text($name) && $name =~ /\AHell2Modding-/;
 }
 
-# Whether a list result applies to this mod version with the given h2macos and game files.
-# Works and Partly works need an exact h2macos and game match. Does not work can omit them to apply to any setup.
+# Whether a list result applies to this mod version with the given Hell2Pomegranate and game files.
+# A scanned result applies to that mod version with any Hell2Pomegranate version: the app shows the version of
+# the scan. A tested result needs the same Hell2Pomegranate version. Tested Works and Partly works also need the
+# same game files.
 sub compatibility_result_matches {
     my ($result, $mod, $version, $h2macos, $game) = @_;
     return 0 unless $result->{mod} eq $mod && $result->{version} eq $version;
     return 1 if $result->{not_a_game_mod};
+    return 1 if ($result->{check} || '') eq 'scanned';
     if (defined $result->{h2macos}) {
         return 0 unless defined $h2macos && $result->{h2macos} eq $h2macos;
     }
@@ -953,15 +1052,20 @@ sub compatibility_status {
         mod => $mod, version => $version, status => 'Not tested', needs_review => 0, not_a_game_mod => 0,
         reason => '', problems => [], warnings => [], links => [], matching => [], old_results => [],
         caused_by => undef, setup_problems => [], automatic => [], exceptions_used => [],
+        check => '', checked_with => undef, checked_on => undef,
         list_number => undef, list_date => undef,
     };
 
     my $list = $args{list};
     my @for_mod = $list && ref $list->{by_mod}{$mod} eq 'ARRAY' ? @{ $list->{by_mod}{$mod} } : ();
     my @matching = grep { compatibility_result_matches($_, $mod, $version, $args{h2macos}, $args{game}) } @for_mod;
+    # A test in the game is better information than a scan. If a tested result applies, scanned results are not used.
+    if (grep { !$_->{not_a_game_mod} && ($_->{check} || '') eq 'tested' } @matching) {
+        @matching = grep { $_->{not_a_game_mod} || ($_->{check} || '') ne 'scanned' } @matching;
+    }
     my @old = grep {
         $_->{version} ne $version
-            || (defined $_->{h2macos} && defined $args{h2macos} && $_->{h2macos} ne $args{h2macos})
+            || (($_->{check} || '') ne 'scanned' && defined $_->{h2macos} && defined $args{h2macos} && $_->{h2macos} ne $args{h2macos})
             || ($_->{game} && ref $args{game} eq 'HASH' && (
                 $_->{game}{depot} ne ($args{game}{depot} || '') || $_->{game}{manifest} ne ($args{game}{manifest} || '')
             ))
@@ -1054,6 +1158,11 @@ sub compatibility_status {
     $result->{old_results} = \@old;
     $result->{caused_by} = $caused_by;
     $result->{automatic} = \@auto_used;
+    # How the list result was found: scanned or tested, with the Hell2Pomegranate version and date. Empty without one.
+    my ($source) = grep { !$_->{not_a_game_mod} } @matching;
+    $result->{check} = $source ? $source->{check} : '';
+    $result->{checked_with} = $source ? $source->{h2macos} : undef;
+    $result->{checked_on} = $source ? $source->{date} : undef;
     if ($list && @for_mod) {
         # list_number and list_date come from the saved list wrapper, not from by_mod alone.
     }
@@ -3438,6 +3547,8 @@ sub start_library_examine {
                 && ($state->{game}{app} || '') eq ($game->{app} || '')
                 && "$state->{game}{manifest}" eq "$game->{manifest}";
             $state->{libraries} = $result;
+            # Tested results need the Hell2Pomegranate version, so the C column can change now.
+            set_compatibility($state, $_) for @{ $state->{all} || [] }, @{ $state->{local} || [] };
             $options{done}->($result) if $options{done};
         },
         failed => sub {
@@ -6175,6 +6286,8 @@ sub load_local_h2macos_fixture {
 # Opens the saved lists, then checks for new ones. The user can keep using the app.
 sub load_lists {
     my ($state) = @_;
+    # The compatibility list is part of the app (COMP-01). It is not downloaded.
+    load_app_compatibility($state);
     for my $name (grep { $LISTS{$_}{url} && $LISTS{$_}{read} } sort keys %LISTS) {
         my $info = $state->{info}{$name};
         start_work($state,
@@ -6627,7 +6740,9 @@ sub update_lists {
         - grep { is_not_a_mod($_->{package}{full_name}) && !$state->{mods}{ $_->{package}{full_name} } } @{ $state->{all} };
     for my $row (@{ $state->{all} }) {
         set_status($row, $state->{mods}{ $row->{package}{full_name} });
+        $row->{older} = older_installed($state, $row);
     }
+    set_compatibility($state, $_) for @{ $state->{all} }, @{ $state->{local} };
 
     my %rows = (
         browse => filter_list_rows([@$browse_pool, @{ $state->{local} }], $browse_find, $state),
@@ -7395,7 +7510,8 @@ sub handle_action {
         open_mod_card($state, $row) if $row && $row->{package};
     }
     else {
-        $list->{selected} = move($list->{selected}, $action, $page, $#{ $list->{rows} });
+        # A list shows one row less than a menu: see list_page_size.
+        $list->{selected} = move($list->{selected}, $action, $page > 1 ? $page - 1 : 1, $#{ $list->{rows} });
     }
 }
 
@@ -7462,6 +7578,7 @@ sub mod_card_question {
     my @text;
     push @text, phrase('mod_card_question.downloads_number', number => format_number($row->{downloads} || 0)) unless $row->{local};
     push @text, phrase('mod_card_question.this_mod_needs_attention_problem', problem => $plan->{problem}) if $plan->{problem};
+    push @text, mod_card_compatibility($row);
     my $description = clean($row->{description} // '');
     push @text, '' if length $description && @text;
     push @text, $description if length $description;
@@ -7495,6 +7612,23 @@ sub mod_card_question {
         text    => \@text,
         buttons => \@buttons,
     };
+}
+
+# The Mac compatibility lines of a mod card: the status, then the reason and warnings.
+sub mod_card_compatibility {
+    my ($row) = @_;
+    my $result = $row->{compat_result};
+    return phrase('mod_card_question.compatibility_not_tested') unless $result;
+    my @lines;
+    if ($result->{not_a_game_mod}) {
+        push @lines, phrase('mod_card_question.compatibility_not_a_game_mod');
+    }
+    else {
+        push @lines, phrase('mod_card_question.compatibility_status', status => $result->{status});
+    }
+    push @lines, clean($result->{reason}) if length clean($result->{reason} // '');
+    push @lines, map { clean($_) } @{ $result->{warnings} || [] };
+    return @lines;
 }
 
 # Asks to enable or disable the selected mod. It stays where it is in the list.
@@ -8182,6 +8316,28 @@ sub scroll_view {
 sub page_size {
     my ($height) = @_;
     return $height > 4 ? $height - 3 : 1;
+}
+
+# A list has one more line at the top than a menu: the key to the C and I columns.
+my $LIST_TOP = 4;    # the screen line of the first row
+sub list_page_size {
+    my ($height) = @_;
+    my $page = page_size($height) - 1;
+    return $page < 1 ? 1 : $page;
+}
+
+# The key to the C and I columns, with each compatibility mark in its color.
+sub column_key {
+    my ($width) = @_;
+    my %marks = map { $_ => $COMPAT_MARK{$_} } keys %COMPAT_MARK;
+    my $line = fit(phrase('render_list.column_key',
+        works => $marks{'Works'}[0], no_problems => $marks{'No problems found'}[0], partly => $marks{'Partly works'}[0],
+        does_not_work => $marks{'Does not work'}[0], not_a_mod => $marks{'Not a game mod'}[0]), $width);
+    for my $mark (values %marks) {
+        my ($text, $color) = @$mark;
+        $line =~ s/\Q$text\E/paint($color, $text)/ge;
+    }
+    return $line;
 }
 
 # Returns the screen as a list of lines.
@@ -8895,7 +9051,7 @@ sub render_list {
     my ($state, $width, $height) = @_;
     my $list = current_list($state);
     my $rows = $list->{rows};
-    my $page = page_size($height);
+    my $page = list_page_size($height);
     my $name = screen($state)->{name};
     my $find = $list->{find} || default_find_state();
     my $filters = describe_find($find);
@@ -8912,6 +9068,7 @@ sub render_list {
     my $layout = [lay_out($width, $sort->{column})];
     my @lines = (
         paint('title', fit(phrase('render_list.other_phrase_sort_phrase_2_filters_filters', other => $other, phrase => phrase($SCREENS{$name}), phrase_2 => phrase($sort->{title}), filters => $filters, rows => scalar(@$rows), installed => $installed, hidden => $hidden, checked => $checked), $width)),
+        column_key($width),
         format_headings($layout, $width, $sort->{column}),
     );
     for my $i ($list->{top} .. $list->{top} + $page - 1) {
@@ -9226,7 +9383,8 @@ sub format_row {
         my ($column, $size) = @$_;
         my $text = $row->{ $column->{key} };
         $text = $column->{format}->($text) if $column->{format};
-        my $color = $column->{key} eq 'mark' && $row->{off} ? 'disabled' : $column->{color};
+        my $color = $column->{key} eq 'mark' && $row->{off} ? 'disabled'
+            : $column->{key} eq 'compat' ? $row->{compat_color} : $column->{color};
         $column->{key} eq 'name'          ? format_name($row, $size, $colored)
             : $column->{key} =~ /\A(?:author|description)\z/
             ? paint_search($colored && $color, align($column, $size, $text), $text, $row->{search}, !$colored)
@@ -9265,12 +9423,13 @@ sub paint_search {
     return $out;
 }
 
-# "Name 1.2.3". If it's too long, the name is shortened and the version kept, unless that would leave fewer
-# than 8 columns for the name. In that case only the name is shown.
+# "Name 1.2.3", or "Name 1.0.0 \x{2192} 1.2.3" if an older version is installed. If it's too long, the name is
+# shortened and the version kept, unless that would leave fewer than 8 columns for the name. In that case only
+# the name is shown.
 sub format_name {
     my ($row, $size, $colored) = @_;
     my $color   = $colored && ($row->{off} ? 'disabled' : $row->{installed} ? 'installed' : 'name');
-    my $version = " $row->{version}";
+    my $version = defined $row->{older} ? " $row->{older} \x{2192} $row->{version}" : " $row->{version}";
     my $wanted  = text_width($row->{name});
     my $room    = $size - text_width($version);
     my $selected = !$colored;
@@ -9483,12 +9642,12 @@ sub read_keys {
 
 # A click uses the row or button under the pointer. The wheel scrolls and leaves the selection where it is.
 # Mouse reports are never passed to the text field.
-# The index of the list row on screen line $y, or undef. The first two lines are the title and the headings. The
-# last line is the keys.
+# The index of the list row on screen line $y, or undef. The first three lines are the title, the key to the
+# columns, and the headings. The last line is the keys.
 sub list_row_at {
     my ($list, $y, $height) = @_;
-    return if !defined $y || $y < 3 || $y > $height - 1;
-    my $index = ($list->{top} || 0) + $y - 3;
+    return if !defined $y || $y < $LIST_TOP || $y > $height - 1;
+    my $index = ($list->{top} || 0) + $y - $LIST_TOP;
     return $index > $#{ $list->{rows} } ? undef : $index;
 }
 
@@ -9505,7 +9664,7 @@ sub handle_mouse {
             else { scroll($state->{dialog}, $action, dialog_rows($page, $state->{dialog}{button_lines} || 3)) }
         }
         elsif (my $list = current_list($state)) {
-            scroll_view($list, $action, $page, scalar @{ $list->{rows} });
+            scroll_view($list, $action, list_page_size($height), scalar @{ $list->{rows} });
             # The row under the pointer is selected, so the selection follows the scroll.
             my $index = list_row_at($list, $event->{y}, $height);
             $list->{selected} = $index if defined $index;
@@ -9627,7 +9786,7 @@ sub run {
             ($width, $height) = terminal_size();
             fit_screen($state, $width, $height);
             my $list = current_list($state);
-            keep_selected_visible($list, $list->{selected}, page_size($height), scalar @{ $list->{rows} })
+            keep_selected_visible($list, $list->{selected}, list_page_size($height), scalar @{ $list->{rows} })
                 if $list && !$state->{too_small};
             my @small = render_too_small($state, $width, $height);
             my @lines = @small ? @small : render_screen($state, $width, $height);

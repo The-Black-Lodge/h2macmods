@@ -92,7 +92,7 @@ The app has three screens: Home, Browse mods, and Search and filters.
 - **Browse mods** shows all mods that the app does not hide. Push Enter or click a mod row to open the mod card.
 - **Search and filters** opens when you push `f` in Browse mods.
 
-The mod card shows the name, the version, and the author in its header. The text shows the downloads and the description. The card has these buttons:
+The mod card shows the name, the version, and the author in its header. The text shows the downloads, the Mac compatibility, and the description. The Mac compatibility line gives the status. If the result has a reason, the reason is on the next line. If a needed mod causes the status, the card gives the name of that mod. The card has these buttons:
 
 - **Install** or **Uninstall**
 - **Update**
@@ -172,13 +172,25 @@ When the app installs Hell2Pomegranate, it copies the active library to `.orig.d
 
 The list shows installed mods first. A green name and a ✓ show that a mod is enabled. A dim name and a ○ show that a mod is disabled. A `!` shows that the folders of a mod need attention.
 
+The **C** column shows the Mac compatibility of the installed version, or of the latest version if the mod is not installed. Each status has a different shape, so you can read it without color:
+
+| Mark | Status |
+|---|---|
+| ★ (green) | Works |
+| ● (green) | No problems found |
+| ◐ (orange) | Partly works |
+| ✗ (red) | Does not work |
+| ⊘ (dim) | Not a game mod |
+| (blank) | Not tested |
+
+The second line of the list is a key to the marks. The app never hides the C column. Open the mod card to see the reason.
+
 Push Tab to change the sort order. The app sorts installed mods and other mods separately. These are the sort orders:
 
 1. Name (the first sort order when the app starts)
 2. Author (Thunderstore uses the word "owner")
 3. Most recent update
 4. Number of downloads of all versions
-5. Thunderstore rating score
 
 The app does not use capital letters, accents, spaces, or punctuation to sort names and authors. For example, `MoreDuosMod` is before `More Elemental Boons Mod`. If two mods have the same value, the app sorts them by name, then by author.
 
@@ -186,11 +198,11 @@ The top line shows the sort order. The app highlights the heading of the sorted 
 
 A wide window shows all columns. If the window is too small, the app hides columns in this order:
 
-1. Rating, Downloads, and Updated
+1. Downloads and Updated
 2. Description
 3. Author
 
-The app always shows the Name column and the sorted column. The latest Thunderstore version is after each name. If there is not sufficient space, the app makes the name shorter. In a very small window, the app does not show the version.
+The app always shows the Name column and the sorted column. The latest Thunderstore version is after each name. If an older version is installed, the installed version comes first, with an arrow: `DamageMeter 2.9.15 → 2.9.16`. If there is not sufficient space, the app makes the name shorter. In a very small window, the app does not show the version.
 
 The Updated column shows the date in UTC. The Downloads column shows the total for all versions.
 
@@ -252,13 +264,18 @@ Browse mods shows the date and time of the last good check. The mod list is out 
 
 The app examines the full list before it saves it. If part of a list is damaged, the app does not use that list. You can enable and disable mods without a new list.
 
-The app can read a compatibility list of Mac test results. The sample list is in `data/compatibility.json`. Before you change that file, run `./check-compatibility`. For a replacement list, pass `--previous-number` or `--previous` so the list number must rise. The public download address is not connected at this time, so the app does not check for a new list yet. You can use a saved list offline. The list of tested game versions is not available at this time.
+The compatibility list of Mac results is part of the app. A new list comes with an app update. The app does not download it. In the repository, the list is `data/compatibility.json`. A release puts the list inside the app file. Before you change that file, run `./check-compatibility --previous-number N`, where N is the old list number, so the list number must rise. The list of tested game versions is not available at this time.
 
 ### Mac compatibility
 
-Each result applies to an exact mod version. The statuses are **Works**, **Partly works**, **Does not work**, and **Not tested**. **Needs review** is a separate label. **Not a game mod** marks a separate app, such as an installer. It is not a compatibility status.
+Each result applies to an exact mod version. Each result is **scanned** or **tested**:
 
-Works and Partly works need the exact Hell2Pomegranate and game versions from the test. After a mod, Hell2Pomegranate, or game update, the status is Not tested unless a new result or check applies. The app can show an older result for reference. Automatic checks can add Does not work, but they cannot give Works or Partly works.
+- **Scanned:** a person and a tool examined the package files. Nobody started the game. The statuses are **No problems found**, **Partly works**, and **Does not work**. A scanned result applies with any Hell2Pomegranate version.
+- **Tested:** a person used the mod in the game on a Mac. The statuses are **Works**, **Partly works**, and **Does not work**. A tested result needs the same Hell2Pomegranate version. Works and Partly works also need the same game files. If a tested result applies, the app does not use a scanned result for the same mod version.
+
+A mod version without an applicable result is **Not tested**. **Needs review** is a separate label. **Not a game mod** marks a separate app, such as an installer. It is not a compatibility status.
+
+After a mod update, the status is Not tested unless a new result applies. The app can show an older result for reference. Automatic checks can add Does not work, but they cannot give Works, No problems found, or Partly works.
 
 If a needed mod does not work, this mod does not work, unless the list has an exception for those exact versions. If a needed mod partly works, the app shows a warning and keeps the status. A missing needed mod is a setup problem. The app ignores Hell2Modding as a dependency, because Hell2Pomegranate replaces it.
 

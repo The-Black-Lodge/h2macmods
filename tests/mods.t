@@ -23,7 +23,7 @@ is(main::format_number(1234567), '1,234,567', 'numbers have commas');
 
 # ---- Thunderstore list ----
 my @packages = (
-    package_data('Zed-Zoo_Mod', version => '2.0.0', rating_score => 5),
+    package_data('Zed-Zoo_Mod', versions => [{ version_number => '2.0.0', description => 'About Zoo_Mod', downloads => 50, dependencies => [] }]),
     package_data('Amy-Élan', date_updated => '2026-03-01T00:00:00Z'),
     package_data('Bob-eclair', is_deprecated => JSON::PP::true),
     package_data('Bob-MoreDuosMod'),
@@ -47,15 +47,19 @@ is_deeply([@$state{qw(selected top)}], [0, 0], 'sorting goes back to the top');
 $state->{sort} = 1;
 main::sort_rows($state);
 is_deeply($names->(), ['eclair', 'Élan', 'MoreDuosMod', 'Zoo Mod'], 'sorts by author');
-$state->{sort} = 4;
+$state->{sort} = 3;
 main::sort_rows($state);
-is($state->{rows}[1]{name}, 'Zoo Mod', 'sorts by rating after installed mods');
+is($state->{rows}[1]{name}, 'Zoo Mod', 'sorts by downloads after installed mods');
 
 # ---- Name and version ----
 {
     local $ENV{NO_COLOR} = 1;
     my ($zoo) = grep { $_->{name} eq 'Zoo Mod' } @$rows;
     is(main::format_name($zoo, 16), 'Zoo Mod 2.0.0   ', 'the version comes after the name');
+    is(main::format_name({ name => 'Zoo Mod', version => '2.0.0', older => '1.0.0' }, 22), "Zoo Mod 1.0.0 \x{2192} 2.0.0 ",
+        'an older installed version comes first, with an arrow');
+    is(main::format_name({ name => 'A very long mod name', version => '2.0.0', older => '1.0.0' }, 23), "A very l\x{2026} 1.0.0 \x{2192} 2.0.0",
+        '...and the name is shortened before the versions');
     is(main::format_name({ name => 'A very long mod name', version => '1.0.0' }, 16), "A very lo\x{2026} 1.0.0",
         'a long name is shortened before the version');
     is(main::format_name({ name => 'A very long mod name', version => '1.0.0' }, 10), "A very lo\x{2026}",

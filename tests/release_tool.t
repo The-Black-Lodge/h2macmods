@@ -38,6 +38,7 @@ write_file("$root/repo/h2macmods", <<'APP');
 use strict;
 our $APP_VERSION = '0.1.0-dev';
 our $EMBEDDED_ENGLISH = undef;
+our $EMBEDDED_COMPATIBILITY = undef;
 print "ok\n";
 APP
 chmod 0755, "$root/repo/h2macmods" or die $!;
@@ -48,6 +49,8 @@ our $RELEASE_SHA256 = '';
 print "installer\n";
 INST
 write_file("$root/repo/localization.en.json", qq({\n  "mods": {"count": {"one": "1 mod", "other": "{count} mods"}},\n  "screen": {"mods": "Mods"}\n}\n));
+File::Path::make_path("$root/repo/data");
+write_file("$root/repo/data/compatibility.json", qq({"date": "2026-01-15", "format": 1, "number": 1, "results": []}\n));
 write_file("$root/repo/LICENSE", "MIT\n");
 write_file("$root/repo/run-tests", "#!/bin/sh\necho ok\nexit 0\n");
 chmod 0755, "$root/repo/run-tests" or die $!;
@@ -114,6 +117,10 @@ is($json->{releases}[0]{sha256}, $sha, '...with matching sha256');
     is(main::app_language($app), read_file("$root/repo/localization.en.json"), '...and has the English text from the file');
     ok(!defined main::app_language(read_file("$root/repo/h2macmods")), 'the checkout copy has no embedded text');
     my $bad = read_file("$root/repo/h2macmods");
+    is(main::app_compatibility($app), read_file("$root/repo/data/compatibility.json"), 'the app file has the compatibility list from the repository');
+    ok(!defined main::app_compatibility($bad), '...and the checkout copy has no list inside');
+    ok(!eval { main::set_app_compatibility($bad, '{'); 1 }, 'a damaged compatibility list is refused');
+    ok(!eval { main::set_app_compatibility($bad, qq({"number": 1, "results": []}\nH2MACMODS_COMPATIBILITY\n)); 1 }, 'a list that ends the block early is refused');
     ok(!eval { main::set_app_language($bad, '{') ; 1 }, 'damaged English text is refused');
     like($@, qr/not correct JSON/, '...with a clear message');
     ok(!eval { main::set_app_language($bad, '{}'); 1 }, 'empty English text is refused');

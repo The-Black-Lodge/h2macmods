@@ -15,7 +15,7 @@ sub entry {
     my (%extra) = @_;
     return {
         mod => 'A-Mod', version => '1.0.0', status => 'works', reason => 'Main features worked.',
-        tested => '2026-01-10', h2macos => '0.1.0', game => { depot => '1145355', manifest => '100' },
+        check => 'tested', date => '2026-01-10', hell2pomegranate => '0.1.0', game => { depot => '1145355', manifest => '100' },
         %extra,
     };
 }
@@ -44,17 +44,18 @@ is($data->{results}[0]{status}, 'Partly works', 'maps partly_works');
 is_deeply($data->{results}[0]{problems}, ['Dash fails.'], '...with known problems');
 
 ($data) = main::read_compatibility(compat_bytes(entry(
-    status => 'does_not_work', reason => 'Windows library.', h2macos => undef, game => undef,
+    status => 'does_not_work', reason => 'Windows library.', game => undef,
 )));
-is($data->{results}[0]{status}, 'Does not work', 'Does not work can omit h2macos and game');
+is($data->{results}[0]{status}, 'Does not work', 'a tested Does not work can omit the game files');
 
 ($data) = main::read_compatibility(compat_bytes({
-    mod => 'Tool-App', version => '1.0.0', not_a_game_mod => JSON::PP::true, reason => 'Separate app.',
+    mod => 'Tool-App', version => '1.0.0', check => 'scanned', date => '2026-01-10', hell2pomegranate => '0.1.0',
+    not_a_game_mod => JSON::PP::true, reason => 'Separate app.',
 }));
 ok($data->{results}[0]{not_a_game_mod}, 'marks a separate app');
 
-like(error(sub { main::read_compatibility(compat_bytes(entry(status => 'works', h2macos => undef))) }),
-    qr/cannot read/, 'Works without h2macos is rejected');
+like(error(sub { main::read_compatibility(compat_bytes(entry(status => 'works', hell2pomegranate => undef))) }),
+    qr/cannot read/, 'a result without a Hell2Pomegranate version is rejected');
 like(error(sub { main::read_compatibility(compat_bytes(entry(status => 'works', game => undef))) }),
     qr/cannot read/, 'Works without game files is rejected');
 like(error(sub { main::read_compatibility(compat_bytes(entry(), entry())) }),
@@ -76,13 +77,13 @@ my $parsed = parse_compat(compat_bytes(
     entry(version => '1.0.0', status => 'partly_works', reason => 'Other test.', problems => ['One feature fails.']),
     entry(version => '0.9.0', status => 'works', reason => 'Older version.'),
     entry(mod => 'Tool-App', version => '1.0.0', status => undef, not_a_game_mod => 1, reason => 'Installer.',
-        h2macos => undef, game => undef, tested => undef),
-    entry(mod => 'B-Dep', version => '2.0.0', status => 'does_not_work', reason => 'Broken.',
-        h2macos => undef, game => undef),
+        game => undef),
+    entry(mod => 'B-Dep', version => '2.0.0', check => 'scanned', status => 'does_not_work', reason => 'Broken.',
+        game => undef),
     entry(mod => 'C-Dep', version => '1.0.0', status => 'partly_works', reason => 'Partial.'),
     entry(
-        mod => 'D-Ok', version => '1.0.0', status => 'does_not_work', reason => 'Has a replacement.',
-        h2macos => undef, game => undef,
+        mod => 'D-Ok', version => '1.0.0', check => 'scanned', status => 'does_not_work', reason => 'Has a replacement.',
+        game => undef,
         exceptions => [{ check => 'windows_native', reason => 'h2macos replaces this library.' }],
     ),
     entry(
@@ -204,13 +205,98 @@ ok(main::is_hell2modding('Hell2Modding-Hell2Modding'), 'detects Hell2Modding pac
 ok(!main::is_hell2modding('Other-Mod'), '...and not other mods');
 
 
+# ---- How a result was found: scanned or tested ----
+sub scanned { return entry(check => 'scanned', status => 'no_problems_found', reason => '', game => undef, hell2pomegranate => '0.1.1', @_) }
+
+($data) = main::read_compatibility(compat_bytes(scanned()));
+is($data->{results}[0]{status}, 'No problems found', 'a scan can give No problems found');
+is($data->{results}[0]{check}, 'scanned', '...and records that it was scanned');
+($data) = main::read_compatibility(compat_bytes(scanned(status => 'partly_works', reason => 'Color presets need Windows.')));
+is($data->{results}[0]{status}, 'Partly works', 'a scan can give Partly works with a reason');
+like(error(sub { main::read_compatibility(compat_bytes(scanned(status => 'works'))) }),
+    qr/cannot read/, 'a scan cannot give Works');
+like(error(sub { main::read_compatibility(compat_bytes(entry(status => 'no_problems_found'))) }),
+    qr/cannot read/, 'a test in the game cannot give No problems found');
+like(error(sub { main::read_compatibility(compat_bytes(scanned(game => { depot => '1145355', manifest => '100' }))) }),
+    qr/cannot read/, 'a scan cannot have game files');
+like(error(sub { main::read_compatibility(compat_bytes(entry(check => undef))) }),
+    qr/cannot read/, 'a result without a check is rejected');
+like(error(sub { main::read_compatibility(compat_bytes(entry(check => 'guessed'))) }),
+    qr/cannot read/, 'an unknown check is rejected');
+like(error(sub { main::read_compatibility(compat_bytes(entry(date => undef))) }),
+    qr/cannot read/, 'a result without a date is rejected');
+like(error(sub { main::read_compatibility(compat_bytes(scanned(status => 'does_not_work', reason => ''))) }),
+    qr/cannot read/, 'Does not work without a reason is rejected');
+like(error(sub { main::read_compatibility(compat_bytes(entry(status => 'partly_works', reason => ' '))) }),
+    qr/cannot read/, 'Partly works without a reason is rejected');
+($data) = main::read_compatibility(compat_bytes(scanned(), entry()));
+is(scalar @{ $data->{results} }, 2, 'a scanned and a tested result for the same version can both be in the list');
+
+my $both = parse_compat(compat_bytes(
+    scanned(mod => 'S-Mod'),
+    scanned(mod => 'T-Mod', status => 'does_not_work', reason => 'Windows library.'),
+    entry(mod => 'T-Mod', status => 'works', reason => 'Tested in the game.'),
+    scanned(mod => 'H-Helper', status => 'partly_works', reason => 'One feature needs a Windows program.',
+        exceptions => [{ check => 'windows_native', reason => 'Only that feature uses the Windows program.' }]),
+));
+my $scan = status(mod => 'S-Mod', version => '1.0.0', list => $both, h2macos => '0.2.0', game => $game);
+is($scan->{status}, 'No problems found', 'a scanned result applies with any Hell2Pomegranate version');
+is($scan->{check}, 'scanned', '...and says it was scanned');
+is($scan->{checked_with}, '0.1.1', '...with the Hell2Pomegranate version of the scan');
+is($scan->{checked_on}, '2026-01-10', '...and its date');
+my $no_version = status(mod => 'S-Mod', version => '1.0.0', list => $both);
+is($no_version->{status}, 'No problems found', '...also when Hell2Pomegranate is not installed');
+is(status(mod => 'S-Mod', version => '2.0.0', list => $both)->{status}, 'Not tested', 'a scan applies only to its mod version');
+
+my $tested = status(mod => 'T-Mod', version => '1.0.0', list => $both, h2macos => '0.1.0', game => $game);
+is($tested->{status}, 'Works', 'a matching tested result is used before a scanned result');
+is($tested->{check}, 'tested', '...and says it was tested');
+my $other_setup = status(mod => 'T-Mod', version => '1.0.0', list => $both, h2macos => '0.2.0', game => $game);
+is($other_setup->{status}, 'Does not work', 'with another Hell2Pomegranate version, the scanned result is used');
+is($other_setup->{check}, 'scanned', '...and says it was scanned');
+
+my $helper = status(
+    mod => 'H-Helper', version => '1.0.0', list => $both,
+    automatic => { does_not_work => [{ check => 'windows_native', reason => 'Found a Windows program.' }] },
+);
+is($helper->{status}, 'Partly works', 'a scanned exception keeps Partly works when the app finds the Windows program');
+my $uses_helper = status(
+    mod => 'S-Mod', version => '1.0.0', list => $both,
+    needed => [{ mod => 'H-Helper', version => '1.0.0', result => $helper }],
+);
+is($uses_helper->{status}, 'No problems found', '...so a mod that needs it is not marked Does not work');
+
+# ---- The list that is part of the app ----
+{
+    my $list = Cwd::realpath(File::Basename::dirname(__FILE__) . '/../data/compatibility.json');
+    open my $fh, '<:raw', $list or die $!;
+    local $/;
+    my $bytes = <$fh>;
+    close $fh;
+    my ($app_list, $app_number) = eval { main::read_compatibility($bytes) };
+    ok($app_list, 'the app reads every entry of data/compatibility.json') or diag($@);
+    my $state = { info => { compatibility => {} } };
+    main::load_app_compatibility($state);
+    is($state->{info}{compatibility}{number}, $app_number, 'a checkout loads data/compatibility.json at start');
+    is($state->{info}{compatibility}{source}, 'app', '...as the list of the app');
+    local $main::EMBEDDED_COMPATIBILITY = compat_bytes(scanned(mod => 'In-App'));
+    $state = { info => { compatibility => {} } };
+    main::load_app_compatibility($state);
+    ok($state->{info}{compatibility}{data}{by_mod}{'In-App'}, 'a release uses the list inside the app');
+    local $main::EMBEDDED_COMPATIBILITY = '{';
+    $state = { info => { compatibility => {} } };
+    main::load_app_compatibility($state);
+    ok(!$state->{info}{compatibility}{data}, 'a damaged list is not used');
+}
+
+
 # ---- Maintainer list check (COMP-07) ----
 {
     my $script = Cwd::realpath(File::Basename::dirname(__FILE__) . '/../check-compatibility');
     my $sample = Cwd::realpath(File::Basename::dirname(__FILE__) . '/../data/compatibility.json');
     my $out = `$script \Q$sample\E 2>&1`;
-    is($? >> 8, 0, 'check-compatibility accepts the starter file');
-    like($out, qr/number 1/, '...and reports its number');
+    is($? >> 8, 0, 'check-compatibility accepts the app list') or diag($out);
+    like($out, qr/number [0-9]+/, '...and reports its number');
 
     my $good = "$root/home/compat-good.json";
     write_file($good, encode({ format => 1, number => 2, date => '2026-02-01', results => [entry()] }));
@@ -235,7 +321,7 @@ ok(!main::is_hell2modding('Other-Mod'), '...and not other mods');
 
     my $bad_date = "$root/home/compat-date.json";
     write_file($bad_date, encode({ format => 1, number => 3, date => '2026-02-01',
-        results => [entry(tested => '10/01/2026')] }));
+        results => [entry(date => '10/01/2026')] }));
     $out = `$script \Q$bad_date\E --previous-number 2 2>&1`;
     isnt($? >> 8, 0, 'rejects bad dates');
 

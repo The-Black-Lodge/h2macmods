@@ -105,10 +105,11 @@
   },
   "column": {
     "author": "Author",
+    "compat": "C",
     "description": "Description",
+    "installed": "I",
     "downloads": "Downloads",
     "name": "Name",
-    "rating": "Rating",
     "updated": "Updated"
   },
   "compare_versions": {
@@ -264,6 +265,9 @@
     "this_mod_is_deprecated_installation_is_not": "This mod is deprecated. Installation is not available at this time."
   },
   "mod_card_question": {
+    "compatibility_not_a_game_mod": "Mac compatibility: Not a game mod.",
+    "compatibility_not_tested": "Mac compatibility: Not tested.",
+    "compatibility_status": "Mac compatibility: {status}.",
     "disable": "Disable",
     "downloads_number": "Downloads: {number}",
     "enable": "Enable",
@@ -581,6 +585,7 @@
     "version": "v{version}"
   },
   "render_list": {
+    "column_key": "C: {works} works  {no_problems} should work  {partly} partial  {does_not_work} incompatible  {not_a_mod} not a mod   I: installed",
     "age_not_known": " (age not known)",
     "h2macos_does_not_use_this_mod_folder_2": "Hell2Pomegranate does not use this mod folder | ",
     "last_good_check_time_value": " | Last good check {time}{value}",
@@ -723,7 +728,6 @@
   },
   "sort": {
     "downloads": "Most downloaded",
-    "rating": "Top rated",
     "updated": "Recently updated"
   },
   "staging_folder": {

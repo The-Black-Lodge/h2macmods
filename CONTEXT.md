@@ -49,14 +49,24 @@ Code in a mod that cannot operate on a Mac without a replacement in Hell2Pomegra
 **Works**:
 A compatibility status. The main features of this mod version operated correctly in a test on a Mac. The result applies only to the tested mod, Hell2Pomegranate, and game versions. Only the compatibility list can give this status.
 
+**No problems found**:
+A compatibility status from a scan. The scan found nothing in this mod version that cannot operate on a Mac. Nobody started the game with the mod, so it is not Works. Only the compatibility list can give this status.
+_Avoid_: works, compatible
+
+**Scanned**:
+How a compatibility result was found: a person and a tool examined the package files of the mod version. Nobody started the game. A scanned result applies to that mod version with any Hell2Pomegranate version. The list records the Hell2Pomegranate version of the scan.
+
+**Tested**:
+How a compatibility result was found: a person used the mod in the game on a Mac. A tested result applies only to the tested mod, Hell2Pomegranate, and game versions. If a tested result applies, the app does not use a scanned result for the same mod version.
+
 **Partly works**:
-A compatibility status. In a test on a Mac, some main features of this mod version operated correctly, but other main features did not. The result applies only to the tested mod, Hell2Pomegranate, and game versions. Only the compatibility list can give this status.
+A compatibility status. Some main features of this mod version operate on a Mac, but other main features do not. The reason must name the features that do not operate. A test or a scan can give this status. Only the compatibility list can give this status.
 
 **Does not work**:
 A compatibility status for a mod version that users cannot use. It also applies if a mod has Windows-only code or needs a mod that does not work. The compatibility list can give an exception. The user can install the mod after a warning, if the download is safe and not damaged.
 
 **Not tested**:
-A compatibility status for a mod version that has no applicable test result. There is also no known reason that it does not work.
+A compatibility status for a mod version that has no applicable test or scan result. There is also no known reason that it does not work.
 _Avoid_: compatible, unknown
 
 **Needs review**:

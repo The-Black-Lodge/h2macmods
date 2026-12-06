@@ -162,7 +162,7 @@ Other terminal apps are not tested.
 
 1. Open **Browse mods**.
 2. Select a mod, and then push Enter. A click on a mod row also opens the card.
-3. Read the header: the name, the version, and the author. Then read the downloads and the description.
+3. Read the header: the name, the version, and the author. Then read the downloads, the Mac compatibility, and the description. If the compatibility result has a reason, it is below the status.
 4. Select a button, and then push Enter. The buttons are **Install** or **Uninstall**, **Update**, **Enable** or **Disable**, **Thunderstore**, and **Cancel**.
 5. **Install** shows for a mod that is not installed. The other buttons, except **Thunderstore** and **Cancel**, show for an installed mod.
 6. **Update** shows only if a newer version can exist. **Thunderstore** shows only if the mod has a page.
@@ -294,7 +294,20 @@ The app did not install this version of the mod, or the mod changed outside the 
 
 ### Mac compatibility status
 
-The app uses these statuses: **Works**, **Partly works**, **Does not work**, and **Not tested**. **Needs review** is separate. **Not a game mod** means the package is a separate app, not a mod for Hades II.
+The compatibility list is part of the app. Each result is scanned or tested. A scanned result means that a person and a tool examined the mod files, but nobody started the game. A tested result means that a person used the mod in the game on a Mac.
+
+The **C** column in Browse mods shows the status of the installed version, or of the latest version if the mod is not installed. The second line of the list is a key to the marks:
+
+| Mark | Status | Meaning |
+|---|---|---|
+| ★ (green) | Works | Tested in the game with your Hell2Pomegranate version and game version |
+| ● (green) | No problems found | Scanned. It should work. |
+| ◐ (orange) | Partly works | Some features do not work. The mod card says which. |
+| ✗ (red) | Does not work | The mod, or a mod that it needs, cannot work on a Mac |
+| ⊘ (dim) | Not a game mod | A separate app, not a mod for Hades II |
+| (blank) | Not tested | The list has no result for this version |
+
+**Needs review** is separate. A local build of Hell2Pomegranate has no known version, so tested results do not apply to it.
 
 The compatibility scanner looks for Windows PE files by their contents. It also looks for Lua that can start programs or load native modules. Those checks can add Does not work or Needs review. When the scanner finds nothing, that does not mean Works.
 

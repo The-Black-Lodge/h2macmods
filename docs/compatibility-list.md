@@ -2,7 +2,7 @@
 
 ## Compatibility list (`data/compatibility.json`)
 
-Unsigned JSON for Mac compatibility results (COMP-01). Fields:
+Unsigned JSON for Mac compatibility results (COMP-01). The list is part of the app: `make-release` puts it inside the app file, and a checkout reads this file. The app does not download a list. Fields:
 
 | Field | Meaning |
 |---|---|
@@ -11,9 +11,30 @@ Unsigned JSON for Mac compatibility results (COMP-01). Fields:
 | `date` | List date |
 | `results` | Entries. One bad entry rejects the full list |
 
-Each result uses status values that the app maps to Works, Partly works, Does not work, or Not tested. Works and Partly works need an exact released `h2macos` version and game depot/manifest. Do not copy a result to a new version. Do not publish Works from an unreleased Hell2Pomegranate build.
+Fields of each result:
 
-The list in this repository starts empty. Public results wait until Jowday approves exact tests on released versions. First mod targets for those tests include the eight mods in the Hell2Pomegranate details document. They also include the file-keep candidates Zagreus Journey, Competitive Speedrunning, and Arcana Tuner (COPY-05).
+| Field | Meaning |
+|---|---|
+| `mod` | Thunderstore name, `Namespace-Name` |
+| `version` | Exact mod version |
+| `check` | `scanned` (package files examined, game not started) or `tested` (used in the game on a Mac) |
+| `status` | For `scanned`: `no_problems_found`, `partly_works`, or `does_not_work`. For `tested`: `works`, `partly_works`, or `does_not_work`. Leave it out for `not_a_game_mod` |
+| `hell2pomegranate` | Released Hell2Pomegranate version of the check. Required |
+| `date` | Date of the check. Required |
+| `reason` | Short reason. Required for `partly_works` and `does_not_work`. It must name what does not work |
+| `problems` | Optional. More known problems |
+| `game` | `depot` and `manifest`. Required for tested `works` and `partly_works`. Not allowed for `scanned` |
+| `not_a_game_mod` | `true` for a separate app, such as an installer |
+| `exceptions` | Optional. `check` and `reason`. Stops one automatic check, for example `windows_native` for a package whose Windows program affects only one feature |
+| `dependencies`, `links` | Optional |
+
+A scanned result applies to that mod version with any Hell2Pomegranate version. A tested result applies only with the same Hell2Pomegranate version, and tested Works and Partly works also need the same game files. If a tested result applies, the app does not use a scanned result. Do not copy a result to a new mod version. Do not publish a result from an unreleased Hell2Pomegranate build.
+
+### Scans
+
+List number 2 has one scanned result for the latest version of each current Thunderstore package on 2026-12-06, with Hell2Pomegranate 0.1.1. Nobody started the game with these mods. A person examined each problem that the scan found and wrote the reason.
+
+Tested results wait until Jowday approves exact tests on released versions. First mod targets for those tests include the eight mods in the Hell2Pomegranate details document. They also include the file-keep candidates Zagreus Journey, Competitive Speedrunning, and Arcana Tuner (COPY-05).
 
 ## File-keep rules (`data/file-keep-rules.json`)
 

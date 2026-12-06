@@ -212,6 +212,28 @@ sub set_app_language {
     return $bytes;
 }
 
+# Puts the compatibility list inside the app file (COMP-01). The repository tests read every entry with the app's
+# own reader before a release, so this only checks that it is a list.
+sub set_app_compatibility {
+    my ($bytes, $list) = @_;
+    my $data = eval { JSON::PP->new->utf8->decode($list) };
+    die "The compatibility list is not correct JSON.\n"
+        unless $data && ref $data eq 'HASH' && ref $data->{results} eq 'ARRAY' && defined $data->{number};
+    die "The compatibility list has a line that ends the app list block.\n" if $list =~ /^H2MACMODS_COMPATIBILITY\r?$/m;
+    $list .= "\n" unless $list =~ /\n\z/;
+    my $block = "our \$EMBEDDED_COMPATIBILITY = <<'H2MACMODS_COMPATIBILITY';\n${list}H2MACMODS_COMPATIBILITY";
+    $bytes =~ s/^our \$EMBEDDED_COMPATIBILITY = undef;$/$block/m
+        or die "Cannot set EMBEDDED_COMPATIBILITY in the app file.\n";
+    return $bytes;
+}
+
+# The compatibility list that a release app file has inside it, or undef.
+sub app_compatibility {
+    my ($bytes) = @_;
+    my ($list) = $bytes =~ /^our \$EMBEDDED_COMPATIBILITY = <<'H2MACMODS_COMPATIBILITY';\n(.*?)^H2MACMODS_COMPATIBILITY$/ms;
+    return $list;
+}
+
 # The English text that a release app file has inside it, or undef.
 sub app_language {
     my ($bytes) = @_;
@@ -452,6 +474,7 @@ sub build_release {
 
     my $app_bytes = set_app_version(release_read_file("$repo/h2macmods"), $version);
     $app_bytes = set_app_language($app_bytes, release_read_file("$repo/localization.en.json"));
+    $app_bytes = set_app_compatibility($app_bytes, release_read_file("$repo/data/compatibility.json"));
     my $app_path = "$outdir/h2macmods";
     release_write_file($app_path, $app_bytes);
     chmod 0755, $app_path or die "Cannot make the app runnable: $!\n";
@@ -520,6 +543,10 @@ sub verify_release_files {
     die "The app file does not have the English language text.\n" unless defined $english;
     my $data = eval { JSON::PP->new->utf8->decode($english) };
     die "The English language text in the app file is not correct.\n" unless $data && ref $data eq 'HASH' && %$data;
+    my $compatibility = app_compatibility($app_bytes);
+    die "The app file does not have the compatibility list.\n" unless defined $compatibility;
+    my $list = eval { JSON::PP->new->utf8->decode($compatibility) };
+    die "The compatibility list in the app file is not correct.\n" unless $list && ref $list eq 'HASH' && ref $list->{results} eq 'ARRAY';
     check_private_paths($app, $installer, "$outdir/LICENSE");
     return 1;
 }
