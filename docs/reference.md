@@ -65,6 +65,7 @@ While the app installs, removes, or changes something, the bottom line is orange
 | Tab | Change the sort order and go to the top of the list |
 | / | Search the current list |
 | f | Open search and filters |
+| c | Open the settings of the selected mod, if it is installed |
 | r | Check for new lists |
 | Esc or q | In a question, do the same as Cancel. On other screens, go back. On the first screen, close the app. |
 | Ctrl-C | Ask to close the app |
@@ -93,22 +94,43 @@ The app has three screens: Home, Browse mods, and Search and filters.
 - **Search and filters** opens when you push `f` in Browse mods.
 
 The mod card shows the name, the version, and the author in its header. The text shows the downloads, the Mac compatibility, and the description. The Mac compatibility line gives the status. If the result has a reason, the reason is on the next line. If a needed mod causes the status, the card gives the name of that mod. The card has these buttons:
+The buttons are on one line, without boxes, so that all of them fit in a window that is 80 columns wide. The arrow and the color show the selected button.
+
 
 - **Install** or **Uninstall**
 - **Update**
 - **Enable** or **Disable**
-- **Thunderstore**
+- **Config**
+- **Link**
 - **Cancel**
 
-**Uninstall**, **Update**, and **Enable** or **Disable** show only for an installed mod. **Update** shows only if a newer version can exist. **Thunderstore** shows only if the mod has a page. For a mod that is not installed, **Install** is selected first. While Hades II is open, **Install** does not show.
+**Uninstall**, **Update**, and **Enable** or **Disable** show only for an installed mod. **Update** shows only if a newer version can exist. **Config** shows only for an installed mod that has a settings file. **Link** shows only if the mod has a Thunderstore page. For a mod that is not installed, **Install** is selected first. While Hades II is open, **Install** does not show.
 
 - **Install** plans the newest version and the mods that it needs. It does not install Hell2Modding. If the plan has warnings or must enable a disabled mod, the app shows the sizes and warnings. Then it asks, with Install selected first. If not, it does not ask again. The app downloads each package from Thunderstore, checks the zip, and then installs the mods. If a later step fails, the app undoes the earlier steps.
   - If a mod in the plan needs Hell2Modding and Hell2Pomegranate is not in the game, the app installs Hell2Pomegranate first. It does not ask. It uses the newest final release from the signed list that this app version supports. It checks the size, the SHA-256, and the signature of the download. It saves the original game library before it puts Hell2Pomegranate in its place. If one of these steps fails, the app does not install the mods, and it shows why.
 - **Update** keeps the mod enabled or disabled, and keeps its settings. It tells you which downloads Thunderstore will see. After you confirm, the app downloads the new package and checks it before it changes the mod.
 - **Uninstall** asks before it removes the mod. Cancel is selected first. If other installed mods need this mod, the question lists them. **Remove Mod** removes only this mod, and disables the listed mods. **Remove All** removes this mod and the listed mods. Settings stay.
 - **Enable** and **Disable** open their own question, with Cancel selected first.
+- **Config** opens the settings of the mod. See [Mod settings](#mod-settings).
+- **Link** asks before it opens the Thunderstore page of the mod in your browser.
 
 The list keeps its position and sort order until you close the app. If the selected mod leaves the list, the app selects the nearest mod.
+
+### Mod settings
+
+Hell2Pomegranate keeps the settings of each mod in `config/Namespace-Name.cfg` in the mods folder. The mod makes this file the first time that the game starts with the mod. To open the settings, select **Config** on the mod card, or select an installed mod in the list and push `c`.
+
+- The list has one button for each setting, with its value now. If the file has more than one section, the section is before the key.
+- Select a setting to see its description, section, type, default value, permitted values, and value now.
+  - A true or false setting has a button for the other value. A setting with permitted values has a button for each other value.
+  - Other settings have **Type a new value**. Type the value, and then push Enter to save it. Esc goes back to the setting and does not save.
+  - **Use the default value** shows only if the value now is not the default value.
+- The app saves each change immediately. Then it shows the list again. The mod uses the new value the next time that you start the game.
+- The app checks each value before it saves it. A true or false setting must be `true` or `false`. A whole number must be in the range of its type, with no `+`. A number can have a decimal point and an exponent. A value cannot start or end with a space. If the value is not correct, the app shows why and does not change the file.
+- The app changes only the value. All other text in the file stays the same. The new file replaces the old file in one step and keeps its permissions.
+- While Hades II is open, the app does not change settings. The game can write the file again.
+- If the file changed after the app read it, the app shows the settings again and does not save.
+- The app does not read a settings file that is a link or is not a file. It also does not read a file larger than 1 MB, or text that is not UTF-8. It also does not read a `config` folder that is a link.
 
 There is no status line, Activity screen, or keyboard help. The last line of each screen shows the keys. When you type text, that line shows the text. The app does not show tasks that are in progress, or their results. When a task is complete, the app does not move you to a different screen.
 

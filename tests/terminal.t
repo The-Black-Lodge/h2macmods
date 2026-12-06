@@ -142,7 +142,7 @@ sub card_to_disable {
     for (1 .. 4) {
         $app->{out} = '';
         press($app, "\e[D");
-        my $out = wait_for($app, qr/\xe2\x86\x92 (?:Enable|Disable|Thunderstore|Update|Uninstall)/) or return;
+        my $out = wait_for($app, qr/\xe2\x86\x92 (?:Enable|Disable|Link|Update|Uninstall)/) or return;
         return 1 if $out =~ /\xe2\x86\x92 (?:Enable|Disable)/;
     }
     return;
@@ -152,7 +152,7 @@ sub card_to_disable {
 sub open_toggle_question {
     my ($app) = @_;
     press($app, ' ');
-    wait_for($app, qr/Thunderstore/) or return;
+    wait_for($app, qr/\xe2\x86\x92 Cancel/) or return;
     card_to_disable($app) or return;
     select undef, undef, undef, 0.5;
     $app->{out} = '';
@@ -188,7 +188,7 @@ is(settings($app->{pty}), $app->{before}, '...and the terminal settings');
 $app = start(24, 100);
 open_browse($app);
 press($app, " ");
-ok(wait_for($app, qr/First 1\.0\.0 by A.*Thunderstore/s), 'Space opens the mod card, the same as Enter');
+ok(wait_for($app, qr/First 1\.0\.0 by A.*Link/s), 'Space opens the mod card, the same as Enter');
 ok(card_to_disable($app), '...and Left selects Disable');
 select undef, undef, undef, 0.5;
 $app->{out} = '';

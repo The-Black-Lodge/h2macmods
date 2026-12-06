@@ -200,6 +200,7 @@ my %KEYS = (
     'r'     => 'refresh',
     '/'     => 'search',
     'f'     => 'filters',
+    'c'     => 'configure',
 );
 
 # ---- Downloads: no terminal code here ----
@@ -1747,13 +1748,15 @@ sub read_private_file {
 }
 
 # Writes and checks a new file, then puts it in place in one step. If it fails, the old file doesn't change.
+# The new file has the permissions in $mode, or 0600.
 sub replace_private_file {
-    my ($path, $bytes) = @_;
+    my ($path, $bytes, $mode) = @_;
+    $mode //= 0600;
     my $parent = File::Basename::dirname($path);
     my @parent = lstat $parent or die phrase('shared.cannot_save_path_error', path => $path, error => $!) . "\n";
     die phrase('replace_private_file.cannot_save_path_its_folder_is_not', path => $path) . "\n" unless -d _ && $parent[4] == $>;
     my $new = sprintf '%s.new-%d-%d', $path, $$, int(Time::HiRes::time() * 1_000_000);
-    sysopen my $file, $new, Fcntl::O_WRONLY() | Fcntl::O_CREAT() | Fcntl::O_EXCL() | Fcntl::O_NOFOLLOW(), 0600
+    sysopen my $file, $new, Fcntl::O_WRONLY() | Fcntl::O_CREAT() | Fcntl::O_EXCL() | Fcntl::O_NOFOLLOW(), $mode
         or die phrase('shared.cannot_save_path_error', path => $path, error => $!) . "\n";
     my $saved = eval {
         binmode $file;
@@ -2190,6 +2193,165 @@ sub status_problem {
         partial => phrase('status_problem.only_the_data_folder_of_this_mod'),
     );
     return $problems{ $status || '' };
+}
+
+# ---- Mod config files: no terminal code here ----
+
+# Hell2Pomegranate keeps the settings of each mod in config/Namespace-Name.cfg. It writes the file in this form, and
+# reads it again each time the game starts (h2macos src/borrowed/rom/toml_v2/config_file.hpp, reload and save):
+#   [section]
+#   ## description
+#   # Setting type: Boolean
+#   # Default value: true
+#   Key = value
+# The loader trims each line. A line that starts with # is a comment. The key and the value are on the two sides of
+# the first =. A value that the loader cannot read becomes false or 0, not the default, so the app checks each value.
+
+my $MAX_MOD_CONFIG = 1024 * 1024;
+
+sub mod_config_path {
+    my ($root, $mod) = @_;
+    die phrase('mod_config.this_mod_name_cannot_have_a_settings', mod => clean($mod)) . "\n"
+        unless defined $mod && $mod =~ m{\A[^/\0-\x1f.][^/\0-\x1f]*\z};
+    return "$root/config/$mod.cfg";
+}
+
+# Returns undef if the mod has no config file. Otherwise returns { bytes, lines, settings }. Dies if the file or its
+# folder is a link, is not a file, is too large, or is not UTF-8 text. Each setting is a hash of:
+#   line                        => its line number, from 0
+#   section, key, value         => as the loader reads them
+#   description, type, default  => from the comments above it, if there are comments
+#   allowed                     => a list of the permitted values, if the comments give one
+sub read_mod_config {
+    my ($root, $mod) = @_;
+    my $path = mod_config_path($root, $mod);
+    my @folder = lstat "$root/config";
+    return undef if !@folder && $!{ENOENT};
+    die phrase('mod_config.the_settings_folder_is_a_link_or', path => "$root/config") . "\n" if !@folder || -l _ || !-d _;
+    my $bytes = read_private_file($path);
+    return undef unless defined $bytes;
+    die phrase('mod_config.the_settings_file_is_too_large', path => $path) . "\n" if length $bytes > $MAX_MOD_CONFIG;
+    my $text = $bytes;
+    die phrase('mod_config.the_settings_file_is_not_utf_8', path => $path) . "\n" unless utf8::decode($text);
+    my $config = parse_mod_config($text);
+    $config->{bytes} = $bytes;
+    return $config;
+}
+
+sub parse_mod_config {
+    my ($text) = @_;
+    # Each line keeps its line end, so the file can be put together again with no change.
+    my @lines = split /(?<=\n)/, $text;
+    my (@settings, %notes, @description);
+    my $section = '';
+    for my $at (0 .. $#lines) {
+        my $line = $lines[$at];
+        $line =~ s/\A\x{FEFF}// if $at == 0;
+        $line =~ s/\A[ \t\r\n\f\x0b]+|[ \t\r\n\f\x0b]+\z//g;
+        if ($line =~ /\A#/) {
+            if    ($line =~ /\A##\s?(.*)\z/)                         { push @description, $1 }
+            elsif ($line =~ /\A#\s*Setting type:\s*(.*?)\s*\z/)      { $notes{type} = $1 }
+            elsif ($line =~ /\A#\s*Default value:\s?(.*?)\s*\z/)     { $notes{default} = $1 }
+            elsif ($line =~ /\A#\s*Acceptable values:\s*(.*?)\s*\z/) { $notes{allowed} = [ split /\s*,\s*/, $1 ] }
+            next;
+        }
+        if ($line =~ /\A\[(.*)\]\z/) {
+            $section = $1;
+            (%notes, @description) = ();
+            next;
+        }
+        my ($key, $value) = split /=/, $line, 2;
+        next unless defined $value;
+        s/\A[ \t]+|[ \t]+\z//g for $key, $value;
+        if (length $key) {
+            push @settings, {
+                line => $at, section => $section, key => $key, value => $value, %notes,
+                (@description ? (description => join("\n", @description)) : ()),
+            };
+        }
+        (%notes, @description) = ();
+    }
+    return { lines => \@lines, settings => \@settings };
+}
+
+# The ranges of the whole-number types that the loader can write in "# Setting type:". A space in the type name is
+# an underscore here.
+my %CONFIG_WHOLE_NUMBERS;
+{
+    my @signed   = ('-9223372036854775808', '9223372036854775807');
+    my @unsigned = (0, '18446744073709551615');
+    %CONFIG_WHOLE_NUMBERS = (
+        signed_char => [-128, 127],       unsigned_char  => [0, 255],
+        short       => [-32768, 32767],   unsigned_short => [0, 65535],
+        int         => [-2147483648, 2147483647], unsigned_int => [0, 4294967295],
+        long        => [@signed], unsigned_long => [@unsigned], long_long => [@signed], unsigned_long_long => [@unsigned],
+    );
+}
+
+# Compares two whole numbers given as text, so that 64-bit values stay exact.
+sub compare_whole_numbers {
+    my ($x, $y) = @_;
+    my ($a_minus, $a_digits) = $x =~ /\A(-?)0*(\d+?)\z/;
+    my ($b_minus, $b_digits) = $y =~ /\A(-?)0*(\d+?)\z/;
+    $a_minus = '' if $a_digits eq '0';
+    $b_minus = '' if $b_digits eq '0';
+    return $a_minus ? -1 : 1 if $a_minus ne $b_minus;
+    my $order = (length($a_digits) <=> length($b_digits)) || ($a_digits cmp $b_digits);
+    return $a_minus ? -$order : $order;
+}
+
+# Returns the reason that the loader cannot read this value for the setting, or undef if it can.
+sub mod_config_value_problem {
+    my ($setting, $value) = @_;
+    return phrase('mod_config.a_value_cannot_have_line_breaks') if $value =~ /[\r\n]/;
+    return phrase('mod_config.a_value_cannot_start_or_end_with') if $value =~ /\A[ \t]|[ \t]\z/;
+    if (my $allowed = $setting->{allowed}) {
+        return phrase('mod_config.the_value_must_be_one_of_these', values => join(', ', @$allowed))
+            unless grep { $_ eq $value } @$allowed;
+        return undef;
+    }
+    my $type = $setting->{type} // '';
+    if ($type eq 'Boolean') {
+        return $value =~ /\A(?:true|false)\z/ ? undef : phrase('mod_config.the_value_must_be_true_or_false');
+    }
+    if (my $range = $CONFIG_WHOLE_NUMBERS{ $type =~ tr/ /_/r }) {
+        my ($low, $high) = @$range;
+        return phrase('mod_config.the_value_must_be_a_whole_number', low => $low, high => $high)
+            unless $value =~ /\A-?\d+\z/ && compare_whole_numbers($value, $low) >= 0 && compare_whole_numbers($value, $high) <= 0;
+        return undef;
+    }
+    if ($type eq 'double' || $type eq 'float') {
+        return $value =~ /\A[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?\z/ ? undef
+            : phrase('mod_config.the_value_must_be_a_number_for');
+    }
+    return undef;
+}
+
+# Returns the text of the file with a new value for the setting. Only the part after the = changes.
+sub set_mod_config_value {
+    my ($config, $setting, $value) = @_;
+    my @lines = @{ $config->{lines} };
+    my ($start, $end) = $lines[ $setting->{line} ] =~ /\A([^=]*=[ \t]*).*?([ \t]*\r?\n?)\z/s
+        or die phrase('mod_config.the_settings_file_changed_after_the') . "\n";
+    $lines[ $setting->{line} ] = $start . $value . $end;
+    return join '', @lines;
+}
+
+# Saves a new value for one setting. It stops if the game is open, or if the file changed after the app read it.
+# The new file replaces the old one in one step, with the same permissions.
+sub save_mod_config_value {
+    my ($root, $mod, $config, $setting, $value) = @_;
+    die phrase('mod_config.close_hades_ii_before_you_change_settings') . "\n" if game_running();
+    my $problem = mod_config_value_problem($setting, $value);
+    die "$problem\n" if defined $problem;
+    my $now = read_mod_config($root, $mod);
+    die phrase('mod_config.the_settings_file_changed_after_the') . "\n" unless $now && $now->{bytes} eq $config->{bytes};
+    my $path = mod_config_path($root, $mod);
+    my @info = lstat $path or die phrase('shared.cannot_save_path_error', path => $path, error => $!) . "\n";
+    my $text = set_mod_config_value($config, $setting, $value);
+    utf8::encode($text);
+    replace_private_file($path, $text, $info[2] & 0666);
+    return 1;
 }
 
 # Works out everything that enabling or disabling a mod would change, without changing anything. $action is enable
@@ -7491,6 +7653,11 @@ sub handle_action {
         return;
     }
     my $list = current_list($state);
+    if ($action eq 'configure') {
+        my $row = $list ? current_row($state) : undef;
+        open_mod_config($state, $row->{package}{full_name}) if $row && $row->{package} && $row->{installed};
+        return;
+    }
     if (!$list) {
         handle_menu($state, $action, $page);
     }
@@ -7564,6 +7731,7 @@ sub mod_card_plan {
         block     => $block,
         version   => $row->{installed} ? ($installed_version // '') : ($row->{version} // ''),
         update    => ($row->{installed} && !$problem && !$block && $status =~ /\A(?:update|maybe)\z/) ? 1 : 0,
+        config    => $row->{installed} && !$block && eval { my @file = lstat mod_config_path($state->{root}, $mod) } ? 1 : 0,
         page      => package_page_url($package),
     };
 }
@@ -7601,6 +7769,8 @@ sub mod_card_question {
         push @buttons, { id => 'toggle', label => phrase($plan->{off} ? 'mod_card_question.enable' : 'mod_card_question.disable'),
             run => sub { ask_to_toggle($state, $mod, $action) } };
     }
+    push @buttons, { id => 'config', label => phrase('mod_card_question.configure'), run => sub { open_mod_config($state, $mod) } }
+        if $plan->{config};
     my $page = $plan->{page};
     push @buttons, { id => 'page', label => phrase('mod_card_question.thunderstore'), run => sub { ask_to_open_link($state, $page) } } if $page;
     push @buttons, { id => 'cancel', label => phrase('shared.cancel') };
@@ -7611,6 +7781,8 @@ sub mod_card_question {
             : phrase('mod_card_question.title', name => $name, author => $author),
         text    => \@text,
         buttons => \@buttons,
+        # No boxes, so that all the buttons of an installed mod fit on one row in an 80-column window.
+        line    => 1,
     };
 }
 
@@ -7629,6 +7801,167 @@ sub mod_card_compatibility {
     push @lines, clean($result->{reason}) if length clean($result->{reason} // '');
     push @lines, map { clean($_) } @{ $result->{warnings} || [] };
     return @lines;
+}
+
+# ---- Mod settings ----
+
+# What decides the settings list of a mod. If the file or the game changes while the list is open, the list is shown
+# again. An error is part of the plan, so the list can give the reason.
+sub mod_config_plan {
+    my ($state, $mod) = @_;
+    my $config = eval { read_mod_config($state->{root}, $mod) };
+    my $error  = $@ ? clean($@) : !$config ? phrase('mod_config.this_mod_has_no_settings_file_some')
+        : !@{ $config->{settings} } ? phrase('mod_config.the_app_cannot_find_settings_in_the') : '';
+    return {
+        mod      => $mod,
+        game     => eval { game_running() } ? 1 : 0,
+        error    => $error,
+        settings => $error ? [] : [ map { [@$_{qw(section key value)}] } @{ $config->{settings} } ],
+        config   => $error ? undef : $config,
+    };
+}
+
+# The name of a setting in the list. The section is there only if the file has more than one section.
+sub mod_config_label {
+    my ($setting, $sections) = @_;
+    return $sections > 1 && length $setting->{section}
+        ? phrase('mod_config.section_key_value', section => $setting->{section}, key => $setting->{key}, value => $setting->{value})
+        : phrase('mod_config.key_value', key => $setting->{key}, value => $setting->{value});
+}
+
+# The settings of an installed mod, one button for each. A button opens that setting. $selected is the number of
+# the setting to select first.
+sub open_mod_config {
+    my ($state, $mod, $selected) = @_;
+    ask($state,
+        default  => 'setting-' . ($selected // 0),
+        plan     => sub { return mod_config_plan($state, $mod) },
+        question => sub {
+            my ($plan) = @_;
+            my $row  = mod_row($state, $mod);
+            my $name = clean($row && $row->{name} || $mod);
+            my @text = $plan->{error} ? ($plan->{error})
+                : ($plan->{game} ? phrase('mod_config.close_hades_ii_before_you_change_settings')
+                                 : phrase('mod_config.select_a_setting_to_change_it'));
+            my $settings = $plan->{config} ? $plan->{config}{settings} : [];
+            my %sections = map { $_->{section} => 1 } @$settings;
+            my @buttons  = map {
+                my $at = $_;
+                { id => "setting-$at", label => mod_config_label($settings->[$at], scalar keys %sections),
+                  run => sub { open_mod_config_setting($state, $mod, $at) } }
+            } 0 .. $#$settings;
+            return {
+                title   => phrase('mod_config.settings_for_name', name => $name),
+                text    => \@text,
+                stack   => 1,
+                buttons => [@buttons, { id => 'cancel', label => phrase('ask_to_quit.close') }],
+            };
+        },
+    );
+}
+
+# The lines that describe one setting.
+sub mod_config_setting_text {
+    my ($setting) = @_;
+    my @text;
+    push @text, split(/\n/, $setting->{description}), '' if defined $setting->{description} && length $setting->{description};
+    push @text, phrase('mod_config.section_name', name => $setting->{section}) if length $setting->{section};
+    push @text, phrase('mod_config.type_name', name => $setting->{type}) if defined $setting->{type} && length $setting->{type};
+    push @text, phrase('mod_config.default_value_value', value => $setting->{default}) if defined $setting->{default};
+    push @text, phrase('mod_config.permitted_values_values', values => join(', ', @{ $setting->{allowed} })) if $setting->{allowed};
+    push @text, phrase('mod_config.value_value', value => $setting->{value});
+    return @text;
+}
+
+# One setting: what it does, and a button for each way to change it. Cancel goes back to the list.
+sub open_mod_config_setting {
+    my ($state, $mod, $at) = @_;
+    # The list is under the setting, so Cancel goes back to it.
+    open_mod_config($state, $mod, $at);
+    return unless $state->{dialog};
+    ask($state,
+        previous => $state->{dialog},
+        default  => 'change',
+        plan     => sub {
+            my $plan = mod_config_plan($state, $mod);
+            die "\n" if $plan->{error} || !$plan->{config}{settings}[$at];
+            return $plan;
+        },
+        question => sub {
+            my ($plan) = @_;
+            my $config  = $plan->{config};
+            my $setting = $config->{settings}[$at];
+            my @text = mod_config_setting_text($setting);
+            unshift @text, phrase('mod_config.close_hades_ii_before_you_change_settings'), '' if $plan->{game};
+            my $save = sub { my ($value) = @_; return sub { save_mod_config_and_return($state, $mod, $at, $config, $value) } };
+            my @buttons;
+            if (!$plan->{game}) {
+                my @choices = $setting->{allowed} ? @{ $setting->{allowed} }
+                    : ($setting->{type} // '') eq 'Boolean' ? qw(true false) : ();
+                if (@choices) {
+                    push @buttons, map { { id => "choice-$_", label => phrase('mod_config.change_to_value', value => $choices[$_]),
+                        run => $save->($choices[$_]) } } grep { $choices[$_] ne $setting->{value} } 0 .. $#choices;
+                    # The first choice that is not the value now is selected first.
+                    $buttons[0]{id} = 'change' if @buttons;
+                }
+                else {
+                    push @buttons, { id => 'change', label => phrase('mod_config.type_a_new_value'),
+                        run => sub { edit_mod_config_setting($state, $mod, $at, $config) } };
+                }
+                push @buttons, { id => 'default', label => phrase('mod_config.use_the_default_value'), run => $save->($setting->{default}) }
+                    if defined $setting->{default} && $setting->{default} ne $setting->{value}
+                    && !defined mod_config_value_problem($setting, $setting->{default});
+            }
+            return {
+                title   => clean($setting->{key}),
+                text    => \@text,
+                stack   => 1,
+                buttons => [@buttons, { id => 'cancel', label => phrase('shared.cancel') }],
+            };
+        },
+    );
+    # If the setting is not there now, the list shows that.
+    open_mod_config($state, $mod, $at) unless $state->{dialog};
+}
+
+# Shows a box with the setting while the user types its new value. Enter saves it. Esc goes back to the setting.
+sub edit_mod_config_setting {
+    my ($state, $mod, $at, $config) = @_;
+    my $setting = $config->{settings}[$at];
+    my $show = sub {
+        my ($text) = @_;
+        ask($state,
+            default  => 'save',
+            plan     => sub { return { typing => $text } },
+            question => sub {
+                return {
+                    title   => clean($setting->{key}),
+                    text    => [mod_config_setting_text($setting), '', phrase('mod_config.new_value_text', text => $text)],
+                    stack   => 1,
+                    buttons => [
+                        { id => 'save', label => phrase('mod_config.enter_save') },
+                        { id => 'cancel', label => phrase('mod_config.esc_cancel') },
+                    ],
+                };
+            },
+        );
+    };
+    $show->($setting->{value});
+    open_field($state, $setting->{value}, $show,
+        in_dialog => 1,
+        prompt    => phrase('mod_config.type_the_new_value'),
+        entered   => sub { save_mod_config_and_return($state, $mod, $at, $config, $_[0]) },
+        canceled  => sub { open_mod_config_setting($state, $mod, $at) },
+    );
+}
+
+# Saves a value, then shows the list of settings again. If it fails, a message gives the reason over the list.
+sub save_mod_config_and_return {
+    my ($state, $mod, $at, $config, $value) = @_;
+    my $saved = eval { save_mod_config_value($state->{root}, $mod, $config, $config->{settings}[$at], $value) };
+    my $error = $saved ? undef : clean($@);
+    open_mod_config($state, $mod, $at);
+    show_message($state, phrase('mod_config.the_app_did_not_save_the_setting'), $error) if defined $error;
 }
 
 # Asks to enable or disable the selected mod. It stays where it is in the list.
@@ -8163,7 +8496,7 @@ sub check_dialog {
     $dialog->{choice} = 'cancel';
     if (!$same) {
         my $shown = $dialog->{question}->($plan);
-        @$dialog{qw(title text action buttons stack)} = @$shown{qw(title text action buttons stack)};
+        @$dialog{qw(title text action buttons stack line)} = @$shown{qw(title text action buttons stack line)};
     }
     # The default button is used only if the question has it, and never after the plan changed.
     my $default = $dialog->{default};
@@ -8379,7 +8712,8 @@ sub footer_versions {
 sub render_footer_keys {
     my ($state, $width) = @_;
     my $field = $state->{field};
-    if ($field && !$state->{dialog}) {
+    # A field that belongs to a box shows over the box. Other fields are hidden while a box is open.
+    if ($field && (!$state->{dialog} || $field->{in_dialog})) {
         my $line = $field->{search}
             ? phrase('render_footer.search_text', text => $field->{text})
             : phrase('render_footer.field_text', prompt => $field->{prompt} // '', text => $field->{text});
@@ -9175,10 +9509,12 @@ sub dialog_button_layout {
     return map { [[$_, $most]] } dialog_buttons($dialog) if $dialog->{stack};
     my @rows = ([]);
     my $used = 0;
+    # A button in a box has its borders too. A button on a line has only the spaces and the arrow.
+    my $extra = $dialog->{line} ? 4 : 6;
     for my $button (dialog_buttons($dialog)) {
         my $label = text_width($button->{label});
         $label = $most if $label > $most;
-        my $wide = $label + 6;
+        my $wide = $label + $extra;
         if (@{ $rows[-1] } && $used + 2 + $wide > $inner) {
             push @rows, [];
             $used = 0;
@@ -9199,7 +9535,9 @@ sub dialog_button_style {
     my $rows = scalar(my @all = dialog_button_layout($dialog, $inner));
     my $text = $text_lines < 3 ? $text_lines : 3;
     my $room = $height - 3 - $text;
-    return ('full', $rows, $rows) if 3 * $rows <= $room;
+    # A question with line set never has boxes, so that more buttons fit on a row.
+    return ('line', $rows, $rows) if $dialog->{line} && $rows <= $room;
+    return ('full', $rows, $rows) if !$dialog->{line} && 3 * $rows <= $room;
     return ('shared', $rows, $rows) if $dialog->{stack} && 2 * $rows + 1 <= $room;
     return ('line', $rows, $rows) if $rows <= $room;
     # Even one line for each row does not fit: show the rows near the selected button, and scroll.

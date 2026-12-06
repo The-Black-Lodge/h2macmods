@@ -4,7 +4,7 @@ use warnings;
 use utf8;
 use Test::More;
 use JSON::PP ();
-use SafeTest qw(setup load_app make_mod make_command package_data read_file);
+use SafeTest qw(setup load_app make_mod make_command package_data read_file write_file);
 
 my $root = setup();
 my $mods = "$root/mods";
@@ -63,7 +63,7 @@ is(dialog()->{title}, 'On 1.0.0 by A', 'the header has the name, the installed v
 is_deeply(dialog()->{text}, ['Downloads: 9', 'Mac compatibility: Not tested.', '', 'About On'],
     'the text has the downloads, the Mac compatibility, then the description');
 is_deeply([ids()], [qw(uninstall update toggle page cancel)], 'an installed mod has these buttons');
-is_deeply([labels()], ['Uninstall', 'Update', 'Disable', 'Thunderstore', 'Cancel'], '...with these labels');
+is_deeply([labels()], ['Uninstall', 'Update', 'Disable', 'Link', 'Cancel'], '...with these labels');
 is(dialog()->{choice}, 'cancel', 'Cancel is selected first');
 
 # Moving between the buttons.
@@ -115,7 +115,7 @@ ok(!dialog(), 'Cancel closes the card');
 
 # ---- A disabled mod ----
 card('B-Off');
-is_deeply([labels()], ['Uninstall', 'Enable', 'Thunderstore', 'Cancel'], 'a disabled mod can be enabled');
+is_deeply([labels()], ['Uninstall', 'Enable', 'Link', 'Cancel'], 'a disabled mod can be enabled');
 press('left', 'left');
 use_choice();
 is(dialog()->{title}, 'Enable B-Off?', '...and the button asks to enable it');
@@ -200,18 +200,22 @@ load_list(@all);
 card('A-On');
 my ($top, $left, @lines) = drawn(100, 30);
 is(scalar(grep { /Uninstall/ } @lines), 1, 'the box shows the Uninstall button');
-is(dialog()->{button_lines}, 6, 'five buttons need two rows, because the box is at most 80 columns wide');
+is(dialog()->{style}, 'line', 'the card buttons have no boxes');
+is(dialog()->{button_lines}, 1, '...so all five are on one line');
 
 sub click_button {
     my ($id) = @_;
     my $span = dialog()->{button_at}{spans}{$id};
-    my $y = dialog()->{button_at}{y1} + 3 * $span->[0] + 1;
+    my $per_row = dialog()->{button_at}{per_row};
+    my $y = dialog()->{button_at}{y1} + $per_row * $span->[0] + ($per_row == 3 ? 1 : 0);
     my $x = dialog()->{button_at}{x} + $span->[1] + 3;
     local $state->{deliberate} = 1;
     main::handle_mouse($state, { kind => 'click', x => $x, y => $y }, 100, 30);
 }
 click_button('toggle');
 is(dialog()->{title}, 'Disable A-On?', 'a click on a button uses it');
+drawn(100, 30);
+is(dialog()->{style}, 'full', '...and other questions still have boxes');
 main::cancel_dialog($state);
 card('A-On');
 drawn(100, 30);
@@ -221,12 +225,24 @@ ok(!dialog(), 'a click on Cancel closes the card');
 # In a narrow window, the buttons move to a second row.
 card('A-On');
 ($top, $left, @lines) = drawn(50, 30);
-is(dialog()->{button_lines}, 6, 'five buttons need two rows in a narrow window');
+is(dialog()->{button_lines}, 2, 'five buttons need two rows in a narrow window');
 ok(!grep({ length($_) > 50 } @lines), '...and no line is wider than the window');
 ok(!dialog()->{hidden}, '...and the card can still be read');
 click_button('page');
 is(dialog()->{title}, 'Open browser?', 'a click on a button in the second row uses it');
 main::cancel_dialog($state);
+
+# With Config, all six buttons of an installed mod with an update fit on one row in an 80-column window.
+write_file("$mods/config/A-On.cfg", "[s]\nKey = 1\n");
+card('A-On');
+is_deeply([labels()], ['Uninstall', 'Update', 'Disable', 'Config', 'Link', 'Cancel'], 'an installed mod with an update and settings has six buttons');
+($top, $left, @lines) = drawn(80, 24);
+is(dialog()->{button_lines}, 1, '...on one row in an 80-column window');
+ok(!grep({ length($_) > 80 } @lines), '...and no line is wider than the window');
+click_button('config');
+like(dialog()->{title}, qr/\ASettings for On\z/, '...and a click on Config opens the settings');
+main::cancel_dialog($state);
+unlink "$mods/config/A-On.cfg" or die $!;
 
 # A window that is too short for two rows of boxes shows the buttons as lines (UI-10).
 card('A-On');

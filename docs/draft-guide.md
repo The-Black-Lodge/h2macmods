@@ -163,12 +163,12 @@ Other terminal apps are not tested.
 1. Open **Browse mods**.
 2. Select a mod, and then push Enter. A click on a mod row also opens the card.
 3. Read the header: the name, the version, and the author. Then read the downloads, the Mac compatibility, and the description. If the compatibility result has a reason, it is below the status.
-4. Select a button, and then push Enter. The buttons are **Install** or **Uninstall**, **Update**, **Enable** or **Disable**, **Thunderstore**, and **Cancel**.
-5. **Install** shows for a mod that is not installed. The other buttons, except **Thunderstore** and **Cancel**, show for an installed mod.
-6. **Update** shows only if a newer version can exist. **Thunderstore** shows only if the mod has a page.
+4. Select a button, and then push Enter. The buttons are **Install** or **Uninstall**, **Update**, **Enable** or **Disable**, **Config**, **Link**, and **Cancel**.
+5. **Install** shows for a mod that is not installed. The other buttons, except **Link** and **Cancel**, show for an installed mod.
+6. **Update** shows only if a newer version can exist. **Config** shows only if the mod has a settings file. **Link** opens the Thunderstore page of the mod. It shows only if the mod has a page.
 7. Push Esc or q to close the card and return to the same place in the list.
 
-If a mod has a problem, the card shows the problem. It then has only **Thunderstore** and **Cancel**. If the app cannot install a mod, such as a deprecated mod, the card has no **Install** button. The card text gives the reason.
+If a mod has a problem, the card shows the problem. It then has only **Config**, **Link**, and **Cancel**. **Config** shows only if the mod has a settings file. If the app cannot install a mod, such as a deprecated mod, the card has no **Install** button. The card text gives the reason.
 
 ### Install a mod
 
@@ -200,6 +200,17 @@ The app downloads the new package from Thunderstore and checks it before it chan
 4. Select **Update**.
 
 The app installs Hell2Pomegranate first. Then it updates the mods one at a time. If a step fails, the app stops and shows why.
+
+### Change the settings of a mod
+
+Some mods do not have settings in the game. You can change their settings in the app.
+
+1. Close Hades II. While the game is open, the app does not change settings.
+2. Open **Browse mods**, and select an installed mod.
+3. Push `c`. You can also open the mod card and select **Config**. If the mod has no settings file, start the game with the mod one time. Then try again.
+4. Select a setting, and then push Enter. The app shows what the setting does and its default value.
+5. Select a new value, or select **Type a new value**. If you type a value, push Enter to save it, or Esc to go back.
+6. The app saves the change immediately. The mod uses it the next time that you start the game.
 
 ### Remove a mod
 

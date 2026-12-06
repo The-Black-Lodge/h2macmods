@@ -17,6 +17,7 @@ Run all of them with `./run-tests`. They use only invented data in a temporary f
 | Advanced and save backups | `advanced.t`, `loader_install.t` | Partial | Limited |
 | Mod paths | `special_paths.t` | N/A | Yes |
 | Screens and terminal | `screens.t`, `terminal.t`, `confirm.t`, `mod_card.t` | Dialog cancel | N/A |
+| Mod settings | `mod_config.t` | Yes | Yes |
 | Safety harness | `safety.t` | Path guards | N/A |
 
 `special_names()` in `tests/lib/SafeTest.pm` covers spaces, quotes, accents (NFC and NFD), other alphabets, emoji, and long names.
