@@ -212,6 +212,10 @@ The app saves data about each mod, but it does not change the mod files. The fir
 
 The app cannot confirm the version of a mod that it did not install. It uses only the saved mod list to look for updates to these mods. It does not send a request for each mod. If a newer version is available, the app shows that there may be an update.
 
+When the app installs or updates a mod, it records the version and where the mod came from. It also records the mods it needs, and the size and checksum of each file. The version is then confirmed.
+
+You can put a different version of a mod in the mods folder yourself, for example a beta version from GitHub. Then the app shows the version in its manifest, but the version is not confirmed. The app keeps its record of the version that it installed. It offers an update only if Thunderstore has a newer version than the one in the manifest. Before an update or removal, the app examines the files, and saves a copy of the files that it did not install.
+
 If you remove a mod outside the app, the app keeps its record. If the mod comes back, its version is not confirmed until you update the mod. If the two copies of the records are damaged, the app keeps them with new names. Then it makes new records.
 
 Hell2Pomegranate does not use `H2_MOD_ROOT`. If you set it to a different folder, the top line of the app shows this.

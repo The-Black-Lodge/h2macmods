@@ -110,6 +110,20 @@ ok(-f "$fixture_mods/plugins/B-Need/main.lua", '...including the needed mod');
 ok(-f "$fixture_mods/plugins/A-Top/main.lua", '...and the selected mod');
 ok(!-e "$home/curl-log", 'the local fixture does not start a download');
 
+# ---- Records of installed mods (REC-01) ----
+my $records = main::open_safe_records($data);
+is($records->{'A-Top'}{source}, 'thunderstore', 'the app records where an installed mod came from');
+is_deeply([@{ $records->{'A-Top'} }{qw(version confirmed manifest chosen)}], ['1.0.0', 1, '1.0.0', 1],
+    '...its version, confirmed, and that the user chose it');
+is($records->{'B-Need'}{chosen}, 0, '...and a needed mod is not chosen');
+is_deeply($records->{'A-Top'}{needs}, ['B-Need-1.0.0'], '...with what it needs');
+is($records->{'A-Top'}{package}{version_number}, '1.0.0', '...and the package manifest');
+ok($records->{'A-Top'}{files}{'plugins/main.lua'}{sha256}, '...and a checksum for each file');
+ok(!exists $records->{'A-Top'}{found}, '...and nothing is found outside the app');
+main::check_mods($state);
+is_deeply([main::record_version($state->{records}{'A-Top'})], ['1.0.0', 1], 'the next check confirms the version');
+is(main::update_status($state->{records}{'A-Top'}, '1.0.0'), 'current', '...so the mod is current');
+
 my $net_mods = "$root/mods-net";
 make_folder($net_mods);
 my $net = main::new_state(root => $net_mods, data_root => $data, cache_root => "$home/cache");
@@ -175,5 +189,22 @@ is(read_file("$fixture_mods/plugins/B-Need/main.lua"), "-- B-Need 2.0.0\n", '...
 ok(-f "$data/comparisons/B-Need-1.0.0.zip", '...and saves the old zip');
 is(-s "$data/comparisons/B-Need-1.0.0.zip", length($need_zip), '...with the listed size');
 is(read_file("$fixture_mods/plugins/B-Need/main.lua"), "-- B-Need 2.0.0\n", 'the old zip is not installed');
+main::check_mods($state);
+is_deeply([main::record_version($state->{records}{'B-Need'})], ['2.0.0', 1], 'an update records the new version');
+is($state->{records}{'B-Need'}{chosen}, 0, '...and keeps a needed mod not chosen');
+ok(!$state->{records}{'B-Need'}{found}, '...and it is not an outside change');
+
+# ---- A version that the user installs by hand, such as a beta from GitHub ----
+write_file("$fixture_mods/plugins/B-Need/manifest.json", '{"name":"Need","version_number":"2.1.0-beta.1","dependencies":[]}');
+write_file("$fixture_mods/plugins/B-Need/main.lua", "-- B-Need beta\n");
+main::check_mods($state);
+my $by_hand = $state->{records}{'B-Need'};
+is_deeply($by_hand->{found}, { manifest => '2.1.0-beta.1', mod_id => 'B-Need' }, 'a version from outside the app is found');
+is_deeply([main::record_version($by_hand)], ['2.1.0-beta.1', 0], '...and shown, but not confirmed');
+is($by_hand->{source}, 'thunderstore', '...and the record of the app install stays');
+is(main::update_status($by_hand, '2.0.0'), main::phrase('update_status.not_confirmed'), '...and an older Thunderstore version is not offered');
+is(main::update_status($by_hand, '2.2.0'), 'maybe', '...but a newer one is');
+my $compare = main::compare_files($by_hand, main::hash_files({ main::mod_paths($fixture_mods, 'B-Need', 'on') }));
+ok(!$compare->{packaged}, '...and before a change, the app does not treat its files as package files');
 
 done_testing();

@@ -290,7 +290,7 @@ If the app cannot read the mod folders, it does not say that mods were removed.
 
 ### The version of a mod is not confirmed
 
-The app did not install this version of the mod, or the mod changed outside the app. This does not mean that the mod has a problem. If the saved list has a newer version, the mod card shows **Update**. An update confirms the version.
+The app did not install this version of the mod, or the mod changed outside the app. For example, you put a beta version from GitHub in the mods folder. This does not mean that the mod has a problem. The app offers an update only if Thunderstore has a newer version than the one in the mod manifest. Before an update or removal, it saves a copy of the files that it did not install. If the saved list has a newer version, the mod card shows **Update**. An update confirms the version.
 
 ### Mac compatibility status
 

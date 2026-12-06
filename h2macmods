@@ -2515,12 +2515,50 @@ sub install_downloaded_packages {
         1;
     };
     my $error = $@;
+    # The mods are in place, so a record problem must not undo them. Without the new records, the next check
+    # treats the new versions as installed outside the app, the same as before REC-01 was built.
+    my $recorded = $ok ? eval { record_installed_mods($state->{data_root}, $state->{root}, $plan); 1 } : 1;
+    my $record_error = $recorded ? '' : $@;
     my $cleaned = eval { remove_download_folder($state->{data_root}, $folder); 1 };
     my $clean_error = $@;
     undef $lock;
     die $error if !$ok;
     die phrase('install_downloaded_packages.the_mods_are_in_place_but_the', clean_error => $clean_error) if !$cleaned;
-    return { saved_old => $saved_old };
+    return { saved_old => $saved_old, record_error => $record_error };
+}
+
+# Saves a record for each mod that a plan installed or updated (REC-01): the package version, confirmed, where it
+# came from, what it needs, its mod ID, the package manifest, and every file. Call it only after the files are in
+# place, while the change lock is held. A new install is chosen if it is the mod the user selected, not a needed
+# mod. An update keeps chosen as it was. Other records stay the same.
+sub record_installed_mods {
+    my ($data_root, $root, $plan) = @_;
+    my @steps = grep { ($_->{action} || '') =~ /\A(?:install|update|update_enable)\z/ } @{ $plan->{steps} || [] };
+    return unless @steps;
+    my %records = %{ open_safe_records($data_root) };
+    my $mods = inspect_mods($root, \%records);
+    for my $step (@steps) {
+        my $name = $step->{mod};
+        my $status = $mods->{$name};
+        die phrase('shared.name_is_not_installed', name => display_name($name)) . "\n"
+            unless $status && !status_problem($status);
+        my %paths = mod_paths($root, $name, $status);
+        my $now = read_mod($paths{plugins});
+        my $old = $records{$name};
+        $records{$name} = {
+            source    => 'thunderstore',
+            chosen    => ($old ? $old->{chosen} : $name eq ($plan->{mod} || '')) ? 1 : 0,
+            version   => $step->{version},
+            confirmed => 1,
+            needs     => $now->{needs},
+            manifest  => $now->{version},
+            package   => scalar(eval { read_manifest($paths{plugins}) }),
+            mod_id    => $now->{mod_id},
+            files     => hash_files(\%paths),
+            checked   => { time => time, changed => 0 },
+        };
+    }
+    save_record($data_root, 'mods', $MODS_FORMAT, \%records);
 }
 
 # Plans an update for an installed mod (MOD-08 update parts + MOD-10). Reuses needed-mod rules from
