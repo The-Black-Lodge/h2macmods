@@ -34,7 +34,9 @@ sub self_check {
 
 my $app = read_file("$repo/h2macmods");
 my $english = read_file("$repo/localization.en.json");
-my $release = main::set_app_language(main::set_app_version($app, '0.1.0-test.1'), $english);
+my $release = main::set_app_language(main::set_app_version(main::join_app_parts($app, $repo), '0.1.0-test.1'), $english);
+is(main::join_app_parts($app, $repo), SafeTest::app_source(), 'make-release joins the parts the same way as the tests');
+unlike($release, qr/\@APP_PARTS|^# ---- App parts/m, '...and the release does not read code from other files');
 
 # A release works with nothing beside it.
 File::Path::make_path("$root/release", "$root/checkout");
@@ -54,6 +56,11 @@ is($code, 0, 'a damaged file beside a release app does not matter');
 write_file("$root/checkout/h2macmods", $app);
 chmod 0755, "$root/checkout/h2macmods" or die $!;
 ($code, $text) = self_check("$root/checkout/h2macmods");
+isnt($code, 0, 'a checkout copy with no parts beside it stops');
+like($text, qr/The app part lib\/constants\.pl is missing\./, '...and names the missing part');
+File::Path::make_path("$root/checkout/lib");
+File::Copy::copy($_, "$root/checkout/lib/" . File::Basename::basename($_)) or die $! for glob qq{"$repo/lib/*.pl"};
+($code, $text) = self_check("$root/checkout/h2macmods");
 isnt($code, 0, 'a checkout copy with no language file stops');
 like($text, qr/The English language file is missing\./, '...and says the file is missing');
 unlike($text, qr/self-check ok/, '...and does not say that it is ok');
@@ -64,6 +71,17 @@ write_file("$root/checkout/localization.en.json", '{');
 ($code, $text) = self_check("$root/checkout/h2macmods");
 isnt($code, 0, 'a checkout copy with a damaged file stops');
 like($text, qr/damaged/, '...and says the file is damaged');
+
+# A release build must have its parts inside it. A file with the version of a release never reads them from lib/.
+{
+    my $unjoined = main::set_app_version($app, '0.1.0-test.1');
+    File::Path::make_path("$root/release/lib");
+    File::Copy::copy($_, "$root/release/lib/" . File::Basename::basename($_)) or die $! for glob qq{"$repo/lib/*.pl"};
+    write_file("$root/release/h2macmods", $unjoined);
+    ($code, $text) = self_check("$root/release/h2macmods");
+    isnt($code, 0, 'a release version without its parts inside it stops, even with lib/ beside it');
+    like($text, qr/does not have its parts/, '...and says why');
+}
 
 # A release with damaged text inside it fails its self-check, so an update does not replace the old app.
 {

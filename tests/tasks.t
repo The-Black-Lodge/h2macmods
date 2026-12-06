@@ -149,7 +149,7 @@ is($state->{total}, 3, '...with the full count');
     load();
     is(scalar @{ $browse->{rows} }, 2, 'loading the list needs no screen code');
 }
-my $source = read_file($INC{'SafeTest.pm'} =~ s{tests/lib/SafeTest\.pm\z}{h2macmods}r);
+my $source = SafeTest::app_source();
 my ($functions) = $source =~ /^# ---- Thunderstore(.*?)^# ---- Drawing/ms;
 ok($functions, 'found the functions');
 unlike($functions, qr/^\s*print\b(?! \{)|\\e\[\d|\$COMMANDS\{stty\}|\b(?:paint|render_\w+|terminal_size)\(/m, 'they never use the screen');

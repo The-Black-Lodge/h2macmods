@@ -26,7 +26,7 @@ sub nest {
     return \%tree;
 }
 sub language_bytes { return JSON::PP->new->utf8->canonical->encode(nest($_[0])) }
-my $code = read_file("$repo/h2macmods");
+my $code = SafeTest::app_source();
 
 # ---- The English file has groups, not names with dots ----
 my $raw = JSON::PP->new->utf8->decode(read_file("$repo/localization.en.json"));

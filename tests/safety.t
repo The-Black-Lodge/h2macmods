@@ -48,11 +48,11 @@ is_deeply(tree($outside), {}, '...with nothing made outside');
 # Plain open can't be checked, so the app only uses it to read, or for its own pipes and /dev/null.
 my $plain_write = qr{\bopen\b[^;\n]*?['"](?:>|\+<)[^'"\n]*['"]\s*+,\s*+(?!'/dev/null')};
 like(q{open my $file, '>:raw', $path or die;}, $plain_write, 'a plain write can be found');
-unlike(read_file($INC{'SafeTest.pm'} =~ s{tests/lib/SafeTest\.pm\z}{h2macmods}r), $plain_write,
+unlike(SafeTest::app_source(), $plain_write,
     'the app never writes a file with plain open');
 
 # Programs can only run through %COMMANDS, and the tests replace all of them except stty.
-my $source = read_file($INC{'SafeTest.pm'} =~ s{tests/lib/SafeTest\.pm\z}{h2macmods}r);
+my $source = SafeTest::app_source();
 my ($table) = $source =~ /^our %COMMANDS = \((.*?)^\);/ms;
 ok($table, 'found the list of programs');
 (my $rest = $source) =~ s/^our %COMMANDS = \(.*?^\);//ms;

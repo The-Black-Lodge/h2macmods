@@ -1,0 +1,391 @@
+# ---- Terminal ----
+
+my $last_key = 0;    # when the last key arrived
+my $pasting  = 0;    # whether Terminal is sending pasted text
+my $pasted   = '';   # the pasted text so far, for text fields
+our $MOUSE_REPORTING = 0;    # true only while the app is asking the terminal for mouse events
+
+# A mouse report becomes one event, or nothing if this app cannot use it. $release is the button going up.
+# A move with no button is a hover. The wheel does not use the release mark.
+sub mouse_event {
+    my ($code, $x, $y, $release) = @_;
+    my $motion = $code & 32;
+    my $bare = $code & ~(4 | 8 | 16 | 32);
+    return if $release && $bare < 64;
+    if ($bare == 64 || $bare == 65) {
+        return if $release;
+        return { kind => 'wheel', way => $bare == 64 ? 'up' : 'down', x => $x, y => $y };
+    }
+    return if $release || $x < 1 || $y < 1;
+    # A terminal reports movement with no button held as button 3 plus the motion bit (35). A drag is not a hover.
+    return { kind => 'hover', x => $x, y => $y } if $motion && $bare == 3;
+    return if $motion || $bare != 0;
+    return { kind => 'click', x => $x, y => $y };
+}
+
+# Takes complete keys out of the buffer. A mouse report is removed even when mouse reporting is off, so its
+# bytes are never used as keys. An unfinished report stays in the buffer.
+sub drain_buffer {
+    my ($buffer) = @_;
+    my @events;
+    while (length $$buffer) {
+        if ($pasting) {
+            if ($$buffer =~ s/^(.*?)\e\[201~//s) {
+                $pasted .= $1;
+                # Only a text field uses this. It's a reference, so it can't be used as a key.
+                my $text = substr $pasted, 0, 16_000;
+                utf8::decode($text);
+                push @events, \$text;
+                ($pasting, $pasted) = (0, '');
+                next;
+            }
+            # The end could be the start of the end mark, so leave it for next time.
+            if (length $$buffer > 5) {
+                $pasted .= substr $$buffer, 0, length($$buffer) - 5, '';
+                $pasted = substr $pasted, 0, 16_000;
+            }
+            last;
+        }
+        if ($$buffer =~ /^\e\[</) {
+            if ($$buffer =~ s/^\e\[<(\d+);(\d+);(\d+)([Mm])//) {
+                my $event = mouse_event($1 + 0, $2 + 0, $3 + 0, $4 eq 'm');
+                push @events, $event if $event && $MOUSE_REPORTING;
+                next;
+            }
+            # The rest of a normal report has not arrived yet.
+            last if $$buffer =~ /^\e\[<[\d;]*\z/ && length($$buffer) < 48;
+            # This is not a report this app can read. Drop the start so it is not typed.
+            $$buffer =~ s/^\e\[<[^Mm\x00-\x1f]{0,40}//;
+            next;
+        }
+        # The older mouse report is three bytes after this mark. Swallow them so they are not typed.
+        if ($$buffer =~ /^\e\[M/) {
+            last if length($$buffer) < 6;
+            my $bytes = substr $$buffer, 3, 3, '';
+            substr $$buffer, 0, 3, '';
+            my @byte = unpack 'C3', $bytes;
+            my $code = $byte[0] - 32;
+            my $event = mouse_event($code, $byte[1] - 32, $byte[2] - 32, $code == 3);
+            push @events, $event if $event && $MOUSE_REPORTING;
+            next;
+        }
+        # Stop if the rest of this key hasn't arrived yet. Letters can be up to four bytes.
+        last if $$buffer =~ /^(?:\e(?:[\[O][0-9;]*)?|[\xC2-\xDF]|[\xE0-\xEF][\x80-\xBF]?|[\xF0-\xF4][\x80-\xBF]{0,2})\z/;
+        $$buffer =~ s/^(\e[\[O][0-9;]*[A-Za-z~]|[\xC2-\xDF][\x80-\xBF]|[\xE0-\xEF][\x80-\xBF]{2}|[\xF0-\xF4][\x80-\xBF]{3}|.)//s;
+        my $key = $1;
+        utf8::decode($key);
+        if ($key eq "\e[200~") {
+            $pasting = 1;
+            next;
+        }
+        push @events, $key;
+    }
+    return @events;
+}
+
+sub terminal_size {
+    my ($height, $width) = split ' ', (`$COMMANDS{stty} size` || '');
+    return ($width || 80, $height || 24);
+}
+
+# Waits a short time for keys or task messages, and returns any keys pressed. Sets
+# $$deliberate if it's a single key, pressed on its own after a short wait. Ignores pasted text.
+sub read_keys {
+    my ($buffer, $deliberate, @pipes) = @_;
+    $$deliberate = 0;
+    my $ready = '';
+    vec($ready, fileno($_), 1) = 1 for \*STDIN, @pipes;
+    my $found = select($ready, undef, undef, 0.25);
+    return if $found < 0;
+    if (!$found || !vec($ready, fileno(STDIN), 1)) {
+        # If nothing follows it in time, this is the Esc key, not the start of another key. Tasks can end the
+        # wait early, so check the time.
+        return if $pasting || !length $$buffer || Time::HiRes::time() - $last_key < 0.25;
+        my $escape = $$buffer eq "\e";
+        $$buffer = '';
+        return $escape ? "\e" : ();
+    }
+    my $now    = Time::HiRes::time();
+    my $waited = $now - $last_key >= $CONFIRM_WAIT && !length $$buffer;
+    my $before = $last_key;
+    $last_key = $now;
+
+    my $got = sysread STDIN, $$buffer, 1024, length $$buffer;
+    return if !defined $got && $!{EINTR};
+    kill 'HUP', $$ unless $got;    # the terminal closed
+    return unless $got;
+
+    my @keys = drain_buffer($buffer);
+    # Moving the pointer is not a choice. It must not restart the wait, or a click on Confirm would not count.
+    my @input = grep { !(ref $_ eq 'HASH' && ($_->{kind} || '') eq 'hover') } @keys;
+    $last_key = $before if !@input && !length $$buffer && !$pasting;
+    $$deliberate = $waited && @input == 1 && !$pasting;
+    return @keys;
+}
+
+# A click uses the row or button under the pointer. The wheel scrolls and leaves the selection where it is.
+# Mouse reports are never passed to the text field.
+# The index of the list row on screen line $y, or undef. The first three lines are the title, the key to the
+# columns, and the headings. The last line is the keys.
+sub list_row_at {
+    my ($list, $y, $height) = @_;
+    return if !defined $y || $y < $LIST_TOP || $y > $height - 1;
+    my $index = ($list->{top} || 0) + $y - $LIST_TOP;
+    return $index > $#{ $list->{rows} } ? undef : $index;
+}
+
+sub handle_mouse {
+    my ($state, $event, $width, $height) = @_;
+    return if $state->{too_small} || $state->{field} || !$width || !$height;
+    return if app_busy($state) && !$state->{dialog};
+    my $page = page_size($height);
+    if ($event->{kind} eq 'wheel') {
+        my $action = $event->{way};
+        if ($state->{dialog} && !$state->{dialog}{hidden}) {
+            # In a stack of buttons, the wheel moves between the buttons, the same as Up and Down.
+            if ($state->{dialog}{stack}) { handle_dialog($state, $action, $page) }
+            else { scroll($state->{dialog}, $action, dialog_rows($page, $state->{dialog}{button_lines} || 3)) }
+        }
+        elsif (my $list = current_list($state)) {
+            scroll_view($list, $action, list_page_size($height), scalar @{ $list->{rows} });
+            # The row under the pointer is selected, so the selection follows the scroll.
+            my $index = list_row_at($list, $event->{y}, $height);
+            $list->{selected} = $index if defined $index;
+        }
+        elsif (filter_board($state)) {
+            my $screen = screen($state);
+            my $top = ($screen->{body_top} || 0) + ($action eq 'up' ? -1 : 1);
+            my $max = view_limit($height - 2, $screen->{body_count} || 0);
+            $top = $max if $top > $max;
+            $screen->{body_top} = $top < 0 ? 0 : $top;
+        }
+        elsif (landing_board($state)) {
+            my $screen = screen($state);
+            my $room = $height > 1 ? $height - 1 : 1;
+            my $header = $room >= 7 ? 4 : 1;
+            my $body_page = $room - $header;
+            $body_page = 1 if $body_page < 1;
+            my $top = ($screen->{body_top} || 0) + ($action eq 'up' ? -1 : 1);
+            my $max = view_limit($body_page, $screen->{body_count} || 0);
+            $top = 0 if $top < 0;
+            $screen->{body_top} = $top > $max ? $max : $top;
+        }
+        else {
+            my @lines = menu_lines($state, $width);
+            scroll_view(screen($state), $action, $page, scalar @lines);
+        }
+        return;
+    }
+    if (($event->{kind} || '') eq 'hover') {
+        return if $state->{dialog} || !(landing_board($state) || filter_board($state));
+        my $screen = screen($state);
+        my $hit;
+        for my $one (@{ $screen->{hits} || [] }) {
+            next if $event->{y} < $one->{y1} || $event->{y} > $one->{y2}
+                || $event->{x} < $one->{x1} || $event->{x} > $one->{x2};
+            $hit = $one;
+            last;
+        }
+        $screen->{hover} = $hit ? $hit->{index} : undef;
+        return;
+    }
+    return if ($event->{kind} || '') ne 'click';
+    my ($x, $y) = @{$event}{qw(x y)};
+    if ($state->{dialog}) {
+        return if $state->{dialog}{hidden};
+        my $which = dialog_button_at($state, $x, $y);
+        if ($which && $which eq 'cancel') {
+            cancel_dialog($state);
+        }
+        elsif ($which) {
+            $state->{dialog}{choice} = $which;
+            use_dialog_button($state, $which);
+        }
+        return;
+    }
+    if (filter_board($state)) {
+        my $screen = screen($state);
+        for my $hit (@{ $screen->{hits} || [] }) {
+            next if $y < $hit->{y1} || $y > $hit->{y2} || $x < $hit->{x1} || $x > $hit->{x2};
+            my @lines = menu_lines($state, $width);
+            my $line = $lines[ $hit->{index} ] or return;
+            @$screen{qw(item part at)} = ($line->{item}{id}, $line->{part}, $hit->{index});
+            handle_menu($state, 'enter', $page);
+            return;
+        }
+        return;
+    }
+    if (landing_board($state)) {
+        my $screen = screen($state);
+        for my $hit (@{ $screen->{hits} || [] }) {
+            next if $y < $hit->{y1} || $y > $hit->{y2} || $x < $hit->{x1} || $x > $hit->{x2};
+            my @lines = menu_lines($state, $width);
+            my $line = $lines[ $hit->{index} ] or return;
+            @$screen{qw(item part at)} = ($line->{item}{id}, $line->{part}, $hit->{index});
+            my $rows = landing_rows(\@lines, $width);
+            for my $row (@$rows) {
+                for my $c (0 .. $#{ $row->{indices} }) {
+                    $screen->{landing_col} = $c
+                        if $row->{indices}[$c] == $hit->{index} && @{ $row->{indices} } > 1;
+                }
+            }
+            handle_menu($state, 'enter', $page);
+            return;
+        }
+        return;
+    }
+    if (my $list = current_list($state)) {
+        my $index = list_row_at($list, $y, $height);
+        return if !defined $index;
+        $list->{selected} = $index;
+        my $row = $list->{rows}[$index];
+        open_mod_card($state, $row) if $row && $row->{package};
+        return;
+    }
+    # The first two lines are the title and the headings. The last line is the keys.
+    return if $y < 3 || $y > $height - 1;
+    my $on_page = $y - 3;
+    my @lines = menu_lines($state, $width);
+    return if !@lines;
+    my $screen = screen($state);
+    my $index = ($screen->{top} || 0) + $on_page;
+    return if $index > $#lines;
+    my $line = $lines[$index];
+    @$screen{qw(item part at)} = ($line->{item}{id}, $line->{part}, $index);
+    handle_menu($state, 'enter', $page);
+}
+
+sub run {
+    my ($state) = @_;
+    my ($buffer, $redraw, $shown, $was_busy) = ('', 1, '', 0);
+    local $SIG{WINCH} = sub { $redraw = 1 };
+    local @SIG{qw(TERM HUP)} = (sub { $state->{quit} = 1 }) x 2;
+    local $SIG{INT} = sub { $state->{interrupted} = 1 };
+
+    my ($width, $height);
+    until ($state->{quit}) {
+        if ($redraw) {
+            $redraw = 0;
+            ($width, $height) = terminal_size();
+            fit_screen($state, $width, $height);
+            my $list = current_list($state);
+            keep_selected_visible($list, $list->{selected}, list_page_size($height), scalar @{ $list->{rows} })
+                if $list && !$state->{too_small};
+            my @small = render_too_small($state, $width, $height);
+            my @lines = @small ? @small : render_screen($state, $width, $height);
+            $#lines = $height - 1 if @lines > $height;
+            # One write for each frame, with the question box in it. Two writes let the terminal show the screen
+            # without the box for a moment, so the area under the box flickered. The terminal shows a frame
+            # only when it is complete (synchronized output, mode 2026). A terminal that does not know it ignores it.
+            my $frame = "\e[?2026h\e[H" . join("\n", map { "$_\e[K" } @lines) . "\e[J";
+            if (!@small && $state->{dialog}) {
+                my ($top, $left, @box) = render_box($state, $width, $height);
+                $frame .= join '', map { "\e[" . ($top + $_) . ";${left}H$box[$_]" } 0 .. $#box;
+            }
+            print $frame, "\e[?2026l";
+            my $showing = $state->{dialog} && !@small ? "$state->{dialog} $state->{dialog}{key}" : '';
+            if ($showing && $showing ne $shown) {
+                # Throw away keys pressed before the question was shown, and start the wait again.
+                POSIX::tcflush(fileno(STDIN), POSIX::TCIFLUSH());
+                $buffer   = '';
+                $last_key = Time::HiRes::time();
+            }
+            $shown = $showing;
+        }
+        my @keys = read_keys(\$buffer, \$state->{deliberate}, map { $_->{pipe} } @{ $state->{tasks} });
+        $redraw = 1 if check_tasks($state->{tasks});
+        my $busy = app_busy($state);
+        $redraw = 1 if $busy || $was_busy;
+        $was_busy = $busy;
+        check_clock($state, time);
+        $redraw = 1 if watch_change($state, time);
+        $redraw = 1 if watch_game_session($state, Time::HiRes::time());
+        if (delete $state->{interrupted}) {
+            ask_to_quit($state);
+            $redraw = 1;
+            next;    # any keys pressed first don't count as an answer
+        }
+        for my $key (@keys) {
+            if (ref $key eq 'HASH') {
+                my $before = $state->{dialog} ? "$state->{dialog} $state->{dialog}{key}" : '';
+                my $screen = eval { screen($state) };
+                my $old_hover = $screen ? $screen->{hover} : undef;
+                handle_mouse($state, $key, $width, $height);
+                my $new_hover = $screen ? $screen->{hover} : undef;
+                $redraw = 1 if ($key->{kind} || '') ne 'hover' || ($old_hover // '') ne ($new_hover // '');
+                # Ignore input already read when a dialog opens, so it can't answer that dialog.
+                last if $state->{dialog} && $before ne "$state->{dialog} $state->{dialog}{key}";
+                next;
+            }
+            if ($state->{field} && !$state->{too_small}) {
+                handle_field($state, $key, page_size($height));
+                $redraw = 1;
+                next;
+            }
+            next if ref $key;    # pasted text
+            my $action = $KEYS{$key} or next;
+            my $before = $state->{dialog} ? "$state->{dialog} $state->{dialog}{key}" : '';
+            handle_action($state, $action, page_size($height));
+            $redraw = 1;
+            # Ignore keys already pressed when a dialog opens, so they can't answer it before it's shown.
+            last if $state->{dialog} && $before ne "$state->{dialog} $state->{dialog}{key}";
+        }
+    }
+}
+
+sub main {
+    if (@ARGV && $ARGV[0] eq '--self-check') {
+        my $version = eval {
+            load_phrases(1);
+            run_self_check($0);
+            app_file_version($0);
+        };
+        if ($@) {
+            print STDERR clean($@), "\n";
+            exit 1;
+        }
+        print "h2macmods $version self-check ok\n";
+        exit 0;
+    }
+
+    binmode STDOUT, ':encoding(UTF-8)';
+    $| = 1;
+    die phrase('main.run_this_app_in_a_terminal_window') . "\n" unless -t STDIN && -t STDOUT;
+    load_phrases();
+
+    my $state = new_state(root => $MOD_ROOT, data_root => $DATA_ROOT, cache_root => $CACHE_ROOT, steam_root => $STEAM_ROOT,
+        other_root => uses_other_mod_root($MOD_ROOT, $LOADER_ROOT),
+        running_path => running_app_path());
+    eval { private_folder($DATA_ROOT) };
+    clean_downloads($DATA_ROOT);
+    # After an update, the new app says which version it is (APP-08).
+    if (defined(my $updated = delete $ENV{H2MACMODS_UPDATED})) {
+        show_message($state, phrase('ask_to_update_app.update_h2macmods'), phrase('main.h2macmods_is_updated_to_version', version => $APP_VERSION))
+            if $updated eq $APP_VERSION;
+    }
+    check_change($state);
+    check_mods($state);
+
+    chomp(my $saved = `$COMMANDS{stty} -g`);
+    die phrase('main.cannot_read_the_terminal_settings') . "\n" unless $saved;
+    # Ctrl-Z is off because it would leave the terminal in this state.
+    system $COMMANDS{stty}, qw(-icanon -echo min 1 time 0 susp undef dsusp undef);
+    # Separate screen, no cursor, no line wrapping, mark pasted text, then mouse clicks, hover, and the wheel.
+    print "\e[?1049h\e[?25l\e[?7l\e[?2004h\e[?1000h\e[?1003h\e[?1006h";
+    $MOUSE_REPORTING = 1;
+    my $ok    = eval { find_game($state); load_local_h2macos_fixture($state); load_lists($state); run($state); 1 };
+    my $error = $@;
+    stop_tasks($state->{tasks});
+    clean_downloads($DATA_ROOT, $$);
+    $MOUSE_REPORTING = 0;
+    print "\e[?1003l\e[?1006l\e[?1000l\e[?2004l\e[?7h\e[?25h\e[?1049l";
+    system $COMMANDS{stty}, $saved;
+    die $error unless $ok;
+    if (my $restart = $state->{restart}) {
+        $ENV{H2MACMODS_UPDATED} = app_file_version($restart);
+        no warnings 'exec';
+        exec { $COMMANDS{perl} } $COMMANDS{perl}, $restart;
+        die phrase('main.cannot_start_the_new_app_path_error', path => $restart, error => $!) . "\n";
+    }
+}
+

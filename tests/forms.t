@@ -10,7 +10,7 @@ setup();
 my $repo = $INC{'TextCheck.pm'} =~ s{/tests/lib/TextCheck\.pm\z}{}r;
 sub load { my ($path) = @_; my $yaml = CPAN::Meta::YAML->read_string(read_file("$repo/.github/ISSUE_TEMPLATE/$path")); ok($yaml && @$yaml == 1, "$path can be read"); return $yaml->[0] }
 my ($form, $config) = map { load($_) } 'report.yml', 'config.yml';
-my $app = read_file("$repo/h2macmods");
+my $app = SafeTest::app_source();
 
 # ---- Fields ----
 my @fields = grep { $_->{id} } @{ $form->{body} };

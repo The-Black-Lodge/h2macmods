@@ -401,4 +401,26 @@ opendir my $dir, "$root/repo" or die $!;
 is_deeply([grep { /dev-version/ } readdir $dir], [], 'no temporary file stays');
 closedir $dir;
 
+# ---- The parts of the app ----
+{
+    my $parts = "$root/parts";
+    File::Path::make_path("$parts/lib");
+    my $block = "# ---- App parts ----\nour \@APP_PARTS = qw(\n    one two\n);\nload();\n# ---- End of app parts ----\n\n";
+    my $app = "top\n\n${block}main();\n";
+    write_file("$parts/lib/one.pl", "my \$one = 1;\n");
+    write_file("$parts/lib/two.pl", "sub two { \$one }\n\n");
+    is(main::join_app_parts($app, $parts), "top\n\nmy \$one = 1;\nsub two { \$one }\n\nmain();\n",
+        'the parts take the place of the block, in the order of the list');
+    is(main::join_app_parts("no parts\n", $parts), "no parts\n", 'an app file with no parts block does not change');
+    my $fails = sub { my ($bytes) = @_; return eval { main::join_app_parts($bytes, $parts); 1 } ? 'no error' : $@ };
+    write_file("$parts/lib/three.pl", "1;\n");
+    like($fails->($app), qr/lib\/three\.pl is not in the list/, 'a file in lib/ that is not in the list stops the build');
+    unlink "$parts/lib/three.pl";
+    like($fails->($app =~ s/one two/one two one/r), qr/two times/, 'a part in the list two times stops the build');
+    like($fails->($app =~ s/one two/one two four/r), qr/lib\/four\.pl is missing/, 'a missing part stops the build');
+    like($fails->($app =~ s/# ---- End of app parts ----\n//r), qr/end of the parts block/, 'a block with no end line stops the build');
+    write_file("$parts/lib/two.pl", "sub two { 2 }");
+    like($fails->($app), qr/does not end with a new line/, 'a part with no new line at the end stops the build');
+}
+
 done_testing();

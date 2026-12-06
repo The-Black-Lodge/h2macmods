@@ -71,7 +71,7 @@ for my $path ('README.md', 'SECURITY.md', 'CLAUDE.md', 'CONTEXT.md', map { s{^\Q
         warnings => $warnings{$path}, allowed => $allowed{$path});
     is_deeply(\@problems, [], $path) or diag(join "\n", map { "$path:$_" } @problems);
 }
-for my $path (qw(h2macmods run-tests)) {
+for my $path (qw(h2macmods run-tests), map { s{^\Q$repo\E/}{}r } glob(qq{"$repo/lib/*.pl"})) {
     my @problems = check_code(Encode::decode('UTF-8', read_file("$repo/$path"), Encode::FB_CROAK()));
     is_deeply(\@problems, [], $path) or diag(join "\n", map { "$path:$_" } @problems);
 }

@@ -199,6 +199,40 @@ sub set_dev_version {
     return $dev;
 }
 
+# Puts the text of the app parts in lib/ in place of the parts block of the app file, in the order of @APP_PARTS, so a
+# release is one file. A copy from the repository reads the parts itself. Every file in lib/ must be in the list. An
+# app file with no parts block does not change.
+sub join_app_parts {
+    my ($bytes, $repo) = @_;
+    return $bytes unless $bytes =~ /^# ---- App parts ----$/m;
+    my ($list) = $bytes =~ /^our \@APP_PARTS = qw\(\n(.*?)^\);$/ms
+        or die "Cannot find the list of app parts in the app file.\n";
+    my @parts = split ' ', $list;
+    die "The list of app parts is empty.\n" unless @parts;
+    my %listed;
+    for my $part (@parts) {
+        die "The app part name $part is not correct.\n" unless $part =~ /\A[a-z0-9_]+\z/;
+        die "The app part $part is in the list two times.\n" if $listed{$part}++;
+    }
+    for my $path (glob qq{"$repo/lib/*.pl"}) {
+        my ($name) = $path =~ m{/([^/]+)\.pl\z};
+        die "The file lib/$name.pl is not in the list of app parts.\n" unless $listed{$name};
+    }
+    my $joined = '';
+    for my $part (@parts) {
+        my $path = "$repo/lib/$part.pl";
+        die "The app part lib/$part.pl is missing or is not a file.\n" if -l $path || !-f $path;
+        my $text = release_read_file($path);
+        die "The app part lib/$part.pl does not end with a new line.\n" unless $text =~ /\n\z/;
+        die "The app part lib/$part.pl has a line of the parts block.\n" if $text =~ /^# ---- (?:End of )?[Aa]pp parts ----$/m;
+        $joined .= $text;
+    }
+    $bytes =~ s/^# ---- App parts ----\n.*?^# ---- End of app parts ----\n\n/$joined/ms
+        or die "Cannot find the end of the parts block in the app file.\n";
+    die "The app file has more than one parts block.\n" if $bytes =~ /^# ---- (?:End of )?App parts ----$/m;
+    return $bytes;
+}
+
 # Puts the English language text inside the app file, so a release is still one file.
 sub set_app_language {
     my ($bytes, $english) = @_;
@@ -472,7 +506,7 @@ sub build_release {
     File::Path::remove_tree($outdir) if -d $outdir && $opts{clean};
     File::Path::make_path($outdir);
 
-    my $app_bytes = set_app_version(release_read_file("$repo/h2macmods"), $version);
+    my $app_bytes = set_app_version(join_app_parts(release_read_file("$repo/h2macmods"), $repo), $version);
     $app_bytes = set_app_language($app_bytes, release_read_file("$repo/localization.en.json"));
     $app_bytes = set_app_compatibility($app_bytes, release_read_file("$repo/data/compatibility.json"));
     my $app_path = "$outdir/h2macmods";
@@ -539,6 +573,7 @@ sub verify_release_files {
     my $app_bytes = release_read_file($app);
     die "The app version does not match.\n"
         unless $app_bytes =~ /\bour \$APP_VERSION = '\Q$version\E'/;
+    die "The app file reads its parts from other files.\n" if $app_bytes =~ /\@APP_PARTS\b|^# ---- (?:End of )?App parts ----$/m;
     my $english = app_language($app_bytes);
     die "The app file does not have the English language text.\n" unless defined $english;
     my $data = eval { JSON::PP->new->utf8->decode($english) };
