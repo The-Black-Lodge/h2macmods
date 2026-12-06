@@ -36,7 +36,7 @@ my $MOD_ROOT   = $ENV{H2_MOD_ROOT} || $LOADER_ROOT;
 # This app's version, using SemVer. Test builds end with -test.1, -test.2 and so on. Copies run from the
 # repository end with -dev, and are never offered updates. make-release sets this to the newest final release
 # with -dev after it builds that release.
-our $APP_VERSION = '0.1.7-dev';
+our $APP_VERSION = '0.1.8-dev';
 
 # The public release key and backup key, for both projects, like "ssh-ed25519 AAAA...". Without them, the app
 # rejects all signed data. Never put a private key or a test key here. Nothing outside this script can change them.
