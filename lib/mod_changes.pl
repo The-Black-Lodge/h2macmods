@@ -1,3 +1,5 @@
+# ---- Mod changes: enable, disable, install, update, and remove: no terminal code here ----
+
 # Works out everything that enabling or disabling a mod would change, without changing anything. $action is enable
 # or disable. Returns a hash of:
 #   mod, action => what was asked for

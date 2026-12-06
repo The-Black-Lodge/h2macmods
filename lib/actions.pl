@@ -1,3 +1,5 @@
+# ---- Actions: what each key and button does ----
+
 # Ctrl-C asks to close the app. If another question was open, canceling goes back to it.
 sub ask_to_quit {
     my ($state) = @_;

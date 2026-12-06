@@ -1,4 +1,4 @@
-# ---- Changes ----
+# ---- Change queue ----
 
 
 # Runs a change in the background, after any that are already waiting. $options has:

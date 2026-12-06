@@ -1,3 +1,5 @@
+# ---- Menus and text fields ----
+
 # Sorts the rows by the current sort and goes back to the top of the list.
 sub sort_rows {
     my ($list) = @_;

@@ -1,3 +1,5 @@
+# ---- Constants: lists, programs, table, colors, and keys ----
+
 # The formats of the mod and change records (see App data). Older versions must be able to read new ones.
 my $MODS_FORMAT   = 1;
 my $CHANGE_FORMAT = 1;

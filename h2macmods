@@ -54,8 +54,8 @@ our @RELEASE_KEYS = (
 # and it never reads code from a different file.
 our @APP_PARTS = qw(
     constants downloads thunderstore compatibility tasks start_game app_data release_data saved_lists installed_mods
-    mod_config mod_plans find_game game_files library save_backups shortcut_and_path loader_install mod_checks
-    packages records copies app_updates loader_logs safe_changes text state changes menus advanced updates actions
+    mod_config mod_changes find_game game_files library save_backups shortcut_and_path loader_install mod_checks
+    packages records copies app_updates loader_logs safe_changes text state change_queue menus advanced updates actions
     mod_card mod_settings questions confirmations drawing filters terminal
 );
 {

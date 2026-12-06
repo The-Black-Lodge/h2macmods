@@ -1,4 +1,4 @@
-# ---- Links: no terminal code here ----
+# ---- Links and game start: no terminal code here ----
 
 # Opens a web page in the user's browser. Only call this when the user confirms the link.
 sub open_link {

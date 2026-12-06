@@ -1,3 +1,5 @@
+# ---- Mod card ----
+
 # The card of a mod: its name, version, author, downloads and description, and a button for each thing the user can
 # do with it. Each button leads to its own question or page, so the card never changes anything itself.
 sub open_mod_card {

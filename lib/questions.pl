@@ -1,3 +1,5 @@
+# ---- Questions: start the game, install, remove, update, enable, and disable ----
+
 # Asks to enable or disable the selected mod. It stays where it is in the list.
 # Current start plan for Landing. Same inputs as ask_to_start_game.
 sub current_start_plan {
