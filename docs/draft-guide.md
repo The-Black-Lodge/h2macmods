@@ -227,7 +227,7 @@ Settings in `config/` stay. Changed files can be saved when records exist. If a 
 ### Search and filter mods
 
 1. Open **Browse mods**.
-2. Push `/` to search. Type part of a name, author, or description.
+2. Push `/` to search. Type part of a name, author, or description. The best match comes first: a match in the name, then in the author, then in the description. The matching text has a yellow highlight.
 3. Push Enter to close the search field. The results stay. You can also push Up or Down to close the field, keep the results, and move in the list.
 4. Push Esc to clear the search. If the search field is closed, Esc clears the search before it goes back.
 5. Push `f` to open search and filters.

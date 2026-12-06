@@ -133,8 +133,9 @@ my @HIDE_ORDER = (
     ['description', 11], ['author', 0],
 );
 
-# Tab goes through these in order, starting with the first. Installed mods always come first, and ties are
-# sorted by name, then author. column is the key of the column to highlight, and compare compares two rows.
+# Tab goes through these in order, starting with the first. With a search, the best match comes first. Then
+# installed mods come first, and ties are sorted by name, then author. column is the key of the column to
+# highlight, and compare compares two rows.
 my @SORTS = (
     { title => 'column.name',       column => 'name',      compare => sub { 0 } },
     { title => 'column.author',     column => 'author',    compare => sub { $_[0]{author_key} cmp $_[1]{author_key} } },
@@ -167,6 +168,7 @@ my %COLORS = (
     exclude   => $LIGHT_ORANGE, # light orange: the X of an excluded filter
     nsfw      => '38;5;204',    # pink red: the NSFW filter
     update    => $LIGHT_ORANGE, # light orange: the button for an app update
+    match     => '30;43',   # black on yellow: the text that matches the search. With NO_COLOR, it is underlined.
 );
 
 my %SCREENS = (
@@ -441,12 +443,77 @@ sub fold_search {
 # Whether a row matches the typed search (name, author, description).
 sub row_matches_search {
     my ($row, $query) = @_;
-    my $needle = fold_search($query);
-    return 1 if $needle eq '';
-    for my $field (qw(name author description)) {
-        return 1 if index(fold_search($row->{$field}), $needle) >= 0;
+    return defined search_rank($row, fold_search($query)) ? 1 : 0;
+}
+
+# The fields that search examines, from the most important to the least important.
+my @SEARCH_FIELDS = qw(name author description);
+
+# How well a row matches a folded search. A lower number is a better match. The field comes first: a match in the
+# name is better than a match in the author, and both are better than a match in the description. In one field, a
+# match of all the text is best, then a match at the start, then a match at the start of a word, then a match in a
+# word. Returns 0 for an empty search, and undef if the row does not match.
+sub search_rank {
+    my ($row, $needle) = @_;
+    return 0 if $needle eq '';
+    for my $tier (0 .. $#SEARCH_FIELDS) {
+        my $hay = fold_search($row->{ $SEARCH_FIELDS[$tier] });
+        my $at = index($hay, $needle);
+        next if $at < 0;
+        my $quality = $hay eq $needle ? 0 : $at == 0 ? 1 : 3;
+        if ($quality == 3) {
+            # A later match can start a word, also when the first match does not.
+            for (my $i = $at; $i >= 0; $i = index($hay, $needle, $i + 1)) {
+                if (substr($hay, $i - 1, 1) !~ /\w/) { $quality = 2; last }
+            }
+        }
+        return $tier * 4 + $quality;
     }
-    return 0;
+    return undef;
+}
+
+# Folds text one character at a time, the same as fold_search, and keeps where each folded character came from.
+# Returns the folded text and a list with the index of the original character for each folded character.
+sub fold_with_places {
+    my ($text) = @_;
+    my ($folded, @from) = ('');
+    my @chars = split //, defined $text ? $text : '';
+    for my $i (0 .. $#chars) {
+        my $char = $chars[$i];
+        my $fold;
+        if ($char =~ /[\s_]/) {
+            next if $folded =~ / \z/ || $folded eq '';
+            $fold = ' ';
+        }
+        else {
+            $fold = Unicode::Normalize::NFD($char);
+            $fold =~ s/\p{Mn}//g;
+            $fold = CORE::fc($fold);
+        }
+        $folded .= $fold;
+        push @from, ($i) x length $fold;
+    }
+    return ($folded, \@from);
+}
+
+# The parts of a text that match a folded search, as [start, end] pairs of character indexes. The end is not part
+# of the match. A mark that follows a matched character, such as an accent, is part of the match.
+sub search_spans {
+    my ($text, $needle) = @_;
+    return [] if !defined $text || !defined $needle || $needle eq '';
+    my ($folded, $from) = fold_with_places($text);
+    my @chars = split //, $text;
+    my @spans;
+    my $at = 0;
+    while ((my $i = index($folded, $needle, $at)) >= 0) {
+        my $start = $from->[$i];
+        my $end   = $from->[ $i + length($needle) - 1 ] + 1;
+        $end++ while $end < @chars && $chars[$end] =~ /\p{Mn}/;
+        if (@spans && $start <= $spans[-1][1]) { $spans[-1][1] = $end if $end > $spans[-1][1] }
+        else { push @spans, [$start, $end] }
+        $at = $i + length $needle;
+    }
+    return \@spans;
 }
 
 # Status keys for filters: not_installed, or enabled or disabled. An installed mod can also have update_available.
@@ -544,6 +611,12 @@ sub filter_list_rows {
     my ($rows, $find, $state) = @_;
     $find ||= default_find_state();
     my $records = $state ? $state->{records} : {};
+    # Each row keeps the search, so the list can put the best match first and show the matched text.
+    my $needle = fold_search($find->{search});
+    for my $row (@$rows) {
+        $row->{search}      = $needle;
+        $row->{search_rank} = search_rank($row, $needle);
+    }
     return [grep { row_matches_filters($_, $find, $records) } @$rows];
 }
 
@@ -573,8 +646,11 @@ sub start_list_search {
     my $list = current_list($state) or return;
     my $find = $list->{find} ||= default_find_state();
     open_field($state, $find->{search}, sub {
+        my $changed = $find->{search} ne $_[0];
         $find->{search} = $_[0];
         update_lists($state);
+        # The best match is at the top, so a new search text selects it.
+        $list->{selected} = $list->{top} = 0 if $changed;
     }, search => 1, canceled => sub { clear_list_search($state, $list) });
 }
 
@@ -6544,8 +6620,10 @@ sub sort_rows {
 sub order_rows {
     my ($list) = @_;
     my $compare = $SORTS[ $list->{sort} ]{compare};
+    # With a search, the best match comes first (see search_rank). Without one, all ranks are 0.
     @{ $list->{rows} } = sort {
-        $b->{installed} <=> $a->{installed}
+        ($a->{search_rank} // 0) <=> ($b->{search_rank} // 0)
+            || $b->{installed} <=> $a->{installed}
             || $compare->($a, $b)
             || $a->{name_key} cmp $b->{name_key}
             || $a->{author_key} cmp $b->{author_key}
@@ -9111,10 +9189,42 @@ sub format_row {
         my $text = $row->{ $column->{key} };
         $text = $column->{format}->($text) if $column->{format};
         my $color = $column->{key} eq 'mark' && $row->{off} ? 'disabled' : $column->{color};
-        $column->{key} eq 'name'
-            ? format_name($row, $size, $colored)
+        $column->{key} eq 'name'          ? format_name($row, $size, $colored)
+            : $column->{key} =~ /\A(?:author|description)\z/
+            ? paint_search($colored && $color, align($column, $size, $text), $text, $row->{search}, !$colored)
             : paint($colored && $color, align($column, $size, $text));
     } @$layout);
+}
+
+# Paints a cell, and marks the text that matches the search. $shown is the cell after fit, and $text is the full
+# text before fit. $selected is true in the selected row, which has one style all the way across: after each
+# match, that style starts again.
+sub paint_search {
+    my ($color, $shown, $text, $needle, $selected) = @_;
+    my $spans = length($needle // '') ? search_spans($text, $needle) : [];
+    return paint($color, $shown) unless @$spans;
+    my @shown = split //, $shown;
+    my @text  = split //, $text;
+    # fit keeps the start of the text. A cut text ends with an ellipsis, and the rest is padding.
+    my $kept = 0;
+    $kept++ while $kept < @shown && $kept < @text && $shown[$kept] eq $text[$kept];
+    my %in;
+    for my $span (@$spans) {
+        $in{$_} = 1 for $span->[0] .. ($span->[1] < $kept ? $span->[1] : $kept) - 1;
+    }
+    my ($out, $part, $now) = ('', '', 0);
+    my $flush = sub {
+        return unless length $part;
+        $out .= $now ? paint('match', $part) . ($selected ? "\e[$COLORS{selected}m" : '') : paint($color, $part);
+        $part = '';
+    };
+    for my $i (0 .. $#shown) {
+        my $match = $in{$i} ? 1 : 0;
+        if ($match != $now) { $flush->(); $now = $match }
+        $part .= $shown[$i];
+    }
+    $flush->();
+    return $out;
 }
 
 # "Name 1.2.3". If it's too long, the name is shortened and the version kept, unless that would leave fewer
@@ -9125,10 +9235,12 @@ sub format_name {
     my $version = " $row->{version}";
     my $wanted  = text_width($row->{name});
     my $room    = $size - text_width($version);
-    return paint($color, fit($row->{name}, $size)) if $room < $wanted && $room < 8;
+    my $selected = !$colored;
+    return paint_search($color, fit($row->{name}, $size), $row->{name}, $row->{search}, $selected)
+        if $room < $wanted && $room < 8;
 
     my $name_size = $wanted < $room ? $wanted : $room;
-    return paint($color, fit($row->{name}, $name_size))
+    return paint_search($color, fit($row->{name}, $name_size), $row->{name}, $row->{search}, $selected)
         . paint($colored && 'version', fit($version, $size - $name_size));
 }
 
@@ -9161,6 +9273,7 @@ sub format_number {
 sub paint {
     my ($color, $text) = @_;
     return $text if !$color || $text eq '';
+    return "\e[4m$text\e[0m" if $ENV{NO_COLOR} && $color eq 'match';    # underline is not a color
     return $text if $ENV{NO_COLOR} && $color ne 'selected';
     return "\e[$COLORS{$color}m$text\e[0m";
 }

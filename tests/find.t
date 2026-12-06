@@ -36,6 +36,66 @@ ok(main::row_matches_search($zoo, 'About Zoo'), 'search finds the description');
 ok(!main::row_matches_search($zoo, 'nope'), 'no match means hidden');
 ok(main::row_matches_search($zoo, ''), 'empty search matches');
 
+# ---- Search: best match first ----
+{
+    my %rows = (
+        exact   => row_for('Ann-Boon'),
+        start   => row_for('Ann-Boon_Extra'),
+        word    => row_for('Ann-Big_Boon'),
+        inside  => row_for('Ann-Baboon'),
+        author  => row_for('Boon-Other'),
+        about   => row_for('Ann-Thing'),
+        nothing => row_for('Ann-Else'),
+    );
+    $rows{about}{description} = 'Works with boon mods';
+    $rows{nothing}{description} = 'Nothing here';
+    my $needle = main::fold_search('BOON');
+    my %rank = map { $_ => main::search_rank($rows{$_}, $needle) } keys %rows;
+    ok($rank{exact} < $rank{start}, 'a name that is the search is better than a name that starts with it');
+    ok($rank{start} < $rank{word}, '...which is better than a match at the start of a word');
+    ok($rank{word} < $rank{inside}, '...which is better than a match in a word');
+    ok($rank{inside} < $rank{author}, 'any name match is better than an author match');
+    ok($rank{author} < $rank{about}, 'an author match is better than a description match');
+    ok(!defined $rank{nothing}, 'a row with no match has no rank');
+    is(main::search_rank($rows{nothing}, ''), 0, 'an empty search gives all rows the same rank');
+
+    # In the list, the best match comes before an installed mod and before the selected sort.
+    main::set_status($_, undef) for values %rows;
+    main::set_status($rows{about}, 'on');
+    my $list = { sort => 3, rows => main::filter_list_rows([values %rows], { %{ main::default_find_state() }, search => 'boon' }) };
+    main::order_rows($list);
+    is(join(' ', map { $_->{package}{full_name} } @{ $list->{rows} }),
+        'Ann-Boon Ann-Boon_Extra Ann-Big_Boon Ann-Baboon Boon-Other Ann-Thing', 'the list shows the best match first');
+    $list->{rows} = main::filter_list_rows([values %rows], main::default_find_state());
+    main::order_rows($list);
+    is($list->{rows}[0]{package}{full_name}, 'Ann-Thing', 'without a search, installed mods come first again');
+}
+
+# ---- Search: the matched text ----
+is_deeply(main::search_spans('Big Boon boon', main::fold_search('boon')), [[4, 8], [9, 13]], 'finds each match');
+is_deeply(main::search_spans("\x{c9}lan", main::fold_search('ela')), [[0, 3]], 'a match ignores accents');
+is_deeply(main::search_spans("E\x{301}lan", main::fold_search('e')), [[0, 2]], '...and keeps a separate accent with its letter');
+is_deeply(main::search_spans('Zoo_Mod', main::fold_search('zoo mod')), [[0, 7]], 'a space matches an underscore');
+is_deeply(main::search_spans('a  b', main::fold_search('a b')), [[0, 4]], 'one space matches more spaces');
+is_deeply(main::search_spans('Zoo', main::fold_search('cat')), [], 'no match gives no parts');
+{
+    local $ENV{NO_COLOR};
+    my $row = row_for('Zed-Zoo_Mod');
+    main::set_status($row, undef);
+    $row->{search} = main::fold_search('zoo');
+    my $layout = [main::lay_out(120, 'name')];
+    my $line = main::format_row($layout, 120, $row, 1);
+    like($line, qr/\e\[30;43mZoo\e\[0m/, 'a row shows the match in the name');
+    like($line, qr/About \e\[30;43mZoo\e\[0m/, '...and in the description');
+    my $selected = main::format_row($layout, 120, $row);
+    like($selected, qr/\e\[30;43mZoo\e\[0m\e\[7m/, 'the selected row starts its style again after a match');
+    $row->{search} = '';
+    unlike(main::format_row($layout, 120, $row, 1), qr/\e\[30;43m/, 'without a search, nothing is marked');
+    local $ENV{NO_COLOR} = 1;
+    $row->{search} = main::fold_search('zed');
+    like(main::format_row($layout, 120, $row, 1), qr/\e\[4mZed\e\[0m/, 'with NO_COLOR, the match is underlined');
+}
+
 # ---- Deprecated / NSFW ----
 my $dep = row_for('Bob-Old', is_deprecated => JSON::PP::true);
 my $nsfw = row_for('Cat-Adult', has_nsfw_content => JSON::PP::true);
@@ -199,6 +259,8 @@ is($list->{rows}[0]{installed}, 1, 'first row after sort is installed');
 
 # ---- UI: search field and filters screen ----
 main::go_to($state, 'browse');
+$state->{lists}{browse}{selected} = $#{ $state->{lists}{browse}{rows} };
+cmp_ok($state->{lists}{browse}{selected}, '>', 0, 'test setup: a row below the top is selected');
 main::start_list_search($state);
 ok($state->{field}, 'slash opens the search field');
 main::handle_field($state, 'z');
@@ -206,6 +268,7 @@ main::handle_field($state, 'o');
 main::handle_field($state, 'o');
 like($browse_names->(), qr/Zed-Zoo_Mod/, 'search updates as the user types');
 is(scalar @{ $state->{lists}{browse}{rows} }, 1, '...to the matching mods');
+is($state->{lists}{browse}{selected}, 0, '...and selects the best match at the top');
 main::handle_field($state, "\r");
 ok(!$state->{field}, 'Enter closes search');
 is($state->{lists}{browse}{find}{search}, 'zoo', '...and keeps the text');
