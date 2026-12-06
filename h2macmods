@@ -8349,10 +8349,10 @@ sub render_screen {
 
 # The last two lines of every screen: what's happening, then the keys.
 # One line with the keys. There is no status line. While the user types, the line shows the typed text.
-# The key line, with this app's version at the bottom right when there is room.
+# The key line, with the versions at the bottom right when there is room.
 sub render_footer {
     my ($state, $width) = @_;
-    my $version = phrase('render_footer.version', version => $APP_VERSION);
+    my $version = footer_versions($state);
     # The keys come first: the version shows only if all of them fit next to it. One empty column after the
     # version, because some terminals, such as Terminal, do not draw the last column.
     my $keys = render_footer_keys($state, $width);
@@ -8360,6 +8360,20 @@ sub render_footer {
     my $room = $width - text_width($version) - 2;
     return $keys if $used + 2 > $room;
     return render_footer_keys($state, $room) . ' ' . paint('help', $version) . ' ';
+}
+
+# The Hell2Pomegranate version in the game, then this app's version. Before the library check, only this app's version.
+sub footer_versions {
+    my ($state) = @_;
+    my $libraries = $state->{libraries} || {};
+    my $active = ($libraries->{active} || {})->{kind} // '';
+    my $h2pom = defined $libraries->{h2macos_version} ? $libraries->{h2macos_version}
+        : $active eq 'known_h2macos' ? phrase('shared.unknown')
+        : ($libraries->{state} // '') eq 'not_installed' ? phrase('render_footer.h2pom_not_installed')
+        : undef;
+    return defined $h2pom
+        ? phrase('render_footer.versions', h2pom => $h2pom, version => $APP_VERSION)
+        : phrase('render_footer.version', version => $APP_VERSION);
 }
 
 sub render_footer_keys {

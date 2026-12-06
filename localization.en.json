@@ -582,7 +582,9 @@
     "search_text": "Enter, Up, or Down: keep the search  Esc: clear the search  Search: {text}",
     "working": "Working...",
     "stack_keys": "Up/Down: select  Enter or Space: confirm  Esc or q: cancel",
-    "version": "v{version}"
+    "version": "h2mm: {version}",
+    "versions": "h2pom: {h2pom}  h2mm: {version}",
+    "h2pom_not_installed": "not installed"
   },
   "render_list": {
     "column_key": "C: {works} works  {no_problems} should work  {partly} partial  {does_not_work} incompatible  {not_a_mod} not a mod   I: installed",

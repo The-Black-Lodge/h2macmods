@@ -97,11 +97,21 @@ ok(abs($middle->($update_line, 'Update available!') - 50) < 12, '...and it is ce
     my $colored = join "\n", main::render_screen($state, 100, 30);
     like($colored, qr/\e\[38;5;215m[^\n]*Update available!/, '...and it is orange');
 }
-like((split /\n/, $shown)[-1], qr/ v0\.1\.3 \z/, 'the bottom right shows the version, with one empty column after it');
+like((split /\n/, $shown)[-1], qr/ h2mm: 0\.1\.3 \z/, 'the bottom right shows the version, with one empty column after it');
+{
+    local $state->{libraries} = { state => 'installed', h2macos_version => '0.1.1', active => { kind => 'known_h2macos' } };
+    like(main::footer_versions($state), qr/\Ah2pom: 0\.1\.1  h2mm: 0\.1\.3\z/, '...after the library check, the Hell2Pomegranate version comes first');
+    $state->{libraries}{h2macos_version} = undef;
+    is(main::footer_versions($state), 'h2pom: unknown  h2mm: 0.1.3', '...a Hell2Pomegranate that is not a release shows as unknown');
+    $state->{libraries} = { state => 'not_installed', h2macos_version => undef, active => { kind => 'original' } };
+    is(main::footer_versions($state), 'h2pom: not installed  h2mm: 0.1.3', '...and the original game shows as not installed');
+    $state->{libraries} = { state => 'cannot_tell', h2macos_version => undef, active => { kind => 'cannot_tell' } };
+    is(main::footer_versions($state), 'h2mm: 0.1.3', '...and when the check cannot tell, only the app version shows');
+}
 {
     local $ENV{NO_COLOR} = 1;
     is(main::text_width(main::render_footer($state, 100) =~ s/\e\[[\d;]*m//gr), 100, '...and the key line keeps its width');
-    unlike(main::render_footer($state, 25), qr/v0\.1\.3/, '...and a narrow window keeps the keys');
+    unlike(main::render_footer($state, 25), qr/h2mm/, '...and a narrow window keeps the keys');
     $state->{dialog} = { buttons => [{ id => 'cancel', label => 'OK' }], title => '', text => [] };
     my $dialog_keys = main::render_footer($state, 80) =~ s/\e\[[\d;]*m//gr;
     like($dialog_keys, qr/Esc or q: cancel/, '...and when the keys need the room, all of them show');

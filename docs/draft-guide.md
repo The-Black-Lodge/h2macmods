@@ -45,7 +45,7 @@ If macOS shows **Possible malware, Paste blocked** for a command from the offici
 
 ### Update h2macmods
 
-When a newer version is available, Home shows the orange button **Update available!** with the new version. The version that you use is at the bottom right of the screen.
+When a newer version is available, Home shows the orange button **Update available!** with the new version. The bottom right of the screen shows the version of Hell2Pomegranate in the game (h2pom) and the version of h2macmods that you use (h2mm).
 
 1. Close Hades II. Finish any change that is not complete.
 2. On Home, select **Update available!**.
