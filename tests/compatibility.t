@@ -55,20 +55,20 @@ is($data->{results}[0]{status}, 'Does not work', 'a tested Does not work can omi
 ok($data->{results}[0]{not_a_game_mod}, 'marks a separate app');
 
 like(error(sub { main::read_compatibility(compat_bytes(entry(status => 'works', hell2pomegranate => undef))) }),
-    qr/cannot read/, 'a result without a Hell2Pomegranate version is rejected');
+    qr/Cannot read/, 'a result without a Hell2Pomegranate version is rejected');
 like(error(sub { main::read_compatibility(compat_bytes(entry(status => 'works', game => undef))) }),
-    qr/cannot read/, 'Works without game files is rejected');
+    qr/Cannot read/, 'Works without game files is rejected');
 like(error(sub { main::read_compatibility(compat_bytes(entry(), entry())) }),
     qr/duplicate/, 'duplicate entries are rejected');
 like(error(sub { main::read_compatibility(encode({ format => 2, number => 1, date => '2026-01-01', results => [] })) }),
     qr/newer version/, 'a too-new format is rejected');
 like(error(sub { main::read_compatibility(compat_bytes(entry(links => ['ftp://example.com/x']))) }),
-    qr/cannot read/, 'only http and https links are allowed');
+    qr/Cannot read/, 'only http and https links are allowed');
 like(error(sub { main::read_compatibility(compat_bytes(entry(mod => '../Evil'))) }),
-    qr/cannot read/, 'a bad mod name is rejected');
+    qr/Cannot read/, 'a bad mod name is rejected');
 like(error(sub { main::read_compatibility(encode({ format => 1, number => 1, date => '2026-01-01', results => ['bad'] })) }),
-    qr/cannot read/, 'a bad entry rejects the full list');
-like(error(sub { main::read_compatibility('{') }), qr/cannot read/, 'damaged JSON is rejected');
+    qr/Cannot read/, 'a bad entry rejects the full list');
+like(error(sub { main::read_compatibility('{') }), qr/Cannot read/, 'damaged JSON is rejected');
 
 # ---- Selecting a status ----
 my $game = { depot => '1145355', manifest => '100' };
@@ -95,7 +95,7 @@ my $parsed = parse_compat(compat_bytes(
 
 my $agree = status(mod => 'A-Mod', version => '1.0.0', list => $parsed, h2macos => '0.1.0', game => $game);
 is($agree->{status}, 'Partly works', 'disagreeing matches use the worse status');
-like(join(' ', @{ $agree->{warnings} }), qr/do not agree/, '...and warn');
+like(join(' ', @{ $agree->{warnings} }), qr/two different results/, '...and warn');
 is(scalar @{ $agree->{matching} }, 2, '...and keep both matches');
 
 my $exact = status(mod => 'A-Mod', version => '1.0.0', list => $parsed, h2macos => '0.1.0', game => $game);
@@ -214,21 +214,21 @@ is($data->{results}[0]{check}, 'scanned', '...and records that it was scanned');
 ($data) = main::read_compatibility(compat_bytes(scanned(status => 'partly_works', reason => 'Color presets need Windows.')));
 is($data->{results}[0]{status}, 'Partly works', 'a scan can give Partly works with a reason');
 like(error(sub { main::read_compatibility(compat_bytes(scanned(status => 'works'))) }),
-    qr/cannot read/, 'a scan cannot give Works');
+    qr/Cannot read/, 'a scan cannot give Works');
 like(error(sub { main::read_compatibility(compat_bytes(entry(status => 'no_problems_found'))) }),
-    qr/cannot read/, 'a test in the game cannot give No problems found');
+    qr/Cannot read/, 'a test in the game cannot give No problems found');
 like(error(sub { main::read_compatibility(compat_bytes(scanned(game => { depot => '1145355', manifest => '100' }))) }),
-    qr/cannot read/, 'a scan cannot have game files');
+    qr/Cannot read/, 'a scan cannot have game files');
 like(error(sub { main::read_compatibility(compat_bytes(entry(check => undef))) }),
-    qr/cannot read/, 'a result without a check is rejected');
+    qr/Cannot read/, 'a result without a check is rejected');
 like(error(sub { main::read_compatibility(compat_bytes(entry(check => 'guessed'))) }),
-    qr/cannot read/, 'an unknown check is rejected');
+    qr/Cannot read/, 'an unknown check is rejected');
 like(error(sub { main::read_compatibility(compat_bytes(entry(date => undef))) }),
-    qr/cannot read/, 'a result without a date is rejected');
+    qr/Cannot read/, 'a result without a date is rejected');
 like(error(sub { main::read_compatibility(compat_bytes(scanned(status => 'does_not_work', reason => ''))) }),
-    qr/cannot read/, 'Does not work without a reason is rejected');
+    qr/Cannot read/, 'Does not work without a reason is rejected');
 like(error(sub { main::read_compatibility(compat_bytes(entry(status => 'partly_works', reason => ' '))) }),
-    qr/cannot read/, 'Partly works without a reason is rejected');
+    qr/Cannot read/, 'Partly works without a reason is rejected');
 ($data) = main::read_compatibility(compat_bytes(scanned(), entry()));
 is(scalar @{ $data->{results} }, 2, 'a scanned and a tested result for the same version can both be in the list');
 

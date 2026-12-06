@@ -57,7 +57,7 @@ for my $code (sort { $a <=> $b } keys %errors) {
     like(error(sub { main::fetch_file("$site/exit-$code", $path, %limits) }), qr/the test file.*$errors{$code}/, "curl error $code gives a cause");
     ok(!-e $path, '...and leaves no file');
 }
-like(error(sub { main::fetch_file("$site/killed", $path, %limits) }), qr/stopped with error/, 'curl can be stopped by something else');
+like(error(sub { main::fetch_file("$site/killed", $path, %limits) }), qr/stopped with curl error/, 'curl can be stopped by something else');
 like(error(sub { main::fetch_file("$site/good-10", $path, %limits, size => 11) }), qr/not complete/, 'a file that is too small is an error');
 like(error(sub { main::fetch_file("$site/good-12", $path, %limits, size => 11) }), qr/too large/, 'so is one larger than its known size');
 like(error(sub { main::fetch_file("$site/good-1", $path, %limits, size => 100_001) }), qr/too large/, 'a known size over the limit never starts');

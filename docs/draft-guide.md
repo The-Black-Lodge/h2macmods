@@ -45,10 +45,10 @@ If macOS shows **Possible malware, Paste blocked** for a command from the offici
 
 ### Update h2macmods
 
-When a newer version is available, Home shows the orange button **Update available!** with the new version. The bottom right of the screen shows the version of Hell2Pomegranate in the game (h2pom) and the version of h2macmods that you use (h2mm).
+When a newer version is available, Home shows the orange button **Update available** with the new version. The bottom right of the screen shows the version of Hell2Pomegranate in the game (h2pom) and the version of h2macmods that you use (h2mm).
 
 1. Close Hades II. Finish any change that is not complete.
-2. On Home, select **Update available!**.
+2. On Home, select **Update available**.
 3. Read the question. **Cancel** is selected first. Select **Update**.
 
 The app downloads the new version and checks its size, SHA-256, and version, and the signature of the release list. It starts the new version in a check mode that cannot change mods, settings, or game files. Then it keeps the current version as the previous version, puts the new version in its place, and starts it. If a check fails, the app does not change.
@@ -163,12 +163,12 @@ Other terminal apps are not tested.
 1. Open **Browse mods**.
 2. Select a mod, and then push Enter. A click on a mod row also opens the card.
 3. Read the header: the name, the version, and the author. Then read the downloads, the Mac compatibility, and the description. If the compatibility result has a reason, it is below the status.
-4. Select a button, and then push Enter. The buttons are **Install** or **Uninstall**, **Update**, **Enable** or **Disable**, **Config**, **Link**, and **Cancel**.
+4. Select a button, and then push Enter. The buttons are **Install** or **Remove**, **Update**, **Enable** or **Disable**, **Config**, **Link**, and **Cancel**.
 5. **Install** shows for a mod that is not installed. The other buttons, except **Link** and **Cancel**, show for an installed mod.
-6. **Update** shows only if a newer version can exist. **Config** shows only if the mod has a settings file. **Link** opens the Thunderstore page of the mod. It shows only if the mod has a page.
+6. **Update** shows only if a newer version can exist. **Config** shows only if the mod has a config file. **Link** opens the Thunderstore page of the mod. It shows only if the mod has a page.
 7. Push Esc or q to close the card and return to the same place in the list.
 
-If a mod has a problem, the card shows the problem. It then has only **Config**, **Link**, and **Cancel**. **Config** shows only if the mod has a settings file. If the app cannot install a mod, such as a deprecated mod, the card has no **Install** button. The card text gives the reason.
+If a mod has a problem, the card shows the problem. It then has only **Config**, **Link**, and **Cancel**. **Config** shows only if the mod has a config file. If the app cannot install a mod, such as a deprecated mod, the card has no **Install** button. The card text gives the reason.
 
 ### Install a mod
 
@@ -201,13 +201,13 @@ The app downloads the new package from Thunderstore and checks it before it chan
 
 The app installs Hell2Pomegranate first. Then it updates the mods one at a time. If a step fails, the app stops and shows why.
 
-### Change the settings of a mod
+### Change the config of a mod
 
-Some mods do not have settings in the game. You can change their settings in the app.
+Some mods do not have settings in the game. You can change their config in the app.
 
-1. Close Hades II. While the game is open, the app does not change settings.
+1. Close Hades II. While the game is open, the app does not change the config.
 2. Open **Browse mods**, and select an installed mod.
-3. Push `c`. You can also open the mod card and select **Config**. If the mod has no settings file, start the game with the mod one time. Then try again.
+3. Push `c`. You can also open the mod card and select **Config**. If the mod has no config file, start the game with the mod one time. Then try again.
 4. Select a setting, and then push Enter. The app shows what the setting does and its default value.
 5. Select a new value, or select **Type a new value**. If you type a value, push Enter to save it, or Esc to go back.
 6. The app saves the change immediately. The mod uses it the next time that you start the game.
@@ -216,11 +216,11 @@ Some mods do not have settings in the game. You can change their settings in the
 
 1. Close Hades II. Finish any change that is not complete.
 2. Open **Browse mods**, select an installed mod, and push Enter.
-3. In the mod card, select **Uninstall**.
+3. In the mod card, select **Remove**.
 4. If other installed mods need this mod, the app lists them. Cancel is selected first.
-5. Select **Remove Mod** to remove only this mod. The app disables the listed mods. Select **Remove All** to also remove the listed mods.
+5. Select **Remove this mod** to remove only this mod. The app disables the listed mods. Select **Remove all** to also remove the listed mods.
 
-Settings in `config/` stay. Changed files can be saved when records exist. If a step fails, the app shows why.
+The config files in `config/` stay. Changed files can be saved when records exist. If a step fails, the app shows why.
 
 ### Advanced options
 
@@ -231,8 +231,8 @@ Settings in `config/` stay. Changed files can be saved when records exist. If a 
    - **Open mod folder**: the app opens the Hell2Pomegranate folder in Finder, and selects `LogOutput.log`. To report a problem, send this file. `lovely.log` is in the same folder.
    - **Create desktop shortcut**: the app makes `h2macmods.command` on the Desktop, the same as the installer. If you have this shortcut, the button is **Remove desktop shortcut**. The app removes only a shortcut that did not change.
    - **Add h2macmods to PATH**: the app adds the installer's PATH line to the zsh or bash settings file. It saves a copy of the file first. If the file has this line, the button is **Remove h2macmods from PATH**. The app removes only that exact line, and it saves a copy of the file first.
-   - **Reinstall mod loader**: the app downloads Hell2Pomegranate again and puts it in the game. Close the game first.
-   - **Uninstall mod loader and all mods**: the app asks first. Cancel is selected first. Select **Uninstall** to put the original game library back and remove all mods. Settings stay. Select **Uninstall and remove settings** to also move the mod settings to the `removed-settings` folder in the h2macmods data folder.
+   - **Reinstall Hell2Pomegranate**: the app downloads Hell2Pomegranate again and puts it in the game. Close the game first.
+   - **Remove Hell2Pomegranate and all mods**: the app asks first. Cancel is selected first. Select **Remove** to put the original game library back and remove all mods. The config files stay. Select **Remove with config** to also move the config files to the `removed-settings` folder in the h2macmods data folder.
    - **Cancel**: close the question.
 
 ### Search and filter mods
@@ -326,7 +326,7 @@ A result applies only to the tested mod, Hell2Pomegranate, and game versions. Af
 
 ### Saved mod copies
 
-When you update or remove a mod, the app can save a copy of changed and added files. Settings stay in place. The copies are in the `mod-copies` folder in the h2macmods data folder. Hell2Pomegranate cannot load them.
+When you update or remove a mod, the app can save a copy of changed and added files. The config stays in place. The copies are in the `mod-copies` folder in the h2macmods data folder. Hell2Pomegranate cannot load them.
 
 1. Read the list of files and the space that the copy needs.
 2. If the app warns that the update can affect mod data, read the warning. Cancel is selected first.
@@ -355,4 +355,4 @@ If you open a link, your browser sends a request to that site. The app asks with
 
 To remove h2macmods, use the steps in [Remove h2macmods](#remove-h2macmods). Close the game first.
 
-If you only want to stop mods for one session, use **Start unmodded** instead of removal. To remove Hell2Pomegranate and all mods from the game, use **Uninstall mod loader and all mods** in **Advanced options** first.
+If you only want to stop mods for one session, use **Start unmodded** instead of removal. To remove Hell2Pomegranate and all mods from the game, use **Remove Hell2Pomegranate and all mods** in **Advanced options** first.

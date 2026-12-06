@@ -14,6 +14,7 @@ Use the rules of ASD-STE100 Simplified Technical English, Issue 9. Keep the text
 - Give one instruction in each sentence, unless the user must do two actions at the same time.
 - Start each instruction with a verb. If there is a condition, put it first. For example: "If the game is open, close it."
 - Use the active voice. Use simple verb tenses.
+- In app messages, do not start with "The app". Write "Cannot read the mod list", not "The app cannot read the mod list". Write "It was not removed", not "The app did not remove it". If the text must name the app, use "h2macmods".
 - Do not use contractions. For example, write "do not", not "don't".
 - Do not remove words such as "the" or "a" to make a sentence shorter.
 - Do not use more than three nouns together.

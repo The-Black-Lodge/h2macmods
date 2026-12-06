@@ -86,16 +86,16 @@ ok(!grep({ $_->{id} eq 'update' } main::menu_items($state)), 'without the list, 
 $state->{info}{app}{data} = $list;
 my ($item) = grep { $_->{id} eq 'update' } main::menu_items($state);
 ok($item, 'with a newer release, Home has an update button');
-is($item->{text}, 'Update available! (0.1.4)', '...with the version');
+is($item->{text}, 'Update available (0.1.4)', '...with the version');
 my $shown = screen_text();
-like($shown, qr/Advanced options.*\n.*\n.*\n.*Update available! \(0\.1\.4\)/s, '...under the first two rows');
+like($shown, qr/Advanced options.*\n.*\n.*\n.*Update available \(0\.1\.4\)/s, '...under the first two rows');
 my ($update_line) = grep { /Update available/ } split /\n/, $shown;
 my ($mods_line) = grep { /Browse and manage mods/ } split /\n/, $shown;
 my $middle = sub { my ($line, $text) = @_; my $at = index($line, $text); return $at + length($text) / 2 };
-ok(abs($middle->($update_line, 'Update available!') - 50) < 12, '...and it is centered');
+ok(abs($middle->($update_line, 'Update available') - 50) < 12, '...and it is centered');
 {
     my $colored = join "\n", main::render_screen($state, 100, 30);
-    like($colored, qr/\e\[38;5;215m[^\n]*Update available!/, '...and it is orange');
+    like($colored, qr/\e\[38;5;215m[^\n]*Update available/, '...and it is orange');
 }
 like((split /\n/, $shown)[-1], qr/ h2mm: 0\.1\.3 \z/, 'the bottom right shows the version, with one empty column after it');
 {
@@ -141,7 +141,7 @@ sub try_update {
 }
 write_file("$home/served-app", fake_app('0.1.4') . "# changed\n");
 try_update();
-like(message(), qr/(?:its size is wrong|too large).*did not change/s, 'a wrong download is refused');
+like(message(), qr/(?:its size is wrong|too large).*was not updated/s, 'a wrong download is refused');
 main::cancel_dialog($state);
 is(read_file($target), fake_app('0.1.3'), '...and the installed app does not change');
 ok(!-e "$target.previous", '...and no previous copy is made');

@@ -243,8 +243,8 @@ write_file("$root/home/fail", '');
 choose('repo');
 confirm_open();
 for my $bad ('file:///etc/hosts', 'steam://run/1145350', 'javascript:x', "https://a b", "https://a\nb", '-a Calculator', '', 'xhttps://a') {
-    ok(!eval { main::open_link($bad); 1 } && $@ =~ /only http/, 'does not open: ' . ($bad =~ s/\n/ /gr));
-    ok(!eval { main::ask_to_open_link($state, $bad); 1 } && $@ =~ /only http/, 'does not ask for: ' . ($bad =~ s/\n/ /gr));
+    ok(!eval { main::open_link($bad); 1 } && $@ =~ /Only http/, 'does not open: ' . ($bad =~ s/\n/ /gr));
+    ok(!eval { main::ask_to_open_link($state, $bad); 1 } && $@ =~ /Only http/, 'does not ask for: ' . ($bad =~ s/\n/ /gr));
 }
 
 # ---- Each list keeps its place ----

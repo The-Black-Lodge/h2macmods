@@ -167,7 +167,7 @@ ok(!main::watch_change($state, 1_000_000_000_001), '...but not all the time');
 @answers = ();
 main::start_change($state, text => 'New change', plan => make_plan(), failed => sub { push @answers, @_ });
 finish();
-like("@answers", qr/cannot complete the earlier change.*Hades II is open/, "a new change can't start either");
+like("@answers", qr/Cannot complete the earlier change.*Hades II is open/, "a new change can't start either");
 is_deeply(files(), $middle, '...so nothing moves');
 game(0);
 watch();
@@ -352,7 +352,7 @@ my $kept = tree($moved->{to});
 new_app();
 watch();
 is(kind(), 'stuck', "if it isn't safe to continue, the app stops");
-like((landing())[0], qr/needs your help.*\Q$moved->{from}\E.*\Q$moved->{to}\E.*kept all the files/, '...and shows where both copies are');
+like((landing())[0], qr/needs your help.*\Q$moved->{from}\E.*\Q$moved->{to}\E.*No files were deleted/, '...and shows where both copies are');
 is_deeply([read_file("$moved->{from}/theirs"), tree($moved->{to})], ['theirs', $kept], '...and keeps them');
 $runs = 0;
 watch();
@@ -379,7 +379,7 @@ write_file("$data/change.json$_", 'damaged') for '', '.backup';
 new_app();
 watch();
 is(kind(), 'error', "two damaged records stop the app from changing mods");
-like((landing())[0], qr/cannot tell if an earlier change is complete/, '...and it says so');
+like((landing())[0], qr/Cannot tell if an earlier change is complete/, '...and it says so');
 is_deeply(files(), $middle, '...and keeps every file');
 
 fresh();
@@ -398,7 +398,7 @@ my $removed = main::start_change($state, text => 'Remove', plan => sub {
     return (staging => $new, moves => [["$mods/plugins/B-Mod", "$new/old/B-Mod"]], records => {});
 });
 finish();
-like("$removed->{status} $removed->{error}", qr/complete.*kept files.*staging.*old\/B-Mod/, 'the change records where the app kept files');
+like("$removed->{status} $removed->{error}", qr/complete.*were kept.*staging.*old\/B-Mod/, 'the change records where the app kept files');
 
 # ---- Starting ----
 fresh();

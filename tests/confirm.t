@@ -68,7 +68,7 @@ $plan = ['A', 'B'];
 press('enter', 1);
 is_deeply(\@ran, [], "a plan that changed doesn't run");
 is(choice(), 'cancel', '...and Cancel is selected again');
-like(shown(), qr/The plan changed.*Mods: A B/s, '...with the new plan shown');
+like(shown(), qr/The list of changes is different now.*Mods: A B/s, '...with the new plan shown');
 press('right', 1);
 press('enter', 1);
 is_deeply(\@ran, [['A', 'B']], 'it can then be confirmed');
@@ -136,7 +136,7 @@ is(choice(), 'cancel', '...with Cancel selected');
 $plan = [@$plan, 'C'];
 main::fit_screen($state, 80, 24);
 is(choice(), 'cancel', '...even when the window is larger');
-like(shown(), qr/The plan changed/, '...and the plan is checked again');
+like(shown(), qr/The list of changes is different now/, '...and the plan is checked again');
 
 open_question();
 press('right', 1);

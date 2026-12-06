@@ -121,7 +121,7 @@ my $good = read_file($path);
 for my $bad ('', 'x', '{}', '[]', '[1]', '[{"full_name":"A-B"}]', substr(packages('A-One'), 0, 50),
     packages('A-One', 'A-../bad'), packages('A-One') =~ s/"versions":\[.*?\]/"versions":{}/r) {
     site('thunderstore', $bad);
-    like(refresh('thunderstore'), qr/cannot read the mod list/, 'rejects: ' . substr $bad, 0, 25);
+    like(refresh('thunderstore'), qr/Cannot read the mod list/, 'rejects: ' . substr $bad, 0, 25);
     is(read_file($path), $good, '...and keeps the saved list');
     is(mods(), 'A-One B-Two', '...and keeps using it');
 }
@@ -195,7 +195,7 @@ site('tested', numbered(5, 'five'));
 like(refresh('tested'), qr/older/, 'if the number record is damaged, the saved list still has its number');
 write_file($_, 'x') for $numbers, "$numbers.backup";
 site('tested', numbered(7, 'seven'));
-like(refresh('tested'), qr/cannot check if/, "if both records are damaged, the app doesn't guess");
+like(refresh('tested'), qr/Cannot check if/, "if both records are damaged, the app doesn't guess");
 is(saved('tested')->{data}, 'six', '...and keeps the saved list');
 write_file($numbers, $current);
 write_file("$numbers.backup", $backup);

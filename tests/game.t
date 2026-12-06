@@ -26,7 +26,7 @@ for my $bytes ("caf\xc3\xa9", "cafe\xcc\x81", "\xff") {
 is_deeply(parse(''), [], 'an empty file has no data');
 for my $bad ('"a"', '"a" {', '}', '"a" "b" }', '{ }', '"a" "b', '"a" "b\\', '"a" "\\x"', 'a "b"', '"a" b', '"a" [$WIN32] "b"', '#base "x"', '"#include" "x"',
     "\"a\" \"b\0\"", '"a" {' x 40 . '}' x 40, '"a" { "b" }', '"a" "' . 'x' x 1_100_000 . '"') {
-    like(error(sub { parse($bad) }), qr/cannot read a Steam file/, 'does not guess: ' . (substr($bad, 0, 25) =~ s/\0/?/r));
+    like(error(sub { parse($bad) }), qr/Cannot read a Steam file/, 'does not guess: ' . (substr($bad, 0, 25) =~ s/\0/?/r));
 }
 my $list = parse('"a" "1" "B" "2" "b" "3" "c" { }');
 is(main::vdf_value($list, 'A'), '1', 'capitals in names do not matter');
@@ -134,7 +134,7 @@ rejects('the Windows depot', qr/not the Mac version from Steam/, undef, depot =>
 rejects('no manifest', qr/version is not clear/, undef, manifest => undef);
 rejects("the manifest '$_'", qr/version is not clear/, undef, manifest => $_) for '', '0', '-1', 'x', '1' x 21;
 rejects('a different bundle ID', qr/not the Mac version of Hades II/, sub { write_file("$app/Contents/Info.plist", plist('com.example.other', '1')) });
-rejects('a damaged Info.plist', qr/cannot read the version data/, sub { write_file("$app/Contents/Info.plist", 'x') });
+rejects('a damaged Info.plist', qr/Cannot read the version data/, sub { write_file("$app/Contents/Info.plist", 'x') });
 rejects('missing files', qr/files are not there/, sub { unlink "$app/Contents/MacOS/Hades II" or die $! });
 rejects('a missing game', qr/files are not there/, sub { main::remove_folder(File::Basename::dirname($app), $app) });
 rejects('a game outside its library', qr/not in its Steam library/, sub {
@@ -142,7 +142,7 @@ rejects('a game outside its library', qr/not in its Steam library/, sub {
     symlink "$home/outside-$number", $app or die $!;
 });
 rejects('two values for one name', qr/more than one buildid/, sub { write_file("$steam/steamapps/appmanifest_1145350.acf", acf() =~ s/("buildid")/$1 "5" $1/r) });
-rejects('a damaged record', qr/cannot read a Steam file/, sub { write_file("$steam/steamapps/appmanifest_1145350.acf", substr acf(), 0, 60) });
+rejects('a damaged record', qr/Cannot read a Steam file/, sub { write_file("$steam/steamapps/appmanifest_1145350.acf", substr acf(), 0, 60) });
 rejects('a record that is too large', qr/too large/, sub { write_file("$steam/steamapps/appmanifest_1145350.acf", acf() . ' ' x 1_100_000) });
 rejects('a record that is a pipe', qr/not a file/, sub { unlink "$steam/steamapps/appmanifest_1145350.acf" or die $!; POSIX::mkfifo("$steam/steamapps/appmanifest_1145350.acf", 0600) or die $! });
 rejects('a record that cannot be opened', qr/Cannot open a Steam file/, sub { chmod 0000, "$steam/steamapps/appmanifest_1145350.acf" or die $! });
@@ -160,7 +160,7 @@ for my $path ($app, "$app/", $folder, $steam, "$steam/steamapps", "$steam/steama
 write_file("$steam/steamapps/common/Other/Hades II.app/Contents/Info.plist", plist('com.supergiantgames.macos.hades2', '1'));
 like(error(sub { main::find_game_at("$steam/steamapps/common/Other/Hades II.app") }), qr/different copy/, 'a different copy in the same library is not the same one');
 for my $path ('relative', '', '/', $home, "$home/none", "$steam\n", '~/Steam') {
-    like(error(sub { main::find_game_at($path) }), qr/full path|cannot find the Steam version|Give the/, 'not a location: ' . ($path =~ s/\n/?/r =~ s/^\Q$home\E//r));
+    like(error(sub { main::find_game_at($path) }), qr/full path|Cannot find the Steam version|Give the/, 'not a location: ' . ($path =~ s/\n/?/r =~ s/^\Q$home\E//r));
 }
 write_file("$steam/steamapps/appmanifest_1145350.acf", acf(depot => '1'));
 like(error(sub { main::find_game_at($app) }), qr/not the Mac version from Steam/, "giving a location doesn't skip any checks");

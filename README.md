@@ -16,7 +16,7 @@ curl -fsSL https://github.com/The-Black-Lodge/h2macmods/releases/latest/download
 
 The installer puts the app at `~/.local/bin/h2macmods`. It can also put a shortcut on your Desktop, add the app to PATH, and start the app. You can read the installer before you run it. It is in the [latest release](https://github.com/The-Black-Lodge/h2macmods/releases/latest).
 
-You do not install the mod loader (Hell2Pomegranate) yourself. When you install the first mod that needs it, h2macmods installs it.
+You do not install Hell2Pomegranate yourself. It is the mod loader. When you install the first mod that needs it, h2macmods installs it.
 
 ## Run
 
@@ -29,7 +29,7 @@ h2macmods
 1. Select **Browse and manage mods**, and install the mods that you want.
 2. Push Esc to go back, and then select **Start modded**.
 
-To remove the mod loader and all mods, select **Advanced options** on the first screen.
+To remove Hell2Pomegranate and all mods, select **Advanced options** on the first screen.
 
 ## More information
 

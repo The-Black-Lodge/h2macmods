@@ -129,7 +129,7 @@ is_deeply([ grep { /\.new-/ } map { s{.*/}{}r } glob "$mods/config/*" ], [], '..
 
 my $before = read_file($path);
 ok(!eval { main::save_mod_config_value($mods, 'A-On', $config, $settings[1], '40'); 1 }, 'the app does not save over a file that changed');
-like($@, qr/changed after the app read it/, '...and says why');
+like($@, qr/changed after it was read/, '...and says why');
 is(read_file($path), $before, '...and the file is the same');
 
 $config = main::read_mod_config($mods, 'A-On');
@@ -214,14 +214,14 @@ press('configure');
 ok(!dialog(), 'c does nothing on a mod that is not installed');
 select_mod('B-None');
 press('configure');
-is(dialog()->{title}, 'Settings for None', 'c on an installed mod opens its settings');
-like(dialog()->{text}[0], qr/no settings file/, '...which say when the mod has no config file');
+is(dialog()->{title}, 'Config for None', 'c on an installed mod opens its settings');
+like(dialog()->{text}[0], qr/no config file/, '...which say when the mod has no config file');
 is_deeply([ids()], ['cancel'], '...with only Close');
 press('escape');
 
 select_mod('A-On');
 press('configure');
-is(dialog()->{title}, 'Settings for On', 'c opens the settings of the selected mod');
+is(dialog()->{title}, 'Config for On', 'c opens the settings of the selected mod');
 ok(dialog()->{stack}, '...one button on each line');
 is_deeply([labels()], [
     'config / ShowMeter = false', 'config / Max Lines = 20', 'config / Scale = 1.5',
@@ -238,11 +238,11 @@ is_deeply(dialog()->{text}, ['Show the meter.', 'It shows at the top of the scre
     'Default value: true', 'Value now: false'], '...and what it does, its type, and its values');
 is_deeply([labels()], ['Change to true', 'Use the default value', 'Cancel'], '...and buttons that change it');
 press('escape');
-is(dialog()->{title}, 'Settings for On', 'Esc goes back to the list');
+is(dialog()->{title}, 'Config for On', 'Esc goes back to the list');
 choose('setting-0');
 choose('change');
 like(read_file($path), qr/^ShowMeter = true$/m, 'Change to true saves the file');
-is(dialog()->{title}, 'Settings for On', '...and shows the list again');
+is(dialog()->{title}, 'Config for On', '...and shows the list again');
 is(dialog()->{choice}, 'setting-0', '...with the same setting selected');
 is((labels())[0], 'config / ShowMeter = true', '...and its new value');
 
@@ -266,7 +266,7 @@ like(dialog()->{text}[-1], qr/\ANew value: 45\z/, 'the box follows the typing');
 main::handle_field($state, "\r", 20);
 ok(!$state->{field}, 'Enter closes the field');
 like(read_file($path), qr/^Max Lines = 45$/m, '...and saves the value');
-is(dialog()->{title}, 'Settings for On', '...and shows the list again');
+is(dialog()->{title}, 'Config for On', '...and shows the list again');
 
 choose('setting-1');
 choose('change');
@@ -284,18 +284,18 @@ choose('change');
 main::handle_field($state, "\x7f", 20) for 1 .. 2;
 type_text('+5');
 main::handle_field($state, "\r", 20);
-like(dialog()->{title}, qr/did not save/, 'a bad value shows a message');
+like(dialog()->{title}, qr/was not saved/, 'a bad value shows a message');
 like(join(' ', @{ dialog()->{text} }), qr/whole number from -2147483648 to 2147483647/, '...that says what the value must be');
 like(read_file($path), qr/^Max Lines = 20$/m, '...and the file is the same');
 press('escape');
-is(dialog()->{title}, 'Settings for On', 'after the message, the list shows again');
+is(dialog()->{title}, 'Config for On', 'after the message, the list shows again');
 
 # The game opens while the list is open.
 write_file("$root/home/game-open", '');
 choose('setting-2');
-is(dialog()->{title}, 'Settings for On', 'when the game opens, the list shows again first');
-like(dialog()->{text}[0], qr/changed/, '...and says that it changed');
-like(join(' ', @{ dialog()->{text} }), qr/Close Hades II before you change settings/, '...and to close the game');
+is(dialog()->{title}, 'Config for On', 'when the game opens, the list shows again first');
+like(dialog()->{text}[0], qr/different now|changed/, '...and says that it changed');
+like(join(' ', @{ dialog()->{text} }), qr/Close Hades II before you change the config/, '...and to close the game');
 choose('setting-2');
 is_deeply([labels()], ['Cancel'], 'while the game is open, a setting has no buttons that change it');
 unlink "$root/home/game-open";
@@ -309,7 +309,7 @@ my $now = read_file($path);
 reset_config($now =~ s/^ShowMeter = true$/ShowMeter = false/mr);
 my $state_before = read_file($path);
 choose('change');
-like(dialog()->{text}[0], qr/changed/, 'when the file changes, the setting shows again and says so');
+like(dialog()->{text}[0], qr/different now|changed/, 'when the file changes, the setting shows again and says so');
 is(read_file($path), $state_before, '...and nothing is saved');
 
 done_testing();

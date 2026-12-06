@@ -216,7 +216,7 @@ $state->{screens} = [{ name => 'landing' }, { name => 'browse' }];
 ($state->{lists}{browse}{selected}) = grep { $state->{lists}{browse}{rows}[$_]{package}{full_name} eq 'A-Base' } 0 .. $#{ $state->{lists}{browse}{rows} };
 $before = files();
 main::ask_to_toggle($state, main::current_row($state)->{package}{full_name}, 'disable');
-like(question(), qr/Disable A-Base\?.*also disables 2 mods that cannot work without it:\n  B-Middle\n  C-Top.*Warning:.*backup.*does not download.*puts all the mods back/s,
+like(question(), qr/Disable A-Base\?.*also disables 2 mods that cannot work without it:\n  B-Middle\n  C-Top.*Warning:.*backup.*does not download.*all the mods are put back/s,
     'the question shows every change, a warning, and what happens if it fails');
 is($state->{dialog}{choice}, 'cancel', '...with Cancel selected');
 is_deeply(files(), $before, '...and changes nothing');
@@ -253,7 +253,7 @@ press('right');
 on('F-New', 'A-Base-1.0.0');
 $before = files();
 press('enter');
-like(question(), qr/plan changed.*F-New/s, 'if the plan changes, the app shows the new one');
+like(question(), qr/list of changes is different now.*F-New/s, 'if the plan changes, the app shows the new one');
 is($state->{dialog}{choice}, 'cancel', '...and asks again');
 press('right');
 my $changed;
@@ -265,7 +265,7 @@ my $changed;
 }
 finish();
 is_deeply(files(), $before, "a plan that changes just before it starts changes nothing");
-like($changed->{error} || '', qr/The plan changed/, '...and the change records why');
+like($changed->{error} || '', qr/The list of changes is different now/, '...and the change records why');
 like(question(), qr/G-New/, '...and the app asks again with the new plan');
 ok(!glob(qq{"$data/staging/*"}), '...with no temporary folders');
 press('escape');
@@ -290,7 +290,7 @@ my $plan = main::plan_toggle($where, 'A-Base', 'disable');
 my %options = main::toggle_options($where, $plan);
 on('B-Late', 'A-Base-1.0.0');
 $before = files();
-ok(!eval { main::run_change($where, %options); 1 } && $@ =~ /The plan changed/, 'the plan is checked again after the lock');
+ok(!eval { main::run_change($where, %options); 1 } && $@ =~ /The list of changes is different now/, 'the plan is checked again after the lock');
 is_deeply(files(), $before, '...and nothing changes');
 
 # The game

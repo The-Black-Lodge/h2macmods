@@ -113,7 +113,7 @@ $plan = main::plan_install_mods(
         },
     },
 );
-ok((grep { /Does not work/ } @{ $plan->{warnings} }), 'warns for Does not work');
+ok((grep { /does not work/i } @{ $plan->{warnings} }), 'warns for Does not work');
 
 # Apply from prepared packages; undo if a later step fails
 {

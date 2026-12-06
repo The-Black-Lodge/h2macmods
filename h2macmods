@@ -4462,7 +4462,7 @@ sub examine_mod_bytes {
     if (my $pe = find_windows_pe($bytes)) {
         push @bad, {
             check => 'windows_native',
-            reason => phrase('examine_mod_bytes.found_a_windows_program_or_library_in', base => $base, offset => $pe->{offset}),
+            reason => phrase('examine_mod_bytes.found_a_windows_program_or_library_in', base => $base),
             file => $name,
         };
     }
@@ -7207,7 +7207,7 @@ sub open_advanced {
                     path_line_file()
                         ? { id => 'path', label => phrase('advanced.remove_h2macmods_from_path'), run => sub { remove_app_from_path($state) } }
                         : { id => 'path', label => phrase('advanced.add_h2macmods_to_path'), run => sub { add_app_to_path($state) } },
-                    { id => 'reinstall', label => phrase('advanced.reinstall_mod_loader'), run => sub { reinstall_loader($state) } },
+                    { id => 'reinstall', label => phrase('plan_library_change.reinstall_hell2pomegranate'), run => sub { reinstall_loader($state) } },
                     { id => 'uninstall', label => phrase('advanced.uninstall_mod_loader_and_all_mods'), run => sub { ask_to_uninstall_all($state) } },
                     { id => 'cancel', label => phrase('shared.cancel') },
                 ],
@@ -7494,7 +7494,7 @@ sub check_loader_change {
 
 sub reinstall_loader {
     my ($state) = @_;
-    my $title = phrase('advanced.reinstall_mod_loader');
+    my $title = phrase('plan_library_change.reinstall_hell2pomegranate');
     my $loader = eval { check_loader_change($state); loader_plan($state, 'reinstall') }
         or return show_message($state, $title, $@);
     my $after = sub { check_change($state); start_library_examine($state, force => 1) };
@@ -8460,7 +8460,7 @@ sub ask_to_toggle {
                 failed => sub {
                     my ($error) = @_;
                     # Show the new plan, but never in place of a different question.
-                    ask_to_toggle($state, $mod, $action) if $error =~ /^The plan changed/ && !$state->{dialog} && !$state->{quit} && !$state->{quit_after};
+                    ask_to_toggle($state, $mod, $action) if index($error, phrase('toggle_options.the_plan_changed_the_app_did_not')) == 0 &&!$state->{dialog} && !$state->{quit} && !$state->{quit_after};
                 },
             );
         },

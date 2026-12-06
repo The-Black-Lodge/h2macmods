@@ -110,11 +110,11 @@ for my $output ('', "Filesystem\n", "a\nb 1 2 x 5% /\n") {
 }
 disk(10_000_000);
 refuses('an empty plan', qr/nothing to change/, undef, moves => []);
-refuses('records that cannot be used', qr/cannot use the mod records/, sub { write_file("$data/mods.json$_", 'x') for '', '.backup' });
-refuses('a damaged change record', qr/cannot tell if an earlier change is complete/, sub { write_file("$data/change.json$_", 'x') for '', '.backup' });
+refuses('records that cannot be used', qr/Cannot use the mod records/, sub { write_file("$data/mods.json$_", 'x') for '', '.backup' });
+refuses('a damaged change record', qr/Cannot tell if an earlier change is complete/, sub { write_file("$data/change.json$_", 'x') for '', '.backup' });
 is_old('a damaged change record');
-refuses('a newer change record', qr/cannot tell/, sub { write_file("$data/change.json", '{"kind":"change","format":9,"reader":9}') });
-refuses('a change record with no steps', qr/cannot read the steps/, sub { main::save_change($data, { state => 'working' }) });
+refuses('a newer change record', qr/Cannot (?:tell|identify)/, sub { write_file("$data/change.json", '{"kind":"change","format":9,"reader":9}') });
+refuses('a change record with no steps', qr/Cannot read the steps/, sub { main::save_change($data, { state => 'working' }) });
 
 write_file("$root/home/outside/file", 'outside');
 my @bad_moves = (
@@ -154,10 +154,10 @@ ok(!eval { main::run_change($where, %plan, moves => [["$mods/plugins_data/link/f
 ok(!eval { main::run_change($where, %plan, moves => [["$mods/plugins/D-Other", "$mods/plugins_data/link/x"]]); 1 } && $@ =~ /not a folder/, '...in either direction');
 is(read_file("$root/home/outside/file"), 'outside', '...so files outside stay');
 for my $bad ("$data/staging", "$data/staging/x", "$data/staging/1-1/..", "$mods/1-1", "$data/staging/1-1", undef) {
-    ok(!eval { main::run_change($where, %plan, staging => $bad); 1 } && $@ =~ /staging folder is not/, 'only its own staging folder: ' . (defined $bad ? $bad =~ s/^\Q$root\E//r : 'none'));
+    ok(!eval { main::run_change($where, %plan, staging => $bad); 1 } && $@ =~ /temporary folder for this change is not/, 'only its own staging folder: ' . (defined $bad ? $bad =~ s/^\Q$root\E//r : 'none'));
 }
 chmod 0755, $staging or die $!;
-ok(!eval { main::run_change($where, %plan); 1 } && $@ =~ /staging folder is not/, '...which has to be private');
+ok(!eval { main::run_change($where, %plan); 1 } && $@ =~ /temporary folder for this change is not/, '...which has to be private');
 {
     fresh();
     no warnings qw(redefine once);
@@ -306,8 +306,8 @@ fresh();
 run_and_stop('do_step', 4, 'after', sub { main::run_change($where, %plan) });
 my ($middle, $staged) = (files($mods), files($staging));
 write_file("$data/change.json$_", 'damaged') for '', '.backup';
-ok(!eval { main::recover_change($where); 1 } && $@ =~ /cannot tell/, 'with two damaged records, the app does not guess');
-ok(!eval { main::run_change($where, %plan); 1 } && $@ =~ /cannot tell/, '...or start a different change');
+ok(!eval { main::recover_change($where); 1 } && $@ =~ /Cannot (?:tell|identify)/, 'with two damaged records, the app does not guess');
+ok(!eval { main::run_change($where, %plan); 1 } && $@ =~ /Cannot (?:tell|identify)/, '...or start a different change');
 is_deeply([files($mods), files($staging)], [$middle, $staged], '...and keeps every file where it is');
 
 # ---- The game opens ----
@@ -319,7 +319,7 @@ for my $number (1 .. 5) {
     local *main::do_step = sub { $real->(@_); game(1) if ++$count == $number };
     $result = main::run_change($where, %plan);
     is($result->{status}, 'unfinished', "if the game opens after step $number, the app stops");
-    like($result->{message}, qr/Hades II is open.*cannot put the files back yet/s, '...and says why');
+    like($result->{message}, qr/Hades II is open.*Cannot put the files back yet/s, '...and says why');
     my $now = files($mods);
     is(main::recover_change($where)->{status}, 'unfinished', '...and waits while it is open');
     is_deeply(files($mods), $now, '...without moving anything');
@@ -339,7 +339,7 @@ my $content = tree($moved->{to});
 write_file("$moved->{from}/theirs", 'theirs');
 $result = main::recover_change($where);
 is($result->{status}, 'unfinished', 'something in the way stops the recovery');
-like($result->{message}, qr/Something is in the way: \Q$moved->{from}\E.*\Q$moved->{to}\E.*kept all the files/s, '...and the app gives both locations');
+like($result->{message}, qr/Something is in the way: \Q$moved->{from}\E.*\Q$moved->{to}\E.*No files were deleted/s, '...and the app gives both locations');
 is(read_file("$moved->{from}/theirs"), 'theirs', '...and keeps the new file');
 is_deeply(tree($moved->{to}), $content, '...and the old ones');
 is(state(), 'stuck', '...and remembers the problem');
@@ -353,7 +353,7 @@ run_and_stop('do_step', 8, 'after', sub { main::run_change($where, %plan) });
 ($moved) = grep { $_->{type} eq 'move' && -e $_->{to} } @{ main::open_change($data)->{steps} };
 rename $moved->{to}, "$root/home/taken-$$" or die $!;
 $result = main::recover_change($where);
-like("$result->{status} $result->{message}", qr/^unfinished.*not at .* or .*kept all the other files/s, 'a file that is gone stops the recovery too');
+like("$result->{status} $result->{message}", qr/^unfinished.*not at .* or .*other files were not deleted/s, 'a file that is gone stops the recovery too');
 ok(-e "$root/home/taken-$$", '...and nothing else is changed');
 
 # Files that changed are never deleted, in old or new folders.

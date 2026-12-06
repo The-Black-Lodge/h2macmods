@@ -4,50 +4,50 @@
   },
   "apply_install_mods": {
     "a_different_copy_of_name_is_already": "A different copy of {name} is already in {part}.",
-    "apply_install_mods_needs_a_mods_root": "apply_install_mods needs a mods root.",
-    "apply_install_mods_needs_a_plan": "apply_install_mods needs a plan.",
+    "apply_install_mods_needs_a_mods_root": "Internal error: apply_install_mods needs a mods root.",
+    "apply_install_mods_needs_a_plan": "Internal error: apply_install_mods needs a plan.",
     "cannot_install_name_error": "Cannot install {name}: {error}"
   },
   "apply_remove_mods": {
-    "apply_remove_mods_needs_a_mods_root": "apply_remove_mods needs a mods root.",
-    "apply_remove_mods_needs_a_plan": "apply_remove_mods needs a plan.",
+    "apply_remove_mods_needs_a_mods_root": "Internal error: apply_remove_mods needs a mods root.",
+    "apply_remove_mods_needs_a_plan": "Internal error: apply_remove_mods needs a plan.",
     "name_is_not_installed_now": "{name} is not installed now.",
     "not_a_folder_path": "Not a folder: {path}",
-    "refusing_to_remove_a_link_shaped_status": "Refusing to remove a link-shaped status for {name}."
+    "refusing_to_remove_a_link_shaped_status": "{name} has a problem with its folders. It was not removed."
   },
   "apply_update_mod": {
-    "apply_update_mod_needs_a_mods_root": "apply_update_mod needs a mods root.",
-    "apply_update_mod_needs_a_plan": "apply_update_mod needs a plan.",
+    "apply_update_mod_needs_a_mods_root": "Internal error: apply_update_mod needs a mods root.",
+    "apply_update_mod_needs_a_plan": "Internal error: apply_update_mod needs a plan.",
     "cannot_install_config_for_name_error": "Cannot install config for {name}: {error}",
-    "cannot_move_aside_name_error": "Cannot move aside {name}: {error}",
+    "cannot_move_aside_name_error": "Cannot move the old copy of {name}: {error}",
     "cannot_update_name_error": "Cannot update {name}: {error}",
-    "refusing_to_replace_a_link_dest": "Refusing to replace a link: {dest}"
+    "refusing_to_replace_a_link_dest": "{dest} is a link. It was not replaced."
   },
   "ask_to_install_mod": {
-    "the_app_downloads_and_checks_each_package": "The app downloads and checks each package before it changes mod folders. Cancel is selected first.",
-    "the_app_will_install_or_change": "The app will install or change:"
+    "the_app_downloads_and_checks_each_package": "Each package is downloaded and checked before a mod folder changes. Cancel is selected first.",
+    "the_app_will_install_or_change": "This will install or change:"
   },
   "ask_to_open_link": {
     "open": "Open"
   },
   "ask_to_quit": {
     "close": "Close",
-    "this_stops_tasks_that_are_in_progress": "This stops tasks that are in progress. If the app is changing mods, it completes or undoes the change first."
+    "this_stops_tasks_that_are_in_progress": "This stops tasks that are in progress. A change to mods is completed or undone first."
   },
   "ask_to_remove_mod": {
     "finish_or_undo_the_earlier_change_before_5": "Finish or undo the earlier change before you remove mods.",
-    "remove_mod": "Remove Mod",
-    "remove_all": "Remove All",
+    "remove_mod": "Remove this mod",
+    "remove_all": "Remove all",
     "removing_this_mod_will_disable_the_following": "Removing this mod will disable the following mods:",
-    "if_you_want_to_also_remove_these": "If you want to also remove these, select Remove All."
+    "if_you_want_to_also_remove_these": "To also remove these mods, select Remove all."
   },
   "ask_to_start_game": {
-    "the_app_cannot_start_the_game": "The app cannot start the game."
+    "the_app_cannot_start_the_game": "Cannot start the game."
   },
   "ask_to_toggle": {
     "this_also_disables_count_that_cannot_work": "This also disables {count} that cannot work without it:",
     "this_also_enables_count_that_it_needs": "This also enables {count} that it needs:",
-    "this_change_does_not_download_files_or": "This change does not download files or change settings. It does not need space for more copies of the mod files. If it fails, the app puts all the mods back.",
+    "this_change_does_not_download_files_or": "This change does not download files or change the config. It does not need space for more copies of the mod files. If it fails, all the mods are put back.",
     "this_does_not_disable_other_mods": "This does not disable other mods.",
     "this_does_not_enable_other_mods": "This does not enable other mods.",
     "warning_if_a_save_uses_these_mods": "Warning: if a save uses these mods, the change can cause problems with the save. Make a backup of your saves first."
@@ -56,29 +56,29 @@
     "current_version_from_version_new_version_to": "Current version: {value}. New version: {to}."
   },
   "ask_to_update_mod": {
-    "changed_and_added_files_are_saved_before_3": "Changed and added files are saved before the change when a prepared update runs.",
+    "changed_and_added_files_are_saved_before_3": "Before the update, a copy of the files that the mod changed or added is saved.",
     "finish_or_undo_the_earlier_change_before_7": "Finish or undo the earlier change before you update mods.",
-    "the_mod_stays_disabled_settings_stay_in": "The mod stays disabled. Settings stay in place.",
-    "the_mod_stays_enabled_settings_stay_in": "The mod stays enabled. Settings stay in place.",
-    "the_old_version_is_saved_for_comparison": " The old version is saved for comparison. It is not installed."
+    "the_mod_stays_disabled_settings_stay_in": "The mod stays disabled. Its config stays in place.",
+    "the_mod_stays_enabled_settings_stay_in": "The mod stays enabled. Its config stays in place.",
+    "the_old_version_is_saved_for_comparison": " The old version is downloaded only to find the files that the mod changed. It is not installed."
   },
   "check_change": {
     "a_different_copy_of_h2macmods_is_changing": "A different copy of h2macmods is changing mods.",
-    "an_earlier_change_is_not_complete_close": "An earlier change is not complete. Close Hades II. Then the app completes or undoes the change. The mods might not have loaded correctly in this game session.",
+    "an_earlier_change_is_not_complete_close": "An earlier change is not complete. Close Hades II, and then the change is completed or undone. The mods might not have loaded correctly in this game session.",
     "an_earlier_change_is_not_complete_error": "An earlier change is not complete. {error}",
     "an_earlier_change_is_not_complete_it": "An earlier change is not complete. It used a different mod folder: {root}",
     "an_earlier_change_needs_your_help_problem": "An earlier change needs your help. {problem}"
   },
   "check_dialog": {
-    "the_plan_changed_read_it_again_before": "The plan changed. Read it again before you continue."
+    "the_plan_changed_read_it_again_before": "The list of changes is different now. Read it again before you continue."
   },
   "check_mods": {
-    "the_app_cannot_check_the_installed_mods": "The app cannot check the installed mods. {error}"
+    "the_app_cannot_check_the_installed_mods": "Cannot check the installed mods. {error}"
   },
   "check_signature": {
     "the_project_name_is_not_correct": "The project name is not correct.",
     "the_release_keys_in_this_copy_of": "The release keys in this copy of h2macmods are not correct.",
-    "the_signature_is_not_correct_the_app": "The signature is not correct. The app did not use this data.",
+    "the_signature_is_not_correct_the_app": "The signature is not correct. This data was not used.",
     "the_signed_data_is_not_complete": "The signed data is not complete.",
     "the_signed_data_is_too_large": "The signed data is too large.",
     "this_copy_of_h2macmods_does_not_have": "This copy of h2macmods does not have the release keys. It cannot use signed data."
@@ -87,14 +87,14 @@
     "there_is_not_sufficient_disk_space_this": "There is not sufficient disk space. This change can need up to {size}, but only {size_2} is available."
   },
   "check_staging": {
-    "the_staging_folder_is_not_correct": "The staging folder is not correct.",
-    "the_staging_folder_is_not_there_path": "The staging folder is not there: {path}"
+    "the_staging_folder_is_not_correct": "The temporary folder for this change is not correct.",
+    "the_staging_folder_is_not_there_path": "The temporary folder for this change is not there: {path}"
   },
   "check_steps": {
     "this_file_is_not_in_the_correct": "This file is not in the correct location: {to}"
   },
   "check_tasks": {
-    "the_app_cannot_read_the_result_of": "The app cannot read the result of this task.",
+    "the_app_cannot_read_the_result_of": "Cannot read the result of this task.",
     "the_task_stopped_before_it_was_complete": "The task stopped before it was complete. Try again."
   },
   "classify_library_file": {
@@ -117,7 +117,7 @@
   },
   "compatibility_status": {
     "does_not_work_because_name_does_not": "Does not work, because {name} does not work.",
-    "matching_results_do_not_agree_the_app": "Matching results do not agree. The app uses the worse status and shows both.",
+    "matching_results_do_not_agree_the_app": "The compatibility list has two different results for this mod version. The worse result is used, and both are shown.",
     "the_compatibility_check_needs_a_mod_name": "The compatibility check needs a mod name and version.",
     "the_necessary_mod_name_is_not_installed": "The necessary mod {name} is not installed.",
     "this_package_is_not_a_game_mod": "This package is not a game mod.",
@@ -134,33 +134,33 @@
     "find_status": "status"
   },
   "describe_result": {
-    "the_app_kept_files_that_changed_or": "The app kept files that changed or that it could not check: {list}",
-    "the_app_undid_the_change": "The app undid the change."
+    "the_app_kept_files_that_changed_or": "These files changed or could not be checked, so they were kept: {list}",
+    "the_app_undid_the_change": "The change was undone."
   },
   "discard": {
-    "the_app_did_not_make_this_file": "The app did not make this file: {path}"
+    "the_app_did_not_make_this_file": "h2macmods did not make this file: {path}"
   },
   "examine_game_libraries": {
-    "close_hades_ii_before_the_app_examines": "Close Hades II before the app examines the game libraries.",
-    "h2macos_is_present_but_the_renamed_original": "Hell2Pomegranate is present, but the renamed original library is missing.",
-    "the_active_game_library_is_missing": "The active game library is missing.",
-    "the_app_cannot_tell_what_the_game": "The app cannot tell what the game libraries are.",
+    "close_hades_ii_before_the_app_examines": "Close Hades II to check the game libraries.",
+    "h2macos_is_present_but_the_renamed_original": "Hell2Pomegranate is installed, but the original game file that it replaced is missing. In Steam, verify the game files. Then select Reinstall Hell2Pomegranate in Advanced options.",
+    "the_active_game_library_is_missing": "A game library file is missing. In Steam, verify the game files.",
+    "the_app_cannot_tell_what_the_game": "Cannot identify the game libraries.",
     "the_library_check_needs_the_game_location": "The library check needs the game location and version.",
     "hell2pomegranate_is_installed": "Hell2Pomegranate is installed."
   },
   "examine_mod_bytes": {
-    "file_base_can_start_a_program_or": "File {base} can start a program or load a native library.",
-    "file_base_has_a_windows_extension_without": "File {base} has a Windows extension without a valid PE header.",
-    "file_base_looks_like_lua_bytecode": "File {base} looks like Lua bytecode.",
-    "file_base_may_load_a_native_module": "File {base} may load a native module.",
-    "found_a_windows_program_or_library_in": "Found a Windows program or library in {base} (PE at offset {offset})."
+    "file_base_can_start_a_program_or": "File {base} can start a program or load a library that is not Lua code.",
+    "file_base_has_a_windows_extension_without": "File {base} has the name of a Windows program, but it is not a Windows program.",
+    "file_base_looks_like_lua_bytecode": "File {base} looks like compiled Lua code. It cannot be examined.",
+    "file_base_may_load_a_native_module": "File {base} can load a library that is not Lua code.",
+    "found_a_windows_program_or_library_in": "File {base} has Windows program code. It cannot operate on a Mac."
   },
   "fetch": {
     "curl_did_not_start_error": "curl did not start: {error}",
-    "curl_stopped_with_error_value": "curl stopped with error {value}",
+    "curl_stopped_with_error_value": "The download stopped with curl error {value}",
     "the_address_is_not_a_safe_https": "The address is not a safe HTTPS address",
-    "the_app_cannot_download_what_value": "The app cannot download {what}. {value}.",
-    "the_app_cannot_read_the_data_error": "The app cannot read the data: {error}",
+    "the_app_cannot_download_what_value": "Cannot download {what}. {value}.",
+    "the_app_cannot_read_the_data_error": "Cannot read the data: {error}",
     "the_file_is_not_complete": "The file is not complete",
     "the_file_is_too_large": "The file is too large",
     "the_limits_are_not_set": "The limits are not set"
@@ -170,15 +170,15 @@
   },
   "find_game_at": {
     "give_the_full_path_it_must_start": "Give the full path. It must start with /.",
-    "the_app_cannot_find_the_steam_version": "The app cannot find the Steam version of Hades II at this location.",
+    "the_app_cannot_find_the_steam_version": "Cannot find the Steam version of Hades II at this location.",
     "the_steam_record_is_for_a_different": "The Steam record is for a different copy of Hades II."
   },
   "finish_change": {
-    "the_app_cannot_delete_some_temporary_files": "The app cannot delete some temporary files yet. {error}"
+    "the_app_cannot_delete_some_temporary_files": "Cannot delete some temporary files yet. {error}"
   },
   "first_run_items": {
     "find_hades_ii": "Find Hades II",
-    "the_app_needs_the_hades_ii_location": "The app needs the Hades II location for a modded start.",
+    "the_app_needs_the_hades_ii_location": "A modded start needs the Hades II location.",
     "use_this_copy_name": "Use this copy: {name}"
   },
   "free_space": {
@@ -188,7 +188,7 @@
   "game_busy": {
     "steam_has_an_update_for_hades_ii": "Steam has an update for Hades II. Let Steam complete the update first.",
     "steam_must_complete_its_work_on_hades": "Steam must complete its work on Hades II first. Open Steam, and wait until the game is ready.",
-    "the_app_cannot_read_the_version_data": "The app cannot read the version data from Steam."
+    "the_app_cannot_read_the_version_data": "Cannot read the version data from Steam."
   },
   "game_running": {
     "cannot_find_if_hades_ii_is_open": "Cannot find if Hades II is open: {error}",
@@ -203,13 +203,13 @@
     "advanced": "Advanced options"
   },
   "install_downloaded_packages": {
-    "install_downloaded_packages_needs_a_plan": "install_downloaded_packages needs a plan.",
-    "install_downloaded_packages_needs_the_app_state": "install_downloaded_packages needs the app state.",
-    "the_mods_are_in_place_but_the": "The mods are in place, but the app could not delete the download folder. {clean_error}"
+    "install_downloaded_packages_needs_a_plan": "Internal error: install_downloaded_packages needs a plan.",
+    "install_downloaded_packages_needs_the_app_state": "Internal error: install_downloaded_packages needs the app state.",
+    "the_mods_are_in_place_but_the": "The mods are in place, but the download folder could not be deleted. {clean_error}"
   },
   "library_staging_top": {
     "cannot_open_the_frameworks_folder_library_root": "Cannot open the Frameworks folder: {library_root}",
-    "the_app_cannot_prepare_library_files_on": "The app cannot prepare library files on the same disk as the game."
+    "the_app_cannot_prepare_library_files_on": "Cannot make a temporary folder on the disk of the game. Check the disk space and the permissions of the game folder."
   },
   "list": {
     "compatibility": "compatibility list",
@@ -232,12 +232,12 @@
     "cannot_make_path_it_is_not_a": "Cannot make {path}: it is not a folder"
   },
   "match_game_session": {
-    "cannot_confirm_that_this_is_the_checked": "Cannot confirm that this is the checked copy of Hades II.",
-    "cannot_confirm_the_result_the_app_did": "Cannot confirm the result. The app did not use an older log.",
+    "cannot_confirm_that_this_is_the_checked": "Hades II is not at the checked location. Cannot confirm if the mods loaded.",
+    "cannot_confirm_the_result_the_app_did": "Cannot confirm if the mods loaded. There is no start log for this game session.",
     "mod_support_failed_to_start": "Mod support failed to start.",
     "mod_support_is_on": "Mod support is on.",
-    "mod_support_is_on_but_you_chose": "Mod support is on, but you chose an unmodded start. Quit before you load a save. The app did not close the game.",
-    "mods_are_off_but_you_chose_a": "Mods are off, but you chose a modded start. Quit before you load a save. Hell2Pomegranate stays loaded. The app did not close the game.",
+    "mod_support_is_on_but_you_chose": "Mod support is on, but you chose an unmodded start. Quit before you load a save. The game stays open.",
+    "mods_are_off_but_you_chose_a": "Mods are off, but you chose a modded start. Quit before you load a save. Hell2Pomegranate stays loaded. The game stays open.",
     "mods_are_off_h2macos_is_still_loaded": "Mods are off. Hell2Pomegranate is still loaded and could still affect the game."
   },
   "menu_items": {
@@ -248,7 +248,7 @@
     "not_installed_2": "Not installed",
     "restore_the_default_search_and_filters": "Restore defaults",
     "search_value": "Search: {value}",
-    "the_app_is_working": ". The app is working.",
+    "the_app_is_working": ". Working.",
     "try_to_undo_the_earlier_change_again": "Try to undo the earlier change again",
     "update_available": "Update available",
     "value_hidden_by_nsfw_or_deprecated": ", {value} hidden by NSFW or deprecated",
@@ -276,7 +276,7 @@
     "thunderstore": "Link",
     "title": "{name} by {author}",
     "title_with_version": "{name} {version} by {author}",
-    "uninstall": "Uninstall"
+    "uninstall": "Remove"
   },
   "mod_ids": {
     "the_mod_has_a_link_path": "The mod has a link: {path}",
@@ -297,27 +297,27 @@
     "the_path_is_too_long": "the path is too long"
   },
   "next_change": {
-    "the_app_cannot_complete_the_earlier_change": "The app cannot complete the earlier change. {message}"
+    "the_app_cannot_complete_the_earlier_change": "Cannot complete the earlier change. {message}"
   },
   "observe_game_session": {
     "hades_ii_closed": "Hades II closed.",
     "hades_ii_closed_soon_after_it_opened": "Hades II closed soon after it opened. That alone does not show a failure."
   },
   "open_change": {
-    "the_app_cannot_read_the_steps_of": "The app cannot read the steps of an earlier change. It did not change your mods.",
-    "the_app_cannot_tell_if_an_earlier": "The app cannot tell if an earlier change is complete. It did not change your mods."
+    "the_app_cannot_read_the_steps_of": "Cannot read the steps of an earlier change. Your mods did not change.",
+    "the_app_cannot_tell_if_an_earlier": "Cannot tell if an earlier change is complete. Your mods did not change."
   },
   "open_path": {
     "cannot_open_path": "Cannot open {path}",
     "the_folder_is_not_there": "The folder is not there."
   },
   "open_records": {
-    "a_newer_version_of_h2macmods_saved_the": "A newer version of h2macmods saved the mod records. Update the app to use them.",
+    "a_newer_version_of_h2macmods_saved_the": "A newer version of h2macmods saved the mod records. Update h2macmods to use them.",
     "cannot_keep_the_damaged_record_path_error": "Cannot keep the damaged record {path}: {error}",
-    "the_app_cannot_open_the_mod_records": "The app cannot open the mod records. {error}"
+    "the_app_cannot_open_the_mod_records": "Cannot open the mod records. {error}"
   },
   "open_safe_records": {
-    "the_app_cannot_use_the_mod_records": "The app cannot use the mod records. It did not change your mods."
+    "the_app_cannot_use_the_mod_records": "Cannot use the mod records. Your mods did not change."
   },
   "open_zip": {
     "a_file_has_data_that_is_not": "a file has data that is not correct",
@@ -336,7 +336,7 @@
     "shown_is_encrypted": "{shown} is encrypted",
     "shown_is_not_clearly_a_file_or": "{shown} is not clearly a file or a folder",
     "shown_is_there_more_than_one_time": "{shown} is there more than one time",
-    "the_app_cannot_read_shown": "the app cannot read {shown}",
+    "the_app_cannot_read_shown": "cannot read {shown}",
     "the_data_of_shown_is_not_in": "the data of {shown} is not in the correct location",
     "the_header_of_shown_does_not_match": "the header of {shown} does not match the list",
     "the_header_of_shown_is_not_correct": "the header of {shown} is not correct",
@@ -355,12 +355,12 @@
     "it_has_an_incorrect_end": "it has an incorrect end",
     "it_has_an_unknown_code": "it has an unknown code",
     "it_has_data_that_is_not_text": "it has data that is not text",
-    "it_has_data_that_the_app_does": "it has data that the app does not know",
+    "it_has_data_that_the_app_does": "it has unknown data",
     "it_has_too_many_sections": "it has too many sections",
     "it_is_not_complete": "it is not complete",
     "it_is_too_large": "it is too large",
     "it_uses_a_different_file": "it uses a different file",
-    "the_app_cannot_read_a_steam_file": "The app cannot read a Steam file: {value}."
+    "the_app_cannot_read_a_steam_file": "Cannot read a Steam file: {value}."
   },
   "place_files": {
     "a_file_and_a_folder_in_the": "A file and a folder in the package use the same location: {name}",
@@ -371,46 +371,46 @@
   "plan_install_mods": {
     "a_necessary_mod_is_missing_from_thunderstore": "A necessary mod is missing from Thunderstore: {name}.",
     "mods_not_in_this_plan": "Mods not in this plan",
-    "name_is_marked_does_not_work_on": "{name} is marked Does not work on Mac.",
-    "name_is_not_a_game_mod_the": "{name} is not a game mod. The app did not install it.",
-    "plan_install_mods_needs_a_mod": "plan_install_mods needs a mod."
+    "name_is_marked_does_not_work_on": "{name} does not work on a Mac.",
+    "name_is_not_a_game_mod_the": "{name} is not a game mod. It was not installed.",
+    "plan_install_mods_needs_a_mod": "Internal error: plan_install_mods needs a mod."
   },
   "plan_mod_copies": {
-    "a_mod_may_need_to_create_its": "A mod may need to create its data again.",
+    "a_mod_may_need_to_create_its": "The mod may need to make its data again, for example its saved values.",
     "the_copy_plan_is_not_for_an": "The copy plan is not for an update or a removal.",
     "the_copy_plan_needs_a_file_comparison": "The copy plan needs a file comparison.",
-    "the_new_version_may_not_use_these": "The new version may not use these changes.",
+    "the_new_version_may_not_use_these": "The new version may not use the files that the old version changed.",
     "this_update_can_affect_mod_data_there": "This update can affect mod data. There is no tested rule that keeps these files in place."
   },
   "plan_remove_mods": {
     "hell2modding_is_provided_by_h2macos_it_is_3": "Hell2Modding is provided by Hell2Pomegranate. It is not removed as a mod.",
     "name_needs_attention_before_removal_status_problem": "{name} needs attention before removal. {status_problem}",
-    "plan_remove_mods_needs_a_mod": "plan_remove_mods needs a mod.",
-    "plan_remove_mods_needs_a_mods_root": "plan_remove_mods needs a mods root.",
-    "settings_in_config": "Settings in config/"
+    "plan_remove_mods_needs_a_mod": "Internal error: plan_remove_mods needs a mod.",
+    "plan_remove_mods_needs_a_mods_root": "Internal error: plan_remove_mods needs a mods root.",
+    "settings_in_config": "Config files in config/"
   },
   "plan_start_game": {
-    "a_stronger_risk_of_a_crash_or": "A stronger risk of a crash or save damage applies. Check Updates for a fix if one is available.",
+    "a_stronger_risk_of_a_crash_or": "The risk of a crash or save damage is higher. Look for a Hell2Pomegranate update on Home.",
     "an_earlier_steam_start_request_may_still": "An earlier Steam start request may still be open. Close that Steam message before you send another request.",
     "an_untested_or_unknown_version_can_crash": "An untested or unknown version can crash or damage saves.",
-    "continue_starts_this_session_with_mods_off": "Continue starts this session with mods off. Hell2Pomegranate still loads.",
+    "continue_starts_this_session_with_mods_off": "This start has mods off. Hell2Pomegranate still loads.",
     "finish_or_undo_the_earlier_change_before": "Finish or undo the earlier change before a modded start.",
     "h2macos_is_not_installed_a_modded_start": "Hell2Pomegranate is not installed. A modded start needs Hell2Pomegranate.",
     "h2macos_needs_repair_before_a_modded_start": "Hell2Pomegranate needs repair before a modded start.",
-    "hades_ii_is_already_open_the_app": "Hades II is already open. The app did not send a start request.",
+    "hades_ii_is_already_open_the_app": "Hades II is already open. No start request was sent.",
     "if_steam_asks_about_custom_launch_arguments": "If Steam asks about custom launch arguments, cancel. Do not change saved Steam options.",
     "if_steam_shows_different_launch_arguments_cancel": "If Steam shows different launch arguments, cancel in Steam. Do not change saved Steam options.",
-    "plan_start_game_needs_mode_modded_or": "plan_start_game needs mode modded or unmodded.",
-    "the_first_unmodded_start_modded_saves_may": "The first unmodded start: modded saves may have problems without their mods.",
+    "plan_start_game_needs_mode_modded_or": "Internal error: plan_start_game needs mode modded or unmodded.",
+    "the_first_unmodded_start_modded_saves_may": "Saves from modded starts can have problems without their mods.",
     "this_game_version_has_a_known_failure": "This game version has a known failure with mods.",
     "this_game_version_is_untested_or_unknown": "This game version is untested or unknown.",
-    "this_h2macos_version_can_stop_an_unmodded": "This Hell2Pomegranate version can stop an unmodded start. Prefer an update or safe removal."
+    "this_h2macos_version_can_stop_an_unmodded": "This Hell2Pomegranate version can prevent an unmodded start. Update Hell2Pomegranate, or remove it in Advanced options."
   },
   "plan_steps": {
     "a_change_step_is_not_correct": "A change step is not correct.",
     "a_file_is_not_in_a_safe": "A file is not in a safe location: {path}",
     "a_folder_changed_location_in_this_plan": "A folder changed location in this plan: {at}",
-    "a_replace_step_needs_the_previous_file": "A replace step needs the previous file in staging.",
+    "a_replace_step_needs_the_previous_file": "A replace step needs a copy of the previous file in the temporary folder.",
     "the_active_library_changed_before_the_replace": "The active library changed before the replace step.",
     "the_previous_copy_is_not_there_previous": "The previous copy is not there: {previous_path}",
     "there_is_nothing_to_change": "There is nothing to change.",
@@ -424,29 +424,29 @@
     "is_not_enabled_now": " is not enabled now.",
     "name_needs_attention_before_this_change_problem": "{name} needs attention before this change. {problem}",
     "name_needs_name_2_value_or_newer": "{name} needs {name_2} {value} or newer, but version {value_2} is installed.",
-    "the_app_cannot_move_paths_because_it": "The app cannot move {paths}, because it is a relative link.",
-    "these_necessary_mods_are_not_installed_the": "These necessary mods are not installed. The mods that need them are in parentheses: {list}. The app did not change your mods."
+    "the_app_cannot_move_paths_because_it": "{paths} is a relative link. It cannot be moved.",
+    "these_necessary_mods_are_not_installed_the": "These necessary mods are not installed. The mods that need them are in parentheses: {list}. Your mods did not change."
   },
   "plan_update_mod": {
     "a_mod_that_is_not_on_thunderstore_2": "A mod that is not on Thunderstore cannot be updated.",
     "hell2modding_is_provided_by_h2macos_it_is_2": "Hell2Modding is provided by Hell2Pomegranate. It is not updated as a mod.",
-    "mod_version_from_version_for_comparison_only": "{mod} version {from_version} (for comparison only)",
+    "mod_version_from_version_for_comparison_only": "{mod} version {from_version} (only to find changed files)",
     "mod_version_to_version": "{mod} version {to_version}",
     "name_needs_attention_before_an_update_status": "{name} needs attention before an update. {status_problem}",
-    "plan_update_mod_needs_a_mod": "plan_update_mod needs a mod.",
-    "the_installed_version_is_not_confirmed_so": "The installed version is not confirmed, so the app will not treat any Thunderstore version as a match for the old files.",
-    "the_old_version_from_version_is_not": "The old version ({from_version}) is not on Thunderstore, so the app cannot download it for comparison."
+    "plan_update_mod_needs_a_mod": "Internal error: plan_update_mod needs a mod.",
+    "the_installed_version_is_not_confirmed_so": "Cannot confirm the installed version, so the files that the mod changed are not known.",
+    "the_old_version_from_version_is_not": "The old version ({from_version}) is not on Thunderstore, so the files that the mod changed are not known."
   },
   "prepare_package": {
     "the_package_manifest_is_too_large": "The package manifest is too large."
   },
   "private_folder": {
     "cannot_make_path_private_error": "Cannot make {path} private: {error}",
-    "path_belongs_to_a_different_mac_user": "{path} belongs to a different Mac user. The app did not change it.",
-    "path_is_not_a_folder_the_app": "{path} is not a folder. The app did not change it."
+    "path_belongs_to_a_different_mac_user": "{path} belongs to a different Mac user. It was not changed.",
+    "path_is_not_a_folder_the_app": "{path} is not a folder. It was not changed."
   },
   "put_records": {
-    "the_app_cannot_save_the_mod_records": "The app cannot save the mod records."
+    "the_app_cannot_save_the_mod_records": "Cannot save the mod records."
   },
   "read_at": {
     "cannot_read_the_package_error": "Cannot read the package: {error}",
@@ -457,7 +457,7 @@
     "this_list_needs_a_newer_version_of": "This list needs a newer version of h2macmods."
   },
   "read_entry": {
-    "the_app_cannot_unpack_the_package": "The app cannot unpack the package.",
+    "the_app_cannot_unpack_the_package": "Cannot unpack the package.",
     "the_package_is_damaged_name_is_not": "The package is damaged: {name} is not correct."
   },
   "read_game": {
@@ -467,8 +467,8 @@
     "its_files_are_not_there": "its files are not there",
     "its_folder_is_not_safe": "its folder is not safe",
     "its_version_is_not_clear": "its version is not clear",
-    "the_app_cannot_confirm_this_copy_of": "The app cannot confirm this copy of Hades II: {value}.",
-    "the_app_cannot_open_its_files_error": "the app cannot open its files ({error})",
+    "the_app_cannot_confirm_this_copy_of": "Cannot confirm this copy of Hades II: {value}.",
+    "the_app_cannot_open_its_files_error": "cannot open its files ({error})",
     "the_steam_record_is_not_correct": "the Steam record is not correct"
   },
   "read_manifest": {
@@ -491,10 +491,10 @@
     "the_package_does_not_have_a_correct": "The package does not have a correct manifest."
   },
   "read_packages": {
-    "the_app_cannot_read_the_mod_list": "The app cannot read the mod list from Thunderstore."
+    "the_app_cannot_read_the_mod_list": "Cannot read the mod list from Thunderstore."
   },
   "read_plist": {
-    "the_app_cannot_read_the_version_data": "The app cannot read the version data of the game."
+    "the_app_cannot_read_the_version_data": "Cannot read the version data of the game."
   },
   "read_private_file": {
     "cannot_read_path_it_is_too_large": "Cannot read {path}: it is too large"
@@ -516,8 +516,8 @@
     "an_original_library_is_listed_more_than": "an original library is listed more than once",
     "an_original_manifest_is_not_correct": "an original manifest is not correct",
     "an_original_size_is_not_correct": "an original size is not correct",
-    "blocks_unmodded_for_a_tested_game_is": "blocks_unmodded for a tested game is not correct",
-    "blocks_unmodded_for_version_version_is_not": "blocks_unmodded for version {version} is not correct",
+    "blocks_unmodded_for_a_tested_game_is": "the unmodded start rule for a tested game is not correct",
+    "blocks_unmodded_for_version_version_is_not": "the unmodded start rule for version {version} is not correct",
     "it_has_no_list_of_releases": "it has no list of releases",
     "it_is_damaged": "it is damaged",
     "it_is_for_a_different_project": "it is for a different project",
@@ -552,37 +552,37 @@
     "the_earlier_change_used_a_different_mod": "The earlier change used a different mod folder: {root}"
   },
   "refresh_list": {
-    "the_app_uses_the_last_good_list": "The app uses the last good list.",
+    "the_app_uses_the_last_good_list": "Using the last good list.",
     "the_name_is_not_available": "The {name} is not available.",
     "to_try_again_push_r": "To try again, push r."
   },
   "remove_empty_folders": {
-    "the_app_kept_limit_because_it_is": "The app kept {limit}, because it is not a folder on this disk."
+    "the_app_kept_limit_because_it_is": "{limit} was not deleted, because it is not a folder on this disk."
   },
   "remove_folder": {
-    "the_app_kept_at_because_it_is": "The app kept {at}, because it is not a folder on the same disk."
+    "the_app_kept_at_because_it_is": "{at} was not deleted, because it is not a folder on the same disk."
   },
   "remove_h2macmods": {
     "cannot_remove_path_error": "Cannot remove {path}: {error}"
   },
   "rename_failure": {
     "cannot_move_from_err": "Cannot move {from}: {err}",
-    "macos_may_have_stopped_the_change_if": "macOS may have stopped the change. If App Management is on, permit only the app that runs h2macmods. You may need to open that app again after you change the setting. An Operation not permitted error does not prove that App Management is the cause."
+    "macos_may_have_stopped_the_change_if": "macOS may have stopped the change. If App Management is the cause, open System Settings > Privacy & Security > App Management. Turn on the terminal app that runs h2macmods, for example Terminal. Then open that terminal app again. The error Operation not permitted does not always mean that App Management is the cause."
   },
   "render_box": {
-    "lines_first_last_of_total_up_down": "Lines {first}-{last} of {total} (Up/Down)",
+    "lines_first_last_of_total_up_down": "Lines {first}-{last} of {total} (↑↓)",
     "buttons_first_last_of_total": "Buttons {first}-{last} of {total}"
   },
   "render_footer": {
-    "dialog_keys": "Left/Right: select  Enter or Space: confirm  Up/Down: scroll  Esc or q: cancel",
+    "dialog_keys": "←→: select  Enter or Space: confirm  ↑↓: scroll  Esc or q: cancel",
     "esc_or_q_back": "Esc or q: back",
     "field_text": "{prompt}  Esc: close  Text: {text}",
     "home_keys": "↑↓←→: move  Enter or Space: select  Esc or q: quit",
-    "list_keys": "{place}Esc or q: back  Enter or Space: open  Tab: sort  /: search  f: filters  c: configure",
-    "menu_keys": "r: check lists  {value}  Up/Down: move  Enter or Space: select",
-    "search_text": "Enter, Up, or Down: keep the search  Esc: clear the search  Search: {text}",
+    "list_keys": "{place}Esc or q: back  Enter or Space: open  Tab: sort  /: search  f: filters  c: config",
+    "menu_keys": "r: refresh lists  {value}  ↑↓: move  Enter or Space: select",
+    "search_text": "Enter or ↑↓: keep the search  Esc: clear the search  Search: {text}",
     "working": "Working...",
-    "stack_keys": "Up/Down: select  Enter or Space: confirm  Esc or q: cancel",
+    "stack_keys": "↑↓: select  Enter or Space: confirm  Esc or q: cancel",
     "version": "h2mm: {version}",
     "versions": "h2pom: {h2pom}  h2mm: {version}",
     "h2pom_not_installed": "not installed"
@@ -590,7 +590,7 @@
   "render_list": {
     "column_key": "C: {works} works  {no_problems} should work  {partly} partial  {does_not_work} incompatible  {not_a_mod} not a mod   I: installed",
     "age_not_known": " (age not known)",
-    "h2macos_does_not_use_this_mod_folder_2": "Hell2Pomegranate does not use this mod folder | ",
+    "h2macos_does_not_use_this_mod_folder_2": "This is not the mod folder that Hell2Pomegranate uses | ",
     "last_good_check_time_value": " | Last good check {time}{value}",
     "off_disabled": ", {off} disabled",
     "other_phrase_sort_phrase_2_filters_filters": "{other}{phrase} | Sort: {phrase_2} | Filters: {filters} | {rows} shown ({installed}){hidden}{checked}",
@@ -598,10 +598,10 @@
     "value_hidden": ", {value} hidden"
   },
   "render_too_small": {
-    "please_make_your_terminal_larger": "Please make your terminal larger."
+    "please_make_your_terminal_larger": "Make the terminal window larger."
   },
   "replace_item": {
-    "the_active_library_changed_and_the_app": "The active library changed, and the app did not replace it: {to}"
+    "the_active_library_changed_and_the_app": "The active library changed, so it was not replaced: {to}"
   },
   "replace_private_file": {
     "cannot_save_path_its_folder_is_not": "Cannot save {path}: its folder is not a private folder",
@@ -631,14 +631,14 @@
     "the_name_is_too_large_to_save": "The {name} is too large to save."
   },
   "save_list_number": {
-    "the_app_cannot_check_if_the_what": "The app cannot check if the {what} is older. It kept the saved list.",
-    "the_what_changed_but_its_number_did": "The {what} changed, but its number did not. The app kept the saved list.",
+    "the_app_cannot_check_if_the_what": "Cannot check if the {what} is older. The saved list is still used.",
+    "the_what_changed_but_its_number_did": "The {what} changed, but its number did not. The saved list is still used.",
     "the_what_does_not_have_a_correct": "The {what} does not have a correct number.",
-    "the_what_is_older_than_the_saved": "The {what} is older than the saved list. The app kept the saved list."
+    "the_what_is_older_than_the_saved": "The {what} is older than the saved list. The saved list is still used."
   },
   "save_mod_copy": {
-    "the_app_cannot_make_a_unique_folder": "The app cannot make a unique folder for the saved copy.",
-    "the_app_cannot_save_a_special_file": "The app cannot save a special file: {name}",
+    "the_app_cannot_make_a_unique_folder": "Cannot make a unique folder for the saved copy.",
+    "the_app_cannot_save_a_special_file": "Cannot save a special file: {name}",
     "the_file_is_not_in_a_mod": "The file is not in a mod folder: {name}",
     "the_plan_includes_a_file_that_is": "The plan includes a file that is not there: {name}",
     "the_saved_copy_is_not_correct": "The saved copy is not correct.",
@@ -646,7 +646,7 @@
     "the_saved_copy_of_name_is_not": "The saved copy of {name} is not correct."
   },
   "save_record": {
-    "a_newer_version_of_h2macmods_saved_name": "A newer version of h2macmods saved {name}. The app did not change it.",
+    "a_newer_version_of_h2macmods_saved_name": "A newer version of h2macmods saved {name}. It was not changed.",
     "the_name_record_is_too_large_to": "The {name} record is too large to save."
   },
   "screen": {
@@ -659,14 +659,14 @@
     "cannot_send_the_result_error": "Cannot send the result: {error}"
   },
   "shared": {
-    "a_file_is_already_there_and_the": "A file is already there, and the app did not replace it: {to}",
+    "a_file_is_already_there_and_the": "A file is already there, so it was not replaced: {to}",
     "a_mod_that_is_not_on_thunderstore": "A mod that is not on Thunderstore cannot be installed.",
     "an_earlier_change_is_not_complete": "An earlier change is not complete.",
-    "aside_path_already_exists_aside": "Aside path already exists: {aside}",
+    "aside_path_already_exists_aside": "Something is already at {aside}, so the old copy was not moved there.",
     "cancel": "Cancel",
     "cancel_is_selected_first": "Cancel is selected first.",
     "cannot_check_path_error": "Cannot check {path}: {error}",
-    "cannot_confirm_mods_yet_the_app_is": "Cannot confirm mods yet. The app is matching this start log.",
+    "cannot_confirm_mods_yet_the_app_is": "Reading the start log to find if the mods loaded.",
     "cannot_confirm_that_mods_are_off": "Cannot confirm that mods are off.",
     "cannot_confirm_that_mods_are_on": "Cannot confirm that mods are on.",
     "cannot_delete_path_error": "Cannot delete {path}: {error}",
@@ -685,25 +685,25 @@
     "find_deprecated": "deprecated",
     "find_nsfw": "NSFW",
     "finish_or_undo_the_earlier_change_before": "Finish or undo the earlier change before you install mods.",
-    "h2macos_does_not_use_this_mod_folder": "Hell2Pomegranate does not use this mod folder",
+    "h2macos_does_not_use_this_mod_folder": "This is not the mod folder that Hell2Pomegranate uses",
     "h2macos_is_not_installed": "Hell2Pomegranate is not installed.",
     "hades_ii_is_not_in_its_steam": "Hades II is not in its Steam library now.",
-    "hades_ii_opened_during_the_check_the": "Hades II opened during the check. The app discarded the result.",
+    "hades_ii_opened_during_the_check_the": "Hades II opened during the check, so the result was not used. Close Hades II, and then try again.",
     "hell2modding_is_provided_by_h2macos_it_is": "Hell2Modding is provided by Hell2Pomegranate. It is not installed as a mod.",
     "install": "Install",
     "name_is_not_installed": "{name} is not installed.",
     "not_listed": "not listed",
     "path_changed_during_the_check": "{path} changed during the check.",
-    "refusing_to_install_over_a_link_from": "Refusing to install over a link: {from}",
-    "refusing_to_remove_a_link_path": "Refusing to remove a link: {path}",
+    "refusing_to_install_over_a_link_from": "{from} is a link. Nothing was installed over it.",
+    "refusing_to_remove_a_link_path": "{path} is a link. It was not removed.",
     "saves_and_backups": "Saves and backups",
-    "the_app_can_open_only_http_and": "The app can open only http and https links.",
-    "the_app_cannot_confirm_that_this_file": "The app cannot confirm that this file moved: {to}",
-    "the_app_cannot_make_a_secure_connection": "The app cannot make a secure connection",
-    "the_app_cannot_read_the_compatibility_list": "The app cannot read the compatibility list.",
-    "the_app_did_not_make_this_folder": "The app did not make this folder: {path}",
-    "the_app_kept_item_because_it_is": "The app kept {item}, because it is on a different disk.",
-    "the_app_kept_path_because_it_changed": "The app kept {path}, because it changed.",
+    "the_app_can_open_only_http_and": "Only http and https links can open.",
+    "the_app_cannot_confirm_that_this_file": "Cannot confirm that this file moved: {to}",
+    "the_app_cannot_make_a_secure_connection": "Cannot make a secure connection",
+    "the_app_cannot_read_the_compatibility_list": "Cannot read the compatibility list.",
+    "the_app_did_not_make_this_folder": "h2macmods did not make this folder: {path}",
+    "the_app_kept_item_because_it_is": "{item} was not deleted, because it is on a different disk.",
+    "the_app_kept_path_because_it_changed": "{path} was not deleted, because it changed.",
     "the_download_took_too_much_time": "The download took too much time",
     "the_game_library_is_a_link_path": "The game library is a link: {path}",
     "the_game_library_is_not_a_file": "The game library is not a file: {path}",
@@ -715,9 +715,9 @@
     "the_start_mode_must_be_modded_or": "The start mode must be modded or unmodded.",
     "the_thunderstore_entry_for_name_has_no": "The Thunderstore entry for {name} has no version.",
     "the_website_did_not_supply_the_file": "The website did not supply the file",
-    "the_website_sent_the_app_to_too_many": "The website sent the app to too many addresses",
+    "the_website_sent_the_app_to_too_many": "The website sent the download to too many addresses",
     "these_disabled_mods_would_be_enabled_list": "These disabled mods would be enabled: {list}.",
-    "this_file_changed_and_the_app_did": "This file changed, and the app did not move it: {from}",
+    "this_file_changed_and_the_app_did": "This file changed, so it was not moved: {from}",
     "thunderstore_will_see_downloads_of": "Thunderstore will see downloads of:",
     "total_download_size_about_mb_mib_from": "Total download size: about {mb} MiB (from the package list).",
     "unknown": "unknown",
@@ -725,7 +725,7 @@
     "warning_value": "Warning: {value}",
     "warnings": "Warnings:",
     "h2macos_is_already_installed": "Hell2Pomegranate is already installed.",
-    "steam_updated_the_game_or_the_version": "Steam updated the game, or the version changed. The app did not change the new files. Make a new plan.",
+    "steam_updated_the_game_or_the_version": "Steam updated the game, or the version changed. The new files were not changed. Try again.",
     "the_location_or_version_of_hades_ii": "The location or version of Hades II changed. Check it again.",
     "close_hades_ii_before_you_back_up": "Close Hades II before you back up saves."
   },
@@ -735,10 +735,10 @@
   },
   "staging_folder": {
     "cannot_open_the_mod_folder_mod_root": "Cannot open the mod folder: {mod_root}",
-    "the_app_cannot_prepare_files_on_the": "The app cannot prepare files on the same disk as the mod folder."
+    "the_app_cannot_prepare_files_on_the": "Cannot make a temporary folder on the disk of the mod folder. Check the disk space and the permissions of the mod folder."
   },
   "start_recovery": {
-    "the_app_is_completing_or_undoing_an": "The app is completing or undoing an earlier change"
+    "the_app_is_completing_or_undoing_an": "Completing or undoing an earlier change"
   },
   "start_task": {
     "cannot_start_a_task_error": "Cannot start a task: {error}"
@@ -749,7 +749,7 @@
     "this_mod_has_an_enabled_copy_and": "This mod has an enabled copy and a disabled copy."
   },
   "steam_libraries": {
-    "the_app_cannot_read_the_list_of": "The app cannot read the list of Steam libraries."
+    "the_app_cannot_read_the_list_of": "Cannot read the list of Steam libraries."
   },
   "stop_if_game_open": {
     "hades_ii_is_open_close_it_before": "Hades II is open. Close it before you change mods."
@@ -771,29 +771,29 @@
     "update_name": "Update {name}?"
   },
   "toggle_options": {
-    "the_plan_changed_the_app_did_not": "The plan changed. The app did not change your mods.",
+    "the_plan_changed_the_app_did_not": "The list of changes is different now. Your mods did not change.",
     "this_mod_is_not_in_the_correct": "This mod is not in the correct location: {name}"
   },
   "undo_change": {
-    "the_app_cannot_put_the_files_back": "The app cannot put the files back yet. {error}",
+    "the_app_cannot_put_the_files_back": "Cannot put the files back yet. {error}",
     "the_mods_might_not_have_loaded_correctly": "The mods might not have loaded correctly in this game session."
   },
   "undo_step": {
-    "something_is_in_the_way_from_the": "Something is in the way: {from}. The app kept all the files.",
-    "something_is_in_the_way_from_the_2": "Something is in the way: {from}. The file that must go there is at {to}. The app kept all the files.",
+    "something_is_in_the_way_from_the": "Something is in the way: {from}. Move it to a different folder, and then select Try to undo the earlier change again. No files were deleted.",
+    "something_is_in_the_way_from_the_2": "Something is in the way: {from}. The file that must go there is at {to}. Move the item at {from} to a different folder, and then select Try to undo the earlier change again. No files were deleted.",
     "something_is_in_the_way_of_the": "Something is in the way of the previous library: {to}",
-    "the_app_cannot_put_the_previous_library": "The app cannot put the previous library back at {to}.",
-    "the_previous_library_copy_is_missing_at": "The previous library copy is missing at {previous_path}. The app kept all the files.",
-    "this_file_is_not_at_from_or": "This file is not at {from} or {to}. The app kept all the other files."
+    "the_app_cannot_put_the_previous_library": "Cannot put the previous library back at {to}.",
+    "the_previous_library_copy_is_missing_at": "The previous library copy is missing at {previous_path}. No files were deleted.",
+    "this_file_is_not_at_from_or": "This file is not at {from} or {to}. The other files were not deleted."
   },
   "update_status": {
     "not_confirmed": "not confirmed"
   },
   "vdf_text": {
-    "the_app_cannot_read_a_steam_file_3": "The app cannot read a Steam file: {key} is not correct."
+    "the_app_cannot_read_a_steam_file_3": "Cannot read a Steam file: {key} is not correct."
   },
   "vdf_value": {
-    "the_app_cannot_read_a_steam_file_2": "The app cannot read a Steam file: it has more than one {key}."
+    "the_app_cannot_read_a_steam_file_2": "Cannot read a Steam file: it has more than one {key}."
   },
   "copy_library_file": {
     "a_library_copy_already_exists_to": "A library copy already exists: {to}",
@@ -805,9 +805,9 @@
     "the_original_library_folder_needs_the_game": "The original library folder needs the game version."
   },
   "plan_library_change": {
-    "the_app_cannot_change_these_game_libraries": "The app cannot change these game libraries.",
+    "the_app_cannot_change_these_game_libraries": "Cannot change these game libraries.",
     "the_frameworks_folder_is_missing": "The Frameworks folder is missing.",
-    "the_game_libraries_changed_make_a_new": "The game libraries changed. Make a new plan.",
+    "the_game_libraries_changed_make_a_new": "The game libraries changed. Try again.",
     "the_library_change_action_is_not_known": "The library change action is not known.",
     "the_library_change_needs_the_game_location": "The library change needs the game location.",
     "the_new_file_is_not_a_known": "The new file is not a known Hell2Pomegranate library.",
@@ -817,11 +817,11 @@
     "remove_hell2pomegranate": "Remove Hell2Pomegranate"
   },
   "save_library_original": {
-    "a_different_original_is_already_saved_for": "A different original is already saved for this checksum."
+    "a_different_original_is_already_saved_for": "A different saved copy of the original game file already exists. It was not replaced."
   },
   "verify_library_change": {
-    "the_app_cannot_check_the_signature_of": "The app cannot check the signature of {path}.",
-    "the_game_libraries_are_not_in_the": "The game libraries are not in the expected state.",
+    "the_app_cannot_check_the_signature_of": "Cannot check the signature of {path}.",
+    "the_game_libraries_are_not_in_the": "The game library files are not as expected. In Steam, verify the game files, and then try again.",
     "the_signature_of_the_game_library_is": "The signature of the game library is not correct: {path}"
   },
   "get_loader_file": {
@@ -830,23 +830,23 @@
     "the_signature_of_the_downloaded_file": "The signature of the downloaded Hell2Pomegranate file is not correct."
   },
   "install_loader": {
-    "the_app_did_not_install_hell2pomegranate": "The app did not install Hell2Pomegranate. {reason}",
-    "the_app_did_not_remove_hell2pomegranate": "The app did not remove Hell2Pomegranate. {reason}"
+    "the_app_did_not_install_hell2pomegranate": "Hell2Pomegranate was not installed. {reason}",
+    "the_app_did_not_remove_hell2pomegranate": "Hell2Pomegranate was not removed. {reason}"
   },
   "select_loader_release": {
-    "the_app_does_not_have_the_signed": "The app does not have the signed list of Hell2Pomegranate releases. Check your internet connection, and then push r.",
+    "the_app_does_not_have_the_signed": "The signed list of Hell2Pomegranate releases is not available. Check your internet connection, and then push r.",
     "there_is_no_hell2pomegranate_release_that": "There is no Hell2Pomegranate release that this app can install."
   },
   "install_mod_plan": {
     "find_hades_ii_before_you_install": "This mod needs Hell2Pomegranate. Find Hades II on Home before you install it.",
-    "the_app_is_still_checking_the_game": "The app is still checking the game files. Try again after a short time.",
-    "the_app_cannot_install_hell2pomegranate": "This mod needs Hell2Pomegranate, and the app cannot install it: {reason}"
+    "the_app_is_still_checking_the_game": "Still checking the game files. Try again after a short time.",
+    "the_app_cannot_install_hell2pomegranate": "This mod needs Hell2Pomegranate, but it cannot be installed: {reason}"
   },
   "show_message": {
     "ok": "OK"
   },
   "run_install_mod": {
-    "the_app_did_not_install_name": "The app did not install {name}"
+    "the_app_did_not_install_name": "{name} was not installed"
   },
   "advanced": {
     "back_up_saves": "Back up saves",
@@ -856,94 +856,93 @@
     "remove_desktop_shortcut": "Remove desktop shortcut",
     "add_h2macmods_to_path": "Add h2macmods to PATH",
     "remove_h2macmods_from_path": "Remove h2macmods from PATH",
-    "reinstall_mod_loader": "Reinstall mod loader",
-    "uninstall_mod_loader_and_all_mods": "Uninstall mod loader and all mods"
+    "uninstall_mod_loader_and_all_mods": "Remove Hell2Pomegranate and all mods"
   },
   "back_up_saves": {
-    "the_app_saved_the_backup_in_path": "The app saved the backup in {path}"
+    "the_app_saved_the_backup_in_path": "The backup is in {path}"
   },
   "reinstall_loader": {
     "hell2pomegranate_is_installed_again": "Hell2Pomegranate is installed again."
   },
   "ask_to_uninstall_all": {
-    "uninstall_the_mod_loader_and_all_mods": "Uninstall the mod loader and all mods?",
-    "this_will_remove_the_modloader_and_all": "This will remove the modloader and all mods. Settings remain unless you choose to remove them.",
-    "uninstall_and_remove_settings": "Uninstall and remove settings"
+    "uninstall_the_mod_loader_and_all_mods": "Remove Hell2Pomegranate and all mods?",
+    "this_will_remove_the_modloader_and_all": "This removes Hell2Pomegranate and all mods, and puts the original game file back. The config files stay, unless you select Remove with config.",
+    "uninstall_and_remove_settings": "Remove with config"
   },
   "run_uninstall_all": {
-    "the_app_removed_the_mod_loader_and": "The app removed the mod loader and all mods.",
-    "the_settings_are_now_in_path": "The app moved the settings to {path}"
+    "the_app_removed_the_mod_loader_and": "Hell2Pomegranate and all mods are removed.",
+    "the_settings_are_now_in_path": "The config files are now in {path}"
   },
   "make_save_backup": {
-    "the_app_cannot_make_a_unique_folder_2": "The app cannot make a unique folder for the save backup.",
+    "the_app_cannot_make_a_unique_folder_2": "Cannot make a unique folder for the save backup.",
     "the_save_backup_of_rel_is_not": "The save backup of {rel} is not correct.",
     "the_save_file_path_is_not_correct": "The save file path is not correct: {name}",
     "the_save_folder_has_a_file_type": "The save folder has a file type that is not safe to copy: {unsafe}",
-    "the_save_folder_is_a_link_the": "The save folder is a link. The app did not back it up.",
+    "the_save_folder_is_a_link_the": "The save folder is a link. It was not backed up.",
     "the_save_folder_is_empty": "The save folder is empty.",
     "the_save_folder_is_not_a_folder": "The save folder is not a folder.",
     "the_saves_changed_during_the_backup_try": "The saves changed during the backup. Try again.",
-    "the_app_did_not_find_the_save_folder": "The app did not find the Hades II save folder at {path}",
+    "the_app_did_not_find_the_save_folder": "Cannot find the Hades II save folder at {path}",
     "incomplete": " incomplete"
   },
   "check_loader_change": {
-    "close_hades_ii_before_you_change_the": "Close Hades II before you change the mod loader."
+    "close_hades_ii_before_you_change_the": "Close Hades II before you change Hell2Pomegranate."
   },
   "loader_plan": {
     "find_hades_ii_on_home_first": "Find Hades II on Home first."
   },
   "move_settings_aside": {
-    "the_settings_folder_is_not_a_folder": "The settings folder is not a folder: {path}",
-    "cannot_move_the_settings_name_error": "Cannot move the settings {name}: {error}"
+    "the_settings_folder_is_not_a_folder": "The config folder is not a folder: {path}",
+    "cannot_move_the_settings_name_error": "Cannot move the config file {name}: {error}"
   },
   "make_desktop_shortcut": {
     "there_is_no_desktop_folder_at_path": "There is no Desktop folder at {path}.",
-    "a_different_file_is_at_path": "A different file is at {path}. The app did not change it."
+    "a_different_file_is_at_path": "A different file is at {path}. It was not changed."
   },
   "add_to_path": {
-    "the_app_changes_path_only_for_zsh": "The app changes PATH only for zsh and bash. Add ~/.local/bin to PATH for your shell.",
-    "path_is_a_link_or_not_a_file": "{path} is a link or not a file. The app did not change it. Add ~/.local/bin to PATH yourself."
+    "the_app_changes_path_only_for_zsh": "Only zsh and bash are supported. Add ~/.local/bin to PATH for your shell.",
+    "path_is_a_link_or_not_a_file": "{path} is a link or not a file. It was not changed. Add ~/.local/bin to PATH yourself."
   },
   "create_shortcut": {
-    "the_app_made_a_shortcut_at_path": "The app made a shortcut at {path}. Double-click it to start h2macmods.",
+    "the_app_made_a_shortcut_at_path": "The shortcut is at {path}. Double-click it to start h2macmods.",
     "the_shortcut_is_already_at_path": "The shortcut is already at {path}."
   },
   "add_app_to_path": {
-    "h2macmods_is_already_on_path": "h2macmods is already on PATH. Another setting put it there, so the app cannot remove it. To remove it, change that setting yourself.",
-    "the_app_added_the_path_line_to": "The app added the PATH line to {path}.",
+    "h2macmods_is_already_on_path": "h2macmods is already on PATH. Another setting put it there, so it cannot be removed here. To remove it, change that setting yourself.",
+    "the_app_added_the_path_line_to": "Added the PATH line to {path}.",
     "a_copy_of_the_earlier_file_is": "A copy of the earlier file is at {path}.",
     "open_a_new_terminal_window_and_type": "Open a new Terminal window, and type h2macmods."
   },
   "remove_from_path": {
-    "the_app_did_not_find_its_path": "The app did not find the PATH line that it added in the shell settings file. It did not change the file."
+    "the_app_did_not_find_its_path": "Cannot find the PATH line from h2macmods in the shell settings file. The file was not changed."
   },
   "remove_desktop_shortcut": {
-    "the_shortcut_at_path_changed_or": "The shortcut at {path} changed or is not there. The app did not remove it."
+    "the_shortcut_at_path_changed_or": "The shortcut at {path} changed or is not there. It was not removed."
   },
   "remove_shortcut": {
-    "the_app_removed_the_shortcut_at": "The app removed the shortcut at {path}."
+    "the_app_removed_the_shortcut_at": "Removed the shortcut at {path}."
   },
   "remove_app_from_path": {
-    "the_app_removed_the_path_line": "The app removed the PATH line from {path}.",
+    "the_app_removed_the_path_line": "Removed the PATH line from {path}.",
     "the_change_applies_to_new_terminal": "The change applies to new Terminal windows."
   },
   "app_update_items": {
-    "update_available_version": "Update available! ({version})"
+    "update_available_version": "Update available ({version})"
   },
   "ask_to_update_app": {
     "update_h2macmods": "Update h2macmods",
-    "this_copy_cannot_update_itself": "h2macmods {version} is available. This copy of the app is not in ~/.local/bin, so it cannot update itself. To install the update, run the install command in the README.",
+    "this_copy_cannot_update_itself": "h2macmods {version} is available. This copy of h2macmods is not in ~/.local/bin, so it cannot update itself. To install the update, run the install command in the README.",
     "close_hades_ii_before_you_update": "Close Hades II before you update h2macmods.",
     "update_h2macmods_from_to": "Update h2macmods from {from} to {to}?"
   },
   "run_app_update": {
-    "the_app_did_not_change": "The app did not change."
+    "the_app_did_not_change": "h2macmods was not updated."
   },
   "self_check_app_file": {
     "the_new_app_did_not_pass_its": "The new app did not pass its check."
   },
   "update_app_file": {
-    "the_app_at_path_is_not_a": "The file at {path} is not a h2macmods app. The app did not change it.",
+    "the_app_at_path_is_not_a": "The file at {path} is not a h2macmods app. It was not changed.",
     "h2macmods_version": "h2macmods {version}",
     "the_download_of_h2macmods_version_is_not": "The download of h2macmods {version} is not correct: {reason}",
     "its_size_is_wrong": "its size is wrong.",
@@ -963,22 +962,22 @@
     "name_from_to": "{name}: {from} to {to}"
   },
   "mod_config": {
-    "this_mod_name_cannot_have_a_settings": "The mod name {mod} cannot have a settings file.",
-    "the_settings_folder_is_a_link_or": "The settings folder is a link or is not a folder: {path}",
-    "the_settings_file_is_too_large": "The settings file is too large: {path}",
-    "the_settings_file_is_not_utf_8": "The settings file is not UTF-8 text: {path}",
+    "this_mod_name_cannot_have_a_settings": "Cannot open the config of {mod}, because the mod name is not safe.",
+    "the_settings_folder_is_a_link_or": "The config folder is a link or is not a folder: {path}",
+    "the_settings_file_is_too_large": "The config file is too large: {path}",
+    "the_settings_file_is_not_utf_8": "The config file is not UTF-8 text: {path}",
     "a_value_cannot_have_line_breaks": "A value cannot have line breaks.",
     "a_value_cannot_start_or_end_with": "A value cannot start or end with a space.",
     "the_value_must_be_one_of_these": "The value must be one of these: {values}",
     "the_value_must_be_true_or_false": "The value must be true or false.",
     "the_value_must_be_a_whole_number": "The value must be a whole number from {low} to {high}.",
     "the_value_must_be_a_number_for": "The value must be a number, for example 10 or 1.5.",
-    "the_settings_file_changed_after_the": "The settings file changed after the app read it. Read the settings again, then make the change again.",
-    "close_hades_ii_before_you_change_settings": "Close Hades II before you change settings.",
-    "this_mod_has_no_settings_file_some": "This mod has no settings file. Some mods make their settings file when you start the game with the mod.",
-    "the_app_cannot_find_settings_in_the": "The app cannot find settings in the settings file of this mod.",
-    "select_a_setting_to_change_it": "Select a setting to change it. The app saves each change immediately. The mod uses the new value the next time that you start the game.",
-    "settings_for_name": "Settings for {name}",
+    "the_settings_file_changed_after_the": "The config file changed after it was read. Open Config again, and then make the change again.",
+    "close_hades_ii_before_you_change_settings": "Close Hades II before you change the config.",
+    "this_mod_has_no_settings_file_some": "This mod has no config file. Some mods make their config file when you start the game with the mod.",
+    "the_app_cannot_find_settings_in_the": "The config file of this mod has no settings that can be changed here.",
+    "select_a_setting_to_change_it": "Select a setting to change it. Each change is saved immediately. The mod uses the new value the next time that you start the game.",
+    "settings_for_name": "Config for {name}",
     "section_key_value": "{section} / {key} = {value}",
     "key_value": "{key} = {value}",
     "section_name": "Section: {name}",
@@ -993,6 +992,6 @@
     "enter_save": "Enter: save",
     "esc_cancel": "Esc: cancel",
     "type_the_new_value": "Type the new value.",
-    "the_app_did_not_save_the_setting": "The app did not save the setting"
+    "the_app_did_not_save_the_setting": "The setting was not saved"
   }
 }

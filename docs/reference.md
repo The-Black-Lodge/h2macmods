@@ -42,7 +42,7 @@ In a terminal, the tool also publishes a final release. Before the tests, it che
 
 ## App updates
 
-The app reads the signed list of h2macmods releases from the newest GitHub release. If a newer final version is available, Home shows the orange button **Update available!** with that version. The app does not offer a bad release, or the version that you restored past with `--restore`. A copy from the repository is never offered an update. The bottom right of the screen shows the Hell2Pomegranate version in the game (h2pom), then the app version (h2mm). It shows "unknown" for a Hell2Pomegranate that is not a release, such as a local build.
+The app reads the signed list of h2macmods releases from the newest GitHub release. If a newer final version is available, Home shows the orange button **Update available** with that version. The app does not offer a bad release, or the version that you restored past with `--restore`. A copy from the repository is never offered an update. The bottom right of the screen shows the Hell2Pomegranate version in the game (h2pom), then the app version (h2mm). It shows "unknown" for a Hell2Pomegranate that is not a release, such as a local build.
 
 The app never updates automatically. Before an update, it checks that Hades II is closed and that no change is incomplete. It downloads the new version, and checks its size, SHA-256, and version. It starts the new version in a check mode that cannot change mods, settings, or game files. Then it saves the current version as the checked previous version, puts the new version in its place in one step, and starts it. The new version shows its version number. If a check fails, the app does not change. Only the copy in `~/.local/bin` updates itself. Another copy tells you to run the install command.
 
@@ -97,28 +97,28 @@ The mod card shows the name, the version, and the author in its header. The text
 The buttons are on one line, without boxes, so that all of them fit in a window that is 80 columns wide. The arrow and the color show the selected button.
 
 
-- **Install** or **Uninstall**
+- **Install** or **Remove**
 - **Update**
 - **Enable** or **Disable**
 - **Config**
 - **Link**
 - **Cancel**
 
-**Uninstall**, **Update**, and **Enable** or **Disable** show only for an installed mod. **Update** shows only if a newer version can exist. **Config** shows only for an installed mod that has a settings file. **Link** shows only if the mod has a Thunderstore page. For a mod that is not installed, **Install** is selected first. While Hades II is open, **Install** does not show.
+**Remove**, **Update**, and **Enable** or **Disable** show only for an installed mod. **Update** shows only if a newer version can exist. **Config** shows only for an installed mod that has a config file. **Link** shows only if the mod has a Thunderstore page. For a mod that is not installed, **Install** is selected first. While Hades II is open, **Install** does not show.
 
 - **Install** plans the newest version and the mods that it needs. It does not install Hell2Modding. If the plan has warnings or must enable a disabled mod, the app shows the sizes and warnings. Then it asks, with Install selected first. If not, it does not ask again. The app downloads each package from Thunderstore, checks the zip, and then installs the mods. If a later step fails, the app undoes the earlier steps.
   - If a mod in the plan needs Hell2Modding and Hell2Pomegranate is not in the game, the app installs Hell2Pomegranate first. It does not ask. It uses the newest final release from the signed list that this app version supports. It checks the size, the SHA-256, and the signature of the download. It saves the original game library before it puts Hell2Pomegranate in its place. If one of these steps fails, the app does not install the mods, and it shows why.
-- **Update** keeps the mod enabled or disabled, and keeps its settings. It tells you which downloads Thunderstore will see. After you confirm, the app downloads the new package and checks it before it changes the mod.
-- **Uninstall** asks before it removes the mod. Cancel is selected first. If other installed mods need this mod, the question lists them. **Remove Mod** removes only this mod, and disables the listed mods. **Remove All** removes this mod and the listed mods. Settings stay.
+- **Update** keeps the mod enabled or disabled, and keeps its config. It tells you which downloads Thunderstore will see. After you confirm, the app downloads the new package and checks it before it changes the mod.
+- **Remove** asks before it removes the mod. Cancel is selected first. If other installed mods need this mod, the question lists them. **Remove this mod** removes only this mod, and disables the listed mods. **Remove all** removes this mod and the listed mods. The config stays.
 - **Enable** and **Disable** open their own question, with Cancel selected first.
-- **Config** opens the settings of the mod. See [Mod settings](#mod-settings).
+- **Config** opens the config of the mod. See [Mod config](#mod-config).
 - **Link** asks before it opens the Thunderstore page of the mod in your browser.
 
 The list keeps its position and sort order until you close the app. If the selected mod leaves the list, the app selects the nearest mod.
 
-### Mod settings
+### Mod config
 
-Hell2Pomegranate keeps the settings of each mod in `config/Namespace-Name.cfg` in the mods folder. The mod makes this file the first time that the game starts with the mod. To open the settings, select **Config** on the mod card, or select an installed mod in the list and push `c`.
+Hell2Pomegranate keeps the config of each mod in `config/Namespace-Name.cfg` in the mods folder. The mod makes this file the first time that the game starts with the mod. To open the config, select **Config** on the mod card, or select an installed mod in the list and push `c`.
 
 - The list has one button for each setting, with its value now. If the file has more than one section, the section is before the key.
 - Select a setting to see its description, section, type, default value, permitted values, and value now.
@@ -128,9 +128,9 @@ Hell2Pomegranate keeps the settings of each mod in `config/Namespace-Name.cfg` i
 - The app saves each change immediately. Then it shows the list again. The mod uses the new value the next time that you start the game.
 - The app checks each value before it saves it. A true or false setting must be `true` or `false`. A whole number must be in the range of its type, with no `+`. A number can have a decimal point and an exponent. A value cannot start or end with a space. If the value is not correct, the app shows why and does not change the file.
 - The app changes only the value. All other text in the file stays the same. The new file replaces the old file in one step and keeps its permissions.
-- While Hades II is open, the app does not change settings. The game can write the file again.
-- If the file changed after the app read it, the app shows the settings again and does not save.
-- The app does not read a settings file that is a link or is not a file. It also does not read a file larger than 1 MB, or text that is not UTF-8. It also does not read a `config` folder that is a link.
+- While Hades II is open, the app does not change the config. The game can write the file again.
+- If the file changed after the app read it, the app shows the config again and does not save.
+- The app does not read a config file that is a link or is not a file. It also does not read a file larger than 1 MB, or text that is not UTF-8. It also does not read a `config` folder that is a link.
 
 There is no status line, Activity screen, or keyboard help. The last line of each screen shows the keys. When you type text, that line shows the text. The app does not show tasks that are in progress, or their results. When a task is complete, the app does not move you to a different screen.
 
@@ -155,7 +155,7 @@ If there is an update for Hell2Pomegranate or for installed mods, Home shows an 
 
 Select the button to see the question. Its title is the label with a question mark. It lists each mod, with the current and new versions. It also shows disabled mods that the update would enable, and warnings. Cancel is selected first. The app does not ask while Hades II is open or while a change is not complete.
 
-Select **Update** to install Hell2Pomegranate first, with the same steps as **Reinstall mod loader**. Then the app updates one mod at a time, with the same steps as the mod card. After each mod, it reads the mod records again. If a mod is current by then, the app skips it. If a step fails, the app stops, and shows which step failed and why. Steps that are complete stay complete.
+Select **Update** to install Hell2Pomegranate first, with the same steps as **Reinstall Hell2Pomegranate**. Then the app updates one mod at a time, with the same steps as the mod card. After each mod, it reads the mod records again. If a mod is current by then, the app skips it. If a step fails, the app stops, and shows which step failed and why. Steps that are complete stay complete.
 
 ### Advanced options
 
@@ -166,8 +166,8 @@ Select **Advanced options** on Home to open a question with these buttons:
 - **Open mod folder** opens the Hell2Pomegranate folder (`~/Library/Application Support/Hell2Pomegranate`) in Finder. The logs are at the top of this folder: `LogOutput.log` and `lovely.log`. If `LogOutput.log` is there, Finder selects it, so you can send it with a problem report. Hell2Pomegranate always uses this folder, also when `H2_MOD_ROOT` is set.
 - **Create desktop shortcut** makes `h2macmods.command` on the Desktop, the same as the installer. It does not replace a different file. If the shortcut is there, the button is **Remove desktop shortcut**. The app removes the file only if its text did not change.
 - **Add h2macmods to PATH** adds the installer's PATH line to the zsh or bash settings file. If the file has that exact line, the button is **Remove h2macmods from PATH**. Before each change, the app saves a copy of the file as `.h2macmods-bak`, or `.h2macmods-bak-2` and so on. It never replaces an earlier copy. It does not change a link.
-- **Reinstall mod loader** downloads the newest Hell2Pomegranate release from the signed list, checks it, and puts it in place of the active library. The renamed original does not change. If Hell2Pomegranate is not installed, this installs it.
-- **Uninstall mod loader and all mods** asks first, with Cancel selected. The buttons are **Cancel**, **Uninstall**, and **Uninstall and remove settings**. Both uninstall buttons put the original game library back and remove all installed mods. **Uninstall** keeps the settings in `config/`. **Uninstall and remove settings** moves everything in `config/` to a new folder in `removed-settings` in the h2macmods data folder. The name of the folder is the date and time. It does not delete the settings. If the renamed original is missing, the app does not change the game.
+- **Reinstall Hell2Pomegranate** downloads the newest Hell2Pomegranate release from the signed list, checks it, and puts it in place of the active library. The renamed original does not change. If Hell2Pomegranate is not installed, this installs it.
+- **Remove Hell2Pomegranate and all mods** asks first, with Cancel selected. The buttons are **Cancel**, **Remove**, and **Remove with config**. Both remove buttons put the original game library back and remove all installed mods. **Remove** keeps the config files in `config/`. **Remove with config** moves everything in `config/` to a new folder in `removed-settings` in the h2macmods data folder. The name of the folder is the date and time. It does not delete the config files. If the renamed original is missing, the app does not change the game.
 - **Cancel** closes the question.
 
 When a step is complete or fails, the app shows a message.
@@ -266,7 +266,7 @@ The app has a private folder for its data: `~/Library/Application Support/h2macm
 - The original game library, before the app installs Hell2Pomegranate
 - The Hell2Pomegranate release file that it installed, in the `loader-releases` folder
 - Save backups, in the `save-backups` folder
-- Settings that **Uninstall and remove settings** moved, in the `removed-settings` folder
+- Config files that **Remove with config** moved, in the `removed-settings` folder
 
 The app saves each record in one step. It keeps a backup of the last good copy. If the app cannot read a record, it does not guess or replace it. If a newer app version saved the record, an older version does not replace it.
 
@@ -352,7 +352,7 @@ These rules prevent an accidental change:
 - Before the change, the app examines the plan again. If the plan changed, read the new plan and make your selection again.
 - If the window size changes, the app selects Cancel.
 
-The app always shows the question. In a small window, the buttons use less space: first they share borders, then each row of buttons uses one line. If the buttons still do not fit, they scroll, and the app shows which buttons you can see. If the window has fewer than 20 columns or 5 lines, the app shows only "Please make your terminal larger." and how to quit. Then you cannot confirm a change. When the window is larger, the app shows the question again and examines the plan again.
+The app always shows the question. In a small window, the buttons use less space: first they share borders, then each row of buttons uses one line. If the buttons still do not fit, they scroll, and the app shows which buttons you can see. If the window has fewer than 20 columns or 5 lines, the app shows only "Make the terminal window larger." and how to quit. Then you cannot confirm a change. When the window is larger, the app shows the question again and examines the plan again.
 
 ### If there is an error
 

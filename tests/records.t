@@ -277,7 +277,7 @@ finish();
 ok(record('A-On')->{files}, '...and the mods are then tracked');
 
 for my $test (['too new', sub { write_file("$data/mods.json", '{"kind":"mods","format":9,"reader":9}') }, qr/newer version of h2macmods/],
-    ['unreadable', sub { chmod 0000, "$data/mods.json" or die $! }, qr/cannot open the mod records/]) {
+    ['unreadable', sub { chmod 0000, "$data/mods.json" or die $! }, qr/Cannot open the mod records/]) {
     my ($name, $break, $error) = @$test;
     new_app();
     check();

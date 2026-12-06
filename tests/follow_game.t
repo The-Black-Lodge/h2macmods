@@ -55,7 +55,7 @@ $match = main::match_game_session(
     requested_mode => 'modded',
 );
 is($match->{status}, 'cannot_confirm', 'old log does not prove a new start');
-like($match->{message}, qr/cannot confirm/i, '...says cannot confirm');
+like($match->{message}, qr/[Cc]annot confirm/i, '...says cannot confirm');
 
 # Wrong mode warning
 $parsed->{mod_state} = 'off';

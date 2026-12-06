@@ -31,7 +31,7 @@ my (@ran, $broken);
     *main::install_loader = sub {
         my (%args) = @_;
         push @ran, "Hell2Pomegranate $args{action} $args{loader}{release}{version}";
-        $args{loader}{release}{version} eq '9.9.9' and die "The app did not install Hell2Pomegranate.\n";
+        $args{loader}{release}{version} eq '9.9.9' and die "Hell2Pomegranate was not installed.\n";
         return 1;
     };
     *main::check_mods = sub { 1 };
@@ -158,7 +158,7 @@ $state->{info}{tested}{data} = { releases => [loader_release('9.9.9')] };
 main::ask_to_update_all($state);
 main::use_dialog_button($state, 'confirm');
 is_deeply(\@ran, ['Hell2Pomegranate reinstall 9.9.9'], 'if Hell2Pomegranate does not install, no mod changes');
-like(message(), qr/did not install Hell2Pomegranate/, '...and the app says why');
+like(message(), qr/Hell2Pomegranate was not installed/, '...and the app says why');
 main::cancel_dialog($state);
 
 done_testing();

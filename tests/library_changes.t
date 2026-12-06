@@ -219,6 +219,6 @@ disk(10_000_000);
 
 # ---- rename failure message mentions App Management carefully ----
 like(main::rename_failure('/tmp/x', 'Operation not permitted'),
-    qr/App Management.*does not prove/s, 'LOAD-11 wording does not claim EPERM proves App Management');
+    qr/App Management.*does not always mean/s, 'LOAD-11 wording does not claim EPERM proves App Management');
 
 done_testing();

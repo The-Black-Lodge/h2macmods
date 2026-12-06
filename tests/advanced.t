@@ -36,7 +36,7 @@ $item->{run}->();
 is($state->{dialog}{title}, 'Advanced options', 'Advanced options opens a question');
 is_deeply([ids()], [qw(backup backups folder shortcut path reinstall uninstall cancel)], '...with these buttons in this order');
 is_deeply([map { $_->{label} } main::dialog_buttons($state->{dialog})],
-    ['Back up saves', 'Open save backups folder', 'Open mod folder', 'Create desktop shortcut', 'Add h2macmods to PATH', 'Reinstall mod loader', 'Uninstall mod loader and all mods', 'Cancel'],
+    ['Back up saves', 'Open save backups folder', 'Open mod folder', 'Create desktop shortcut', 'Add h2macmods to PATH', 'Reinstall Hell2Pomegranate', 'Remove Hell2Pomegranate and all mods', 'Cancel'],
     '...and these names');
 is(scalar(main::dialog_button_layout($state->{dialog}, 76)), 8, 'each button has its own line');
 is((main::dialog_button_layout($state->{dialog}, 76))[7][0][1], 70, '...as wide as the question');
@@ -83,7 +83,7 @@ main::cancel_dialog($state);
     main::cancel_dialog($state);
     mkdir "$home/Desktop" or die $!;
     main::create_shortcut($state);
-    like(message(), qr/made a shortcut/, 'the app makes the Desktop shortcut');
+    like(message(), qr/The shortcut is at/, 'the app makes the Desktop shortcut');
     main::cancel_dialog($state);
     ok(-x $shortcut, '...and it can run');
     main::create_shortcut($state);
@@ -94,7 +94,7 @@ main::cancel_dialog($state);
     is($button->{label}, 'Remove desktop shortcut', 'with the shortcut there, Advanced offers to remove it');
     main::cancel_dialog($state);
     main::remove_shortcut($state);
-    like(message(), qr/removed the shortcut/, 'the app removes its shortcut');
+    like(message(), qr/Removed the shortcut/, 'the app removes its shortcut');
     main::cancel_dialog($state);
     ok(!-e $shortcut, '...and the file is gone');
     main::open_advanced($state);
@@ -138,7 +138,7 @@ main::cancel_dialog($state);
     my $rc = "$home/.zshrc";
     write_file($rc, "export EDITOR=vim\n");
     main::add_app_to_path($state);
-    like(message(), qr/added the PATH line to .*\.zshrc.*copy of the earlier file/s, 'the app adds the PATH line and keeps a copy');
+    like(message(), qr/Added the PATH line to .*\.zshrc.*copy of the earlier file/s, 'the app adds the PATH line and keeps a copy');
     main::cancel_dialog($state);
     like(read_file($rc), qr/EDITOR=vim\n\n# Added by the h2macmods installer\nexport PATH="\$HOME\/\.local\/bin:\$PATH"\n\z/, '...at the end of the file');
     is(read_file("$rc.h2macmods-bak"), "export EDITOR=vim\n", '...and the copy has the earlier text');
@@ -150,7 +150,7 @@ main::cancel_dialog($state);
     is($button->{label}, 'Remove h2macmods from PATH', 'with the line there, Advanced offers to remove it');
     main::cancel_dialog($state);
     main::remove_app_from_path($state);
-    like(message(), qr/removed the PATH line from .*copy of the earlier file.*new Terminal windows/s, 'the app removes the PATH line');
+    like(message(), qr/Removed the PATH line from .*copy of the earlier file.*new Terminal windows/s, 'the app removes the PATH line');
     main::cancel_dialog($state);
     is(read_file($rc), "export EDITOR=vim\n", '...and the file is the same as before the app added it');
     like(read_file("$rc.h2macmods-bak-2"), qr/Added by the h2macmods installer/, '...and a copy has the line');
@@ -166,7 +166,7 @@ main::cancel_dialog($state);
     is(read_file($rc), "a\nb\n", 'the app removes only the line and its label');
     write_file($rc, "# Added by the h2macmods installer\nexport PATH=\"\$HOME/.local/bin:\$PATH:/x\"\n");
     main::remove_app_from_path($state);
-    like(message(), qr/did not find the PATH line/, 'the app does not remove a changed line');
+    like(message(), qr/Cannot find the PATH line/, 'the app does not remove a changed line');
     main::cancel_dialog($state);
     is(read_file($rc), "# Added by the h2macmods installer\nexport PATH=\"\$HOME/.local/bin:\$PATH:/x\"\n", '...and the file is unchanged');
     unlink $rc;
@@ -180,7 +180,7 @@ main::cancel_dialog($state);
     unlink glob("$rc.h2macmods-bak*");
     write_file($rc, qq{eval "\$(~/.local/bin/mise activate)"\n# export PATH=\$HOME/.local/bin:\$PATH\n});
     main::add_app_to_path($state);
-    like(message(), qr/added the PATH line/, 'a line that runs a program from the folder, or a comment, does not count');
+    like(message(), qr/Added the PATH line/, 'a line that runs a program from the folder, or a comment, does not count');
     main::cancel_dialog($state);
     write_file($rc, "export EDITOR=vim\n");
     unlink glob("$rc.h2macmods-bak*");
@@ -198,7 +198,7 @@ main::cancel_dialog($state);
         local $ENV{PATH} = "/usr/bin:$home/.local/bin";
         write_file($rc, "nothing\n");
         main::add_app_to_path($state);
-        like(message(), qr/already on PATH. Another setting put it there, so the app cannot remove it/,
+        like(message(), qr/already on PATH. Another setting put it there, so it cannot be removed here/,
             'the app does not change the file when PATH has the folder, and says why it cannot remove it');
         main::cancel_dialog($state);
         main::open_advanced($state);
@@ -219,7 +219,7 @@ main::cancel_dialog($state);
 
     local $ENV{SHELL} = '/opt/homebrew/bin/fish';
     main::add_app_to_path($state);
-    like(message(), qr/only for zsh and bash/, 'other shells get the manual step');
+    like(message(), qr/Only zsh and bash are supported/, 'other shells get the manual step');
     main::cancel_dialog($state);
 }
 
@@ -227,7 +227,7 @@ main::cancel_dialog($state);
 my $saves = "$home/Library/Application Support/Supergiant Games/Hades II";
 main::back_up_saves($state);
 wait_tasks();
-like(message(), qr/did not find the Hades II save folder/, 'without saves, the app says so');
+like(message(), qr/Cannot find the Hades II save folder/, 'without saves, the app says so');
 main::cancel_dialog($state);
 
 write_file("$saves/Profile1.sav", 'SAVE-ONE');
@@ -240,7 +240,7 @@ game_open(0);
 
 main::back_up_saves($state);
 wait_tasks();
-like(message(), qr/saved the backup in/, 'the app says where it saved the backup');
+like(message(), qr/The backup is in/, 'the app says where it saved the backup');
 main::cancel_dialog($state);
 opendir my $dh, "$data/save-backups" or die $!;
 my @made = grep { !/^\./ } readdir $dh;

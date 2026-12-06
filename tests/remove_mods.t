@@ -199,12 +199,12 @@ sub use_button { my ($id) = @_; $state->{deliberate} = 1; main::use_dialog_butto
 fresh_remove();
 is_deeply([map { $_->{id} } main::dialog_buttons($state->{dialog})], [qw(cancel remove_mod remove_all)],
     'the buttons are Cancel, Remove Mod, and Remove All');
-is_deeply([map { $_->{label} } main::dialog_buttons($state->{dialog})], ['Cancel', 'Remove Mod', 'Remove All'], '...with these names');
+is_deeply([map { $_->{label} } main::dialog_buttons($state->{dialog})], ['Cancel', 'Remove this mod', 'Remove all'], '...with these names');
 is($state->{dialog}{choice}, 'cancel', '...and Cancel is selected first');
 is_deeply($state->{dialog}{text}, [
     'Removing this mod will disable the following mods:',
     '- B-Uses', '- C-OffUses', '',
-    'If you want to also remove these, select Remove All.',
+    'To also remove these mods, select Remove all.',
 ], 'the text lists only the mods that need it');
 
 use_button('remove_mod');
