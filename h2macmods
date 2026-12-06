@@ -2279,9 +2279,7 @@ sub apply_install_mods {
                     if -e "$root/$part/$name" || -l "$root/$part/$name";
                 my $dest = "$root/$part/$name";
                 my $parent = "$root/$part";
-                if (!-d $parent) {
-                    mkdir $parent, 0755 or die phrase('shared.cannot_make_path_error', path => $parent, error => $!) . "\n" unless $!{EEXIST};
-                }
+                make_mod_folder($parent);
                 rename $from, $dest or die phrase('apply_install_mods.cannot_install_name_error', name => display_name($name), error => $!) . "\n";
                 push @undo, [ $dest, $from ];
             }
@@ -2583,9 +2581,7 @@ sub apply_update_mod {
                 for my $move (@{ $toggle->{moves} }) {
                     my ($from, $to) = @$move;
                     my $parent = File::Basename::dirname($to);
-                    if (!-d $parent) {
-                        mkdir $parent, 0755 or die phrase('shared.cannot_make_path_error', path => $parent, error => $!) . "\n" unless $!{EEXIST};
-                    }
+                    make_mod_folder($parent);
                     rename $from, $to or die phrase('shared.cannot_enable_name_error', name => display_name($name), error => $!) . "\n";
                     push @undo, [ $to, $from ];
                 }
@@ -2609,9 +2605,7 @@ sub apply_update_mod {
                 die phrase('shared.refusing_to_install_over_a_link_from', from => $from) . "\n" if -l $from;
                 my $dest = "$base/$part/$name";
                 my $parent = "$base/$part";
-                if (!-d $parent) {
-                    mkdir $parent, 0755 or die phrase('shared.cannot_make_path_error', path => $parent, error => $!) . "\n" unless $!{EEXIST};
-                }
+                make_mod_folder($parent);
                 if (-e $dest || -l $dest) {
                     die phrase('apply_update_mod.refusing_to_replace_a_link_dest', dest => $dest) . "\n" if -l $dest;
                     my $aside = "$src/.aside-$part-$name";
@@ -2627,9 +2621,7 @@ sub apply_update_mod {
             my $cfg_dest = "$base/config/$name";
             if (-e $cfg_from && !-l $cfg_from && !-e $cfg_dest && !-l $cfg_dest) {
                 my $parent = "$base/config";
-                if (!-d $parent) {
-                    mkdir $parent, 0755 or die phrase('shared.cannot_make_path_error', path => $parent, error => $!) . "\n" unless $!{EEXIST};
-                }
+                make_mod_folder($parent);
                 rename $cfg_from, $cfg_dest or die phrase('apply_update_mod.cannot_install_config_for_name_error', name => display_name($name), error => $!) . "\n";
                 push @undo, [ $cfg_dest, $cfg_from ];
             }
@@ -2750,8 +2742,8 @@ sub apply_remove_mods {
         else {
             $aside_root = "$root/.h2macmods-remove-aside";
         }
-        if (!-d $aside_root) {
-            mkdir $aside_root, 0700 or die phrase('shared.cannot_make_path_error', path => $aside_root, error => $!) . "\n" unless $!{EEXIST};
+        if (!-d $aside_root && !mkdir $aside_root, 0700) {
+            die phrase('shared.cannot_make_path_error', path => $aside_root, error => $!) . "\n" unless $!{EEXIST};
         }
     }
 
@@ -2772,9 +2764,7 @@ sub apply_remove_mods {
                 my $aside = "$aside_root/$part-$name";
                 die phrase('shared.aside_path_already_exists_aside', aside => $aside) . "\n" if -e $aside || -l $aside;
                 my $parent = File::Basename::dirname($aside);
-                if (!-d $parent) {
-                    mkdir $parent, 0755 or die phrase('shared.cannot_make_path_error', path => $parent, error => $!) . "\n" unless $!{EEXIST};
-                }
+                make_mod_folder($parent);
                 rename $path, $aside or die phrase('remove_h2macmods.cannot_remove_path_error', path => display_name($name), error => $!) . "\n";
                 push @undo, [ $aside, $path ];
                 push @asides, $aside;
@@ -4221,6 +4211,20 @@ sub make_parents {
         die phrase('make_parents.cannot_make_path_it_is_not_a', path => $path) . "\n" unless -d _;
     }
     return "$path/$last";
+}
+
+# Makes a folder for mods, such as plugins in the mod folder, if it is not there. It also makes the folders above it
+# that are not there. On a new Mac, the Hell2Pomegranate folder is not there until the game starts with the loader
+# once. It does not remove or change a file.
+sub make_mod_folder {
+    my ($path) = @_;
+    return if -d $path;
+    my $parent = File::Basename::dirname($path);
+    make_mod_folder($parent) if $parent ne $path && !-e $parent && !-l $parent;
+    if (!mkdir $path, 0755) {
+        die phrase('shared.cannot_make_path_error', path => $path, error => $!) . "\n" unless $!{EEXIST};
+        die phrase('make_parents.cannot_make_path_it_is_not_a', path => $path) . "\n" unless -d $path;
+    }
 }
 
 sub read_package_manifest {

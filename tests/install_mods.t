@@ -138,6 +138,31 @@ ok((grep { /Does not work/ } @{ $plan->{warnings} }), 'warns for Does not work')
     ok(-f "$clean/plugins/B-Need/main.lua", 'installs prepared plugin files');
     ok(-f "$clean/plugins_data/B-Need/data.txt", '...and plugins_data');
 
+    # On a new Mac, the mod folder is not there until the game starts with the loader once
+    my $new_root = "$root/new-home/Application Support/Hell2Pomegranate";
+    my $prep_new = "$root/prep-new";
+    write_file("$prep_new/plugins/B-Need/main.lua", "-- B\n");
+    write_file("$prep_new/plugins_data/B-Need/data.txt", "data\n");
+    ok(!-e "$root/new-home", 'test setup: the mod folder and the folder above it are not there');
+    ok(eval {
+        main::apply_install_mods(plan => $install_plan, root => $new_root, prepared => { 'B-Need' => $prep_new });
+        1;
+    }, 'installs when the mod folder is not there') or diag $@;
+    ok(-f "$new_root/plugins/B-Need/main.lua", '...and makes the mod folder with plugins');
+    ok(-f "$new_root/plugins_data/B-Need/data.txt", '...and plugins_data');
+
+    # A file where a folder must go stops the install
+    my $file_root = "$root/file-root";
+    write_file("$file_root/plugins", "not a folder\n");
+    my $prep_file = "$root/prep-file";
+    write_file("$prep_file/plugins/B-Need/main.lua", "-- B\n");
+    ok(!eval {
+        main::apply_install_mods(plan => $install_plan, root => $file_root, prepared => { 'B-Need' => $prep_file });
+        1;
+    }, 'stops when a file is where the plugins folder must go');
+    is(SafeTest::read_file("$file_root/plugins"), "not a folder\n", '...and does not change that file');
+    ok(-f "$prep_file/plugins/B-Need/main.lua", '...and keeps the prepared files');
+
     # Failure undoes earlier installs in the same call
     my $prep_a = "$root/prep-A";
     write_file("$prep_a/plugins/A-Top/manifest.json",
