@@ -17,7 +17,7 @@ This specification uses the newest approved decisions:
 Decisions: [map](https://github.com/The-Black-Lodge/h2macmods/issues/1), [code and tests](https://github.com/The-Black-Lodge/h2macmods/issues/9), [tests](https://github.com/The-Black-Lodge/h2macmods/issues/22), [accessibility](https://github.com/The-Black-Lodge/h2macmods/issues/26)
 
 - **GEN-01:** Support the Steam version of Hades II on an Apple silicon Mac with macOS 13.3 or later. List the macOS versions that passed the tests. Use the label "not tested" for other versions. If a version has a problem, correct it or increase the minimum version before the release.
-- **GEN-02:** Keep the app in one Perl script for now, with no build step. Use only tools that macOS includes. Users must not install other software. Do not use tools that need the Apple developer tools.
+- **GEN-02:** Release the app as one Perl script. In the repository, the code is in `h2macmods` and in the files in `lib/`, and `make-release` puts them into one file. Use only tools that macOS includes. Users must not install other software. Do not use tools that need the Apple developer tools.
 - **GEN-03:** Use a generic User-Agent. Never send the list of installed mods. Do not use the settings, accounts, or SSH keys of the user for requests or signature checks.
 - **GEN-04:** Show "Created by Jowday". Keep the author name and the addresses of Discord, the wiki, and the h2macmods repository together in the code.
 - **GEN-05:** The app must never change saves, Steam files, or Hades. It can change only the Hell2Pomegranate files in Hades II. It must never force Steam or a game to close.
@@ -34,7 +34,7 @@ Decisions: [code and tests](https://github.com/The-Black-Lodge/h2macmods/issues/
 - **CODE-03:** Let the user look at mods or cancel during a download. A canceled download must not change installed mods.
 - **CODE-04:** Run only one set of mod or Hell2Pomegranate changes at a time. The other changes and a game start must wait, except for an unmodded start that START-03 permits. If the user cancels or quits, complete or undo the changes first when it is safe.
 - **CODE-05:** Do not show tasks, progress, or task results. A task keeps its status and the cause of a failure for the code that started it.
-- **CODE-06:** When all functions are complete, examine whether to keep one script. Jowday makes this decision. If the script must be divided, create and approve new tickets first.
+- **CODE-06:** The code in the repository is in more than one file. Jowday made this decision in #77 after all functions were complete. Create and approve new tickets before you divide the code in a different way.
 - **TEST-01:** Use one command, such as `./run-tests`, to run all automatic tests. Use Perl and other tools that macOS includes. Run all tests before each commit that changes the app, and with the final files.
 - **TEST-02:** Each test must use new temporary folders, which include its home folder. Stop before any action if a path points to real mods, saves, game files, or Steam files. Never delete items out of the test folders.
 - **TEST-03:** Automatic tests must not use the internet, Steam, the game, or `steam://` links. Use invented mods, sample data, and test versions of Steam and the game.
