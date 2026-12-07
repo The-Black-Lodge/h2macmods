@@ -13,7 +13,7 @@ use File::Temp ();
 use JSON::PP ();
 use Unicode::Normalize ();
 
-our @EXPORT_OK = qw(setup load_app app_source guard_path write_file read_file make_folder move_mod make_mod make_command package_data
+our @EXPORT_OK = qw(setup load_app app_parts app_source guard_path write_file read_file make_folder move_mod make_mod make_command package_data
     special_names tree);
 use Exporter 'import';
 
@@ -203,12 +203,18 @@ sub tree {
     return \%found;
 }
 
+# The names of the parts, in the order of @APP_PARTS.
+sub app_parts {
+    my $app = read_file("$REPO/h2macmods");
+    my ($list) = $app =~ /^our \@APP_PARTS = qw\(\n(.*?)^\);$/ms or die "The app file has no list of parts.\n";
+    return split ' ', $list;
+}
+
 # The text of the app as a release has it: the app file with the parts from lib/ in place of its parts block. Tests
 # that read the code use this, so they read all of it. make-release joins the parts in the same way.
 sub app_source {
     my $app = read_file("$REPO/h2macmods");
-    my ($list) = $app =~ /^our \@APP_PARTS = qw\(\n(.*?)^\);$/ms or die "The app file has no list of parts.\n";
-    my $parts = join '', map { read_file("$REPO/lib/$_.pl") } split ' ', $list;
+    my $parts = join '', map { read_file("$REPO/lib/$_.pl") } app_parts();
     $app =~ s/^# ---- App parts ----\n.*?^# ---- End of app parts ----\n\n/$parts/ms or die "The app file has no parts block.\n";
     return $app;
 }

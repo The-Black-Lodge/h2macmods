@@ -63,7 +63,7 @@ like(error($good), qr/signature is not correct/, 'rejects a signature from an au
     is_deeply(\@main::RELEASE_KEYS, \@approved, "the environment cannot change the release keys");
     like(error($good), qr/signature is not correct/, '...and still rejects a test-key signature');
 }
-my $source = read_file($INC{'SafeTest.pm'} =~ s{tests/lib/SafeTest\.pm\z}{h2macmods}r);
+my $source = SafeTest::app_source();
 unlike($source, qr/PRIVATE KEY|BEGIN OPENSSH PRIVATE/, 'the app has no private key');
 unlike($source, qr/H2_TEST/, 'the app has no test option that adds keys');
 for my $key (@approved) {

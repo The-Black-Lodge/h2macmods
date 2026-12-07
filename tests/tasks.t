@@ -149,9 +149,22 @@ is($state->{total}, 3, '...with the full count');
     load();
     is(scalar @{ $browse->{rows} }, 2, 'loading the list needs no screen code');
 }
-my $source = SafeTest::app_source();
-my ($functions) = $source =~ /^# ---- Thunderstore(.*?)^# ---- Drawing/ms;
-ok($functions, 'found the functions');
-unlike($functions, qr/^\s*print\b(?! \{)|\\e\[\d|\$COMMANDS\{stty\}|\b(?:paint|render_\w+|terminal_size)\(/m, 'they never use the screen');
+# CODE-01: each part starts with a heading. Only the screen parts may match this pattern.
+my $screen_pattern = qr/^\s*print\b(?! \{)|\\e\[\d|\$COMMANDS\{stty\}|\b(?:paint|render_\w+|terminal_size)\(/m;
+my %screen_parts = map { $_ => 1 } qw(constants drawing filters terminal);
+my $repo = $INC{'SafeTest.pm'} =~ s{tests/lib/SafeTest\.pm\z}{}r;
+my @parts = SafeTest::app_parts();
+ok(@parts, 'the app has a list of parts');
+for my $part (@parts) {
+    my $text = read_file("$repo/lib/$part.pl");
+    my ($heading) = $text =~ /\A([^\n]*)/;
+    like($heading, qr/\A# ---- .+ ----\z/, "$part starts with a heading");
+    if ($screen_parts{$part}) {
+        unlike($heading, qr/no terminal code here/, "$part does not say that it has no terminal code");
+    }
+    else {
+        unlike($text, $screen_pattern, "$part does not use the screen");
+    }
+}
 
 done_testing();
