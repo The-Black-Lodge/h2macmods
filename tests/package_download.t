@@ -126,7 +126,8 @@ is(main::update_status($state->{records}{'A-Top'}, '1.0.0'), 'current', '...so t
 
 my $net_mods = "$root/mods-net";
 make_folder($net_mods);
-my $net = main::new_state(root => $net_mods, data_root => $data, cache_root => "$home/cache");
+# A new cache, so the zips from the fixture are not used again.
+my $net = main::new_state(root => $net_mods, data_root => $data, cache_root => "$home/cache-net");
 unlink "$home/curl-log" if -e "$home/curl-log";
 ok(eval { main::install_downloaded_packages(state => $net, plan => $plan); 1 },
     'with no fixture, the app downloads from the Thunderstore address') or diag($@);
@@ -134,6 +135,27 @@ my $log = read_file("$home/curl-log");
 like($log, qr{https://thunderstore\.io/package/download/B/Need/1\.0\.0/}, '...and asks for the needed mod');
 like($log, qr{https://thunderstore\.io/package/download/A/Top/1\.0\.0/}, '...and asks for the selected mod');
 is(read_file("$net_mods/plugins/A-Top/main.lua"), "-- A-Top 1.0.0\n", '...then installs the checked zip');
+is(read_file("$home/cache-net/packages/A-Top-1.0.0.zip"), $top_zip, '...and keeps a copy of the zip in the cache');
+
+# ---- One cache for all profiles: each install gets its own copy ----
+my $again_mods = "$root/mods-again";
+make_folder($again_mods);
+my $again = main::new_state(root => $again_mods, data_root => $data, cache_root => "$home/cache-net");
+unlink "$home/curl-log";
+ok(eval { main::install_downloaded_packages(state => $again, plan => $plan); 1 }, 'a second install uses the saved zips') or diag($@);
+ok(!-e "$home/curl-log", '...and does not download them again');
+is(read_file("$again_mods/plugins/A-Top/main.lua"), "-- A-Top 1.0.0\n", '...and installs the same files');
+isnt((stat "$again_mods/plugins/A-Top/main.lua")[1], (stat "$net_mods/plugins/A-Top/main.lua")[1], '...as a separate copy, not a link');
+ok(!-l "$again_mods/plugins/A-Top" && !-l "$again_mods/plugins/A-Top/main.lua", '...with no links');
+
+write_file("$home/cache-net/packages/A-Top-1.0.0.zip", 'x' x length $top_zip);
+my $damaged_mods = "$root/mods-damaged";
+make_folder($damaged_mods);
+my $damaged = main::new_state(root => $damaged_mods, data_root => $data, cache_root => "$home/cache-net");
+ok(eval { main::install_downloaded_packages(state => $damaged, plan => $plan); 1 }, 'a damaged saved zip does not stop an install') or diag($@);
+like(read_file("$home/curl-log"), qr{/A/Top/1\.0\.0/}, '...because the app downloads it again');
+is(read_file("$damaged_mods/plugins/A-Top/main.lua"), "-- A-Top 1.0.0\n", '...and installs the good zip');
+is(read_file("$home/cache-net/packages/A-Top-1.0.0.zip"), $top_zip, '...and keeps the good zip in place of the damaged one');
 
 my $bad = {
     steps => [{
@@ -143,7 +165,7 @@ my $bad = {
 };
 my $bad_mods = "$root/mods-bad";
 make_folder($bad_mods);
-my $bad_state = main::new_state(root => $bad_mods, data_root => $data, cache_root => "$home/cache");
+my $bad_state = main::new_state(root => $bad_mods, data_root => $data, cache_root => "$home/cache-bad");
 my $before = read_file("$home/curl-log");
 ok(!eval { main::install_downloaded_packages(state => $bad_state, plan => $bad); 1 },
     'a non-Thunderstore address stops the install');

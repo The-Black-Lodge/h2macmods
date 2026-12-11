@@ -33,6 +33,14 @@ _Avoid_: orphan
 A mod that changes the files of the game. For example, modimporter can install this type of mod. Hell2Pomegranate cannot use old-style mods.
 _Avoid_: Nexus mod (the source of a mod does not show its type)
 
+**Profile**:
+A set of installed mods, their enabled and disabled states, and their config files. Only one profile is in use at a time. Its files are in the mods folder. Each other profile keeps its own copy of its files in the h2macmods folder.
+_Avoid_: modpack, preset
+
+**Profile in use**:
+The profile whose files are in the mods folder now. Home shows its name.
+_Avoid_: active profile, current profile
+
 **Clean install**:
 A Hades II installation in which all game files are intact, except the file that Hell2Pomegranate replaces. Other files, such as a `Mods/` folder or the modimporter script, have no effect on this term.
 _Avoid_: vanilla install, unmodded install

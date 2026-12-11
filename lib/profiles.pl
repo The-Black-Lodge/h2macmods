@@ -1,0 +1,374 @@
+# ---- Mod profiles: no terminal code here ----
+
+# A profile is a set of mods, their enabled and disabled states, and their config files. Hell2Pomegranate reads
+# only one mod folder, so the profile in use is the one whose files are in the mod folder. Each other profile keeps
+# its own copy of its files in the profile store, which is on the same disk as the mod folder:
+#   <store>/<id>/plugins, plugins_data, config, disabled => the same folders as in the mod folder
+#   <store>/<id>/records.json                            => that profile's mod records (see Mod records)
+#
+# records.json is also the mark of a profile that is not in use. The profile in use has no records.json in the
+# store, because its records are the "mods" record. A switch moves the folders and records.json in one change
+# (see run_change), so the files themselves always show which profile is in use, also after an interruption.
+#
+# The "profiles" record has the names and settings, and the order to show them in:
+#   order    => the profile IDs
+#   profiles => ID => { name }. An older record can also have dev_mode, which is not used.
+#   next     => the next ID to try
+# A removed profile's folder is kept in the store as removed-<id>-<time>. The app never deletes it.
+
+my $PROFILES_FORMAT      = 1;
+my $PROFILE_RECORDS      = 'records.json';
+my $PROFILE_RECORDS_KIND = 'profile-mods';
+my @PROFILE_PARTS        = qw(plugins plugins_data config disabled);
+my $MAX_PROFILE_NAME     = 32;
+
+sub default_profiles {
+    return { order => ['1'], profiles => { 1 => { name => 'default' } }, next => 2 };
+}
+
+# The folder for profiles that are not in use. It is on the same disk as the mod folder, so a switch only renames.
+# Without $make, it only finds the location, and does not make any folder.
+sub profiles_folder {
+    my ($data_root, $mod_root, $make) = @_;
+    private_folder($data_root) if $make;
+    my $real = Cwd::realpath($mod_root);
+    my $disk = defined $real ? (stat $real)[0] : undef;
+    die phrase('staging_folder.cannot_open_the_mod_folder_mod_root', mod_root => $mod_root) . "\n" unless defined $disk;
+    for my $path ("$data_root/profiles", File::Basename::dirname($real) . '/.h2macmods-profiles') {
+        my $parent_disk = (stat File::Basename::dirname($path))[0];
+        next unless defined $parent_disk && $parent_disk == $disk;
+        if (!$make) {
+            my @info = lstat $path;
+            return $path if !@info || (-d _ && !-l _ && $info[0] == $disk);
+            next;
+        }
+        private_folder($path);
+        return $path if (stat $path)[0] == $disk;
+    }
+    die phrase('profiles_folder.cannot_keep_profiles_on_the_same_disk') . "\n";
+}
+
+# Returns the profiles record, or the default if there is none. It dies if the record cannot be used.
+sub load_profiles {
+    my ($data_root) = @_;
+    my $loaded = load_record($data_root, 'profiles', $PROFILES_FORMAT);
+    return default_profiles() if $loaded->{status} eq 'missing';
+    die phrase('load_profiles.a_newer_version_of_h2macmods_saved_the') . "\n" if $loaded->{status} eq 'too_new';
+    die $loaded->{error} if $loaded->{status} eq 'unreadable';
+    my $data = $loaded->{data};
+    die phrase('load_profiles.the_profiles_record_is_damaged') . "\n" unless valid_profiles($data);
+    return $data;
+}
+
+sub valid_profiles {
+    my ($data) = @_;
+    return 0 unless ref $data eq 'HASH' && ref $data->{order} eq 'ARRAY' && ref $data->{profiles} eq 'HASH' && @{ $data->{order} };
+    return 0 unless is_text($data->{next}) && $data->{next} =~ /\A[1-9][0-9]{0,8}\z/;
+    my %seen;
+    for my $id (@{ $data->{order} }) {
+        return 0 unless is_text($id) && $id =~ /\A[1-9][0-9]{0,8}\z/ && !$seen{$id}++;
+        my $profile = $data->{profiles}{$id};
+        return 0 unless ref $profile eq 'HASH' && is_text($profile->{name}) && length $profile->{name};
+    }
+    return keys %{ $data->{profiles} } == @{ $data->{order} } ? 1 : 0;
+}
+
+sub save_profiles {
+    my ($data_root, $data) = @_;
+    die phrase('load_profiles.the_profiles_record_is_damaged') . "\n" unless valid_profiles($data);
+    private_folder($data_root);
+    save_record($data_root, 'profiles', $PROFILES_FORMAT, $data);
+}
+
+# Finds which profile is in use. Returns a hash of:
+#   profiles => the profiles record
+#   store    => the profile store folder
+#   current  => the ID of the profile in use, or undef if that is not clear
+#   problem  => why it is not clear, or undef
+sub profile_status {
+    my ($data_root, $mod_root) = @_;
+    my $profiles = load_profiles($data_root);
+    my $store    = profiles_folder($data_root, $mod_root);
+    my @in_use;
+    for my $id (@{ $profiles->{order} }) {
+        my $mark = "$store/$id/$PROFILE_RECORDS";
+        my @info = lstat $mark;
+        die phrase('shared.cannot_check_path_error', path => $mark, error => $!) . "\n" if !@info && !$!{ENOENT} && !$!{ENOTDIR};
+        push @in_use, $id if !@info;
+    }
+    my $problem = @in_use == 1 ? undef
+        : @in_use ? phrase('profile_status.more_than_one_profile_seems_to_be')
+        :           phrase('profile_status.no_profile_seems_to_be_in_use');
+    return { profiles => $profiles, store => $store, current => @in_use == 1 ? $in_use[0] : undef, problem => $problem };
+}
+
+# The name of a profile, or of the profile in use.
+sub profile_name {
+    my ($status, $id) = @_;
+    $id = $status->{current} unless defined $id;
+    return defined $id && $status->{profiles}{profiles}{$id} ? $status->{profiles}{profiles}{$id}{name} : '';
+}
+
+# Checks a new name and returns it without spaces at the ends. Names are unique, with no difference for case.
+sub check_profile_name {
+    my ($profiles, $name, $except) = @_;
+    $name = '' unless is_text($name);
+    $name = Unicode::Normalize::NFC($name);
+    $name =~ s/\A\s+|\s+\z//g;
+    die phrase('check_profile_name.type_a_name_for_the_profile') . "\n" if !length $name;
+    die phrase('check_profile_name.the_name_has_a_character_that_is') . "\n" if $name =~ /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/;
+    my @chars = $name =~ /\X/g;
+    die phrase('check_profile_name.the_name_is_too_long_the_maximum', max => $MAX_PROFILE_NAME) . "\n" if @chars > $MAX_PROFILE_NAME;
+    for my $id (@{ $profiles->{order} }) {
+        next if defined $except && $id eq $except;
+        die phrase('check_profile_name.a_profile_with_this_name_is_already') . "\n" if CORE::fc($profiles->{profiles}{$id}{name}) eq CORE::fc($name);
+    }
+    return $name;
+}
+
+# Profile records are in the same form as other records, so a damaged file is found.
+sub profile_records_bytes {
+    my ($records) = @_;
+    my $record = { kind => $PROFILE_RECORDS_KIND, format => $MODS_FORMAT, reader => $MODS_FORMAT, data => $records };
+    my $json = JSON::PP->new->utf8->canonical->pretty;
+    $record = JSON::PP->new->utf8->decode($json->encode($record));
+    $record->{sha256} = record_checksum($record);
+    return $json->encode($record);
+}
+
+sub write_profile_records {
+    my ($path, $records) = @_;
+    replace_private_file($path, profile_records_bytes($records));
+}
+
+sub read_profile_records {
+    my ($path) = @_;
+    my $loaded = read_record($path, $PROFILE_RECORDS_KIND, $MODS_FORMAT);
+    return $loaded->{data} if $loaded->{status} eq 'ok' && ref $loaded->{data} eq 'HASH' && !grep { ref ne 'HASH' } values %{ $loaded->{data} };
+    die $loaded->{error} if $loaded->{status} eq 'unreadable';
+    die phrase('read_profile_records.cannot_use_the_records_of_this_profile', path => $path) . "\n";
+}
+
+# Changes to the profiles record use the change lock, so two copies of the app cannot save over each other.
+sub change_profiles {
+    my ($data_root, $update) = @_;
+    my $lock = lock_changes($data_root, 0);
+    die phrase('shared.finish_or_undo_the_earlier_change_before') . "\n" if open_change($data_root);
+    my $profiles = load_profiles($data_root);
+    my $result = $update->($profiles);
+    save_profiles($data_root, $profiles);
+    return $result;
+}
+
+# Makes a new, empty profile that is not in use. Returns its ID.
+sub create_profile {
+    my ($data_root, $mod_root, $name) = @_;
+    return change_profiles($data_root, sub {
+        my ($profiles) = @_;
+        $name = check_profile_name($profiles, $name);
+        my $store = profiles_folder($data_root, $mod_root, 1);
+        my $id = $profiles->{next};
+        # A folder can be left from an earlier try that stopped. Never use it again.
+        $id++ while exists $profiles->{profiles}{$id} || -e "$store/$id" || -l "$store/$id";
+        mkdir "$store/$id", 0700 or die phrase('shared.cannot_make_path_error', path => "$store/$id", error => $!) . "\n";
+        write_profile_records("$store/$id/$PROFILE_RECORDS", {});
+        push @{ $profiles->{order} }, "$id";
+        $profiles->{profiles}{$id} = { name => $name };
+        $profiles->{next} = $id + 1;
+        return "$id";
+    });
+}
+
+sub rename_profile {
+    my ($data_root, $id, $name) = @_;
+    return change_profiles($data_root, sub {
+        my ($profiles) = @_;
+        my $profile = $profiles->{profiles}{$id} or die phrase('rename_profile.this_profile_is_not_there') . "\n";
+        $profile->{name} = check_profile_name($profiles, $name, $id);
+        return $profile->{name};
+    });
+}
+
+# Dev mode is a Hell2Pomegranate setting: DevMode in the [General] section of config/Hell2Pomegranate-General.cfg.
+# The config folder belongs to the profile, so each profile has its own setting. If the setting is not there, it is
+# false. Hell2Pomegranate does not use it yet (Hell2Pomegranate issue #107).
+my $LOADER_CONFIG = 'Hell2Pomegranate-General';
+my @DEV_MODE      = ('General', 'DevMode');
+
+# Returns 1 if dev mode is on, 0 if it is off, or undef if the file cannot be read.
+sub dev_mode_status {
+    my ($root) = @_;
+    my $config = eval { read_mod_config($root, $LOADER_CONFIG) };
+    return undef if $@;
+    my $setting = $config && dev_mode_setting($config);
+    return $setting && lc $setting->{value} eq 'true' ? 1 : 0;
+}
+
+sub dev_mode_setting {
+    my ($config) = @_;
+    my ($setting) = grep { $_->{section} eq $DEV_MODE[0] && $_->{key} eq $DEV_MODE[1] } @{ $config->{settings} };
+    return $setting;
+}
+
+# Turns dev mode on or off for the profile in use. If the file or the setting is not there, it adds them. Other text
+# in the file does not change.
+sub set_dev_mode {
+    my ($root, $on) = @_;
+    die phrase('mod_config.close_hades_ii_before_you_change_settings') . "\n" if game_running();
+    my $value  = $on ? 'true' : 'false';
+    my $config = read_mod_config($root, $LOADER_CONFIG);
+    if (my $setting = $config && dev_mode_setting($config)) {
+        save_mod_config_value($root, $LOADER_CONFIG, $config, $setting, $value);
+        return $on ? 1 : 0;
+    }
+    my $add = join "\n", "[$DEV_MODE[0]]", '', '## Loads mods in development from the project folders of AutoImportLocalModsFromPaths. Off by default. h2macmods reads and changes this setting.',
+        '# Setting type: Boolean', '# Default value: false', "$DEV_MODE[1] = $value", '';
+    my $path = mod_config_path($root, $LOADER_CONFIG);
+    my ($text, $mode) = ($add, 0644);
+    if ($config) {
+        my @info = lstat $path or die phrase('shared.cannot_save_path_error', path => $path, error => $!) . "\n";
+        $mode = $info[2] & 0666;
+        my $now = read_mod_config($root, $LOADER_CONFIG);
+        die phrase('mod_config.the_settings_file_changed_after_the') . "\n" unless $now && $now->{bytes} eq $config->{bytes};
+        $text = $config->{bytes};
+        $text .= "\n" if length $text && $text !~ /\n\z/;
+        $text .= "\n" if length $text;
+        utf8::encode($add);
+        $text .= $add;
+    }
+    else {
+        die phrase('staging_folder.cannot_open_the_mod_folder_mod_root', mod_root => $root) . "\n" unless -d $root && !-l $root;
+        if (!-e "$root/config" && !-l "$root/config") {
+            mkdir "$root/config", 0755 or die phrase('shared.cannot_make_path_error', path => "$root/config", error => $!) . "\n";
+        }
+        die phrase('mod_config.the_settings_folder_is_a_link_or', path => "$root/config") . "\n" if -l "$root/config" || !-d "$root/config";
+        die phrase('mod_config.the_settings_file_changed_after_the') . "\n" if -e $path || -l $path;
+    }
+    replace_private_file($path, $text, $mode);
+    return $on ? 1 : 0;
+}
+
+# Removes a profile that is not in use from the list. Its folder is kept under a new name in the store, and it is
+# never deleted. Returns that folder, or undef if the profile had no folder.
+sub remove_profile {
+    my ($data_root, $mod_root, $id) = @_;
+    # The lock stays until the folder is moved, so no other copy of the app can start to use this profile.
+    my $lock = lock_changes($data_root, 0);
+    die phrase('shared.finish_or_undo_the_earlier_change_before') . "\n" if open_change($data_root);
+    my $status = profile_status($data_root, $mod_root);
+    die "$status->{problem}\n" if $status->{problem};
+    my $profiles = $status->{profiles};
+    die phrase('rename_profile.this_profile_is_not_there') . "\n" unless defined $id && $profiles->{profiles}{$id};
+    die phrase('remove_profile.you_cannot_remove_the_profile_in_use') . "\n" if $id eq $status->{current};
+    die phrase('remove_profile.you_cannot_remove_the_last_profile') . "\n" if @{ $profiles->{order} } < 2;
+    my $folder = "$status->{store}/$id";
+    my @info = lstat $folder;
+    die phrase('remove_profile.the_profile_folder_is_not_correct', path => $folder) . "\n" if @info && !(-d _ && $info[4] == $>);
+
+    @{ $profiles->{order} } = grep { $_ ne $id } @{ $profiles->{order} };
+    delete $profiles->{profiles}{$id};
+    # The record is saved first. If the app stops after this, the folder stays, and a new profile never uses its ID.
+    save_profiles($data_root, $profiles);
+    return undef if !@info;
+    my ($sec, $min, $hour, $day, $month, $year) = gmtime(time);
+    my $stamp = sprintf '%04d%02d%02d-%02d%02d%02d', $year + 1900, $month + 1, $day, $hour, $min, $sec;
+    my $kept = "$status->{store}/removed-$id-$stamp";
+    my $n = 0;
+    $kept = "$status->{store}/removed-$id-$stamp-" . ++$n while -e $kept || -l $kept;
+    rename $folder, $kept or die rename_failure($folder, $!);
+    return $kept;
+}
+
+# Works out a switch to another profile, without changing anything. It dies if the switch is not possible.
+sub plan_profile_switch {
+    my ($where, $target) = @_;
+    stop_if_game_open();
+    my ($root, $data_root) = @$where{qw(root data_root)};
+    my $status = profile_status($data_root, $root);
+    die "$status->{problem}\n" if $status->{problem};
+    my $profiles = $status->{profiles}{profiles};
+    die phrase('rename_profile.this_profile_is_not_there') . "\n" unless defined $target && $profiles->{$target};
+    my $from = $status->{current};
+    die phrase('plan_profile_switch.this_profile_is_already_in_use') . "\n" if $target eq $from;
+    my $store = profiles_folder($data_root, $root, 1);
+    die phrase('profiles_folder.cannot_keep_profiles_on_the_same_disk') . "\n" if $store ne $status->{store};
+    my ($out, $in) = ("$store/$from", "$store/$target");
+
+    my (@out_parts, @in_parts);
+    for my $part (@PROFILE_PARTS) {
+        my $path = "$root/$part";
+        my @info = lstat $path;
+        if (@info) {
+            die phrase('plan_profile_switch.the_app_cannot_move_path_because_it', path => $path) . "\n" unless -d _ && !-l _;
+            push @out_parts, $part;
+        }
+        die phrase('plan_profile_switch.something_is_in_the_way_at_path', path => "$out/$part") . "\n" if -e "$out/$part" || -l "$out/$part";
+    }
+    die phrase('plan_profile_switch.something_is_in_the_way_at_path', path => "$out/$PROFILE_RECORDS") . "\n"
+        if -e "$out/$PROFILE_RECORDS" || -l "$out/$PROFILE_RECORDS";
+
+    my @info = lstat $in;
+    die phrase('remove_profile.the_profile_folder_is_not_correct', path => $in) . "\n" unless @info && -d _ && $info[4] == $>;
+    opendir my $dir, $in or die phrase('shared.cannot_read_path_error', path => $in, error => $!) . "\n";
+    my %allowed = map { $_ => 1 } @PROFILE_PARTS, $PROFILE_RECORDS;
+    for my $name (sort grep { !/\A\.\.?\z/ } readdir $dir) {
+        die phrase('plan_profile_switch.the_profile_folder_has_an_item_that', path => "$in/$name") . "\n" unless $allowed{$name};
+        next if $name eq $PROFILE_RECORDS;
+        die phrase('plan_profile_switch.the_app_cannot_move_path_because_it', path => "$in/$name") . "\n" if -l "$in/$name" || !-d "$in/$name";
+        push @in_parts, $name;
+    }
+    closedir $dir;
+    # The records are read again during the change. This only makes sure that they can be used.
+    read_profile_records("$in/$PROFILE_RECORDS");
+    return { from => $from, to => $target, store => $store, out_parts => \@out_parts, in_parts => \@in_parts };
+}
+
+# Returns run_change's options for a switch that the user agreed to. It dies if the plan is different now.
+sub profile_switch_options {
+    my ($where, $approved) = @_;
+    my $json = JSON::PP->new->canonical;
+    my ($root, $data_root) = @$where{qw(root data_root)};
+    my ($store, $from, $to) = @$approved{qw(store from to)};
+    my ($out, $in) = ("$store/$from", "$store/$to");
+    my $same = sub {
+        my $now = plan_profile_switch($where, $to);
+        die phrase('toggle_options.the_plan_changed_the_app_did_not') . "\n" if $json->encode($now) ne $json->encode($approved);
+    };
+    $same->();
+    my $staging = new_staging($where);
+    # The folder of the profile in use is private, like the store.
+    private_folder($out);
+    my $saved = "$staging/$PROFILE_RECORDS";
+    my $old   = "$in/$PROFILE_RECORDS";
+    # run_change reads these after check, when no other copy of the app can change the records.
+    my %records;
+    # A records file that ends in staging is deleted only if it is still the same. check adds the checksums.
+    my $save_move = [$saved, "$out/$PROFILE_RECORDS"];
+    my $old_move  = [$old, "$staging/old-$PROFILE_RECORDS"];
+    my @moves = (
+        (map { ["$root/$_", "$out/$_"] } @{ $approved->{out_parts} }),
+        $save_move,
+        (map { ["$in/$_", "$root/$_"] } @{ $approved->{in_parts} }),
+        $old_move,
+    );
+    return (
+        staging => $staging,
+        moves   => \@moves,
+        records => \%records,
+        where   => { profile_root => $store },
+        check   => sub {
+            $same->();
+            my $current = open_safe_records($data_root);
+            my $next    = read_profile_records($old);
+            %records = map { $_ => $next->{$_} } keys %$current, keys %$next;
+            write_profile_records($saved, $current);
+            $save_move->[2] = hash_files({ item => $saved });
+            $old_move->[2]  = hash_files({ item => $old });
+        },
+        verify  => sub {
+            inspect_mods($root);
+            die phrase('profile_switch_options.the_profile_files_are_not_in_the') . "\n"
+                unless -f "$out/$PROFILE_RECORDS" && !-e "$in/$PROFILE_RECORDS";
+        },
+    );
+}

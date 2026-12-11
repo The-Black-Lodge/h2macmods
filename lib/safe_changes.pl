@@ -278,11 +278,13 @@ sub file_id {
     return sprintf '%s:%o', $info[1], $info[2] & 0170000;
 }
 
-# Allowed tops for a change: the mod/library root, staging, and (for libraries) Frameworks.
+# Allowed tops for a change: the mod/library root, staging, (for libraries) Frameworks, and the profile store.
 sub change_tops {
     my ($where, $staging) = @_;
     my @tops = ($where->{root}, $staging);
     push @tops, $where->{library_root} if $where->{library_root} && $where->{library_root} ne $where->{root};
+    # A profile switch also moves files to and from the profile store (see Mod profiles).
+    push @tops, $where->{profile_root} if $where->{profile_root};
     return @tops;
 }
 

@@ -2,7 +2,7 @@
 
 
 # Runs a change in the background, after any that are already waiting. $options has:
-#   text => what the app is doing
+#   text => what the app is doing. The key line shows it while the change runs.
 #   plan => returns run_change's options. It runs in the task, right before the change, with a sub to report
 #           progress. It can download or check things first. If it dies, nothing changes.
 #   done => called with run_change's result
@@ -16,10 +16,12 @@ sub start_change {
     return $entry;
 }
 
-# Where to run a change: the mod folder by default, or the saved/planned library Frameworks folder.
+# Where to run a change: the mod folder by default, or the saved/planned library Frameworks folder. A profile
+# switch also gives the profile store.
 sub change_where {
     my ($state, $plan_where) = @_;
     my $where = { wait => 10, map { $_ => $state->{$_} } qw(root data_root) };
+    $where->{profile_root} = $plan_where->{profile_root} if $plan_where && $plan_where->{profile_root};
     if ($plan_where && $plan_where->{root}) {
         @$where{qw(root library_root)} = ($plan_where->{root}, $plan_where->{library_root} || $plan_where->{root});
     }
