@@ -128,6 +128,9 @@ my %KEEP = map { $_ => 1 } (
     '%Y-%m-%d %H:%M UTC', '%.1f MB', 'a4 V Q< V',
     '# Added by the h2macmods installer', 'export PATH="$HOME/.local/bin:$PATH"',
     'h2macmods $version self-check ok\n',
+    # The dev mode setting that the app adds to the Hell2Pomegranate config file. It is file text, in the same form as
+    # the text that Hell2Pomegranate writes.
+    '## Loads mods in development from the project folders of AutoImportLocalModsFromPaths. Off by default. h2macmods reads and changes this setting.', '# Setting type: Boolean', '# Default value: false',
     # These show when the language text cannot be read, so they cannot come from it.
     'The English language text is empty.', 'The English language text is too large.',
     'The English language text is damaged.', 'The English language file is missing.',

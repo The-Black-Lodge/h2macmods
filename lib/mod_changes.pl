@@ -374,6 +374,47 @@ sub take_package_zip {
     return ($dest, $info[7]);
 }
 
+# Thunderstore never changes a version after it is published. So the app keeps each zip that it installed, and
+# uses it again for the same mod, version, and size, for example in a different profile. Each profile still gets
+# its own copy of the files, made from the zip (see Mod profiles). The zips are in the cache folder, so macOS can
+# delete them. Then the app downloads the zip again.
+sub package_cache_folder {
+    my ($cache_root) = @_;
+    private_folder($cache_root);
+    return private_folder("$cache_root/packages");
+}
+
+# Copies a saved zip into $args{folder}, or gets it with take_package_zip. Returns (path, size, from the cache).
+sub take_cached_package_zip {
+    my (%args) = @_;
+    my $name  = package_zip_name($args{mod}, $args{version});
+    my $cache = $args{cache_root} ? eval { package_cache_folder($args{cache_root}) } : undef;
+    if ($cache && $args{zip_size} && $args{zip_size} =~ /\A[1-9][0-9]*\z/) {
+        my @info = lstat "$cache/$name";
+        if (@info && -f _ && $info[7] == $args{zip_size}) {
+            my $dest = "$args{folder}/$name";
+            return ($dest, $info[7], 1) if eval { copy_private_bytes("$cache/$name", $dest); 1 };
+        }
+    }
+    return (take_package_zip(%args), 0);
+}
+
+# Keeps a copy of a zip that prepare_package accepted. A failure here only means that the zip is downloaded again.
+sub save_cached_package_zip {
+    my ($cache_root, $mod, $version, $zip) = @_;
+    return unless $cache_root;
+    eval {
+        my $cache = package_cache_folder($cache_root);
+        my $name  = package_zip_name($mod, $version);
+        my $new   = sprintf '%s/.%s.new-%d-%d', $cache, $name, $$, int(Time::HiRes::time() * 1_000_000);
+        copy_private_bytes($zip, $new);
+        if (!rename $new, "$cache/$name") {
+            unlink $new;
+            die "$!\n";
+        }
+    };
+}
+
 # Downloads every package in a plan, checks each zip, then installs. Dependencies are included.
 # An optional old version is saved for comparison and is not installed.
 # $args{fixture} is a test folder. Leave it unset to download from Thunderstore.
@@ -395,12 +436,21 @@ sub install_downloaded_packages {
         for my $step (@need) {
             $index++;
             $report->($index - 1, scalar @need || 1);
-            my ($zip, $size) = take_package_zip(
+            my %take = (
                 mod => $step->{mod}, version => $step->{version}, url => $step->{download_url},
                 zip_size => $step->{zip_size}, folder => $folder, fixture => $fixture, report => $report,
             );
+            my ($zip, $size, $cached) = take_cached_package_zip(%take, cache_root => $state->{cache_root});
             my $out = "$folder/prepared-$step->{mod}";
-            prepare_package($zip, $size, $step->{mod}, $out, $report);
+            if (!eval { prepare_package($zip, $size, $step->{mod}, $out, $report); 1 }) {
+                die $@ unless $cached;
+                # The saved zip is damaged. Get it again. The copy is in this download folder, which the app made.
+                unlink $zip or die phrase('shared.cannot_delete_path_error', path => $zip, error => $!) . "\n";
+                ($zip, $size) = take_package_zip(%take);
+                prepare_package($zip, $size, $step->{mod}, $out, $report);
+                $cached = 0;
+            }
+            save_cached_package_zip($state->{cache_root}, $step->{mod}, $step->{version}, $zip) if !$cached;
             $prepared{ $step->{mod} } = $out;
         }
         if ($plan->{download_old} && ref $plan->{old_package} eq 'HASH') {

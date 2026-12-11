@@ -141,7 +141,7 @@ The app has three screens: Home, Browse mods, and Search and filters.
 2. Push Enter or Space to use it. Space always does the same as Enter. In a question, Esc does the same as Cancel.
 3. To go back, push Esc or q.
 
-While the app installs, removes, or changes something, the bottom line is orange and says Working... with a spinner. The app ignores keys and clicks until the work is complete. If you push q, the app closes after the work is complete.
+While the app installs, removes, or changes something, the bottom line is orange and has a spinner. For a mod change, it says what the app does, for example **Switching profile to** and the name. For other work, it says Working... The app ignores keys and clicks until the work is complete. If you push q, the app closes after the work is complete.
 4. To close the app, go to Home and push Esc or q.
 
 To close the app from a different screen, push Ctrl-C. The app asks you to confirm.
@@ -226,14 +226,38 @@ The config files in `config/` stay. Changed files can be saved when records exis
 
 1. On Home, select **Advanced options**.
 2. Select one of these buttons:
-   - **Back up saves**: the app copies your Hades II saves into a new folder. The name of the folder is the date and time. Close the game first.
-   - **Open save backups folder**: the app opens the folder of save backups in Finder.
-   - **Open mod folder**: the app opens the Hell2Pomegranate folder in Finder, and selects `LogOutput.log`. To report a problem, send this file. `lovely.log` is in the same folder.
-   - **Create desktop shortcut**: the app makes `h2macmods.command` on the Desktop, the same as the installer. If you have this shortcut, the button is **Remove desktop shortcut**. The app removes only a shortcut that did not change.
-   - **Add h2macmods to PATH**: the app adds the installer's PATH line to the zsh or bash settings file. It saves a copy of the file first. If the file has this line, the button is **Remove h2macmods from PATH**. The app removes only that exact line, and it saves a copy of the file first.
+   - **Profiles**: use a different set of mods. See [Use profiles](#use-profiles).
+   - **Saves**: back up your saves, or open the folder of save backups.
+   - **Misc**: open the mod and log folder, make a desktop shortcut, or add h2macmods to PATH.
    - **Reinstall Hell2Pomegranate**: the app downloads Hell2Pomegranate again and puts it in the game. Close the game first.
    - **Remove Hell2Pomegranate and all mods**: the app asks first. Cancel is selected first. Select **Remove** to put the original game library back and remove all mods. The config files stay. Select **Remove with config** to also move the config files to the `removed-settings` folder in the h2macmods data folder.
    - **Cancel**: close the question.
+
+**Saves** has these buttons:
+
+- **Back up saves**: the app copies your Hades II saves into a new folder. The name of the folder is the date and time. Close the game first.
+- **Open save backups folder**: the app opens the folder of save backups in Finder.
+
+**Misc** has these buttons:
+
+- **Open mod/log folder**: the app opens the Hell2Pomegranate folder in Finder, and selects `LogOutput.log`. To report a problem, send this file. `lovely.log` is in the same folder.
+- **Create desktop shortcut**: the app makes `h2macmods.command` on the Desktop, the same as the installer. If you have this shortcut, the button is **Remove desktop shortcut**. The app removes only a shortcut that did not change.
+- **Add h2macmods to PATH**: the app adds the installer's PATH line to the zsh or bash settings file. It saves a copy of the file first. If the file has this line, the button is **Remove h2macmods from PATH**. The app removes only that exact line, and it saves a copy of the file first.
+
+### Use profiles
+
+A profile is a set of mods, their enabled and disabled states, and their config files. The first profile is **default**. Home shows the profile in use at the top left.
+
+1. On Home, select **Advanced options**.
+2. Select **Profiles**.
+3. Select one of these buttons:
+   - **Use a different profile**: select a profile. The switch starts immediately. Close the game first.
+   - **Make a new profile**: type a name, and then push Enter. The app switches to the new profile immediately. A new profile has no mods. Close the game first.
+   - **Rename a profile**: select a profile, type the new name, and then push Enter.
+   - **Remove a profile**: select a profile that is not in use, and then select **Remove**. The app does not delete its files.
+   - **Toggle dev mode for** and the name of the profile in use: turn dev mode on or off. Each profile has its own setting. When it is on, Home shows (DEV) before the name of the profile. With dev mode on, Hell2Pomegranate loads mods in development from the folders in `AutoImportLocalModsFromPaths`. A change starts when the game starts again. Close the game first.
+
+Each profile has its own copy of its mod files. If two profiles use the same mod version, the app downloads it only one time.
 
 ### Search and filter mods
 

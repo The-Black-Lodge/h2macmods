@@ -1,0 +1,288 @@
+# Mod profiles: the list, names, switches, recovery, and the questions. No game, Steam, or internet.
+use strict;
+use warnings;
+use Test::More;
+use POSIX ();
+use Time::HiRes ();
+use SafeTest qw(setup load_app make_command make_folder make_mod read_file write_file tree special_names);
+
+my $root  = setup();
+my $where = { root => "$root/mods", data_root => "$root/home/data" };
+my ($mods, $data) = @$where{qw(root data_root)};
+load_app(
+    pgrep => make_command('pgrep', 'exit(-e "$ENV{HOME}/game-open" ? 0 : 1);'),
+    df    => make_command('df', 'print "Disk 1 2 3 4 5\nx 1000 10 100000000 5% /\n";'),
+    open  => make_command('open', 'exit 0;'),
+);
+sub game { my ($open) = @_; $open ? write_file("$root/home/game-open", '') : unlink "$root/home/game-open" }
+main::private_folder($data);
+
+my $state = main::new_state(%$where, cache_root => "$root/home/cache");
+sub finish {
+    my $end = Time::HiRes::time() + 15;
+    while (@{ $state->{tasks} } && Time::HiRes::time() < $end) { main::check_tasks($state->{tasks}); Time::HiRes::sleep(0.01) }
+}
+sub files { my $tree = tree($mods); return { map { $_ => $tree->{$_} } grep { !m{/\z} } keys %$tree } }
+sub status { return main::profile_status($data, $mods) }
+sub current { return status()->{current} // 'none' }
+sub records { return main::open_safe_records($data) }
+sub error_of { my ($code) = @_; return eval { $code->(); 1 } ? 'no error' : $@ }
+sub store { return main::profiles_folder($data, $mods, 1) }
+# The same as the change queue: the plan gives the profile store.
+sub switch_to {
+    my ($id) = @_;
+    my $plan = main::plan_profile_switch($where, $id);
+    my %options = main::profile_switch_options($where, $plan);
+    my $run_where = { %$where, %{ delete $options{where} } };
+    return main::run_change($run_where, %options);
+}
+sub question { my $dialog = $state->{dialog} or return ''; return join "\n", $dialog->{title}, @{ $dialog->{text} } }
+sub ids { return map { $_->{id} } main::dialog_buttons($state->{dialog}) }
+sub press { my ($id) = @_; $state->{deliberate} = 1; main::use_dialog_button($state, $id) }
+
+# ---- The default profile ----
+is(current(), '1', 'with no profiles record, one profile is in use');
+is(main::profile_name(status()), 'default', '...and its name is default');
+ok(!-e "$data/profiles.json", '...and nothing is saved yet');
+ok(!-e "$data/profiles", '...and no profile folder is made only to look');
+main::check_mods($state);
+is(main::profile_label($state), 'Profile: default', 'Home shows the profile in use');
+my ($first) = map { s/\e\[[\d;]*m//gr } main::render_landing($state, 100, 30);
+like($first, qr/\AProfile: default /, '...at the top left');
+my ($narrow) = map { s/\e\[[\d;]*m//gr } main::render_landing($state, 12, 30);
+like($narrow, qr/\AProfile: d/, '...also in a narrow window');
+
+# ---- Names ----
+my $profiles = main::load_profiles($data);
+like(error_of(sub { main::check_profile_name($profiles, '   ') }), qr/Type a name/, 'a name cannot be empty');
+like(error_of(sub { main::check_profile_name($profiles, "a\tb") }), qr/not permitted/, '...or have control characters');
+like(error_of(sub { main::check_profile_name($profiles, "a\x{200B}b") }), qr/not permitted/, '...or characters that do not show');
+like(error_of(sub { main::check_profile_name($profiles, 'x' x 33) }), qr/maximum is 32/, '...or be too long');
+is(main::check_profile_name($profiles, 'x' x 32), 'x' x 32, '...but 32 characters is permitted');
+like(error_of(sub { main::check_profile_name($profiles, 'DEFAULT') }), qr/already there/, 'names are unique, with no difference for case');
+is(main::check_profile_name($profiles, '  Speedrun  '), 'Speedrun', 'spaces at the ends are removed');
+is(main::check_profile_name($profiles, "Cafe\x{301}"), "Caf\x{E9}", 'a name is saved in one Unicode form');
+for my $name (grep { length($_) <= 32 } special_names()) {
+    utf8::decode(my $text = $name);
+    next if !length $text || $text =~ /[\p{Cc}\p{Cf}]/ || $text =~ /\A\s|\s\z/;
+    is(main::check_profile_name($profiles, $text), Unicode::Normalize::NFC($text), "a special name is permitted: $name");
+}
+
+# ---- New profiles ----
+is(main::create_profile($data, $mods, 'Second'), '2', 'a new profile gets the next ID');
+is(current(), '1', '...and it is not in use');
+ok(-f store() . '/2/records.json', '...and it has its own records');
+is((stat store())[2] & 0777, 0700, 'the profile folder is private');
+is((stat store() . '/2')[2] & 0777, 0700, '...and so is the folder of each profile');
+is_deeply(main::read_profile_records(store() . '/2/records.json'), {}, '...and a new profile has no mods');
+like(error_of(sub { main::create_profile($data, $mods, 'second') }), qr/already there/, 'a second profile with the same name is refused');
+is_deeply(main::load_profiles($data)->{order}, ['1', '2'], '...and the list does not change');
+
+# ---- Switch profiles ----
+make_mod($mods, 'A-One');
+make_mod("$mods/disabled", 'B-Off');
+write_file("$mods/config/A-One.cfg", 'one settings');
+main::check_mods($state);
+my $default_files = files();
+ok(records()->{'A-One'} && records()->{'B-Off'}, 'the default profile has mod records');
+
+game(1);
+like(error_of(sub { main::plan_profile_switch($where, '2') }), qr/Close it|Hades II is open/i, 'a switch is refused while the game is open');
+main::refresh_profile($state);
+main::switch_profile($state, '2');
+like(question(), qr/Hades II is open/i, '...and selecting the profile shows the reason');
+ok(!@{ $state->{change_queue} } && !$state->{changing}, '...and starts no change');
+$state->{dialog} = undef;
+game(0);
+like(error_of(sub { main::plan_profile_switch($where, '1') }), qr/already in use/, 'the profile in use cannot be used again');
+like(error_of(sub { main::plan_profile_switch($where, '9') }), qr/not there/, 'a profile that is not there cannot be used');
+my $plan = main::plan_profile_switch($where, '2');
+is_deeply($plan->{out_parts}, [qw(plugins plugins_data config disabled)], 'the plan moves each folder of the profile in use');
+is_deeply(files(), $default_files, '...and a plan changes nothing');
+
+my $switched = switch_to('2');
+is($switched->{status}, 'complete', 'a switch is complete');
+is_deeply($switched->{kept}, [], '...and nothing is kept in staging');
+is(current(), '2', '...and the new profile is in use');
+is_deeply(files(), {}, '...and its mod folder is empty');
+is_deeply(records(), {}, '...and it has no mod records');
+my $kept = store() . '/1';
+is(read_file("$kept/config/A-One.cfg"), 'one settings', 'the old profile keeps its config files');
+ok(-f "$kept/plugins/A-One/main.lua" && -f "$kept/disabled/plugins/B-Off/main.lua", '...and its enabled and disabled mods');
+ok(main::read_profile_records("$kept/records.json")->{'A-One'}, '...and its mod records');
+ok(!-e store() . '/2/records.json', 'the profile in use has no records in the store');
+ok(!-e "$data/staging" || !glob("$data/staging/*"), 'nothing is left in staging');
+main::check_mods($state);
+is(main::profile_label($state), 'Profile: Second', 'Home shows the new profile');
+
+make_mod($mods, 'C-Two');
+write_file("$mods/config/C-Two.cfg", 'two settings');
+main::check_mods($state);
+my $second_files = files();
+ok(records()->{'C-Two'}, 'the second profile has its own mod records');
+
+is(switch_to('1')->{status}, 'complete', 'a switch back is complete');
+is(current(), '1', '...and the first profile is in use again');
+is_deeply(files(), $default_files, '...with every file as it was');
+is_deeply([sort keys %{ records() }], ['A-One', 'B-Off'], '...and its mod records');
+is(read_file(store() . '/2/config/C-Two.cfg'), 'two settings', 'the second profile keeps its own files');
+
+# ---- A switch that fails is undone ----
+{
+    my $plan = main::plan_profile_switch($where, '2');
+    my %options = main::profile_switch_options($where, $plan);
+    my $run_where = { %$where, %{ delete $options{where} } };
+    $options{verify} = sub { die "A test failure.\n" };
+    my $result = main::run_change($run_where, %options);
+    is($result->{status}, 'undone', 'a switch that fails its check is undone');
+    is_deeply($result->{kept}, [], '...and the app removes its temporary records file');
+}
+is(current(), '1', '...and the same profile is in use');
+is_deeply(files(), $default_files, '...with every file as it was');
+is_deeply([sort keys %{ records() }], ['A-One', 'B-Off'], '...and the same mod records');
+ok(-f store() . '/2/records.json' && -f store() . '/2/plugins/C-Two/main.lua', '...and the other profile is as it was');
+
+# ---- A switch that stops is undone when the app starts again ----
+# Steps: four folders out, the saved records, three folders in, then the old records.
+for my $steps (1, 5, 8) {
+    my $pid = fork;
+    die "Cannot fork: $!\n" unless defined $pid;
+    if (!$pid) {
+        no warnings qw(redefine once);
+        my $real = \&main::do_step;
+        my $count = 0;
+        local *main::do_step = sub { $real->(@_); POSIX::_exit(9) if ++$count == $steps };
+        eval { switch_to('2') };
+        POSIX::_exit(1);
+    }
+    waitpid $pid, 0;
+    is($? >> 8, 9, "the switch stopped after step $steps");
+    is(current(), 'none', '...and until it is undone, Home does not show a profile') if $steps == 5;
+    my $result = main::recover_change({ %$where, profile_root => store() });
+    is($result->{status}, 'undone', '...and the next start undoes it');
+    is(current(), '1', '...and the same profile is in use');
+    is_deeply(files(), $default_files, '...with every file as it was');
+    is_deeply([sort keys %{ records() }], ['A-One', 'B-Off'], '...and the same mod records');
+}
+
+# ---- Things in the way ----
+make_folder(store() . '/1/plugins');
+like(error_of(sub { main::plan_profile_switch($where, '2') }), qr/in the way/, 'a switch stops if something is in the way');
+rmdir store() . '/1/plugins';
+write_file(store() . '/2/notes.txt', 'mine');
+like(error_of(sub { main::plan_profile_switch($where, '2') }), qr/did not put there/, '...or if a profile folder has an unknown item');
+unlink store() . '/2/notes.txt';
+rename "$mods/config", "$root/config-real" or die $!;
+symlink "$root/config-real", "$mods/config" or die $!;
+like(error_of(sub { main::plan_profile_switch($where, '2') }), qr/it is a link/, '...or if a mod folder is a link');
+unlink "$mods/config";
+rename "$root/config-real", "$mods/config" or die $!;
+ok(eval { main::plan_profile_switch($where, '2') }, 'with the problems gone, the switch is possible');
+
+# ---- Rename, dev mode, and removal ----
+is(main::rename_profile($data, '2', ' Practice '), 'Practice', 'a profile can be renamed');
+like(error_of(sub { main::rename_profile($data, '2', 'Default') }), qr/already there/, '...but not to the name of a different profile');
+is(main::rename_profile($data, '1', 'Main'), 'Main', 'the profile in use can be renamed');
+my $general = "$mods/config/Hell2Pomegranate-General.cfg";
+is(main::dev_mode_status($mods), 0, 'with no Hell2Pomegranate config file, dev mode is off');
+game(1);
+like(error_of(sub { main::set_dev_mode($mods, 1) }), qr/Close Hades II/, 'dev mode cannot change while the game is open');
+game(0);
+is(main::set_dev_mode($mods, 1), 1, 'dev mode can be turned on');
+like(read_file($general), qr/^\[General\]\n.*^# Default value: false\nDevMode = true\n\z/ms, '...as DevMode in the [General] section of the Hell2Pomegranate config');
+is(main::dev_mode_status($mods), 1, '...and it is read again');
+is(main::set_dev_mode($mods, 0), 0, '...and turned off');
+like(read_file($general), qr/^DevMode = false\n\z/m, '...in the same line');
+write_file($general, "[Logging]\nConsole Enabled = true\n");
+main::set_dev_mode($mods, 1);
+is(read_file($general), "[Logging]\nConsole Enabled = true\n\n[General]\n\n## Loads mods in development from the project folders of AutoImportLocalModsFromPaths. Off by default. h2macmods reads and changes this setting.\n# Setting type: Boolean\n# Default value: false\nDevMode = true\n",
+    'other settings in the file do not change');
+is((stat $general)[2] & 0777, 0644, '...and the file keeps its permissions');
+is(switch_to('2')->{status}, 'complete', 'the config file moves with its profile');
+is(main::dev_mode_status($mods), 0, '...so each profile has its own dev mode');
+is(switch_to('1')->{status}, 'complete', 'a switch back');
+is(main::dev_mode_status($mods), 1, '...uses the dev mode of that profile again');
+main::set_dev_mode($mods, 0);
+unlink $general;
+
+like(error_of(sub { main::remove_profile($data, $mods, '1') }), qr/profile in use/, 'the profile in use cannot be removed');
+my $before = files();
+my $removed = main::remove_profile($data, $mods, '2');
+like($removed, qr{/removed-2-[0-9-]+\z}, 'a removed profile keeps its folder under a new name');
+is(read_file("$removed/config/C-Two.cfg"), 'two settings', '...and no file is deleted');
+is_deeply(main::load_profiles($data)->{order}, ['1'], '...and it is not in the list');
+is_deeply(files(), $before, '...and the profile in use does not change');
+like(error_of(sub { main::remove_profile($data, $mods, '1') }), qr/profile in use|last profile/, 'the last profile cannot be removed');
+is(main::create_profile($data, $mods, 'Third'), '3', 'a new profile never uses the ID of a removed one');
+
+# ---- Damaged data ----
+my %good = map { $_ => read_file("$data/$_") } 'profiles.json', 'profiles.json.backup';
+write_file("$data/profiles.json", '{}');
+is(current(), '1', 'if the profiles record is damaged, the backup copy is used');
+write_file("$data/profiles.json.backup", '{}');
+like(error_of(sub { status() }), qr/damaged/, 'if both copies are damaged, it is found');
+main::check_mods($state);
+is(main::profile_label($state), 'Profile: needs attention', '...and Home says so');
+write_file("$data/$_", $good{$_}) for keys %good;
+is(current(), '1', 'good copies can be used again');
+
+# ---- The questions ----
+main::check_mods($state);
+main::open_advanced($state);
+press('profiles');
+is($state->{dialog}{title}, 'Profiles', 'Advanced options has Profiles');
+like(question(), qr/Profile in use: Main/, '...which shows the profile in use');
+like(question(), qr/Dev mode: off\..*Dev mode loads the mods in your project folders/s, '...and the dev mode setting, and what it does');
+is_deeply([ids()], [qw(switch new rename remove dev cancel)], '...and these buttons');
+is((grep { $_->{id} eq 'dev' } main::dialog_buttons($state->{dialog}))[0]{label}, 'Toggle dev mode for Main', 'the dev mode button names the profile in use');
+
+press('dev');
+like(question(), qr/Dev mode: on\./, 'the dev mode button turns it on');
+is(main::profile_label($state), 'Profile: (DEV) Main', '...and Home shows (DEV) before the name');
+press('dev');
+like(question(), qr/Dev mode: off\./, '...and off');
+is(main::profile_label($state), 'Profile: Main', '...and Home shows the name only');
+unlink $general;
+
+press('new');
+main::handle_field($state, $_) for split //, 'main';
+main::handle_field($state, "\r");
+like(question(), qr/already there/, 'a name that is used shows the reason');
+main::cancel_dialog($state);
+$state->{dialog} = undef;
+
+main::open_profiles($state);
+press('new');
+like($state->{field}{prompt}, qr/name of the profile/, 'a new profile asks for a name');
+main::handle_field($state, $_) for split //, 'Co-op';
+main::handle_field($state, "\r");
+is(main::profile_name(status(), '4'), 'Co-op', '...and makes the profile');
+ok(!$state->{dialog}, '...then closes the question');
+like(join('', map { s/\e\[[\d;]*m//gr } main::render_footer($state, 100)), qr/Switching profile to Co-op/, '...and switches to it immediately');
+ok(!grep({ $_->{id} eq 'change' } main::menu_items($state)), '...and Home does not show the switch a second time');
+finish();
+is(current(), '4', '...then uses the new profile');
+is(main::profile_label($state), 'Profile: Co-op', '...and Home shows it');
+is_deeply(files(), {}, '...with its own empty mod folder');
+
+main::open_profiles($state);
+press('switch');
+is_deeply([ids()], [qw(profile-1 profile-3 cancel)], 'the switch question lists the other profiles');
+press('profile-1');
+ok(!$state->{dialog}, 'selecting a profile closes the question, with no other question');
+like(join('', map { s/\e\[[\d;]*m//gr } main::render_footer($state, 100)), qr/Switching profile to Main/, '...and the key line shows the switch');
+finish();
+is(current(), '1', '...then uses the profile');
+is(main::profile_label($state), 'Profile: Main', '...and Home shows it');
+is_deeply(files(), $default_files, '...with its own files');
+
+main::open_profiles($state);
+press('remove');
+is_deeply([ids()], [qw(profile-3 profile-4 cancel)], 'the remove question lists only profiles that are not in use');
+press('profile-3');
+like(question(), qr/Remove the profile Third\?.*does not delete them/s, '...and says that no file is deleted');
+press('confirm');
+like(question(), qr/The files of Third are in /, '...then shows where the files are');
+is_deeply(main::load_profiles($data)->{order}, ['1', '4'], '...and the list does not have it');
+
+done_testing();

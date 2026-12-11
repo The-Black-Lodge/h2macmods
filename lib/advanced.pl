@@ -1,33 +1,280 @@
 # ---- Advanced ----
 
-# The Advanced question. Its buttons are as wide as the question, one on each line.
+# The Advanced question. Its buttons are as wide as the question, one on each line. Saves and Misc open their own
+# question in the same form.
 sub open_advanced {
     my ($state) = @_;
+    advanced_question($state, phrase('home.advanced'), 'profiles',
+        { id => 'profiles', label => phrase('advanced.profiles'), run => sub { open_profiles($state) } },
+        { id => 'saves', label => phrase('advanced.saves'), run => sub { open_saves($state) } },
+        { id => 'misc', label => phrase('advanced.misc'), run => sub { open_misc($state) } },
+        { id => 'reinstall', label => phrase('plan_library_change.reinstall_hell2pomegranate'), run => sub { reinstall_loader($state) } },
+        { id => 'uninstall', label => phrase('advanced.uninstall_mod_loader_and_all_mods'), run => sub { ask_to_uninstall_all($state) } },
+    );
+}
+
+sub open_saves {
+    my ($state) = @_;
+    advanced_question($state, phrase('advanced.saves'), 'backup',
+        { id => 'backup', label => phrase('advanced.back_up_saves'), run => sub { back_up_saves($state) } },
+        { id => 'backups', label => phrase('advanced.open_save_backups_folder'), run => sub { view_save_backups($state) } },
+    );
+}
+
+sub open_misc {
+    my ($state) = @_;
+    advanced_question($state, phrase('advanced.misc'), 'folder',
+        { id => 'folder', label => phrase('advanced.open_mod_folder'), run => sub { open_mod_folder($state) } },
+        is_our_shortcut(desktop_shortcut_path())
+            ? { id => 'shortcut', label => phrase('advanced.remove_desktop_shortcut'), run => sub { remove_shortcut($state) } }
+            : { id => 'shortcut', label => phrase('advanced.create_desktop_shortcut'), run => sub { create_shortcut($state) } },
+        path_line_file()
+            ? { id => 'path', label => phrase('advanced.remove_h2macmods_from_path'), run => sub { remove_app_from_path($state) } }
+            : { id => 'path', label => phrase('advanced.add_h2macmods_to_path'), run => sub { add_app_to_path($state) } },
+    );
+}
+
+# A question with one button on each line, then Cancel.
+sub advanced_question {
+    my ($state, $title, $default, @buttons) = @_;
     ask($state,
-        default  => 'backup',
-        plan     => sub { return { advanced => 1 } },
+        default  => $default,
+        plan     => sub { return { advanced => $title } },
+        question => sub {
+            return { title => $title, text => [], stack => 1, buttons => [@buttons, { id => 'cancel', label => phrase('shared.cancel') }] };
+        },
+    );
+}
+
+# ---- Profiles ----
+
+# Reads which profile is in use, for Home and the Profiles question. It never dies.
+sub refresh_profile {
+    my ($state) = @_;
+    my $status = eval { profile_status($state->{data_root}, $state->{root}) };
+    $state->{profile} = $status || { error => clean($@) };
+    $state->{profile}{dev_mode} = dev_mode_status($state->{root}) if $status;
+    return $state->{profile};
+}
+
+# The text at the top left of Home.
+sub profile_label {
+    my ($state) = @_;
+    my $status = $state->{profile} || refresh_profile($state);
+    return phrase('profiles.profile_needs_attention') if $status->{error} || $status->{problem};
+    return phrase($status->{dev_mode} ? 'profiles.profile_name_dev' : 'profiles.profile_name', name => clean(profile_name($status)));
+}
+
+# The Profiles question. Changes to profiles wait until other changes are complete.
+sub open_profiles {
+    my ($state) = @_;
+    ask($state,
+        default  => 'switch',
+        plan     => sub {
+            my $status = refresh_profile($state);
+            my $problem = $status->{error} || $status->{problem};
+            return { problem => $problem } if $problem;
+            my $id = $status->{current};
+            return {
+                current  => $id,
+                name     => profile_name($status),
+                dev_mode => $status->{dev_mode},
+                count    => scalar @{ $status->{profiles}{order} },
+            };
+        },
+        question => sub {
+            my ($plan) = @_;
+            my $title = phrase('advanced.profiles');
+            return { title => $title, text => [$plan->{problem}], buttons => [{ id => 'cancel', label => phrase('show_message.ok') }] }
+                if $plan->{problem};
+            my @buttons = (
+                { id => 'switch', label => phrase('profiles.use_a_different_profile'), run => sub { choose_profile_to_use($state) } },
+                { id => 'new', label => phrase('profiles.make_a_new_profile'), run => sub { ask_profile_name($state) } },
+                { id => 'rename', label => phrase('profiles.rename_a_profile'), run => sub { choose_profile_to_rename($state) } },
+                { id => 'remove', label => phrase('profiles.remove_a_profile'), run => sub { choose_profile_to_remove($state) } },
+                { id => 'dev', label => phrase('profiles.toggle_dev_mode_for_name', name => clean($plan->{name})),
+                    run => sub { toggle_dev_mode($state, !$plan->{dev_mode}) } },
+                { id => 'cancel', label => phrase('shared.cancel') },
+            );
+            @buttons = grep { $_->{id} !~ /\A(?:switch|remove)\z/ } @buttons if $plan->{count} < 2;
+            return {
+                title   => $title,
+                text    => [
+                    phrase('profiles.profile_in_use_name', name => clean($plan->{name})),
+                    phrase(!defined $plan->{dev_mode} ? 'profiles.dev_mode_is_not_known'
+                        : $plan->{dev_mode} ? 'profiles.dev_mode_is_on' : 'profiles.dev_mode_is_off'),
+                    phrase('profiles.dev_mode_loads_local_projects'),
+                ],
+                stack   => 1,
+                buttons => \@buttons,
+            };
+        },
+    );
+}
+
+# A question with one button for each profile. %options: title, ids, and choose, which gets the ID.
+sub choose_profile {
+    my ($state, %options) = @_;
+    my $status = $state->{profile};
+    ask($state,
+        plan     => sub { return { ids => $options{ids} } },
         question => sub {
             return {
-                title   => phrase('home.advanced'),
+                title   => $options{title},
                 text    => [],
                 stack   => 1,
                 buttons => [
-                    { id => 'backup', label => phrase('advanced.back_up_saves'), run => sub { back_up_saves($state) } },
-                    { id => 'backups', label => phrase('advanced.open_save_backups_folder'), run => sub { view_save_backups($state) } },
-                    { id => 'folder', label => phrase('advanced.open_mod_folder'), run => sub { open_mod_folder($state) } },
-                    is_our_shortcut(desktop_shortcut_path())
-                        ? { id => 'shortcut', label => phrase('advanced.remove_desktop_shortcut'), run => sub { remove_shortcut($state) } }
-                        : { id => 'shortcut', label => phrase('advanced.create_desktop_shortcut'), run => sub { create_shortcut($state) } },
-                    path_line_file()
-                        ? { id => 'path', label => phrase('advanced.remove_h2macmods_from_path'), run => sub { remove_app_from_path($state) } }
-                        : { id => 'path', label => phrase('advanced.add_h2macmods_to_path'), run => sub { add_app_to_path($state) } },
-                    { id => 'reinstall', label => phrase('plan_library_change.reinstall_hell2pomegranate'), run => sub { reinstall_loader($state) } },
-                    { id => 'uninstall', label => phrase('advanced.uninstall_mod_loader_and_all_mods'), run => sub { ask_to_uninstall_all($state) } },
+                    (map { my $id = $_; { id => "profile-$id", label => clean(profile_name($status, $id)), run => sub { $options{choose}->($id) } } }
+                        @{ $options{ids} }),
                     { id => 'cancel', label => phrase('shared.cancel') },
                 ],
             };
         },
     );
+}
+
+sub other_profiles {
+    my ($state) = @_;
+    my $status = $state->{profile} || {};
+    return grep { $_ ne ($status->{current} // '') } @{ ($status->{profiles} || {})->{order} || [] };
+}
+
+sub profiles_busy {
+    my ($state) = @_;
+    return 0 unless $state->{change} || $state->{changing} || @{ $state->{change_queue} };
+    show_message($state, phrase('advanced.profiles'), phrase('shared.finish_or_undo_the_earlier_change_before'));
+    return 1;
+}
+
+sub choose_profile_to_use {
+    my ($state) = @_;
+    choose_profile($state,
+        title  => phrase('profiles.use_a_different_profile'),
+        ids    => [other_profiles($state)],
+        choose => sub { switch_profile($state, $_[0]) },
+    );
+}
+
+# Starts a switch right away. The key line shows it until it is done. The switch is a change, so it is all or
+# nothing (MOD-02). If it cannot start, a message gives the reason.
+sub switch_profile {
+    my ($state, $id) = @_;
+    return if profiles_busy($state);
+    my $where = { map { $_ => $state->{$_} } qw(root data_root) };
+    my $title = phrase('profiles.use_a_different_profile');
+    my $plan  = eval { plan_profile_switch($where, $id) } or return show_message($state, $title, $@);
+    my $text  = phrase('profiles.switching_profile_to_name', name => clean(profile_name($state->{profile}, $id)));
+    start_change($state,
+        text   => $text,
+        plan   => sub { return profile_switch_options($where, $plan) },
+        done   => sub { refresh_profile($state) },
+        failed => sub { refresh_profile($state); show_message($state, $title, $_[0]) },
+    );
+}
+
+# Shows a box for the name while the user types it. Without $id, it makes a new profile and switches to it.
+sub ask_profile_name {
+    my ($state, $id) = @_;
+    return if profiles_busy($state);
+    my $title = defined $id ? phrase('profiles.rename_a_profile') : phrase('profiles.make_a_new_profile');
+    my $start = defined $id ? profile_name($state->{profile}, $id) : '';
+    my $show = sub {
+        my ($text) = @_;
+        ask($state,
+            default  => 'save',
+            plan     => sub { return { typing => $text } },
+            question => sub {
+                return {
+                    title   => $title,
+                    text    => [phrase('profiles.name_text', text => $text)],
+                    stack   => 1,
+                    buttons => [
+                        { id => 'save', label => phrase('mod_config.enter_save') },
+                        { id => 'cancel', label => phrase('mod_config.esc_cancel') },
+                    ],
+                };
+            },
+        );
+    };
+    $show->($start);
+    open_field($state, $start, $show,
+        in_dialog => 1,
+        prompt    => phrase('profiles.type_the_name_of_the_profile'),
+        entered   => sub {
+            my ($text) = @_;
+            $state->{dialog} = undef;
+            my $new;
+            my $done = eval {
+                defined $id
+                    ? rename_profile($state->{data_root}, $id, $text)
+                    : ($new = create_profile($state->{data_root}, $state->{root}, $text));
+                1;
+            };
+            my $error = $done ? undef : clean($@);
+            refresh_profile($state);
+            # A new profile is used immediately.
+            return switch_profile($state, $new) if defined $new;
+            open_profiles($state);
+            show_message($state, $title, $error) if defined $error;
+        },
+        canceled  => sub { open_profiles($state) },
+    );
+}
+
+sub choose_profile_to_rename {
+    my ($state) = @_;
+    choose_profile($state,
+        title  => phrase('profiles.rename_a_profile'),
+        ids    => [@{ $state->{profile}{profiles}{order} }],
+        choose => sub { ask_profile_name($state, $_[0]) },
+    );
+}
+
+sub choose_profile_to_remove {
+    my ($state) = @_;
+    choose_profile($state,
+        title  => phrase('profiles.remove_a_profile'),
+        ids    => [other_profiles($state)],
+        choose => sub { ask_to_remove_profile($state, $_[0]) },
+    );
+}
+
+# Removing a profile never deletes its files. They stay in the profile folder.
+sub ask_to_remove_profile {
+    my ($state, $id) = @_;
+    return if profiles_busy($state);
+    my $name = clean(profile_name($state->{profile}, $id));
+    ask($state,
+        plan     => sub { return { remove => $id } },
+        question => sub {
+            return {
+                title  => phrase('profiles.remove_the_profile_name', name => $name),
+                text   => [phrase('profiles.h2macmods_removes_name_from_the_list', name => $name), phrase('profiles.its_mods_and_config_files_stay')],
+                action => phrase('mod_card_question.uninstall'),
+            };
+        },
+        run => sub {
+            my $title = phrase('profiles.remove_the_profile_name', name => $name);
+            my $kept = eval { [remove_profile($state->{data_root}, $state->{root}, $id)] };
+            my $error = $kept ? undef : clean($@);
+            refresh_profile($state);
+            return show_message($state, $title, $error) if defined $error;
+            show_message($state, $title, defined $kept->[0]
+                ? phrase('profiles.the_files_of_name_are_in_path', name => $name, path => display_name($kept->[0]))
+                : phrase('profiles.name_had_no_files', name => $name));
+        },
+    );
+}
+
+# Dev mode is a Hell2Pomegranate setting in the config folder of the profile in use.
+sub toggle_dev_mode {
+    my ($state, $on) = @_;
+    return if profiles_busy($state);
+    my $done = eval { set_dev_mode($state->{root}, $on); 1 };
+    my $error = $done ? undef : clean($@);
+    refresh_profile($state);
+    open_profiles($state);
+    show_message($state, phrase('advanced.profiles'), $error) if defined $error;
 }
 
 sub back_up_saves {

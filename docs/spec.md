@@ -369,18 +369,3 @@ Decisions: [test plan](https://github.com/The-Black-Lodge/h2macmods/issues/22), 
 
   Examine its first result before it operates again. Get separate approval for an announcement. Do not publish the announcement for Jowday.
 - **SHIP-08:** Never replace files from a published release. For a bad release, use signed data to warn users and use a new version for a correction. If a problem can cause damage, remove the install command and warn affected users. A private repository does not remove copies that people already made.
-
-## 21. Not in this release
-
-Decisions: [map](https://github.com/The-Black-Lodge/h2macmods/issues/1), [accessibility](https://github.com/The-Black-Lodge/h2macmods/issues/26), [save backups](https://github.com/The-Black-Lodge/h2macmods/issues/25)
-
-- The final look
-- Plain text mode, reduced motion, extra accessibility settings, and VoiceOver tests
-- Save restoration and instructions for save restoration
-- Restoration of saved mod file copies from the app
-- Recreation of a shared setup, mod profiles, and imports from r2modman or CrossOver
-- Selection of old mod versions, and saved or additional filters
-- Homebrew, pip, a paid Apple developer account, and release builds on GitHub
-- Epic and Mac App Store versions of Hades II
-- The operation or conversion of old-style mods
-- A check that decides whether different mods work together

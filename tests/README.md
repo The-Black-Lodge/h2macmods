@@ -8,8 +8,9 @@ Run all of them with `./run-tests`. They use only invented data in a temporary f
 | --- | --- | --- | --- |
 | Private data and records | `data.t`, `records.t` | Yes | Yes |
 | Mod enable/disable | `toggle.t`, `changes.t`, `recovery.t` | Yes | Yes |
+| Profiles | `profiles.t` | Yes | Limited |
 | Saved mod copies | `copies.t` | Yes | Yes |
-| Downloads and lists | `downloads.t`, `lists.t`, `packages.t` | Yes | Yes |
+| Downloads, lists, and the package cache | `downloads.t`, `lists.t`, `packages.t`, `package_download.t` | Yes | Yes |
 | Game find and Steam paths | `game.t` | Yes | Yes |
 | Mod file checks | `file_checks.t` | Partial | Yes |
 | Game library check | `game_libraries.t` | N/A | Limited |

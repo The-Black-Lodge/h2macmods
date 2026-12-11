@@ -76,7 +76,9 @@ sub render_footer_keys {
         return paint('help', fit_end($line, $width));
     }
     # While the app works, an orange line with a spinner takes the place of the keys.
-    return paint('message', fit(spinner() . ' ' . phrase('render_footer.working'), $width)) if app_busy($state) && !$state->{dialog};
+    # A change says what it does. Other work says Working.
+    my $status = $state->{changing} && $state->{change} && $state->{change}{text} || phrase('render_footer.working');
+    return paint('message', fit(spinner() . ' ' . $status, $width)) if app_busy($state) && !$state->{dialog};
     my $list  = current_list($state);
     my $place = $list ? (@{ $list->{rows} } ? $list->{selected} + 1 : 0) . '/' . @{ $list->{rows} } . '  ' : '';
     my $first = @{ $state->{screens} } < 2;
@@ -364,6 +366,12 @@ sub render_landing {
     }
     # One empty column after the mark. Some terminals, such as Terminal, draw the last column too close to the edge.
     my @head = map { logo_line($_, $width - 1) . ($width > 0 ? ' ' : '') } @logo;
+    # The profile in use is at the top left. The mark gives way to it in a narrow window.
+    if ($width > 1) {
+        my $profile = fit(profile_label($state), $width - 1) =~ s/ +\z//r;
+        my $rest = $width - 1 - text_width($profile);
+        $head[0] = paint('help', $profile) . ($rest > 0 ? ' ' . logo_line($logo[0], $rest - 1) : '') . ' ';
+    }
     push @head, '' if $gap;
     if ($state->{other_root}) {
         my $warning = paint('message', fit(phrase('shared.h2macos_does_not_use_this_mod_folder'), $width));

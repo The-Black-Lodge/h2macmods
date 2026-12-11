@@ -248,7 +248,6 @@
     "not_installed_2": "Not installed",
     "restore_the_default_search_and_filters": "Restore defaults",
     "search_value": "Search: {value}",
-    "the_app_is_working": ". Working.",
     "try_to_undo_the_earlier_change_again": "Try to undo the earlier change again",
     "update_available": "Update available",
     "value_hidden_by_nsfw_or_deprecated": ", {value} hidden by NSFW or deprecated",
@@ -849,14 +848,17 @@
     "the_app_did_not_install_name": "{name} was not installed"
   },
   "advanced": {
+    "saves": "Saves",
+    "misc": "Misc",
     "back_up_saves": "Back up saves",
     "open_save_backups_folder": "Open save backups folder",
-    "open_mod_folder": "Open mod folder",
+    "open_mod_folder": "Open mod/log folder",
     "create_desktop_shortcut": "Create desktop shortcut",
     "remove_desktop_shortcut": "Remove desktop shortcut",
     "add_h2macmods_to_path": "Add h2macmods to PATH",
     "remove_h2macmods_from_path": "Remove h2macmods from PATH",
-    "uninstall_mod_loader_and_all_mods": "Remove Hell2Pomegranate and all mods"
+    "uninstall_mod_loader_and_all_mods": "Remove Hell2Pomegranate and all mods",
+    "profiles": "Profiles"
   },
   "back_up_saves": {
     "the_app_saved_the_backup_in_path": "The backup is in {path}"
@@ -993,5 +995,65 @@
     "esc_cancel": "Esc: cancel",
     "type_the_new_value": "Type the new value.",
     "the_app_did_not_save_the_setting": "The setting was not saved"
+  },
+  "profiles_folder": {
+    "cannot_keep_profiles_on_the_same_disk": "Cannot keep profiles on the same disk as the mod folder."
+  },
+  "load_profiles": {
+    "a_newer_version_of_h2macmods_saved_the": "A newer version of h2macmods saved the profiles. Update h2macmods to use them.",
+    "the_profiles_record_is_damaged": "The profiles record is damaged. Nothing changed."
+  },
+  "profile_status": {
+    "more_than_one_profile_seems_to_be": "More than one profile seems to be in use. Do not change profiles until this is correct.",
+    "no_profile_seems_to_be_in_use": "No profile seems to be in use. Do not change profiles until this is correct."
+  },
+  "check_profile_name": {
+    "type_a_name_for_the_profile": "Type a name for the profile.",
+    "the_name_has_a_character_that_is": "The name has a character that is not permitted.",
+    "the_name_is_too_long_the_maximum": "The name is too long. The maximum is {max} characters.",
+    "a_profile_with_this_name_is_already": "A profile with this name is already there."
+  },
+  "read_profile_records": {
+    "cannot_use_the_records_of_this_profile": "Cannot use the mod records of this profile: {path}"
+  },
+  "rename_profile": {
+    "this_profile_is_not_there": "This profile is not there."
+  },
+  "remove_profile": {
+    "you_cannot_remove_the_profile_in_use": "You cannot remove the profile in use. Use a different profile first.",
+    "you_cannot_remove_the_last_profile": "You cannot remove the last profile.",
+    "the_profile_folder_is_not_correct": "The profile folder is not correct: {path}"
+  },
+  "plan_profile_switch": {
+    "this_profile_is_already_in_use": "This profile is already in use.",
+    "the_app_cannot_move_path_because_it": "Cannot move {path}, because it is not a folder or it is a link.",
+    "something_is_in_the_way_at_path": "Something is in the way at {path}. Nothing changed.",
+    "the_profile_folder_has_an_item_that": "The profile folder has an item that h2macmods did not put there: {path}"
+  },
+  "profile_switch_options": {
+    "the_profile_files_are_not_in_the": "The profile files are not in the correct location."
+  },
+  "profiles": {
+    "profile_name": "Profile: {name}",
+    "profile_name_dev": "Profile: (DEV) {name}",
+    "profile_needs_attention": "Profile: needs attention",
+    "use_a_different_profile": "Use a different profile",
+    "make_a_new_profile": "Make a new profile",
+    "rename_a_profile": "Rename a profile",
+    "remove_a_profile": "Remove a profile",
+    "toggle_dev_mode_for_name": "Toggle dev mode for {name}",
+    "profile_in_use_name": "Profile in use: {name}",
+    "dev_mode_is_on": "Dev mode: on.",
+    "dev_mode_is_off": "Dev mode: off.",
+    "dev_mode_is_not_known": "Dev mode: not known.",
+    "dev_mode_loads_local_projects": "Dev mode loads the mods in your project folders (AutoImportLocalModsFromPaths). A change starts when the game starts again.",
+    "name_text": "Name: {text}",
+    "type_the_name_of_the_profile": "Type the name of the profile",
+    "remove_the_profile_name": "Remove the profile {name}?",
+    "h2macmods_removes_name_from_the_list": "h2macmods removes {name} from the list of profiles.",
+    "its_mods_and_config_files_stay": "Its mods and config files stay in the profile folder. h2macmods does not delete them.",
+    "the_files_of_name_are_in_path": "The files of {name} are in {path}.",
+    "name_had_no_files": "{name} had no files.",
+    "switching_profile_to_name": "Switching profile to {name}"
   }
 }

@@ -54,7 +54,7 @@ If macOS shows **Possible malware, Paste blocked** for an install command from t
 
 ## Keys and mouse
 
-While the app installs, removes, or changes something, the bottom line is orange and says Working... with a spinner. The app ignores keys and clicks until the work is complete. If you push q, the app closes after the work is complete.
+While the app installs, removes, or changes something, the bottom line is orange and has a spinner. For a mod change, it says what the app does, for example **Switching profile to** and the name. For other work, it says Working... The app ignores keys and clicks until the work is complete. If you push q, the app closes after the work is complete.
 
 | Key | Function |
 |---|---|
@@ -78,7 +78,7 @@ You can also use the mouse.
 - Click a menu line to use that line.
 - Click Cancel to cancel the question.
 - Click Confirm to confirm the question.
-- Use the wheel to scroll the list or the question text. In the mod list, the wheel selects the row under the pointer. In question text, the selected button stays selected. Advanced options has one button on each line. There, the wheel moves the selection up and down, the same as the Up and Down keys.
+- Use the wheel to scroll the list or the question text. In the mod list, the wheel selects the row under the pointer. In question text, the selected button stays selected. Advanced options, Saves, and Misc have one button on each line. There, the wheel moves the selection up and down, the same as the Up and Down keys.
 - Move the pointer onto a Home button to highlight it. The button text turns white. When you push a movement key or open a different screen, the highlight goes away.
 
 Wait a short time after the last click. Then click Confirm one time. Clicks on Confirm that arrive together do nothing. Moving the pointer does not restart the wait.
@@ -136,7 +136,7 @@ There is no status line, Activity screen, or keyboard help. The last line of eac
 
 ### Home
 
-Home shows a light green mark at the top right. The 2 in that mark is light orange. The buttons are centered, and their borders and text are light green. Discord and GitHub are between two light green lines, above the keys. A narrow window stacks a pair of buttons.
+Home shows the name of the profile in use at the top left, for example **Profile: default**. If dev mode is on for that profile, the label is **Profile: (DEV)** and the name. If the app cannot find which profile is in use, it shows **Profile: needs attention**. Home shows a light green mark at the top right. The 2 in that mark is light orange. The buttons are centered, and their borders and text are light green. Discord and GitHub are between two light green lines, above the keys. A narrow window stacks a pair of buttons.
 
 Both starts are always on Home. You do not have to scan the game first. A start that the app cannot do now is gray, and selecting it does nothing. Without color (NO_COLOR), its label says not available. The first start that is not gray has a right arrow. Before you select a line, the arrow moves to Start modded if that start becomes available.
 
@@ -161,16 +161,48 @@ Select **Update** to install Hell2Pomegranate first, with the same steps as **Re
 
 Select **Advanced options** on Home to open a question with these buttons:
 
-- **Back up saves** copies the Hades II save folder (`~/Library/Application Support/Supergiant Games/Hades II`) into a new folder. The name of the folder is the date and time. The app checks each copy. It does not change the saves. Close the game first.
-- **Open save backups folder** opens the folder that holds the backup folders in Finder.
-- **Open mod folder** opens the Hell2Pomegranate folder (`~/Library/Application Support/Hell2Pomegranate`) in Finder. The logs are at the top of this folder: `LogOutput.log` and `lovely.log`. If `LogOutput.log` is there, Finder selects it, so you can send it with a problem report. Hell2Pomegranate always uses this folder, also when `H2_MOD_ROOT` is set.
-- **Create desktop shortcut** makes `h2macmods.command` on the Desktop, the same as the installer. It does not replace a different file. If the shortcut is there, the button is **Remove desktop shortcut**. The app removes the file only if its text did not change.
-- **Add h2macmods to PATH** adds the installer's PATH line to the zsh or bash settings file. If the file has that exact line, the button is **Remove h2macmods from PATH**. Before each change, the app saves a copy of the file as `.h2macmods-bak`, or `.h2macmods-bak-2` and so on. It never replaces an earlier copy. It does not change a link.
+- **Profiles** opens the profiles question. See [Profiles](#profiles).
+- **Saves** opens a question with the save buttons below.
+- **Misc** opens a question with the folder, shortcut, and PATH buttons below.
 - **Reinstall Hell2Pomegranate** downloads the newest Hell2Pomegranate release from the signed list, checks it, and puts it in place of the active library. The renamed original does not change. If Hell2Pomegranate is not installed, this installs it.
 - **Remove Hell2Pomegranate and all mods** asks first, with Cancel selected. The buttons are **Cancel**, **Remove**, and **Remove with config**. Both remove buttons put the original game library back and remove all installed mods. **Remove** keeps the config files in `config/`. **Remove with config** moves everything in `config/` to a new folder in `removed-settings` in the h2macmods data folder. The name of the folder is the date and time. It does not delete the config files. If the renamed original is missing, the app does not change the game.
 - **Cancel** closes the question.
 
+**Saves** has these buttons:
+
+- **Back up saves** copies the Hades II save folder (`~/Library/Application Support/Supergiant Games/Hades II`) into a new folder. The name of the folder is the date and time. The app checks each copy. It does not change the saves. Close the game first.
+- **Open save backups folder** opens the folder that holds the backup folders in Finder.
+- **Cancel** closes the question.
+
+**Misc** has these buttons:
+
+- **Open mod/log folder** opens the Hell2Pomegranate folder (`~/Library/Application Support/Hell2Pomegranate`) in Finder. The logs are at the top of this folder: `LogOutput.log` and `lovely.log`. If `LogOutput.log` is there, Finder selects it, so you can send it with a problem report. Hell2Pomegranate always uses this folder, also when `H2_MOD_ROOT` is set.
+- **Create desktop shortcut** makes `h2macmods.command` on the Desktop, the same as the installer. It does not replace a different file. If the shortcut is there, the button is **Remove desktop shortcut**. The app removes the file only if its text did not change.
+- **Add h2macmods to PATH** adds the installer's PATH line to the zsh or bash settings file. If the file has that exact line, the button is **Remove h2macmods from PATH**. Before each change, the app saves a copy of the file as `.h2macmods-bak`, or `.h2macmods-bak-2` and so on. It never replaces an earlier copy. It does not change a link.
+- **Cancel** closes the question.
+
 When a step is complete or fails, the app shows a message.
+
+### Profiles
+
+A profile is a set of mods, their enabled and disabled states, and their config files. Each profile has its own copy of its files. The first profile is **default**. You can rename it.
+
+Hell2Pomegranate reads only one mod folder. So the files of the profile in use are in the mod folder. The files of each other profile are in the `profiles` folder in the app data folder. Each profile has a folder with a number for a name.
+
+The profiles question shows the profile in use and its dev mode setting. It has these buttons:
+
+- **Use a different profile** asks you to select a profile. Then the question closes, and the switch starts immediately. The key line shows **Switching profile to** and the name until the switch is complete. If the switch cannot start, a message gives the reason. The switch moves `plugins/`, `plugins_data/`, `config/`, and `disabled/` of the profile in use to its profile folder. Then it moves the folders of the selected profile into the mod folder. It also changes the mod records. The switch is one change, so all of it happens or none of it does. It does not download or delete files. Close the game first.
+- **Make a new profile** asks for a name. Then the app switches to the new profile immediately. A new profile has no mods.
+- **Rename a profile** asks you to select a profile, and then asks for the new name.
+- **Remove a profile** asks you to select a profile that is not in use, and then asks first. The app removes the profile from the list. It does not delete its files. They stay in the `profiles` folder, in a folder named `removed-` with the number and the date.
+- **Toggle dev mode for** and the name of the profile in use turns its dev mode setting on or off. Dev mode is a Hell2Pomegranate setting: `DevMode` in the `[General]` section of `config/Hell2Pomegranate-General.cfg`. If the setting is not there, it is off, and the app adds it. Other text in the file does not change. The config folder belongs to the profile, so each profile has its own setting. Home shows (DEV) before the name of a profile with dev mode on. With dev mode on, Hell2Pomegranate loads mods in development from the folders in `AutoImportLocalModsFromPaths`. A change starts when the game starts again. Close the game first.
+- **Cancel** closes the question.
+
+**Remove Hell2Pomegranate and all mods** removes only the mods of the profile in use. The other profiles do not change.
+
+A name can have a maximum of 32 characters. Two profiles cannot have the same name, with no difference for uppercase and lowercase letters.
+
+When the app downloads a mod, it keeps the zip file in the `packages` folder in `~/Library/Caches/h2macmods`. If a different profile needs the same mod version, the app copies the files from this zip and does not download it again. Each profile gets its own copy of the files, not a link. The app checks the zip each time. If it is damaged, the app downloads it again. macOS can delete files in this folder. Then the app downloads the zip again when it needs it.
 
 ### Find Hades II
 
@@ -267,6 +299,7 @@ The app has a private folder for its data: `~/Library/Application Support/h2macm
 - The Hell2Pomegranate release file that it installed, in the `loader-releases` folder
 - Save backups, in the `save-backups` folder
 - Config files that **Remove with config** moved, in the `removed-settings` folder
+- The profiles that are not in use, in the `profiles` folder
 
 The app saves each record in one step. It keeps a backup of the last good copy. If the app cannot read a record, it does not guess or replace it. If a newer app version saved the record, an older version does not replace it.
 

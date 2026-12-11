@@ -301,6 +301,7 @@ sub format_size {
 # isn't complete, it shows where the mods are now without changing the records.
 sub check_mods {
     my ($state) = @_;
+    refresh_profile($state);
     my ($mods, %details);
     my $look = sub {
         my ($records) = @_;

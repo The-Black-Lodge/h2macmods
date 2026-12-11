@@ -83,7 +83,8 @@ sub menu_items {
 
     if ($name eq 'landing') {
         my @change_items = (
-            ($state->{change} ? { id => 'change', text => $state->{change}{text} . ($state->{changing} ? phrase('menu_items.the_app_is_working') : '') } : ()),
+            # A change that runs now shows only on the key line. Home shows a change that is not complete.
+            ($state->{change} && !$state->{changing} ? { id => 'change', text => $state->{change}{text} } : ()),
             ($state->{change} && $state->{change}{kind} eq 'stuck'
                 ? { id => 'recover', text => phrase('menu_items.try_to_undo_the_earlier_change_again'), run => sub { start_recovery($state, 1) } } : ()),
         );
