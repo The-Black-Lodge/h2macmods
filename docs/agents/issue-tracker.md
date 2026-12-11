@@ -15,7 +15,7 @@ Put changes for Hell2Pomegranate in an issue in the Hell2Pomegranate repository.
 
 ## Commands
 
-- **Create an issue:** `gh issue create --title "..." --body-file <file>`
+- **Create an issue:** `gh issue create --title "..." --body-file <file> --label "priority:<p>" --label "size:<s>"`. See "Priority and size" below.
 - **Read an issue:** `gh issue view <number> --comments`
 - **List issues:** `gh issue list --state open --json number,title,labels,assignees`
 - **Close an issue:** `gh issue close <number> --reason completed --comment "..."`
@@ -46,3 +46,18 @@ Do not build features until these conditions are true:
 You can make a small temporary test to answer the question in a ticket.
 
 Build tickets are separate issues that have the `ready-for-agent` label. They are not sub-issues of the map. Add links to the related decisions. Tell the reader what the app must do, but do not specify its appearance. Make sure that all app text uses the [writing style](../writing-style.md).
+
+## Priority and size
+
+Give each new issue one priority label and one size label when you create it. Add them with `--label` in `gh issue create`. If you do not know the size, use the larger size and write the reason in the issue.
+
+| Label | Meaning |
+|---|---|
+| `priority:high` | Do first: a crash, corruption, or undefined behavior |
+| `priority:medium` | A bug that users can see, or a useful feature |
+| `priority:low` | Few users, or blocked until someone can make it occur |
+| `size:S` | Less than one day |
+| `size:M` | One to three days |
+| `size:L` | More than three days |
+
+Research in the game binary and tests in the game are part of the size. If one part of an issue is much smaller than the rest, write this in a comment, for example "The first PR is S."
