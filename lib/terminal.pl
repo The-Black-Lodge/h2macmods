@@ -124,7 +124,7 @@ sub read_keys {
 }
 
 # A click uses the row or button under the pointer. The wheel scrolls and leaves the selection where it is.
-# Mouse reports are never passed to the text field.
+# Mouse reports are never passed to the text field. In a search, a click keeps the search, the same as Enter.
 # The index of the list row on screen line $y, or undef. The first three lines are the title, the key to the
 # columns, and the headings. The last line is the keys.
 sub list_row_at {
@@ -136,6 +136,10 @@ sub list_row_at {
 
 sub handle_mouse {
     my ($state, $event, $width, $height) = @_;
+    if ($state->{field} && $state->{field}{search} && !$state->{too_small} && ($event->{kind} || '') eq 'click') {
+        handle_field($state, "\r");
+        return;
+    }
     return if $state->{too_small} || $state->{field} || !$width || !$height;
     return if app_busy($state) && !$state->{dialog};
     my $page = page_size($height);
