@@ -247,7 +247,7 @@ The config files in `config/` stay. Changed files can be saved when records exis
 
 A profile is a set of mods, their enabled and disabled states, and their config files. The first profile is **default**. Home shows the profile in use at the top left.
 
-1. On Home, select **Profiles**.
+1. On Home, select **Profile options**.
 2. Select one of these buttons:
    - **Use a different profile**: select a profile. The switch starts immediately. Close the game first.
    - **Make a new profile**: type a name, and then push Enter. The app switches to the new profile immediately. A new profile has no mods. Close the game first.

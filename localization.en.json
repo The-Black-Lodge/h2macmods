@@ -858,7 +858,7 @@
     "add_h2macmods_to_path": "Add h2macmods to PATH",
     "remove_h2macmods_from_path": "Remove h2macmods from PATH",
     "uninstall_mod_loader_and_all_mods": "Remove Hell2Pomegranate and all mods",
-    "profiles": "Profiles"
+    "profiles": "Profile options"
   },
   "back_up_saves": {
     "the_app_saved_the_backup_in_path": "The backup is in {path}"
@@ -1053,7 +1053,7 @@
     "the_folder_is_already_in_the_list": "The folder is already in the list: {path}",
     "there_are_no_folders_in_the_list": "There are no folders in the list.",
     "type_a_folder": "Type a folder path.",
-    "turn_on_dev_mode_in_profiles": "Turn on dev mode in Profiles to use Developer options.",
+    "turn_on_dev_mode_in_profiles": "Turn on dev mode in Profile options to use Developer options.",
     "type_the_folder": "Type the folder path"
   },
   "profiles": {

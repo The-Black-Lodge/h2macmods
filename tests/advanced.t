@@ -39,7 +39,7 @@ is_deeply([map { $_->{label} } main::dialog_buttons($state->{dialog})],
     ['Saves', 'Misc', 'Reinstall Hell2Pomegranate', 'Remove Hell2Pomegranate and all mods', 'Cancel'],
     '...and these names');
 is($state->{dialog}{choice}, 'saves', '...and Saves is selected first');
-ok(!(grep { $_ eq 'profiles' } ids()), '...and Profiles is on Home, not here');
+ok(!(grep { $_ eq 'profiles' } ids()), '...and Profile options is on Home, not here');
 is(scalar(main::dialog_button_layout($state->{dialog}, 76)), 5, 'each button has its own line');
 is((main::dialog_button_layout($state->{dialog}, 76))[4][0][1], 70, '...as wide as the question');
 my ($t, $l, @box) = main::render_box($state, 90, 40);

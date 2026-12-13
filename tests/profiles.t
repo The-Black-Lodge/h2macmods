@@ -292,7 +292,7 @@ is(current(), '1', 'good copies can be used again');
 main::check_mods($state);
 my ($profiles_button) = grep { $_->{id} eq q{profiles} } main::menu_items($state);
 $profiles_button->{run}->();
-is($state->{dialog}{title}, 'Profiles', 'Home has Profiles');
+is($state->{dialog}{title}, 'Profile options', 'Home has Profile options');
 like(question(), qr/Profile in use: Main/, '...which shows the profile in use');
 like(question(), qr/Dev mode: off\..*Dev mode loads the mods in your project folders/s, '...and the dev mode setting, and what it does');
 is_deeply([ids()], [qw(switch new rename remove dev cancel)], '...and these buttons');
@@ -309,7 +309,7 @@ sub type { my ($text) = @_; main::handle_field($state, $_) for split //, $text; 
 sub back { $state->{dialog}{choice} = 'cancel'; main::handle_dialog($state, 'enter', 20) }
 my @home = home_ids();
 ok((grep { $_ eq 'developer' } @home), 'with dev mode on, Home has Developer options');
-is_deeply([grep { /\A(?:mods|profiles|developer|advanced)\z/ } @home], [qw(mods profiles developer advanced)], '...after Browse mods and Profiles, and before Advanced options');
+is_deeply([grep { /\A(?:mods|profiles|developer|advanced)\z/ } @home], [qw(mods profiles developer advanced)], '...after Browse mods and Profile options, and before Advanced options');
 my ($developer) = grep { $_->{id} eq 'developer' } main::menu_items($state);
 is($developer->{text}, 'Developer options', '...with this label');
 ok($developer->{run} && !$developer->{error}, '...and it is not gray');
@@ -414,7 +414,7 @@ is(main::profile_label($state), 'Profile: Main', '...and Home shows the name onl
 {
     my ($off) = grep { $_->{id} eq 'developer' } main::menu_items($state);
     ok($off && !$off->{run}, 'with dev mode off, Developer options is on Home but does nothing');
-    like($off->{error} // '', qr/Turn on dev mode in Profiles/, '...and it is gray, with the reason');
+    like($off->{error} // '', qr/Turn on dev mode in Profile options/, '...and it is gray, with the reason');
 }
 like(read_file($general), qr/^IncludePaths = ~\/mods\n/m, '...and the folder lists stay');
 unlink $general;

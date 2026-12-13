@@ -89,7 +89,7 @@ The app turns on mouse reporting while it is open. It turns mouse reporting off 
 
 The app has three screens: Home, Browse mods, and Search and filters.
 
-- **Home** is the first screen. It has these rows of buttons: **Start modded** and **Start unmodded**; **Browse and manage mods** and **Profiles**; **Developer options** and **Advanced options**. **Profiles** opens the profiles question. See [Profiles](#profiles). It also has Discord and GitHub at the bottom left. The app asks before it opens a page.
+- **Home** is the first screen. It has these rows of buttons: **Start modded** and **Start unmodded**; **Browse and manage mods** and **Profile options**; **Developer options** and **Advanced options**. **Profile options** opens the profiles question. See [Profiles](#profiles). It also has Discord and GitHub at the bottom left. The app asks before it opens a page.
 - **Browse mods** shows all mods that the app does not hide. Push Enter or click a mod row to open the mod card.
 - **Search and filters** opens when you push `f` in Browse mods.
 
@@ -138,7 +138,7 @@ There is no status line, Activity screen, or keyboard help. The last line of eac
 
 Home shows the name of the profile in use at the top left, for example **Profile: default**. If dev mode is on for that profile, the label is **Profile: (DEV)** and the name. If the app cannot find which profile is in use, it shows **Profile: needs attention**. Home shows a light green mark at the top right. The 2 in that mark is light orange. The buttons are centered, and their borders and text are light green. Discord and GitHub are between two light green lines, above the keys. A narrow window stacks a pair of buttons.
 
-**Developer options** is next to **Advanced options** on Home. When dev mode is off for the profile in use, it is gray, and selecting it does nothing. Without color (NO_COLOR), its label says not available. It does not turn dev mode on or off. The Profiles question does that. Developer options shows the name of the profile in use. It has these buttons:
+**Developer options** is next to **Advanced options** on Home. When dev mode is off for the profile in use, it is gray, and selecting it does nothing. Without color (NO_COLOR), its label says not available. It does not turn dev mode on or off. **Profile options** does that. Developer options shows the name of the profile in use. It has these buttons:
 
 - **Include folders** shows the folders that Hell2Pomegranate searches for mod projects, with their subfolders. This is the `IncludePaths` setting.
 - **Exclude folders** shows the folders that the search skips, with their subfolders. This is the `ExcludePaths` setting.

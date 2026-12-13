@@ -124,11 +124,11 @@ is(main::landing_default_id(
     { item => { id => q{unmodded} }, part => 0 },
 ), q{unmodded}, q{...but not when Start modded is dimmed});
 {
-    # Browse mods and Profiles are on one row. Developer options and Advanced options are on the row below.
+    # Browse mods and Profile options are on one row. Developer options and Advanced options are on the row below.
     local $state->{profile} = { %{ $state->{profile} || {} }, dev_mode => 1 };
     my @lines = split /\n/, shown(100, 40);
-    my ($browse) = grep { $lines[$_] =~ /Browse.*\x{2502}.*\x{2502} *Profiles *\x{2502}/ } 0 .. $#lines;
-    ok(defined $browse, 'Home shows Browse mods and Profiles on one row');
+    my ($browse) = grep { $lines[$_] =~ /Browse.*\x{2502}.*\x{2502} *Profile options *\x{2502}/ } 0 .. $#lines;
+    ok(defined $browse, 'Home shows Browse mods and Profile options on one row');
     my ($at) = grep { $lines[$_] =~ /\x{2502} *Developer options *\x{2502}.*\x{2502} *Advanced options *\x{2502}/ } 0 .. $#lines;
     ok(defined $at && defined $browse && $at > $browse, '...and Developer options and Advanced options on the row below');
     my @raw = main::render_screen($state, 100, 40);
@@ -161,9 +161,9 @@ ok((grep { /Start modded/ && /\e\[2m/ } @home), q{...and Start modded is gray});
 # With the game location, the find lines go, so Down from Browse reaches the links.
 $state->{game} = { app => q{/tmp/Hades II.app}, version => q{1}, build => q{1}, flags => q{4} };
 press(q{down});
-is(current_id(), q{profiles}, q{Down keeps the column of Start unmodded and moves to Profiles});
+is(current_id(), q{profiles}, q{Down keeps the column of Start unmodded and moves to Profile options});
 press(q{left});
-is(current_id(), q{mods}, q{Left moves from Profiles to Browse});
+is(current_id(), q{mods}, q{Left moves from Profile options to Browse});
 press(q{right});
 press(q{down});
 is(current_id(), q{advanced}, q{Down keeps the column and moves to Advanced});
@@ -207,7 +207,7 @@ ok((grep { (my $plain = $_) =~ s/\e\[[\d;]*m//g; $plain =~ /\A *\x{250C}\x{2500}
     'an unselected button keeps a light green border');
 ok((grep { (my $plain = $_) =~ s/\e\[[\d;]*m//g; $plain =~ /\x{2502}/ && $plain !~ /\x{2192}/ } @wide_raw),
     'an unselected button leaves the arrow slot empty');
-is(scalar(grep { /$top/ } map { s/\e\[[\d;]*m//gr } @wide_raw), 3, q{Home shows the starts on one row, then Browse and Profiles, then Developer and Advanced});
+is(scalar(grep { /$top/ } map { s/\e\[[\d;]*m//gr } @wide_raw), 3, q{Home shows the starts on one row, then Browse and Profile options, then Developer and Advanced});
 ok(!(grep { /\x{2502}.*Browse/ } map { s/\e\[[\d;]*m//gr } main::render_screen($state, 20, 30)), q{a narrow window keeps a long label as text});
 my $narrow_text = join "\n", map { s/\e\[[\d;]*m//gr } main::render_screen($state, 20, 30);
 like($narrow_text, qr/Browse and manage/, 'a narrow window shows the full Browse label');
