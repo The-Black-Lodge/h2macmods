@@ -142,6 +142,7 @@ When dev mode is on for the profile in use, Home shows **Developer options** bel
 
 - **Include folders** shows the folders that Hell2Pomegranate searches for mod projects, with their subfolders. This is the `IncludePaths` setting.
 - **Exclude folders** shows the folders that the search skips, with their subfolders. This is the `ExcludePaths` setting.
+- **Open mod/log folder** opens the Hell2Pomegranate folder in Finder, the same as the button in Misc. Developer options stays open.
 - **Close** closes the question.
 
 Each folder list shows one folder on each line. Select **Add a folder** to type a new folder. Select a folder to change it or remove it. A folder path must be absolute or start with `~/` (your home folder). It cannot have a `;` in it, and each folder can be in a list one time. The app saves the list in the setting, with `;` between the folders. Other text in the file does not change. **Back** goes back one question. Changes apply on game restart. Close the game first.

@@ -312,6 +312,9 @@ sub open_developer_options {
                 buttons => [
                     (map { my $key = $_; { id => $key, label => phrase($DEV_FOLDER_LISTS{$key}{title}), run => sub { open_dev_folders($state, $key) } } }
                         qw(IncludePaths ExcludePaths)),
+                    # The same as the Misc button, but Developer options stays open.
+                    { id => 'folder', label => phrase('advanced.open_mod_folder'),
+                        run => sub { open_developer_options($state); open_mod_folder($state) } },
                     { id => 'cancel', label => phrase('ask_to_quit.close') },
                 ],
             };
