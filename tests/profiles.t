@@ -327,6 +327,31 @@ is($state->{dialog}{title}, 'Include folders', 'Include folders opens its list')
 like(question(), qr/There are no folders in the list/, '...which is empty');
 is_deeply([ids()], [qw(add cancel)], '...and has Add a folder and Back');
 press('add');
+{
+    # The box for the folder: the label is in the top border, and the border is light orange while the user types.
+    main::handle_field($state, $_) for split //, '~/rep';
+    my (undef, undef, @box) = main::render_box($state, 80, 24);
+    my ($top) = grep { /\x{250C}\x{2500} Folder \x{2500}/ } @box;
+    ok($top, 'Add a folder shows a box with Folder in its top border');
+    like($top // '', qr/\e\[38;5;215m/, '...which is light orange while the user types');
+    ok((grep { /~\/rep\e\[7m \e\[0m/ } @box), '...with a block after the text');
+    {
+        local $ENV{NO_COLOR} = 1;
+        my (undef, undef, @plain) = main::render_box($state, 80, 24);
+        ok(!(grep { /38;5;215/ } @plain) && (grep { /~\/rep\e\[7m \e\[0m/ } @plain), '...and with NO_COLOR, the border has no color but the block stays');
+    }
+    main::handle_field($state, $_) for split //, '/' . ('x' x 100);
+    my (undef, undef, @long) = main::render_box($state, 80, 24);
+    ok((grep { /x\e\[7m \e\[0m/ } @long) && !(grep { /~\/rep\/x/ } @long), '...and a long path shows its end');
+    my $field = $state->{field};
+    $state->{field} = undef;
+    my (undef, undef, @idle) = main::render_box($state, 80, 24);
+    my ($idle_top) = grep { /Folder/ } @idle;
+    unlike($idle_top // '', qr/38;5;215/, 'when the user does not type in it, the border is not orange');
+    ok(!(grep { /\e\[7m \e\[0m/ } @idle), '...and there is no block');
+    $state->{field} = $field;
+    main::handle_field($state, "\x7f") for 1 .. 106;
+}
 type('repos');
 like(question(), qr/must start with/, 'a folder that the loader cannot use shows the reason');
 main::cancel_dialog($state);

@@ -27,7 +27,7 @@ sub check_dialog {
     $dialog->{choice} = 'cancel';
     if (!$same) {
         my $shown = $dialog->{question}->($plan);
-        @$dialog{qw(title text action buttons stack line)} = @$shown{qw(title text action buttons stack line)};
+        @$dialog{qw(title text action buttons stack line input)} = @$shown{qw(title text action buttons stack line input)};
     }
     # The default button is used only if the question has it, and never after the plan changed.
     my $default = $dialog->{default};

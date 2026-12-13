@@ -145,7 +145,7 @@ When dev mode is on for the profile in use, Home shows **Developer options** bel
 - **Open mod/log folder** opens the Hell2Pomegranate folder in Finder, the same as the button in Misc. Developer options stays open.
 - **Close** closes the question.
 
-Each folder list shows one folder on each line. Select **Add a folder** to type a new folder. Select a folder to change it or remove it. A folder path must be absolute or start with `~/` (your home folder). It cannot have a `;` in it, and each folder can be in a list one time. The app saves the list in the setting, with `;` between the folders. Other text in the file does not change. **Back** goes back one question. Changes apply on game restart. Close the game first.
+Each folder list shows one folder on each line. Select **Add a folder** to type a new folder. The path goes in a box with **Folder** in its top border. While you type, the border is light orange, and a block shows where the next letter goes. The profile name box works the same way, with **Name** in its border. Select a folder to change it or remove it. A folder path must be absolute or start with `~/` (your home folder). It cannot have a `;` in it, and each folder can be in a list one time. The app saves the list in the setting, with `;` between the folders. Other text in the file does not change. **Back** goes back one question. Changes apply on game restart. Close the game first.
 
 Both starts are always on Home. You do not have to scan the game first. A start that the app cannot do now is gray, and selecting it does nothing. Without color (NO_COLOR), its label says not available. The first start that is not gray has a right arrow. Before you select a line, the arrow moves to Start modded if that start becomes available.
 
