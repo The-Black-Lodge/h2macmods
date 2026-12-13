@@ -452,8 +452,10 @@ sub dialog_button_lines {
             my $wide = text_width($shape[0]);
             my $pad = ' ' x ($inner - $wide);
             my $edge = $row ? "\x{251C}" . substr($shape[0], 1, -1) . "\x{2524}" : $shape[0];
-            push @out, paint_box_line($edge, 0, 0) . $pad, paint_box_line($shape[1], 1, $on) . $pad;
-            push @out, paint_box_line($shape[2], 2, 0) . $pad if $row == $#rows;
+            # A shared border is orange if the button above it or below it is highlighted.
+            my $above = $row && $dialog->{choice} eq $rows[$row - 1][0][0]{id};
+            push @out, paint_box_line($edge, 0, $on || $above) . $pad, paint_box_line($shape[1], 1, $on) . $pad;
+            push @out, paint_box_line($shape[2], 2, $on) . $pad if $row == $#rows;
             $spans{ $button->{id} } = [$first + $row, 0, $wide];
         }
         return \@out, %spans;

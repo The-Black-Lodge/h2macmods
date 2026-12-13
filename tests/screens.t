@@ -139,8 +139,13 @@ is(main::landing_default_id(
 like($home[0], qr/\e\[92m/, 'the Home mark is light green');
 like($home[0], qr/\e\[38;5;215m\x{250C}\x{2500}\x{2510}/, 'the 2 in the Home mark is light orange');
 like($home[0], qr/\x{2510}\e\[0m \z/, 'the Home mark stays at the top right, with one empty column after it');
-ok((grep { (my $plain = $_) =~ s/\e\[[\d;]*m//g; $plain =~ /\x{2502}/ && $plain =~ /\x{2192}/ && /\e\[97m/ && /\e\[92m/ } @home),
-    'the selected button text is white and its border stays light green');
+ok((grep { (my $plain = $_) =~ s/\e\[[\d;]*m//g; $plain =~ /\x{2502}/ && $plain =~ /\x{2192}/ && /\e\[97m/ && /\e\[38;5;215m\x{2502}/ } @home),
+    'the selected button text is white and its border is light orange');
+{
+    # The top border of the selected button is orange, and the others stay green.
+    my @tops = grep { (my $plain = $_) =~ s/\e\[[\d;]*m//g; $plain =~ /\x{250C}/ } @home;
+    ok((grep { /\e\[38;5;215m\x{250C}/ } @tops) && (grep { /\e\[92m\x{250C}/ } @tops), '...and only its top border is orange');
+}
 my @bare = map { s/\e\[[\d;]*m//gr } @home;
 my ($box) = grep { /\A *\x{250C}\x{2500}+\x{2510}/ } @bare;
 like($box, qr/\A *\x{250C}/, 'a Home button uses the question border');

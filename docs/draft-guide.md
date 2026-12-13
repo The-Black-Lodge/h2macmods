@@ -102,7 +102,7 @@ If the game is on a different drive, connect the drive. Then select **Find Hades
 
 ## 4. Start the game
 
-Home shows a light green mark at the top right and centered buttons. The 2 in the mark is light orange. Button text is light green, and it is white when highlighted. The buttons are Start modded, Start unmodded, and Browse and manage mods. Discord and GitHub are between two light green lines at the bottom left.
+Home shows a light green mark at the top right and centered buttons. The 2 in the mark is light orange. Button text is light green. A highlighted button has white text and a light orange border. The buttons are Start modded, Start unmodded, and Browse and manage mods. Discord and GitHub are between two light green lines at the bottom left.
 
 Both starts are always on Home. A start that the app cannot do now is gray. Selecting it does nothing.
 

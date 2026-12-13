@@ -44,6 +44,9 @@ is((main::dialog_button_layout($state->{dialog}, 76))[5][0][1], 70, '...as wide 
 my ($t, $l, @box) = main::render_box($state, 90, 40);
 my @edges = grep { /\x{2502} \x{250C}\x{2500}{74}\x{2510} \x{2502}/ } map { s/\e\[[\d;]*m//gr } @box;
 is(scalar @edges, 6, 'the drawn buttons fill the question');
+is(scalar(grep { /\e\[38;5;215m\x{250C}/ } @box), 1, 'the top border of the selected button is light orange');
+ok((grep { /\e\[38;5;215m\x{2502}\e\[0m\e\[97m/ } @box), '...and its sides');
+is(scalar(grep { /\e\[92m\x{250C}/ } @box), 5, '...and the borders of the other buttons stay light green');
 main::handle_action($state, 'down', 20);
 is($state->{dialog}{choice}, 'saves', 'Down moves to the next button');
 main::handle_action($state, 'up', 20);
@@ -71,6 +74,11 @@ my @labels20 = grep { /\x{2502} \x{2502}/ } map { s/\e\[[\d;]*m//gr } @box20;
 is(scalar @labels20, 6, '...with all the buttons');
 my @found = map { main::dialog_button_at($state, $state->{dialog}{button_at}{x} + 3, $state->{dialog}{button_at}{y1} + 1 + 2 * $_) } 0 .. 5;
 is_deeply(\@found, [ids()], '...and a click on each one finds it');
+$state->{dialog}{choice} = 'misc';
+(undef, undef, @box20) = main::render_box($state, 80, 20);
+my @orange = grep { /\e\[38;5;215m[\x{251C}\x{250C}\x{2514}]/ } @box20;
+is(scalar @orange, 2, 'with shared borders, the borders above and below the selected button are light orange');
+ok(!(grep { /\e\[38;5;215m\x{250C}/ } @box20), '...and not the top border of the first button');
 
 # Saves and Misc are questions of the same form.
 $state->{deliberate} = 1;
