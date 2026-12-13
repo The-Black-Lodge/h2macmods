@@ -4,8 +4,7 @@
 # question in the same form.
 sub open_advanced {
     my ($state) = @_;
-    advanced_question($state, phrase('home.advanced'), 'profiles',
-        { id => 'profiles', label => phrase('advanced.profiles'), run => sub { open_profiles($state) } },
+    advanced_question($state, phrase('home.advanced'), 'saves',
         { id => 'saves', label => phrase('advanced.saves'), run => sub { open_saves($state) } },
         { id => 'misc', label => phrase('advanced.misc'), run => sub { open_misc($state) } },
         { id => 'reinstall', label => phrase('plan_library_change.reinstall_hell2pomegranate'), run => sub { reinstall_loader($state) } },
@@ -281,13 +280,15 @@ sub toggle_dev_mode {
 
 # ---- Developer options ----
 
-# The Developer options button on Home. It is there only when dev mode is on for the profile in use. It does not turn
-# dev mode on or off: the Profiles question does that. check_mods reads the profile, so this does not read it again.
+# The Developer options button on Home. It is gray when dev mode is off for the profile in use, and selecting it then
+# does nothing. It does not turn dev mode on or off: the Profiles question does that. check_mods reads the profile, so
+# this does not read it again.
 sub developer_items {
     my ($state) = @_;
-    my $status = $state->{profile} or return ();
-    return () unless $status->{dev_mode};
-    return { id => 'developer', text => phrase('developer.developer_options'), run => sub { open_developer_options($state) } };
+    my $text = phrase('developer.developer_options');
+    return { id => 'developer', text => $text, error => phrase('developer.turn_on_dev_mode_in_profiles') }
+        unless ($state->{profile} || {})->{dev_mode};
+    return { id => 'developer', text => $text, run => sub { open_developer_options($state) } };
 }
 
 my %DEV_FOLDER_LISTS = (

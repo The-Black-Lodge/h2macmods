@@ -226,7 +226,6 @@ The config files in `config/` stay. Changed files can be saved when records exis
 
 1. On Home, select **Advanced options**.
 2. Select one of these buttons:
-   - **Profiles**: use a different set of mods. See [Use profiles](#use-profiles).
    - **Saves**: back up your saves, or open the folder of save backups.
    - **Misc**: open the mod and log folder, make a desktop shortcut, or add h2macmods to PATH.
    - **Reinstall Hell2Pomegranate**: the app downloads Hell2Pomegranate again and puts it in the game. Close the game first.
@@ -248,9 +247,8 @@ The config files in `config/` stay. Changed files can be saved when records exis
 
 A profile is a set of mods, their enabled and disabled states, and their config files. The first profile is **default**. Home shows the profile in use at the top left.
 
-1. On Home, select **Advanced options**.
-2. Select **Profiles**.
-3. Select one of these buttons:
+1. On Home, select **Profiles**.
+2. Select one of these buttons:
    - **Use a different profile**: select a profile. The switch starts immediately. Close the game first.
    - **Make a new profile**: type a name, and then push Enter. The app switches to the new profile immediately. A new profile has no mods. Close the game first.
    - **Rename a profile**: select a profile, type the new name, and then push Enter.

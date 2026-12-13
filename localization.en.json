@@ -1053,6 +1053,7 @@
     "the_folder_is_already_in_the_list": "The folder is already in the list: {path}",
     "there_are_no_folders_in_the_list": "There are no folders in the list.",
     "type_a_folder": "Type a folder path.",
+    "turn_on_dev_mode_in_profiles": "Turn on dev mode in Profiles to use Developer options.",
     "type_the_folder": "Type the folder path"
   },
   "profiles": {

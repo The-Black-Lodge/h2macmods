@@ -108,10 +108,10 @@ my @LOGO = (
 # Discord and GitHub are not buttons. They stay on the bottom left.
 my @LANDING_GROUPS = (
     [qw(modded unmodded)],
-    [qw(mods advanced)],
+    [qw(mods profiles)],
+    [qw(developer advanced)],
     [qw(update)],
     [qw(updates)],
-    [qw(developer)],
 );
 my @LANDING_LINKS = qw(discord repo);
 

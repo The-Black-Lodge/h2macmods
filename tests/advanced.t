@@ -34,26 +34,27 @@ my ($item) = grep { $_->{id} eq 'advanced' } main::menu_items($state);
 ok($item && $item->{run}, 'Home has Advanced');
 $item->{run}->();
 is($state->{dialog}{title}, 'Advanced options', 'Advanced options opens a question');
-is_deeply([ids()], [qw(profiles saves misc reinstall uninstall cancel)], '...with these buttons in this order');
+is_deeply([ids()], [qw(saves misc reinstall uninstall cancel)], '...with these buttons in this order');
 is_deeply([map { $_->{label} } main::dialog_buttons($state->{dialog})],
-    ['Profiles', 'Saves', 'Misc', 'Reinstall Hell2Pomegranate', 'Remove Hell2Pomegranate and all mods', 'Cancel'],
+    ['Saves', 'Misc', 'Reinstall Hell2Pomegranate', 'Remove Hell2Pomegranate and all mods', 'Cancel'],
     '...and these names');
-is($state->{dialog}{choice}, 'profiles', '...and Profiles is selected first');
-is(scalar(main::dialog_button_layout($state->{dialog}, 76)), 6, 'each button has its own line');
-is((main::dialog_button_layout($state->{dialog}, 76))[5][0][1], 70, '...as wide as the question');
+is($state->{dialog}{choice}, 'saves', '...and Saves is selected first');
+ok(!(grep { $_ eq 'profiles' } ids()), '...and Profiles is on Home, not here');
+is(scalar(main::dialog_button_layout($state->{dialog}, 76)), 5, 'each button has its own line');
+is((main::dialog_button_layout($state->{dialog}, 76))[4][0][1], 70, '...as wide as the question');
 my ($t, $l, @box) = main::render_box($state, 90, 40);
 my @edges = grep { /\x{2502} \x{250C}\x{2500}{74}\x{2510} \x{2502}/ } map { s/\e\[[\d;]*m//gr } @box;
-is(scalar @edges, 6, 'the drawn buttons fill the question');
+is(scalar @edges, 5, 'the drawn buttons fill the question');
 main::handle_action($state, 'down', 20);
-is($state->{dialog}{choice}, 'saves', 'Down moves to the next button');
+is($state->{dialog}{choice}, 'misc', 'Down moves to the next button');
 main::handle_action($state, 'up', 20);
-is($state->{dialog}{choice}, 'profiles', 'Up moves back');
+is($state->{dialog}{choice}, 'saves', 'Up moves back');
 main::handle_mouse($state, { kind => 'wheel', way => 'down' }, 90, 40) for 1 .. 2;
-is($state->{dialog}{choice}, 'misc', 'the mouse wheel moves down the buttons, one for each step');
+is($state->{dialog}{choice}, 'reinstall', 'the mouse wheel moves down the buttons, one for each step');
 main::handle_mouse($state, { kind => 'wheel', way => 'up' }, 90, 40);
-is($state->{dialog}{choice}, 'saves', '...and up');
+is($state->{dialog}{choice}, 'misc', '...and up');
 main::handle_mouse($state, { kind => 'wheel', way => 'up' }, 90, 40) for 1 .. 3;
-is($state->{dialog}{choice}, 'profiles', '...and stops at the first button');
+is($state->{dialog}{choice}, 'saves', '...and stops at the first button');
 main::handle_mouse($state, { kind => 'wheel', way => 'down' }, 90, 40) for 1 .. 20;
 is($state->{dialog}{choice}, 'cancel', '...and at the last button');
 main::handle_mouse($state, { kind => 'wheel', way => 'up' }, 90, 40) for 1 .. 20;
@@ -63,13 +64,13 @@ ok($state->{dialog}, '...and it never uses a button');
 main::fit_screen($state, 80, 24);
 my ($top24, $left24, @box24) = main::render_box($state, 80, 24);
 ok(!$state->{dialog}{hidden} && $top24 + @box24 - 1 <= 24, 'Advanced options fits in an 80 by 24 window');
-main::fit_screen($state, 80, 20);
-my ($top20, $left20, @box20) = main::render_box($state, 80, 20);
+main::fit_screen($state, 80, 18);
+my ($top18, $left18, @box18) = main::render_box($state, 80, 18);
 is($state->{dialog}{style}, 'shared', 'in a shorter window, the buttons share borders');
-ok($top20 + @box20 - 1 <= 20, '...and the whole box fits');
-my @labels20 = grep { /\x{2502} \x{2502}/ } map { s/\e\[[\d;]*m//gr } @box20;
-is(scalar @labels20, 6, '...with all the buttons');
-my @found = map { main::dialog_button_at($state, $state->{dialog}{button_at}{x} + 3, $state->{dialog}{button_at}{y1} + 1 + 2 * $_) } 0 .. 5;
+ok($top18 + @box18 - 1 <= 18, '...and the whole box fits');
+my @labels18 = grep { /\x{2502} \x{2502}/ } map { s/\e\[[\d;]*m//gr } @box18;
+is(scalar @labels18, 5, '...with all the buttons');
+my @found = map { main::dialog_button_at($state, $state->{dialog}{button_at}{x} + 3, $state->{dialog}{button_at}{y1} + 1 + 2 * $_) } 0 .. 4;
 is_deeply(\@found, [ids()], '...and a click on each one finds it');
 
 # Saves and Misc are questions of the same form.
