@@ -272,14 +272,16 @@ sub render_box {
         (map { fit($_, $inner) } (@{ $box->{text} } ? '' : ()), map { wrap_indented($_, $inner) } @{ $box->{text} }),
     );
 
-    my ($style, $shown, $total) = dialog_button_style($dialog, $inner, $height, scalar @text);
+    # A question that asks for text shows it in a box under the text. The box does not scroll with the text.
+    my @input = $box->{input} ? input_box($box->{input}, $inner, $state->{field} && $state->{field}{in_dialog}) : ();
+    my ($style, $shown, $total) = dialog_button_style($dialog, $inner, $height - @input, scalar @text);
     my $button_top = dialog_button_top($dialog, $inner, $shown);
     my ($drawn, %spans) = dialog_button_lines($dialog, $inner, $style, $button_top, $shown);
     my @button_lines = @$drawn;
     my $button_lines = @button_lines;
     $dialog->{button_lines} = $button_lines;
     $dialog->{style} = $style;
-    my $rows    = dialog_rows(page_size($height), $button_lines);
+    my $rows    = dialog_rows(page_size($height) - @input, $button_lines);
     $rows       = @text if $rows > @text;
     my $max_top = @text - $rows;
     $box->{top} = $max_top if $box->{top} > $max_top;
@@ -296,6 +298,7 @@ sub render_box {
         "\x{250C}$edge\x{2510}",
         (map { "$side $_ $side" }
             @text[$first .. $last],
+            @input,
             paint('help', fit($range, $inner)),
             @button_lines),
         "\x{2514}$edge\x{2518}",
@@ -313,6 +316,28 @@ sub render_box {
         spans => \%spans,
     };
     return ($top, $left, @lines);
+}
+
+# The box for the text that the user types in a question: { label, text }. The label is in the top border. While the
+# user types, the border is light orange, and a block after the text shows where the next letter goes. A long text
+# shows its end. With NO_COLOR, the border has no color, but the block stays.
+sub input_box {
+    my ($input, $inner, $active) = @_;
+    my $room  = $inner - 4;
+    $room = 1 if $room < 1;
+    my $label = " $input->{label} ";
+    $label = fit($label, $room) if text_width($label) > $room;
+    my $text  = $input->{text} // '';
+    my $cursor_width = $active ? 1 : 0;
+    my $shown = text_width($text) > $room - $cursor_width ? fit_end($text, $room - $cursor_width) : $text;
+    my $body  = $shown . ($active ? paint('selected', ' ') : '') . (' ' x ($room - text_width($shown) - $cursor_width));
+    my $border = sub { my ($line) = @_; return $active ? paint('message', $line) : paint_edge($line) };
+    my $side  = $border->("\x{2502}");
+    return (
+        $border->("\x{250C}\x{2500}" . $label . ("\x{2500}" x ($room - text_width($label) + 1)) . "\x{2510}"),
+        "$side $body $side",
+        $border->("\x{2514}" . ("\x{2500}" x ($room + 2)) . "\x{2518}"),
+    );
 }
 
 # The buttons of a question, from left to right. A question has Cancel and its action. A question can list its

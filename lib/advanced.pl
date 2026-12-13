@@ -187,7 +187,8 @@ sub ask_profile_name {
             question => sub {
                 return {
                     title   => $title,
-                    text    => [phrase('profiles.name_text', text => $text)],
+                    text    => [],
+                    input   => { label => phrase('column.name'), text => $text },
                     stack   => 1,
                     buttons => [
                         { id => 'save', label => phrase('mod_config.enter_save') },
@@ -397,7 +398,8 @@ sub ask_dev_folder {
             question => sub {
                 return {
                     title   => $title,
-                    text    => [phrase('developer.folder_text', text => $text), phrase('developer.a_folder_must_start_with')],
+                    text    => [phrase('developer.a_folder_must_start_with')],
+                    input   => { label => phrase('developer.folder_label'), text => $text },
                     stack   => 1,
                     buttons => [
                         { id => 'save', label => phrase('mod_config.enter_save') },
