@@ -455,4 +455,44 @@ press('confirm');
 like(question(), qr/The files of Third are in /, '...then shows where the files are');
 is_deeply(main::load_profiles($data)->{order}, ['1', '4'], '...and the list does not have it');
 
+# A new profile can have dev mode on from the start.
+main::open_profiles($state);
+press('new');
+main::handle_field($state, "\e");
+is($state->{dialog}{title}, 'Profiles', 'Esc in the name box goes back to the profiles question');
+press('new');
+is_deeply([ids()], [qw(dev save cancel)], 'a new profile has a Dev mode check box, then save and cancel');
+is((main::dialog_buttons($state->{dialog}))[0]{label}, '[ ] Dev mode', '...which is not checked');
+like(question(), qr/Push Down to go to Dev mode/, '...and the question says how to go to it');
+main::handle_field($state, $_) for split //, 'Dev';
+main::handle_field($state, "\e[B");
+ok(!$state->{field}, 'Down goes from the box to the buttons');
+is($state->{dialog}{choice}, 'dev', '...and selects Dev mode');
+is($state->{dialog}{input}{text}, 'Dev', '...and the name stays');
+main::handle_dialog($state, 'up', 20);
+ok($state->{field} && $state->{field}{text} eq 'Dev', 'Up on Dev mode goes back to the box, with the name');
+main::handle_field($state, "\e[B");
+$state->{deliberate} = 1;
+main::handle_dialog($state, 'enter', 20);
+is((main::dialog_buttons($state->{dialog}))[0]{label}, '[x] Dev mode', 'Enter on Dev mode checks it');
+is($state->{dialog}{choice}, 'dev', '...and Dev mode stays selected');
+$state->{deliberate} = 1;
+main::handle_dialog($state, 'enter', 20);
+is((main::dialog_buttons($state->{dialog}))[0]{label}, '[ ] Dev mode', '...and Enter again clears it');
+$state->{deliberate} = 1;
+main::handle_dialog($state, 'enter', 20);
+press('save');
+finish();
+is(main::profile_name(status(), current()), 'Dev', 'save makes the profile and switches to it');
+is(main::dev_mode_status($mods), 1, '...with dev mode on');
+is(main::profile_label($state), 'Profile: (DEV) Dev', '...and Home shows (DEV)');
+
+main::open_profiles($state);
+press('new');
+main::handle_field($state, $_) for split //, 'Plain';
+main::handle_field($state, "\r");
+finish();
+is(main::profile_name(status(), current()), 'Plain', 'Enter in the box makes the profile');
+is(main::dev_mode_status($mods), 0, '...with dev mode off if it is not checked');
+
 done_testing();

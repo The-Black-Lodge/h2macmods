@@ -158,8 +158,9 @@ sub choose_profile_to_use {
 
 # Starts a switch right away. The key line shows it until it is done. The switch is a change, so it is all or
 # nothing (MOD-02). If it cannot start, a message gives the reason.
+# $after runs when the switch is complete and the profile is in use.
 sub switch_profile {
-    my ($state, $id) = @_;
+    my ($state, $id, $after) = @_;
     return if profiles_busy($state);
     my $where = { map { $_ => $state->{$_} } qw(root data_root) };
     my $title = phrase('profiles.use_a_different_profile');
@@ -168,59 +169,84 @@ sub switch_profile {
     start_change($state,
         text   => $text,
         plan   => sub { return profile_switch_options($where, $plan) },
-        done   => sub { refresh_profile($state) },
+        done   => sub {
+            my $status = refresh_profile($state);
+            $after->() if $after && ($status->{current} // '') eq $id;
+        },
         failed => sub { refresh_profile($state); show_message($state, $title, $_[0]) },
     );
 }
 
-# Shows a box for the name while the user types it. Without $id, it makes a new profile and switches to it.
+# Shows a box for the name while the user types it. Without $id, it makes a new profile and switches to it. For a new
+# profile, the question also has a Dev mode check box. Down goes from the box to the buttons, and Up on the first
+# button goes back to the box. Esc and Cancel go back to the profiles question.
 sub ask_profile_name {
     my ($state, $id) = @_;
     return if profiles_busy($state);
-    my $title = defined $id ? phrase('profiles.rename_a_profile') : phrase('profiles.make_a_new_profile');
-    my $start = defined $id ? profile_name($state->{profile}, $id) : '';
-    my $show = sub {
-        my ($text) = @_;
+    my $new   = !defined $id;
+    my $title = $new ? phrase('profiles.make_a_new_profile') : phrase('profiles.rename_a_profile');
+    my $text  = $new ? '' : profile_name($state->{profile}, $id);
+    my $dev   = 0;
+    open_profiles($state);
+    my $back = $state->{dialog};
+    my ($show, $type);
+    my $save = sub {
+        $state->{dialog} = undef;
+        my $made;
+        my $done = eval {
+            $new ? ($made = create_profile($state->{data_root}, $state->{root}, $text)) : rename_profile($state->{data_root}, $id, $text);
+            1;
+        };
+        my $error = $done ? undef : clean($@);
+        refresh_profile($state);
+        # A new profile is used immediately. Its dev mode setting is saved after the switch, in its own config folder.
+        return switch_profile($state, $made, $dev ? sub { turn_on_dev_mode($state, $title) } : undef) if defined $made;
+        open_profiles($state);
+        show_message($state, $title, $error) if defined $error;
+    };
+    $show = sub {
+        my ($choice) = @_;
         ask($state,
-            default  => 'save',
-            plan     => sub { return { typing => $text } },
+            previous => $back,
+            default  => $choice,
+            on_top   => $new ? $type : undef,
+            plan     => sub { return { typing => $text, dev => $dev } },
             question => sub {
                 return {
                     title   => $title,
-                    text    => [],
+                    text    => [$new ? phrase('profiles.push_down_to_go_to_dev_mode') : ()],
                     input   => { label => phrase('column.name'), text => $text },
                     stack   => 1,
                     buttons => [
-                        { id => 'save', label => phrase('mod_config.enter_save') },
+                        ($new ? { id => 'dev', label => phrase($dev ? 'profiles.dev_mode_checked' : 'profiles.dev_mode_not_checked'),
+                            run => sub { $dev = !$dev; $show->('dev') } } : ()),
+                        { id => 'save', label => phrase('mod_config.enter_save'), run => $save },
                         { id => 'cancel', label => phrase('mod_config.esc_cancel') },
                     ],
                 };
             },
         );
     };
-    $show->($start);
-    open_field($state, $start, $show,
-        in_dialog => 1,
-        prompt    => phrase('profiles.type_the_name_of_the_profile'),
-        entered   => sub {
-            my ($text) = @_;
-            $state->{dialog} = undef;
-            my $new;
-            my $done = eval {
-                defined $id
-                    ? rename_profile($state->{data_root}, $id, $text)
-                    : ($new = create_profile($state->{data_root}, $state->{root}, $text));
-                1;
-            };
-            my $error = $done ? undef : clean($@);
-            refresh_profile($state);
-            # A new profile is used immediately.
-            return switch_profile($state, $new) if defined $new;
-            open_profiles($state);
-            show_message($state, $title, $error) if defined $error;
-        },
-        canceled  => sub { open_profiles($state) },
-    );
+    $type = sub {
+        $show->('save');
+        open_field($state, $text, sub { $text = $_[0]; $show->('save') },
+            in_dialog => 1,
+            prompt    => phrase('profiles.type_the_name_of_the_profile'),
+            entered   => sub { $text = $_[0]; $save->() },
+            canceled  => sub { cancel_dialog($state) },
+            ($new ? (down => sub { $text = $_[0]; $show->('dev') }) : ()),
+        );
+    };
+    $type->();
+}
+
+# Turns on dev mode for the profile in use, after a new profile is made with Dev mode selected.
+sub turn_on_dev_mode {
+    my ($state, $title) = @_;
+    my $done = eval { set_dev_mode($state->{root}, 1); 1 };
+    my $error = $done ? undef : clean($@);
+    refresh_profile($state);
+    show_message($state, $title, $error) if defined $error;
 }
 
 sub choose_profile_to_rename {
