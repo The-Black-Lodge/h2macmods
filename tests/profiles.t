@@ -422,6 +422,23 @@ main::cancel_dialog($state);
 $state->{dialog} = undef;
 
 main::open_profiles($state);
+is((grep { $_->{id} eq 'rename' } main::dialog_buttons($state->{dialog}))[0]{label}, 'Rename this profile', 'the profiles question has Rename this profile');
+press('rename');
+is($state->{dialog}{title}, 'Rename this profile', '...which opens the name box immediately');
+is($state->{dialog}{input}{text}, 'Main', '...with the name of the profile in use');
+main::handle_field($state, "\x7f") for 1 .. 4;
+main::handle_field($state, $_) for split //, 'Home';
+main::handle_field($state, "\r");
+is(main::profile_name(status(), status()->{current}), 'Home', '...and Enter renames the profile in use');
+is($state->{dialog}{title}, 'Profiles', '...and the profiles question shows again');
+press('rename');
+main::handle_field($state, "\x7f") for 1 .. 4;
+main::handle_field($state, $_) for split //, 'Main';
+main::handle_field($state, "\r");
+is(main::profile_name(status(), status()->{current}), 'Main', '...and it can be renamed again');
+$state->{dialog} = undef;
+
+main::open_profiles($state);
 press('new');
 like($state->{field}{prompt}, qr/name of the profile/, 'a new profile asks for a name');
 main::handle_field($state, $_) for split //, 'Co-op';

@@ -90,7 +90,7 @@ sub open_profiles {
             my @buttons = (
                 { id => 'switch', label => phrase('profiles.use_a_different_profile'), run => sub { choose_profile_to_use($state) } },
                 { id => 'new', label => phrase('profiles.make_a_new_profile'), run => sub { ask_profile_name($state) } },
-                { id => 'rename', label => phrase('profiles.rename_a_profile'), run => sub { choose_profile_to_rename($state) } },
+                { id => 'rename', label => phrase('profiles.rename_this_profile'), run => sub { ask_profile_name($state, $plan->{current}) } },
                 { id => 'remove', label => phrase('profiles.remove_a_profile'), run => sub { choose_profile_to_remove($state) } },
                 { id => 'dev', label => phrase('profiles.toggle_dev_mode_for_name', name => clean($plan->{name})),
                     run => sub { toggle_dev_mode($state, !$plan->{dev_mode}) } },
@@ -177,7 +177,7 @@ sub switch_profile {
 sub ask_profile_name {
     my ($state, $id) = @_;
     return if profiles_busy($state);
-    my $title = defined $id ? phrase('profiles.rename_a_profile') : phrase('profiles.make_a_new_profile');
+    my $title = defined $id ? phrase('profiles.rename_this_profile') : phrase('profiles.make_a_new_profile');
     my $start = defined $id ? profile_name($state->{profile}, $id) : '';
     my $show = sub {
         my ($text) = @_;
@@ -220,15 +220,6 @@ sub ask_profile_name {
             show_message($state, $title, $error) if defined $error;
         },
         canceled  => sub { open_profiles($state) },
-    );
-}
-
-sub choose_profile_to_rename {
-    my ($state) = @_;
-    choose_profile($state,
-        title  => phrase('profiles.rename_a_profile'),
-        ids    => [@{ $state->{profile}{profiles}{order} }],
-        choose => sub { ask_profile_name($state, $_[0]) },
     );
 }
 
