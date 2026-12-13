@@ -191,9 +191,29 @@ sub rename_profile {
 
 # Dev mode is a Hell2Pomegranate setting: DevMode in the [General] section of config/Hell2Pomegranate-General.cfg.
 # The config folder belongs to the profile, so each profile has its own setting. If the setting is not there, it is
-# false. Hell2Pomegranate does not use it yet (Hell2Pomegranate issue #107).
+# false. When the app adds DevMode, it also adds the two path settings that dev mode uses, if they are not there. The
+# comments are the same text that Hell2Pomegranate writes (Hell2Pomegranate src/seams/hell2pomegranate/dev_mode.cpp),
+# so the file is the same before and after the game starts. Change both together.
 my $LOADER_CONFIG = 'Hell2Pomegranate-General';
 my @DEV_MODE      = ('General', 'DevMode');
+my @DEV_MODE_COMMENT = (
+    '## Set to true to load mods in development from your own folders.',
+    '## The loader searches the folders in AutoImportLocalModsFromPaths for mod projects.',
+    '## A change to this setting starts when the game starts again.',
+    '## h2macmods reads and changes this setting.',
+    '# Setting type: Boolean', '# Default value: false',
+);
+my @DEV_MODE_PATHS = (
+    [ 'AutoImportLocalModsFromPaths',
+      '## The folders to search for mod projects. A mod project is a folder with a thunderstore.toml file.',
+      "## The search includes all subfolders. Separate the paths with ';'.",
+      '## Each path must be absolute or start with ~ (your home folder). The loader skips other paths.',
+      '## Example: ~/repos;~/mods' ],
+    [ 'AutoImportLocalModsExcludePaths',
+      '## The folders that the search skips, with their subfolders.',
+      '## Use the same format as AutoImportLocalModsFromPaths.',
+      '## Example: ~/repos/old-mods' ],
+);
 
 # Returns 1 if dev mode is on, 0 if it is off, or undef if the file cannot be read.
 sub dev_mode_status {
@@ -221,8 +241,13 @@ sub set_dev_mode {
         save_mod_config_value($root, $LOADER_CONFIG, $config, $setting, $value);
         return $on ? 1 : 0;
     }
-    my $add = join "\n", "[$DEV_MODE[0]]", '', '## Loads mods in development from the project folders of AutoImportLocalModsFromPaths. Off by default. h2macmods reads and changes this setting.',
-        '# Setting type: Boolean', '# Default value: false', "$DEV_MODE[1] = $value", '';
+    my @add = ("[$DEV_MODE[0]]", '', @DEV_MODE_COMMENT, "$DEV_MODE[1] = $value");
+    for my $path_setting (@DEV_MODE_PATHS) {
+        my ($key, @comment) = @$path_setting;
+        next if $config && grep { $_->{section} eq $DEV_MODE[0] && $_->{key} eq $key } @{ $config->{settings} };
+        push @add, '', @comment, '# Setting type: string', '# Default value: ', "$key = ";
+    }
+    my $add = join "\n", @add, '';
     my $path = mod_config_path($root, $LOADER_CONFIG);
     my ($text, $mode) = ($add, 0644);
     if ($config) {

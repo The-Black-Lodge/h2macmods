@@ -189,20 +189,44 @@ game(1);
 like(error_of(sub { main::set_dev_mode($mods, 1) }), qr/Close Hades II/, 'dev mode cannot change while the game is open');
 game(0);
 is(main::set_dev_mode($mods, 1), 1, 'dev mode can be turned on');
-like(read_file($general), qr/^\[General\]\n.*^# Default value: false\nDevMode = true\n\z/ms, '...as DevMode in the [General] section of the Hell2Pomegranate config');
+like(read_file($general), qr/\A\[General\]\n.*^# Default value: false\nDevMode = true\n/ms, '...as DevMode in the [General] section of the Hell2Pomegranate config');
 is(main::dev_mode_status($mods), 1, '...and it is read again');
 is(main::set_dev_mode($mods, 0), 0, '...and turned off');
-like(read_file($general), qr/^DevMode = false\n\z/m, '...in the same line');
+like(read_file($general), qr/^DevMode = false\n/m, '...in the same line');
 write_file($general, "[Logging]\nConsole Enabled = true\n");
 main::set_dev_mode($mods, 1);
-is(read_file($general), "[Logging]\nConsole Enabled = true\n\n[General]\n\n## Loads mods in development from the project folders of AutoImportLocalModsFromPaths. Off by default. h2macmods reads and changes this setting.\n# Setting type: Boolean\n# Default value: false\nDevMode = true\n",
-    'other settings in the file do not change');
+my $dev_mode_text = join "\n", '[General]', '',
+    '## Set to true to load mods in development from your own folders.',
+    '## The loader searches the folders in AutoImportLocalModsFromPaths for mod projects.',
+    '## A change to this setting starts when the game starts again.',
+    '## h2macmods reads and changes this setting.',
+    '# Setting type: Boolean', '# Default value: false', 'DevMode = true', '',
+    '## The folders to search for mod projects. A mod project is a folder with a thunderstore.toml file.',
+    "## The search includes all subfolders. Separate the paths with ';'.",
+    '## Each path must be absolute or start with ~ (your home folder). The loader skips other paths.',
+    '## Example: ~/repos;~/mods',
+    '# Setting type: string', '# Default value: ', 'AutoImportLocalModsFromPaths = ', '',
+    '## The folders that the search skips, with their subfolders.',
+    '## Use the same format as AutoImportLocalModsFromPaths.',
+    '## Example: ~/repos/old-mods',
+    '# Setting type: string', '# Default value: ', 'AutoImportLocalModsExcludePaths = ', '';
+is(read_file($general), "[Logging]\nConsole Enabled = true\n\n$dev_mode_text",
+    'other settings in the file do not change, and the app adds the dev mode path settings with their comments');
 is((stat $general)[2] & 0777, 0644, '...and the file keeps its permissions');
+is_deeply([ map { $_->{key} } grep { $_->{section} eq 'General' } @{ main::read_mod_config($mods, 'Hell2Pomegranate-General')->{settings} } ],
+    [qw(DevMode AutoImportLocalModsFromPaths AutoImportLocalModsExcludePaths)], '...and it reads all three settings again');
 is(switch_to('2')->{status}, 'complete', 'the config file moves with its profile');
 is(main::dev_mode_status($mods), 0, '...so each profile has its own dev mode');
 is(switch_to('1')->{status}, 'complete', 'a switch back');
 is(main::dev_mode_status($mods), 1, '...uses the dev mode of that profile again');
 main::set_dev_mode($mods, 0);
+write_file($general, "[General]\nAutoImportLocalModsFromPaths = ~/repos\n");
+main::set_dev_mode($mods, 1);
+my $kept_paths = read_file($general);
+like($kept_paths, qr/\A\[General\]\nAutoImportLocalModsFromPaths = ~\/repos\n/, 'a path setting that is there keeps its value');
+is(() = $kept_paths =~ /^AutoImportLocalModsFromPaths =/mg, 1, '...and the app does not add it again');
+like($kept_paths, qr/^AutoImportLocalModsExcludePaths = \n/m, '...but it adds the path setting that is not there');
+like($kept_paths, qr/^DevMode = true\n/m, '...and DevMode');
 unlink $general;
 
 like(error_of(sub { main::remove_profile($data, $mods, '1') }), qr/profile in use/, 'the profile in use cannot be removed');
