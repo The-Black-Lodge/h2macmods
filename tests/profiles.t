@@ -189,46 +189,84 @@ game(1);
 like(error_of(sub { main::set_dev_mode($mods, 1) }), qr/Close Hades II/, 'dev mode cannot change while the game is open');
 game(0);
 is(main::set_dev_mode($mods, 1), 1, 'dev mode can be turned on');
-like(read_file($general), qr/\A\[General\]\n.*^# Default value: false\nDevMode = true\n/ms, '...as DevMode in the [General] section of the Hell2Pomegranate config');
+like(read_file($general), qr/\A\[Developer\]\n.*^# Default value: false\nEnabled = true\n/ms, '...as Enabled in the [Developer] section of the Hell2Pomegranate config');
 is(main::dev_mode_status($mods), 1, '...and it is read again');
 is(main::set_dev_mode($mods, 0), 0, '...and turned off');
-like(read_file($general), qr/^DevMode = false\n/m, '...in the same line');
+like(read_file($general), qr/^Enabled = false\n/m, '...in the same line');
 write_file($general, "[Logging]\nConsole Enabled = true\n");
 main::set_dev_mode($mods, 1);
-my $dev_mode_text = join "\n", '[General]', '',
+my $dev_mode_text = join "\n", '[Developer]', '',
     '## Set to true to load mods in development from your own folders.',
-    '## The loader searches the folders in AutoImportLocalModsFromPaths for mod projects.',
+    '## The loader searches the folders in IncludePaths for mod projects.',
     '## A change to this setting starts when the game starts again.',
     '## h2macmods reads and changes this setting.',
-    '# Setting type: Boolean', '# Default value: false', 'DevMode = true', '',
+    '# Setting type: Boolean', '# Default value: false', 'Enabled = true', '',
+    '## The folders that the search skips, with their subfolders.',
+    '## Use the same format as IncludePaths.',
+    '## Example: ~/repos/old-mods',
+    '# Setting type: string', '# Default value: ', 'ExcludePaths = ', '',
     '## The folders to search for mod projects. A mod project is a folder with a thunderstore.toml file.',
     "## The search includes all subfolders. Separate the paths with ';'.",
     '## Each path must be absolute or start with ~ (your home folder). The loader skips other paths.',
     '## Example: ~/repos;~/mods',
-    '# Setting type: string', '# Default value: ', 'AutoImportLocalModsFromPaths = ', '',
-    '## The folders that the search skips, with their subfolders.',
-    '## Use the same format as AutoImportLocalModsFromPaths.',
-    '## Example: ~/repos/old-mods',
-    '# Setting type: string', '# Default value: ', 'AutoImportLocalModsExcludePaths = ', '';
+    '# Setting type: string', '# Default value: ', 'IncludePaths = ', '';
 is(read_file($general), "[Logging]\nConsole Enabled = true\n\n$dev_mode_text",
     'other settings in the file do not change, and the app adds the dev mode path settings with their comments');
 is((stat $general)[2] & 0777, 0644, '...and the file keeps its permissions');
-is_deeply([ map { $_->{key} } grep { $_->{section} eq 'General' } @{ main::read_mod_config($mods, 'Hell2Pomegranate-General')->{settings} } ],
-    [qw(DevMode AutoImportLocalModsFromPaths AutoImportLocalModsExcludePaths)], '...and it reads all three settings again');
+is_deeply([ map { $_->{key} } grep { $_->{section} eq 'Developer' } @{ main::read_mod_config($mods, 'Hell2Pomegranate-General')->{settings} } ],
+    [qw(Enabled ExcludePaths IncludePaths)], '...and it reads all three settings again, in the order that the loader writes them');
 is(switch_to('2')->{status}, 'complete', 'the config file moves with its profile');
 is(main::dev_mode_status($mods), 0, '...so each profile has its own dev mode');
 is(switch_to('1')->{status}, 'complete', 'a switch back');
 is(main::dev_mode_status($mods), 1, '...uses the dev mode of that profile again');
 main::set_dev_mode($mods, 0);
-write_file($general, "[General]\nAutoImportLocalModsFromPaths = ~/repos\n");
+write_file($general, "[Developer]\nIncludePaths = ~/repos\n\n[Logging]\nConsole Enabled = true\n");
 main::set_dev_mode($mods, 1);
 my $kept_paths = read_file($general);
-like($kept_paths, qr/\A\[General\]\nAutoImportLocalModsFromPaths = ~\/repos\n/, 'a path setting that is there keeps its value');
-is(() = $kept_paths =~ /^AutoImportLocalModsFromPaths =/mg, 1, '...and the app does not add it again');
-like($kept_paths, qr/^AutoImportLocalModsExcludePaths = \n/m, '...but it adds the path setting that is not there');
-like($kept_paths, qr/^DevMode = true\n/m, '...and DevMode');
-unlink $general;
+like($kept_paths, qr/\A\[Developer\]\nIncludePaths = ~\/repos\n\n## Set to true/, 'a path setting that is there keeps its value');
+is(() = $kept_paths =~ /^IncludePaths =/mg, 1, '...and the app does not add it again');
+like($kept_paths, qr/^ExcludePaths = \n/m, '...but it adds the path setting that is not there');
+like($kept_paths, qr/^Enabled = true\n.*^ExcludePaths = \n\n\[Logging\]\nConsole Enabled = true\n\z/ms, '...and Enabled, in the [Developer] section');
 
+# ---- The 0.2.0 dev mode settings ----
+my $old_settings = join "\n", '[General]', '', '## Old comment', '# Setting type: Boolean', 'DevMode = true', '',
+    '## Old comment', 'AutoImportLocalModsFromPaths = ~/repos;/Volumes/mods', '',
+    'AutoImportLocalModsExcludePaths = ~/repos/old', '', 'Other = kept', '';
+write_file($general, $old_settings);
+is(main::dev_mode_status($mods), 1, 'the app reads the 0.2.0 DevMode setting when Enabled is not there');
+is_deeply([main::dev_folders($mods, 'IncludePaths')], ['~/repos', '/Volumes/mods'], '...and the 0.2.0 folder lists');
+is_deeply([main::dev_folders($mods, 'ExcludePaths')], ['~/repos/old'], '...both of them');
+is(read_file($general), $old_settings, '...and reading changes nothing');
+main::set_dev_mode($mods, 0);
+my $moved = read_file($general);
+unlike($moved, qr/DevMode|AutoImportLocalMods|Old comment/, 'a save removes the old settings and their comments');
+like($moved, qr/\A\[General\]\n\nOther = kept\n\n\[Developer\]\n/, '...keeps the other settings');
+like($moved, qr/^Enabled = false\n/m, '...saves the new value');
+like($moved, qr/^IncludePaths = ~\/repos;\/Volumes\/mods\n/m, '...and moves the old values to the new settings');
+like($moved, qr/^ExcludePaths = ~\/repos\/old\n/m, '...all of them');
+write_file($general, "[Developer]\nEnabled = false\n\n[General]\nDevMode = true\n");
+is(main::dev_mode_status($mods), 0, 'when both are there, the [Developer] setting is used');
+main::set_dev_mode($mods, 0);
+unlike(read_file($general), qr/DevMode/, '...and a save removes the old setting');
+
+# ---- The folder lists ----
+write_file($general, "[Developer]\nEnabled = true\nIncludePaths =  ~/a ; ;/b;\n");
+is_deeply([main::dev_folders($mods, 'IncludePaths')], ['~/a', '/b'], 'a folder list skips empty paths and spaces, as the loader does');
+is_deeply([main::dev_folders($mods, 'ExcludePaths')], [], 'a list that is not there is empty');
+is_deeply([main::set_dev_folders($mods, 'ExcludePaths', '~/a/old', '/b/old')], ['~/a/old', '/b/old'], 'a folder list can be saved');
+like(read_file($general), qr/^ExcludePaths = ~\/a\/old;\/b\/old\n/m, '...with a semicolon between the folders');
+like(read_file($general), qr/^IncludePaths =  ~\/a ; ;\/b;\n/m, '...and the other list does not change');
+for my $bad (['', qr/Type a folder/], ['repos', qr/must start with/], ['~user/x', qr/must start with/], ['/a;/b', qr/';'/],
+    ["/a\tb", qr/line breaks/]) {
+    my ($folder, $why) = @$bad;
+    like(error_of(sub { main::set_dev_folders($mods, 'IncludePaths', $folder) }), $why, "the folder '$folder' cannot be saved");
+}
+like(error_of(sub { main::set_dev_folders($mods, 'IncludePaths', '~/a', '~/a') }), qr/already in the list/, 'a folder cannot be in the list two times');
+ok(main::set_dev_folders($mods, 'IncludePaths', '~'), 'the home folder can be in the list');
+game(1);
+like(error_of(sub { main::set_dev_folders($mods, 'IncludePaths', '/c') }), qr/Close Hades II/, 'a folder list cannot change while the game is open');
+game(0);
+unlink $general;
 like(error_of(sub { main::remove_profile($data, $mods, '1') }), qr/profile in use/, 'the profile in use cannot be removed');
 my $before = files();
 my $removed = main::remove_profile($data, $mods, '2');
@@ -263,9 +301,92 @@ is((grep { $_->{id} eq 'dev' } main::dialog_buttons($state->{dialog}))[0]{label}
 press('dev');
 like(question(), qr/Dev mode: on\./, 'the dev mode button turns it on');
 is(main::profile_label($state), 'Profile: (DEV) Main', '...and Home shows (DEV) before the name');
+
+# ---- Developer options ----
+sub home_ids { return map { $_->{id} } main::menu_items($state) }
+sub type { my ($text) = @_; main::handle_field($state, $_) for split //, $text; main::handle_field($state, "\r") }
+# Selects Back or Close and pushes Enter, as the user does.
+sub back { $state->{dialog}{choice} = 'cancel'; main::handle_dialog($state, 'enter', 20) }
+my @home = home_ids();
+ok((grep { $_ eq 'developer' } @home), 'with dev mode on, Home has Developer options');
+ok((grep({ $home[$_] eq 'advanced' } 0 .. $#home))[0] < (grep({ $home[$_] eq 'developer' } 0 .. $#home))[0], '...below the other buttons');
+my ($developer) = grep { $_->{id} eq 'developer' } main::menu_items($state);
+is($developer->{text}, 'Developer options', '...with this label');
+$state->{dialog} = undef;
+$developer->{run}->();
+is($state->{dialog}{title}, 'Developer options', 'the button opens Developer options');
+like(question(), qr/for the profile Main\..*Changes apply on game restart\./s, '...which names the profile and says when a change starts');
+is_deeply([ids()], [qw(IncludePaths ExcludePaths folder cancel)], '...and has the two folder lists, then Open mod/log folder');
+is((grep { $_->{id} eq 'folder' } main::dialog_buttons($state->{dialog}))[0]{label}, 'Open mod/log folder', '...with the label of the Misc button');
+press('folder');
+like(question(), qr/\AOpen mod\/log folder\nThe folder is not there/, '...which opens the folder, or says why it cannot');
+back();
+is($state->{dialog}{title}, 'Developer options', '...and then Developer options is still open');
+press('IncludePaths');
+is($state->{dialog}{title}, 'Include folders', 'Include folders opens its list');
+like(question(), qr/There are no folders in the list/, '...which is empty');
+is_deeply([ids()], [qw(add cancel)], '...and has Add a folder and Back');
+press('add');
+type('repos');
+like(question(), qr/must start with/, 'a folder that the loader cannot use shows the reason');
+main::cancel_dialog($state);
+is($state->{dialog}{title}, 'Include folders', '...and the list shows again');
+press('add');
+type(' ~/repos ');
+is_deeply([main::dev_folders($mods, 'IncludePaths')], ['~/repos'], 'Add a folder saves the folder, without the spaces');
+press('add');
+type('/Volumes/mods');
+is_deeply([ids()], [qw(folder-0 folder-1 add cancel)], '...and each folder has its own line');
+is((main::dialog_buttons($state->{dialog}))[1]{label}, '/Volumes/mods', '...that shows the folder');
+press('folder-0');
+like(question(), qr/Folder: ~\/repos/, 'a folder opens a question about it');
+is_deeply([ids()], [qw(change remove cancel)], '...with Change and Remove');
+back();
+is($state->{dialog}{title}, 'Include folders', '...and Back goes to the list');
+is_deeply([ids()], [qw(folder-0 folder-1 add cancel)], '...which shows the folders');
+press('folder-0');
+press('change');
+main::handle_field($state, "\x7f") for 1 .. 5;
+type('mods');
+is_deeply([main::dev_folders($mods, 'IncludePaths')], ['~/mods', '/Volumes/mods'], 'Change the folder saves the new path in the same place');
+press('folder-0');
+press('change');
+main::handle_field($state, "\x7f") for 1 .. 6;
+type('/Volumes/mods');
+like(question(), qr/already in the list/, 'a folder that is already in the list shows the reason');
+main::cancel_dialog($state);
+press('folder-1');
+press('remove');
+is_deeply([main::dev_folders($mods, 'IncludePaths')], ['~/mods'], 'Remove the folder removes it from the list');
+is($state->{dialog}{title}, 'Include folders', '...and the list shows again');
+back();
+is($state->{dialog}{title}, 'Developer options', 'Back on a list goes to Developer options');
+press('ExcludePaths');
+main::handle_dialog($state, 'escape', 20);
+is($state->{dialog}{title}, 'Developer options', '...and Esc does too');
+back();
+is($state->{dialog}, undef, 'Close on Developer options closes it');
+$developer->{run}->();
+press('ExcludePaths');
+is($state->{dialog}{title}, 'Exclude folders', 'Exclude folders opens its list');
+press('add');
+type('~/mods/old');
+is_deeply([main::dev_folders($mods, 'ExcludePaths')], ['~/mods/old'], '...which saves to ExcludePaths');
+is_deeply([main::dev_folders($mods, 'IncludePaths')], ['~/mods'], '...and not to IncludePaths');
+game(1);
+press('add');
+type('/other');
+like(question(), qr/Close Hades II/, 'a folder cannot change while the game is open');
+main::cancel_dialog($state);
+game(0);
+$state->{dialog} = undef;
+
+main::open_profiles($state);
 press('dev');
 like(question(), qr/Dev mode: off\./, '...and off');
 is(main::profile_label($state), 'Profile: Main', '...and Home shows the name only');
+ok(!(grep { $_ eq 'developer' } home_ids()), 'with dev mode off, Home has no Developer options');
+like(read_file($general), qr/^IncludePaths = ~\/mods\n/m, '...and the folder lists stay');
 unlink $general;
 
 press('new');

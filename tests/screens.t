@@ -123,6 +123,19 @@ is(main::landing_default_id(
     { item => { id => q{modded}, error => q{no} }, part => 0 },
     { item => { id => q{unmodded} }, part => 0 },
 ), q{unmodded}, q{...but not when Start modded is dimmed});
+{
+    # Developer options is a centered button below the others, only with dev mode on.
+    local $state->{profile} = { %{ $state->{profile} || {} }, dev_mode => 1 };
+    my @lines = split /\n/, shown(100, 40);
+    my ($at) = grep { $lines[$_] =~ /\x{2502} *Developer options *\x{2502}/ } 0 .. $#lines;
+    ok(defined $at, 'with dev mode on, Home shows Developer options in a box');
+    my ($advanced) = grep { $lines[$_] =~ /Advanced options/ } 0 .. $#lines;
+    ok(defined $at && $at > $advanced, '...below the other buttons');
+    my ($left, $right) = defined $at ? $lines[$at] =~ /\A( *)\x{2502}.*\x{2502}( *)\z/ : ('', 'x');
+    ok(abs(length($left) - length($right)) <= 1, '...in the center');
+    $state->{profile}{dev_mode} = 0;
+    unlike(shown(100, 40), qr/Developer options/, 'with dev mode off, Home does not show it');
+}
 like($home[0], qr/\e\[92m/, 'the Home mark is light green');
 like($home[0], qr/\e\[38;5;215m\x{250C}\x{2500}\x{2510}/, 'the 2 in the Home mark is light orange');
 like($home[0], qr/\x{2510}\e\[0m \z/, 'the Home mark stays at the top right, with one empty column after it');

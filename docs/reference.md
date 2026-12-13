@@ -138,6 +138,15 @@ There is no status line, Activity screen, or keyboard help. The last line of eac
 
 Home shows the name of the profile in use at the top left, for example **Profile: default**. If dev mode is on for that profile, the label is **Profile: (DEV)** and the name. If the app cannot find which profile is in use, it shows **Profile: needs attention**. Home shows a light green mark at the top right. The 2 in that mark is light orange. The buttons are centered, and their borders and text are light green. Discord and GitHub are between two light green lines, above the keys. A narrow window stacks a pair of buttons.
 
+When dev mode is on for the profile in use, Home shows **Developer options** below the other buttons. It does not turn dev mode on or off. The Profiles question does that. Developer options shows the name of the profile in use. It has these buttons:
+
+- **Include folders** shows the folders that Hell2Pomegranate searches for mod projects, with their subfolders. This is the `IncludePaths` setting.
+- **Exclude folders** shows the folders that the search skips, with their subfolders. This is the `ExcludePaths` setting.
+- **Open mod/log folder** opens the Hell2Pomegranate folder in Finder, the same as the button in Misc. Developer options stays open.
+- **Close** closes the question.
+
+Each folder list shows one folder on each line. Select **Add a folder** to type a new folder. Select a folder to change it or remove it. A folder path must be absolute or start with `~/` (your home folder). It cannot have a `;` in it, and each folder can be in a list one time. The app saves the list in the setting, with `;` between the folders. Other text in the file does not change. **Back** goes back one question. Changes apply on game restart. Close the game first.
+
 Both starts are always on Home. You do not have to scan the game first. A start that the app cannot do now is gray, and selecting it does nothing. Without color (NO_COLOR), its label says not available. The first start that is not gray has a right arrow. Before you select a line, the arrow moves to Start modded if that start becomes available.
 
 - Start modded is gray until the app finds Hell2Pomegranate in the game.
@@ -195,7 +204,9 @@ The profiles question shows the profile in use and its dev mode setting. It has 
 - **Make a new profile** asks for a name. Then the app switches to the new profile immediately. A new profile has no mods.
 - **Rename a profile** asks you to select a profile, and then asks for the new name.
 - **Remove a profile** asks you to select a profile that is not in use, and then asks first. The app removes the profile from the list. It does not delete its files. They stay in the `profiles` folder, in a folder named `removed-` with the number and the date.
-- **Toggle dev mode for** and the name of the profile in use turns its dev mode setting on or off. Dev mode is a Hell2Pomegranate setting: `DevMode` in the `[General]` section of `config/Hell2Pomegranate-General.cfg`. If the setting is not there, it is off, and the app adds it. The app also adds `AutoImportLocalModsFromPaths` and `AutoImportLocalModsExcludePaths` if they are not there, with empty values. Each setting has comments that tell how to use it. Other text in the file does not change. The config folder belongs to the profile, so each profile has its own setting. Home shows (DEV) before the name of a profile with dev mode on. With dev mode on, Hell2Pomegranate loads mods in development from the folders in `AutoImportLocalModsFromPaths`. A change starts when the game starts again. Close the game first.
+- **Toggle dev mode for** and the name of the profile in use turns its dev mode setting on or off. Dev mode is a Hell2Pomegranate setting: `Enabled` in the `[Developer]` section of `config/Hell2Pomegranate-General.cfg`. If the setting is not there, it is off, and the app adds it. The app also adds `IncludePaths` and `ExcludePaths` if they are not there, with empty values. Each setting has comments that tell how to use it. Other text in the file does not change. The config folder belongs to the profile, so each profile has its own setting. Home shows (DEV) before the name of a profile with dev mode on. With dev mode on, Hell2Pomegranate loads mods in development from the folders in `IncludePaths`. Changes apply on game restart. Close the game first.
+
+  Hell2Pomegranate 0.2.0 used other names in the `[General]` section: `DevMode`, `AutoImportLocalModsFromPaths`, and `AutoImportLocalModsExcludePaths`. If a new setting is not there, the app reads the old setting. When the app saves a dev mode setting, it moves the old values to the new settings and removes the old settings. If a new setting is already in the file, it keeps its value.
 - **Cancel** closes the question.
 
 **Remove Hell2Pomegranate and all mods** removes only the mods of the profile in use. The other profiles do not change.

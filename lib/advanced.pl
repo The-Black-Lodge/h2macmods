@@ -139,10 +139,11 @@ sub other_profiles {
     return grep { $_ ne ($status->{current} // '') } @{ ($status->{profiles} || {})->{order} || [] };
 }
 
+# A profile can change while a change runs, so the profile settings wait for it. The message has $title, or Profiles.
 sub profiles_busy {
-    my ($state) = @_;
+    my ($state, $title) = @_;
     return 0 unless $state->{change} || $state->{changing} || @{ $state->{change_queue} };
-    show_message($state, phrase('advanced.profiles'), phrase('shared.finish_or_undo_the_earlier_change_before'));
+    show_message($state, $title // phrase('advanced.profiles'), phrase('shared.finish_or_undo_the_earlier_change_before'));
     return 1;
 }
 
@@ -275,6 +276,169 @@ sub toggle_dev_mode {
     refresh_profile($state);
     open_profiles($state);
     show_message($state, phrase('advanced.profiles'), $error) if defined $error;
+}
+
+# ---- Developer options ----
+
+# The Developer options button on Home. It is there only when dev mode is on for the profile in use. It does not turn
+# dev mode on or off: the Profiles question does that. check_mods reads the profile, so this does not read it again.
+sub developer_items {
+    my ($state) = @_;
+    my $status = $state->{profile} or return ();
+    return () unless $status->{dev_mode};
+    return { id => 'developer', text => phrase('developer.developer_options'), run => sub { open_developer_options($state) } };
+}
+
+my %DEV_FOLDER_LISTS = (
+    IncludePaths => { title => 'developer.include_folders', text => 'developer.include_folders_text' },
+    ExcludePaths => { title => 'developer.exclude_folders', text => 'developer.exclude_folders_text' },
+);
+
+sub open_developer_options {
+    my ($state) = @_;
+    my $title = phrase('developer.developer_options');
+    ask($state,
+        default  => 'IncludePaths',
+        plan     => sub { return { developer => profile_name($state->{profile} || refresh_profile($state)) } },
+        question => sub {
+            my ($plan) = @_;
+            return {
+                title   => $title,
+                text    => [
+                    phrase('developer.settings_of_the_profile_name', name => clean($plan->{developer} // '')),
+                    phrase('developer.changes_apply_on_game_restart'),
+                ],
+                stack   => 1,
+                buttons => [
+                    (map { my $key = $_; { id => $key, label => phrase($DEV_FOLDER_LISTS{$key}{title}), run => sub { open_dev_folders($state, $key) } } }
+                        qw(IncludePaths ExcludePaths)),
+                    # The same as the Misc button, but Developer options stays open.
+                    { id => 'folder', label => phrase('advanced.open_mod_folder'),
+                        run => sub { open_developer_options($state); open_mod_folder($state) } },
+                    { id => 'cancel', label => phrase('ask_to_quit.close') },
+                ],
+            };
+        },
+    );
+}
+
+# One folder list: one button for each folder, then Add a folder. A folder opens Change and Remove.
+sub open_dev_folders {
+    my ($state, $key) = @_;
+    my $title = phrase($DEV_FOLDER_LISTS{$key}{title});
+    my @folders = eval { dev_folders($state->{root}, $key) };
+    if ($@) {
+        my $error = clean($@);
+        open_developer_options($state);
+        return show_message($state, $title, $error);
+    }
+    # Back, Esc, and q go to Developer options. The plan reads the list again, so a change to the file shows before a
+    # button is used.
+    open_developer_options($state);
+    ask($state,
+        previous => $state->{dialog},
+        default  => @folders ? 'folder-0' : 'add',
+        plan     => sub { return { folders => [dev_folders($state->{root}, $key)] } },
+        question => sub {
+            my ($plan) = @_;
+            my @folders = @{ $plan->{folders} };
+            return {
+                title   => $title,
+                text    => [phrase($DEV_FOLDER_LISTS{$key}{text}), (@folders ? () : phrase('developer.there_are_no_folders_in_the_list'))],
+                stack   => 1,
+                buttons => [
+                    (map { my $at = $_; { id => "folder-$at", label => clean($folders[$at]), run => sub { open_dev_folder($state, $key, $at) } } }
+                        0 .. $#folders),
+                    { id => 'add', label => phrase('developer.add_a_folder'), run => sub { ask_dev_folder($state, $key) } },
+                    { id => 'cancel', label => phrase('developer.back') },
+                ],
+            };
+        },
+    );
+}
+
+sub open_dev_folder {
+    my ($state, $key, $at) = @_;
+    my @folders = eval { dev_folders($state->{root}, $key) };
+    return open_dev_folders($state, $key) unless defined $folders[$at];
+    my $folder = $folders[$at];
+    # Back, Esc, and q go to the list.
+    open_dev_folders($state, $key);
+    ask($state,
+        previous => $state->{dialog},
+        default  => 'change',
+        plan     => sub { return { folder => (dev_folders($state->{root}, $key))[$at] // die "\n" } },
+        question => sub {
+            return {
+                title   => phrase($DEV_FOLDER_LISTS{$key}{title}),
+                text    => [phrase('developer.folder_text', text => clean($folder))],
+                stack   => 1,
+                buttons => [
+                    { id => 'change', label => phrase('developer.change_the_folder'), run => sub { ask_dev_folder($state, $key, $at) } },
+                    { id => 'remove', label => phrase('developer.remove_the_folder'),
+                        run => sub { save_dev_folders($state, $key, sub { splice @{ $_[0] }, $at, 1 }) } },
+                    { id => 'cancel', label => phrase('developer.back') },
+                ],
+            };
+        },
+    );
+}
+
+# Shows a box for the folder while the user types it. Without $at, it adds a folder at the end of the list.
+sub ask_dev_folder {
+    my ($state, $key, $at) = @_;
+    my $title = phrase(defined $at ? 'developer.change_the_folder' : 'developer.add_a_folder');
+    my $start = defined $at ? (eval { (dev_folders($state->{root}, $key))[$at] } // '') : '';
+    my $show = sub {
+        my ($text) = @_;
+        ask($state,
+            default  => 'save',
+            plan     => sub { return { typing => $text } },
+            question => sub {
+                return {
+                    title   => $title,
+                    text    => [phrase('developer.folder_text', text => $text), phrase('developer.a_folder_must_start_with')],
+                    stack   => 1,
+                    buttons => [
+                        { id => 'save', label => phrase('mod_config.enter_save') },
+                        { id => 'cancel', label => phrase('mod_config.esc_cancel') },
+                    ],
+                };
+            },
+        );
+    };
+    $show->($start);
+    open_field($state, $start, $show,
+        in_dialog => 1,
+        prompt    => phrase('developer.type_the_folder'),
+        entered   => sub {
+            my ($text) = @_;
+            $text =~ s/\A[ \t]+|[ \t]+\z//g;
+            $state->{dialog} = undef;
+            save_dev_folders($state, $key, sub {
+                my ($folders) = @_;
+                defined $at ? ($folders->[$at] = $text) : push @$folders, $text;
+            });
+        },
+        canceled  => sub { open_dev_folders($state, $key) },
+    );
+}
+
+# Reads the list again, lets $change edit it, and saves it. Then the list shows again, with a message if the save
+# failed.
+sub save_dev_folders {
+    my ($state, $key, $change) = @_;
+    my $title = phrase($DEV_FOLDER_LISTS{$key}{title});
+    return if profiles_busy($state, $title);
+    my $done = eval {
+        my @folders = dev_folders($state->{root}, $key);
+        $change->(\@folders);
+        set_dev_folders($state->{root}, $key, @folders);
+        1;
+    };
+    my $error = $done ? undef : clean($@);
+    open_dev_folders($state, $key);
+    show_message($state, $title, $error) if defined $error;
 }
 
 sub back_up_saves {
