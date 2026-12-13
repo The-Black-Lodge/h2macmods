@@ -329,8 +329,11 @@ sub open_dev_folders {
         open_developer_options($state);
         return show_message($state, $title, $error);
     }
-    # The plan reads the list again, so a change to the file shows before a button is used.
+    # Back, Esc, and q go to Developer options. The plan reads the list again, so a change to the file shows before a
+    # button is used.
+    open_developer_options($state);
     ask($state,
+        previous => $state->{dialog},
         default  => @folders ? 'folder-0' : 'add',
         plan     => sub { return { folders => [dev_folders($state->{root}, $key)] } },
         question => sub {
@@ -344,7 +347,7 @@ sub open_dev_folders {
                     (map { my $at = $_; { id => "folder-$at", label => clean($folders[$at]), run => sub { open_dev_folder($state, $key, $at) } } }
                         0 .. $#folders),
                     { id => 'add', label => phrase('developer.add_a_folder'), run => sub { ask_dev_folder($state, $key) } },
-                    { id => 'cancel', label => phrase('developer.back'), run => sub { open_developer_options($state) } },
+                    { id => 'cancel', label => phrase('developer.back') },
                 ],
             };
         },
@@ -356,7 +359,10 @@ sub open_dev_folder {
     my @folders = eval { dev_folders($state->{root}, $key) };
     return open_dev_folders($state, $key) unless defined $folders[$at];
     my $folder = $folders[$at];
+    # Back, Esc, and q go to the list.
+    open_dev_folders($state, $key);
     ask($state,
+        previous => $state->{dialog},
         default  => 'change',
         plan     => sub { return { folder => (dev_folders($state->{root}, $key))[$at] // die "\n" } },
         question => sub {
@@ -368,7 +374,7 @@ sub open_dev_folder {
                     { id => 'change', label => phrase('developer.change_the_folder'), run => sub { ask_dev_folder($state, $key, $at) } },
                     { id => 'remove', label => phrase('developer.remove_the_folder'),
                         run => sub { save_dev_folders($state, $key, sub { splice @{ $_[0] }, $at, 1 }) } },
-                    { id => 'cancel', label => phrase('developer.back'), run => sub { open_dev_folders($state, $key) } },
+                    { id => 'cancel', label => phrase('developer.back') },
                 ],
             };
         },

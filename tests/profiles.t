@@ -305,6 +305,8 @@ is(main::profile_label($state), 'Profile: (DEV) Main', '...and Home shows (DEV) 
 # ---- Developer options ----
 sub home_ids { return map { $_->{id} } main::menu_items($state) }
 sub type { my ($text) = @_; main::handle_field($state, $_) for split //, $text; main::handle_field($state, "\r") }
+# Selects Back or Close and pushes Enter, as the user does.
+sub back { $state->{dialog}{choice} = 'cancel'; main::handle_dialog($state, 'enter', 20) }
 my @home = home_ids();
 ok((grep { $_ eq 'developer' } @home), 'with dev mode on, Home has Developer options');
 ok((grep({ $home[$_] eq 'advanced' } 0 .. $#home))[0] < (grep({ $home[$_] eq 'developer' } 0 .. $#home))[0], '...below the other buttons');
@@ -334,6 +336,10 @@ is((main::dialog_buttons($state->{dialog}))[1]{label}, '/Volumes/mods', '...that
 press('folder-0');
 like(question(), qr/Folder: ~\/repos/, 'a folder opens a question about it');
 is_deeply([ids()], [qw(change remove cancel)], '...with Change and Remove');
+back();
+is($state->{dialog}{title}, 'Include folders', '...and Back goes to the list');
+is_deeply([ids()], [qw(folder-0 folder-1 add cancel)], '...which shows the folders');
+press('folder-0');
 press('change');
 main::handle_field($state, "\x7f") for 1 .. 5;
 type('mods');
@@ -348,8 +354,14 @@ press('folder-1');
 press('remove');
 is_deeply([main::dev_folders($mods, 'IncludePaths')], ['~/mods'], 'Remove the folder removes it from the list');
 is($state->{dialog}{title}, 'Include folders', '...and the list shows again');
-press('cancel');
-is($state->{dialog}{title}, 'Developer options', 'Back opens Developer options');
+back();
+is($state->{dialog}{title}, 'Developer options', 'Back on a list goes to Developer options');
+press('ExcludePaths');
+main::handle_dialog($state, 'escape', 20);
+is($state->{dialog}{title}, 'Developer options', '...and Esc does too');
+back();
+is($state->{dialog}, undef, 'Close on Developer options closes it');
+$developer->{run}->();
 press('ExcludePaths');
 is($state->{dialog}{title}, 'Exclude folders', 'Exclude folders opens its list');
 press('add');
