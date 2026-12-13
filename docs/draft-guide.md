@@ -255,9 +255,19 @@ A profile is a set of mods, their enabled and disabled states, and their config 
    - **Make a new profile**: type a name, and then push Enter. The app switches to the new profile immediately. A new profile has no mods. Close the game first.
    - **Rename a profile**: select a profile, type the new name, and then push Enter.
    - **Remove a profile**: select a profile that is not in use, and then select **Remove**. The app does not delete its files.
-   - **Toggle dev mode for** and the name of the profile in use: turn dev mode on or off. Each profile has its own setting. When it is on, Home shows (DEV) before the name of the profile. With dev mode on, Hell2Pomegranate loads mods in development from the folders in `AutoImportLocalModsFromPaths`. A change starts when the game starts again. Close the game first.
+   - **Toggle dev mode for** and the name of the profile in use: turn dev mode on or off. Each profile has its own setting. When it is on, Home shows (DEV) before the name of the profile. With dev mode on, Hell2Pomegranate loads mods in development from the folders in **Include folders**. A change starts when the game starts again. Close the game first.
 
 Each profile has its own copy of its mod files. If two profiles use the same mod version, the app downloads it only one time.
+
+### Select the folders for dev mode
+
+1. Turn on dev mode for the profile. See the steps above.
+2. On Home, select **Developer options**.
+3. Select **Include folders** or **Exclude folders**. Hell2Pomegranate searches the include folders and their subfolders for mod projects. It skips the exclude folders and their subfolders.
+4. To add a folder, select **Add a folder**. Type the path, and then push Enter. The path must start with `/` or `~/`.
+5. To change or remove a folder, select it. Then select **Change the folder** or **Remove the folder**.
+
+Close the game first. A change starts when the game starts again.
 
 ### Search and filter mods
 

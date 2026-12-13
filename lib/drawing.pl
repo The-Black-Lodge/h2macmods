@@ -111,6 +111,7 @@ my @LANDING_GROUPS = (
     [qw(mods advanced)],
     [qw(update)],
     [qw(updates)],
+    [qw(developer)],
 );
 my @LANDING_LINKS = qw(discord repo);
 

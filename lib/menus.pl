@@ -69,6 +69,7 @@ sub home_items {
         { id => 'advanced', text => phrase('home.advanced'), run => sub { open_advanced($state) } },
         app_update_items($state),
         update_items($state),
+        developer_items($state),
         $open->('discord', phrase('home.discord')),
         $open->('repo', phrase('home.github')),
         game_location_items($state),

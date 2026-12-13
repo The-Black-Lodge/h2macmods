@@ -131,14 +131,14 @@ my %KEEP = map { $_ => 1 } (
     # The dev mode setting that the app adds to the Hell2Pomegranate config file. It is file text, in the same form as
     # the text that Hell2Pomegranate writes.
     '## Set to true to load mods in development from your own folders.',
-    '## The loader searches the folders in AutoImportLocalModsFromPaths for mod projects.',
+    '## The loader searches the folders in IncludePaths for mod projects.',
     '## A change to this setting starts when the game starts again.',
     '## h2macmods reads and changes this setting.',
     '## The folders to search for mod projects. A mod project is a folder with a thunderstore.toml file.',
     "## The search includes all subfolders. Separate the paths with ';'.",
     '## Each path must be absolute or start with ~ (your home folder). The loader skips other paths.',
     '## Example: ~/repos;~/mods', '## The folders that the search skips, with their subfolders.',
-    '## Use the same format as AutoImportLocalModsFromPaths.', '## Example: ~/repos/old-mods',
+    '## Use the same format as IncludePaths.', '## Example: ~/repos/old-mods',
     '# Setting type: Boolean', '# Default value: false', '# Setting type: string', '# Default value: ',
     # These show when the language text cannot be read, so they cannot come from it.
     'The English language text is empty.', 'The English language text is too large.',

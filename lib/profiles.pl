@@ -189,77 +189,132 @@ sub rename_profile {
     });
 }
 
-# Dev mode is a Hell2Pomegranate setting: DevMode in the [General] section of config/Hell2Pomegranate-General.cfg.
-# The config folder belongs to the profile, so each profile has its own setting. If the setting is not there, it is
-# false. When the app adds DevMode, it also adds the two path settings that dev mode uses, if they are not there. The
-# comments are the same text that Hell2Pomegranate writes (Hell2Pomegranate src/seams/hell2pomegranate/dev_mode.cpp),
-# so the file is the same before and after the game starts. Change both together.
+# Dev mode is a Hell2Pomegranate setting: Enabled in the [Developer] section of config/Hell2Pomegranate-General.cfg.
+# IncludePaths and ExcludePaths in the same section are the folders that dev mode searches and skips. The config
+# folder belongs to the profile, so each profile has its own settings. If Enabled is not there, dev mode is off.
+#
+# Hell2Pomegranate 0.2.0 used [General] DevMode, AutoImportLocalModsFromPaths and AutoImportLocalModsExcludePaths. The
+# app reads an old setting when its new setting is not there. When the app saves, it moves the old settings to the new
+# ones, the same as the loader does at start (Hell2Pomegranate #139): a new setting that is there keeps its value.
+#
+# The comments are the same text that Hell2Pomegranate writes (Hell2Pomegranate src/seams/hell2pomegranate/dev_mode.cpp),
+# so the file is the same before and after the game starts. Change both together. The settings are in the order that
+# the loader writes them.
 my $LOADER_CONFIG = 'Hell2Pomegranate-General';
-my @DEV_MODE      = ('General', 'DevMode');
-my @DEV_MODE_COMMENT = (
-    '## Set to true to load mods in development from your own folders.',
-    '## The loader searches the folders in AutoImportLocalModsFromPaths for mod projects.',
-    '## A change to this setting starts when the game starts again.',
-    '## h2macmods reads and changes this setting.',
-    '# Setting type: Boolean', '# Default value: false',
-);
-my @DEV_MODE_PATHS = (
-    [ 'AutoImportLocalModsFromPaths',
+my $DEV_SECTION   = 'Developer';
+my $OLD_DEV_SECTION = 'General';
+# Each setting: key, old key, default value, comment lines.
+my @DEV_SETTINGS = (
+    [ 'Enabled', 'DevMode', 'false',
+      '## Set to true to load mods in development from your own folders.',
+      '## The loader searches the folders in IncludePaths for mod projects.',
+      '## A change to this setting starts when the game starts again.',
+      '## h2macmods reads and changes this setting.',
+      '# Setting type: Boolean', '# Default value: false' ],
+    [ 'ExcludePaths', 'AutoImportLocalModsExcludePaths', '',
+      '## The folders that the search skips, with their subfolders.',
+      '## Use the same format as IncludePaths.',
+      '## Example: ~/repos/old-mods',
+      '# Setting type: string', '# Default value: ' ],
+    [ 'IncludePaths', 'AutoImportLocalModsFromPaths', '',
       '## The folders to search for mod projects. A mod project is a folder with a thunderstore.toml file.',
       "## The search includes all subfolders. Separate the paths with ';'.",
       '## Each path must be absolute or start with ~ (your home folder). The loader skips other paths.',
-      '## Example: ~/repos;~/mods' ],
-    [ 'AutoImportLocalModsExcludePaths',
-      '## The folders that the search skips, with their subfolders.',
-      '## Use the same format as AutoImportLocalModsFromPaths.',
-      '## Example: ~/repos/old-mods' ],
+      '## Example: ~/repos;~/mods',
+      '# Setting type: string', '# Default value: ' ],
 );
+my %DEV_SETTING = map { $_->[0] => $_ } @DEV_SETTINGS;
 
 # Returns 1 if dev mode is on, 0 if it is off, or undef if the file cannot be read.
 sub dev_mode_status {
     my ($root) = @_;
     my $config = eval { read_mod_config($root, $LOADER_CONFIG) };
     return undef if $@;
-    my $setting = $config && dev_mode_setting($config);
+    my $setting = $config && dev_setting($config, 'Enabled');
     return $setting && lc $setting->{value} eq 'true' ? 1 : 0;
 }
 
-sub dev_mode_setting {
-    my ($config) = @_;
-    my ($setting) = grep { $_->{section} eq $DEV_MODE[0] && $_->{key} eq $DEV_MODE[1] } @{ $config->{settings} };
+# The setting for a key in [Developer], or else its old setting in [General], or undef.
+sub dev_setting {
+    my ($config, $key) = @_;
+    return new_dev_setting($config, $key) // old_dev_setting($config, $key);
+}
+
+sub new_dev_setting {
+    my ($config, $key) = @_;
+    my ($setting) = grep { $_->{section} eq $DEV_SECTION && $_->{key} eq $key } @{ $config->{settings} };
     return $setting;
 }
 
-# Turns dev mode on or off for the profile in use. If the file or the setting is not there, it adds them. Other text
-# in the file does not change.
+sub old_dev_setting {
+    my ($config, $key) = @_;
+    my $old = $DEV_SETTING{$key}[1];
+    my ($setting) = grep { $_->{section} eq $OLD_DEV_SECTION && $_->{key} eq $old } @{ $config->{settings} };
+    return $setting;
+}
+
+# The folders in IncludePaths or ExcludePaths, in their order. The loader splits the value at ';' and removes the
+# spaces at the start and end of each path. It skips an empty path. Dies if the file cannot be read.
+sub dev_folders {
+    my ($root, $key) = @_;
+    die phrase('developer.key_is_not_a_folder_list', key => $key) . "\n" unless $key =~ /\A(?:IncludePaths|ExcludePaths)\z/;
+    my $config  = read_mod_config($root, $LOADER_CONFIG);
+    my $setting = $config && dev_setting($config, $key);
+    return () unless $setting;
+    return grep { length } map { s/\A[ \t]+|[ \t]+\z//gr } split /;/, $setting->{value};
+}
+
+# Returns the reason that the loader cannot use this folder, or undef if it can. The loader uses a path that is
+# absolute, or that is ~ or starts with ~/.
+sub dev_folder_problem {
+    my ($path) = @_;
+    return phrase('developer.type_a_folder') unless length $path;
+    return phrase('developer.a_folder_cannot_have_a_semicolon') if $path =~ /;/;
+    return phrase('mod_config.a_value_cannot_have_line_breaks') if $path =~ /[\p{Cc}]/;
+    return phrase('developer.a_folder_must_start_with') unless $path =~ m{\A(?:/|~/|~\z)};
+    return undef;
+}
+
+# Saves a new list of folders in IncludePaths or ExcludePaths. Each folder must be one that the loader can use, and
+# each folder can be in the list one time.
+sub set_dev_folders {
+    my ($root, $key, @folders) = @_;
+    die phrase('developer.key_is_not_a_folder_list', key => $key) . "\n" unless $key =~ /\A(?:IncludePaths|ExcludePaths)\z/;
+    my %seen;
+    for my $folder (@folders) {
+        my $problem = dev_folder_problem($folder);
+        die "$problem\n" if defined $problem;
+        die phrase('developer.the_folder_is_already_in_the_list', path => $folder) . "\n" if $seen{$folder}++;
+    }
+    save_dev_settings($root, { $key => join ';', @folders });
+    return @folders;
+}
+
+# Turns dev mode on or off for the profile in use.
 sub set_dev_mode {
     my ($root, $on) = @_;
+    save_dev_settings($root, { Enabled => $on ? 'true' : 'false' });
+    return $on ? 1 : 0;
+}
+
+# Saves new values for the dev mode settings in %$values. If the file or a setting is not there, it adds them, with
+# their comments. It moves the old settings to [Developer]. Other text in the file does not change.
+sub save_dev_settings {
+    my ($root, $values) = @_;
     die phrase('mod_config.close_hades_ii_before_you_change_settings') . "\n" if game_running();
-    my $value  = $on ? 'true' : 'false';
+    for my $key (sort keys %$values) {
+        my $problem = mod_config_value_problem({ type => 'string' }, $values->{$key});
+        die "$problem\n" if defined $problem;
+    }
     my $config = read_mod_config($root, $LOADER_CONFIG);
-    if (my $setting = $config && dev_mode_setting($config)) {
-        save_mod_config_value($root, $LOADER_CONFIG, $config, $setting, $value);
-        return $on ? 1 : 0;
-    }
-    my @add = ("[$DEV_MODE[0]]", '', @DEV_MODE_COMMENT, "$DEV_MODE[1] = $value");
-    for my $path_setting (@DEV_MODE_PATHS) {
-        my ($key, @comment) = @$path_setting;
-        next if $config && grep { $_->{section} eq $DEV_MODE[0] && $_->{key} eq $key } @{ $config->{settings} };
-        push @add, '', @comment, '# Setting type: string', '# Default value: ', "$key = ";
-    }
-    my $add = join "\n", @add, '';
+    my $text = dev_settings_text($config, $values);
     my $path = mod_config_path($root, $LOADER_CONFIG);
-    my ($text, $mode) = ($add, 0644);
+    my $mode = 0644;
     if ($config) {
         my @info = lstat $path or die phrase('shared.cannot_save_path_error', path => $path, error => $!) . "\n";
         $mode = $info[2] & 0666;
         my $now = read_mod_config($root, $LOADER_CONFIG);
         die phrase('mod_config.the_settings_file_changed_after_the') . "\n" unless $now && $now->{bytes} eq $config->{bytes};
-        $text = $config->{bytes};
-        $text .= "\n" if length $text && $text !~ /\n\z/;
-        $text .= "\n" if length $text;
-        utf8::encode($add);
-        $text .= $add;
     }
     else {
         die phrase('staging_folder.cannot_open_the_mod_folder_mod_root', mod_root => $root) . "\n" unless -d $root && !-l $root;
@@ -269,8 +324,62 @@ sub set_dev_mode {
         die phrase('mod_config.the_settings_folder_is_a_link_or', path => "$root/config") . "\n" if -l "$root/config" || !-d "$root/config";
         die phrase('mod_config.the_settings_file_changed_after_the') . "\n" if -e $path || -l $path;
     }
+    utf8::encode($text);
     replace_private_file($path, $text, $mode);
-    return $on ? 1 : 0;
+    return 1;
+}
+
+# The text of the file after save_dev_settings. $config is undef when there is no file.
+sub dev_settings_text {
+    my ($config, $values) = @_;
+    my @lines = $config ? @{ $config->{lines} } : ();
+    my (%drop, @add);
+    for my $setting (@DEV_SETTINGS) {
+        my ($key, undef, $default, @comment) = @$setting;
+        my $new = $config && new_dev_setting($config, $key);
+        my $old = $config && old_dev_setting($config, $key);
+        if ($old) {
+            # The old setting goes, with its comments and the empty line above them.
+            my $at = $old->{line};
+            $drop{$at} = 1;
+            $drop{--$at} = 1 while $at > 0 && $lines[ $at - 1 ] =~ /\A[ \t]*#/;
+            $drop{ $at - 1 } = 1 if $at > 0 && $lines[ $at - 1 ] =~ /\A[ \t\r]*\n?\z/;
+        }
+        if ($new) {
+            next unless exists $values->{$key};
+            my ($start, $end) = $lines[ $new->{line} ] =~ /\A([^=]*=[ \t]*).*?([ \t]*\r?\n?)\z/s
+                or die phrase('mod_config.the_settings_file_changed_after_the') . "\n";
+            $lines[ $new->{line} ] = $start . $values->{$key} . $end;
+            next;
+        }
+        my $value = $values->{$key} // ($old ? $old->{value} : $default);
+        push @add, '', @comment, "$key = $value";
+    }
+    # The new settings go after the last setting of [Developer], or after its name. Without [Developer], they go at
+    # the end, under a new [Developer] line.
+    my $section = '';
+    my $after;
+    for my $at (0 .. $#lines) {
+        if ($lines[$at] =~ /\A[ \t]*\[(.*)\][ \t\r]*\n?\z/) {
+            $section = $1;
+            $after = $at if $section eq $DEV_SECTION && !defined $after;
+            next;
+        }
+        $after = $at if $section eq $DEV_SECTION && !$drop{$at} && $lines[$at] =~ /=/ && $lines[$at] !~ /\A[ \t]*#/;
+    }
+    if (@add) {
+        if (defined $after) {
+            $lines[$after] .= "\n" unless $lines[$after] =~ /\n\z/;
+            $lines[$after] .= join '', map { "$_\n" } @add;
+        }
+        else {
+            push @lines, "\n" if @lines && $lines[-1] !~ /\n\z/;
+            push @lines, "\n" if @lines;
+            # The first item of @add is the empty line between the section name and the first setting.
+            push @lines, "[$DEV_SECTION]\n", map { "$_\n" } @add;
+        }
+    }
+    return join '', map { $drop{$_} ? () : $lines[$_] } 0 .. $#lines;
 }
 
 # Removes a profile that is not in use from the list. Its folder is kept under a new name in the store, and it is
