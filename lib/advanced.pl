@@ -306,7 +306,7 @@ sub open_developer_options {
                 title   => $title,
                 text    => [
                     phrase('developer.settings_of_the_profile_name', name => clean($plan->{developer} // '')),
-                    phrase('developer.a_change_starts_when_the_game_starts'),
+                    phrase('developer.changes_apply_on_game_restart'),
                 ],
                 stack   => 1,
                 buttons => [

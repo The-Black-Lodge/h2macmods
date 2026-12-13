@@ -313,7 +313,7 @@ is($developer->{text}, 'Developer options', '...with this label');
 $state->{dialog} = undef;
 $developer->{run}->();
 is($state->{dialog}{title}, 'Developer options', 'the button opens Developer options');
-like(question(), qr/for the profile Main\..*starts when the game starts again/s, '...which names the profile and says when a change starts');
+like(question(), qr/for the profile Main\..*Changes apply on game restart\./s, '...which names the profile and says when a change starts');
 is_deeply([ids()], [qw(IncludePaths ExcludePaths cancel)], '...and has the two folder lists');
 press('IncludePaths');
 is($state->{dialog}{title}, 'Include folders', 'Include folders opens its list');
