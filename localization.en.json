@@ -1063,7 +1063,7 @@
     "make_a_new_profile": "Make a new profile",
     "rename_a_profile": "Rename a profile",
     "remove_a_profile": "Remove a profile",
-    "toggle_dev_mode_for_name": "Toggle dev mode for {name}",
+    "toggle_dev_mode_for_this_profile": "Toggle dev mode for this profile",
     "profile_in_use_name": "Profile in use: {name}",
     "dev_mode_is_on": "Dev mode: on.",
     "dev_mode_is_off": "Dev mode: off.",

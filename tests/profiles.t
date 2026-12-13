@@ -296,7 +296,7 @@ is($state->{dialog}{title}, 'Profiles', 'Advanced options has Profiles');
 like(question(), qr/Profile in use: Main/, '...which shows the profile in use');
 like(question(), qr/Dev mode: off\..*Dev mode loads the mods in your project folders/s, '...and the dev mode setting, and what it does');
 is_deeply([ids()], [qw(switch new rename remove dev cancel)], '...and these buttons');
-is((grep { $_->{id} eq 'dev' } main::dialog_buttons($state->{dialog}))[0]{label}, 'Toggle dev mode for Main', 'the dev mode button names the profile in use');
+is((grep { $_->{id} eq 'dev' } main::dialog_buttons($state->{dialog}))[0]{label}, 'Toggle dev mode for this profile', 'the dev mode button is for the profile in use');
 
 press('dev');
 like(question(), qr/Dev mode: on\./, 'the dev mode button turns it on');

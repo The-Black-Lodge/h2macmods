@@ -92,7 +92,7 @@ sub open_profiles {
                 { id => 'new', label => phrase('profiles.make_a_new_profile'), run => sub { ask_profile_name($state) } },
                 { id => 'rename', label => phrase('profiles.rename_a_profile'), run => sub { choose_profile_to_rename($state) } },
                 { id => 'remove', label => phrase('profiles.remove_a_profile'), run => sub { choose_profile_to_remove($state) } },
-                { id => 'dev', label => phrase('profiles.toggle_dev_mode_for_name', name => clean($plan->{name})),
+                { id => 'dev', label => phrase('profiles.toggle_dev_mode_for_this_profile'),
                     run => sub { toggle_dev_mode($state, !$plan->{dev_mode}) } },
                 { id => 'cancel', label => phrase('shared.cancel') },
             );
