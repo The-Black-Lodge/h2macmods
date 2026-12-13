@@ -113,21 +113,26 @@ sub toggle_options {
 
 # Plans installing $mod and needed mods from Thunderstore package data. Never includes Hell2Modding.
 # %args: mod, packages (array of package hashes), mods (inspect_mods), records, compatibility (optional).
+# In place of mod, needs can give the mods that local mods need: { 'Namespace-Name' => version }. Then the plan
+# installs, updates, or enables each one, as for a mod that a mod needs. A needed mod that is not on Thunderstore goes
+# in missing. The plan does not die for it.
 sub plan_install_mods {
     my (%args) = @_;
     die phrase('shared.close_hades_ii_before_you_install_mods') . "\n" if game_running();
-    my $mod = $args{mod} or die phrase('plan_install_mods.plan_install_mods_needs_a_mod') . "\n";
-    die phrase('shared.hell2modding_is_provided_by_h2macos_it_is') . "\n" if is_hell2modding($mod);
+    my $needs = $args{needs};
+    my $mod = $args{mod};
+    die phrase('plan_install_mods.plan_install_mods_needs_a_mod') . "\n" unless defined $mod || ref $needs eq 'HASH';
+    die phrase('shared.hell2modding_is_provided_by_h2macos_it_is') . "\n" if defined $mod && is_hell2modding($mod);
     my $packages = $args{packages} || [];
     my %by_name = map { $_->{full_name} => $_ } grep { ref $_ eq 'HASH' && $_->{full_name} } @$packages;
-    die phrase('shared.a_mod_that_is_not_on_thunderstore') . "\n" unless $by_name{$mod};
+    die phrase('shared.a_mod_that_is_not_on_thunderstore') . "\n" if defined $mod && !$by_name{$mod};
     my $installed = $args{mods} || {};
     my $records = $args{records} || {};
 
     my (%want, @order, %seen);
     # Hell2Pomegranate takes the place of Hell2Modding, so a mod that needs Hell2Modding needs Hell2Pomegranate.
     my $needs_loader = 0;
-    my $visit;
+    my ($visit, $take);
     $visit = sub {
         my ($name) = @_;
         return if $seen{$name}++;
@@ -141,49 +146,72 @@ sub plan_install_mods {
         for my $dep (@deps) {
             next unless is_text($dep);
             my ($need, $min) = $dep =~ /\A([^-]+-[^-]+)-(.+)\z/ or next;
-            $needs_loader = 1 if is_hell2modding($need);
-            next if is_hell2modding($need) || $need eq $name;
-            die phrase('plan_install_mods.a_necessary_mod_is_missing_from_thunderstore', name => display_name($need)) . "\n"
-                unless $by_name{$need} && $by_name{$need}{versions} && $by_name{$need}{versions}[0];
-            my $have = $installed->{$need};
-            my ($have_ver) = record_version($records->{$need});
-            if (!$have) {
-                $want{$need} = {
-                    action => 'install',
-                    version => $by_name{$need}{versions}[0]{version_number},
-                    min => $min,
-                };
-            }
-            elsif ($have eq 'off') {
-                my $need_update = $have_ver && parse_version($have_ver) && parse_version($min)
-                    && compare_versions($have_ver, $min) < 0;
-                $want{$need} = {
-                    action => $need_update ? 'update_enable' : 'enable',
-                    version => $need_update ? $by_name{$need}{versions}[0]{version_number} : $have_ver,
-                    min => $min,
-                    ask_enable => 1,
-                };
-            }
-            elsif ($have_ver && parse_version($have_ver) && parse_version($min)
-                && compare_versions($have_ver, $min) < 0) {
-                $want{$need} = {
-                    action => 'update',
-                    version => $by_name{$need}{versions}[0]{version_number},
-                    min => $min,
-                };
-            }
-            $visit->($need) if $want{$need};
+            next if $need eq $name;
+            $take->($need, $min);
         }
         my $have = $installed->{$name};
         if (!$have) {
             $want{$name} = { action => 'install', version => $version };
         }
-        elsif ($name eq $mod) {
+        elsif (defined $mod && $name eq $mod) {
             $want{$name} = { action => 'update', version => $version };
         }
         push @order, $name if $want{$name};
     };
-    $visit->($mod);
+    # One mod that a mod needs, at version $min or newer.
+    $take = sub {
+        my ($need, $min) = @_;
+        $needs_loader = 1 if is_hell2modding($need);
+        return if is_hell2modding($need);
+        die phrase('plan_install_mods.a_necessary_mod_is_missing_from_thunderstore', name => display_name($need)) . "\n"
+            unless $by_name{$need} && $by_name{$need}{versions} && $by_name{$need}{versions}[0];
+        my $have = $installed->{$need};
+        my ($have_ver) = record_version($records->{$need});
+        if (!$have) {
+            $want{$need} = {
+                action => 'install',
+                version => $by_name{$need}{versions}[0]{version_number},
+                min => $min,
+            };
+        }
+        elsif ($have eq 'off') {
+            my $need_update = $have_ver && parse_version($have_ver) && parse_version($min)
+                && compare_versions($have_ver, $min) < 0;
+            $want{$need} = {
+                action => $need_update ? 'update_enable' : 'enable',
+                version => $need_update ? $by_name{$need}{versions}[0]{version_number} : $have_ver,
+                min => $min,
+                ask_enable => 1,
+            };
+        }
+        elsif ($have_ver && parse_version($have_ver) && parse_version($min)
+            && compare_versions($have_ver, $min) < 0) {
+            $want{$need} = {
+                action => 'update',
+                version => $by_name{$need}{versions}[0]{version_number},
+                min => $min,
+            };
+        }
+        $visit->($need) if $want{$need};
+    };
+    my @missing;
+    if (defined $mod) {
+        $visit->($mod);
+    }
+    else {
+        for my $need (sort keys %$needs) {
+            my $min = $needs->{$need};
+            # Installed and enabled, at this version or a newer one. Without a record, the app cannot know the version.
+            my ($have_ver) = record_version($records->{$need});
+            next if ($installed->{$need} || '') eq 'on'
+                && !($have_ver && parse_version($have_ver) && parse_version($min) && compare_versions($have_ver, $min) < 0);
+            if (!is_hell2modding($need) && !($by_name{$need} && $by_name{$need}{versions} && $by_name{$need}{versions}[0])) {
+                push @missing, $need;
+                next;
+            }
+            $take->($need, $min);
+        }
+    }
 
     my @steps;
     my $bytes = 0;
@@ -227,6 +255,7 @@ sub plan_install_mods {
 
     return {
         mod => $mod,
+        (defined $mod ? () : (chosen => [grep { $want{$_} } sort keys %$needs], missing => \@missing)),
         steps => \@steps,
         order => \@order,
         bytes => $bytes,
@@ -514,7 +543,7 @@ sub record_installed_mods {
         my $old = $records{$name};
         $records{$name} = {
             source    => 'thunderstore',
-            chosen    => ($old ? $old->{chosen} : $name eq ($plan->{mod} || '')) ? 1 : 0,
+            chosen    => ($old ? $old->{chosen} : grep { $_ eq $name } ($plan->{mod} // ()), @{ $plan->{chosen} || [] }) ? 1 : 0,
             version   => $step->{version},
             confirmed => 1,
             needs     => $now->{needs},
