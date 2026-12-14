@@ -1,7 +1,7 @@
 {
    "date" : "2026-12-14",
    "format" : 1,
-   "number" : 4,
+   "number" : 5,
    "results" : [
       {
          "check" : "scanned",
@@ -590,6 +590,19 @@
          "hell2pomegranate" : "0.1.1",
          "mod" : "JarlUlsfark-AspectYoungMel",
          "status" : "no_problems_found",
+         "version" : "1.0.13"
+      },
+      {
+         "check" : "tested",
+         "date" : "2026-12-14",
+         "game" : {
+            "depot" : "1145355",
+            "manifest" : "6074399018039939872"
+         },
+         "hell2pomegranate" : "0.3.0",
+         "mod" : "JarlUlsfark-AspectYoungMel",
+         "reason" : "Five enemy models show a placeholder. Hell2Pomegranate loads the model files of this mod two times.",
+         "status" : "partly_works",
          "version" : "1.0.13"
       },
       {
@@ -1428,11 +1441,29 @@
          "version" : "1.0.1"
       },
       {
+         "check" : "tested",
+         "date" : "2026-12-14",
+         "hell2pomegranate" : "0.3.0",
+         "mod" : "SW_ZY-handsomer_portrait_replacement",
+         "reason" : "The new portraits do not load. Hell2Pomegranate does not find the image package of this mod.",
+         "status" : "does_not_work",
+         "version" : "1.0.1"
+      },
+      {
          "check" : "scanned",
          "date" : "2026-12-06",
          "hell2pomegranate" : "0.1.1",
          "mod" : "SW_ZY-more_comfortable_cloth",
          "status" : "no_problems_found",
+         "version" : "1.0.4"
+      },
+      {
+         "check" : "tested",
+         "date" : "2026-12-14",
+         "hell2pomegranate" : "0.3.0",
+         "mod" : "SW_ZY-more_comfortable_cloth",
+         "reason" : "The new portraits do not load. Hell2Pomegranate does not find the image package of this mod.",
+         "status" : "does_not_work",
          "version" : "1.0.4"
       },
       {

@@ -53,6 +53,8 @@ List number 3 adds scanned results for four new mod versions on 2026-12-06, with
 
 List number 4 adds scanned results for 11 mod versions on 2026-12-14, with Hell2Pomegranate 0.3.0. These are 3 new mods (SpawnEncounter, CrossroadsFeast, and WeaponModelSwap) and 8 new versions. The scan found no problems. A person also examined the Lua files for calls to programs, Windows paths, and `rom.memory`. WeaponFusion 1.10.0 uses `rom.memory` patterns and a mid hook. Its `memory_patches.lua` has the same SHA-256 as version 1.8.1, so the Hell2Pomegranate Mac patch applies. r2modman 3.2.22 is too large to scan. It is not a game mod, the same as 3.2.21.
 
+List number 5 adds tested Does not work results on 2026-12-14 for SW_ZY-handsomer_portrait_replacement 1.0.1 and SW_ZY-more_comfortable_cloth 1.0.4, with Hell2Pomegranate 0.3.0. An automatic start-up test started the game with these mods. The game log shows that the image packages do not load. Nobody compared the portraits in the game. It also adds a tested Partly works result for JarlUlsfark-AspectYoungMel 1.0.13. In the same test, the game log shows that five enemy models get a temporary model. Nobody looked at these enemies in the game. The causes are in Hell2Pomegranate, so test these three mods again with the version that corrects them.
+
 Tested results wait until Jowday approves exact tests on released versions. First mod targets for those tests include the eight mods in the Hell2Pomegranate details document. They also include the file-keep candidates Zagreus Journey, Competitive Speedrunning, and Arcana Tuner (COPY-05).
 
 ## File-keep rules (`data/file-keep-rules.json`)

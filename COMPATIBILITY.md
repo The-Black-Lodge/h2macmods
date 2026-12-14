@@ -2,7 +2,7 @@
 
 This page gives a summary of the [compatibility list](data/compatibility.json) for Hades II mods on [Thunderstore](https://thunderstore.io/c/hades-ii/). h2macmods shows the status of each mod version in **Browse and manage mods**. For the list format and the rules, see [docs/compatibility-list.md](docs/compatibility-list.md).
 
-Summary date: 2026-12-14. Compatibility list number 4, from 2026-12-14.
+Summary date: 2026-12-14. Compatibility list number 5, from 2026-12-14.
 
 ## Status of each mod
 
@@ -10,9 +10,9 @@ This table uses the latest mod version in the list for each of the 195 game mods
 
 | Result | Mods | Percentage |
 |---|---:|---:|
-| Passes code checks | 186 | 95.4% |
-| Partly works | 3 | 1.5% |
-| Does not work | 6 | 3.1% |
+| Passes code checks | 183 | 93.8% |
+| Partly works | 4 | 2.1% |
+| Does not work | 8 | 4.1% |
 | **Total** | **195** | **100.0%** |
 
 Passes code checks means that the scan found nothing in the package files that cannot operate on a Mac. In h2macmods, these mods show the status No problems found or Works.
@@ -22,9 +22,9 @@ A person also used 21 mod versions in the game on a Mac. Their main features ope
 ## Limits of these results
 
 - A scan does not start the game. A mod that passes code checks can still have problems in the game.
-- All tested results are for Hell2Pomegranate 0.1.1. A tested result applies only with the same Hell2Pomegranate version and game files. With Hell2Pomegranate 0.3.0, h2macmods shows No problems found for these 21 mods.
+- All tested Works results are for Hell2Pomegranate 0.1.1. A tested result applies only with the same Hell2Pomegranate version and game files. With Hell2Pomegranate 0.3.0, h2macmods shows No problems found for these 21 mods.
 - A result applies only to its exact mod version. DamageMeter 2.9.17 and DreamDiveTweaks 1.17.1 are new versions of tested mods. These new versions have only a scan result.
-- On 2026-12-14, list number 4 had a result for the latest version of each Thunderstore package. New mod versions show Not tested in h2macmods until the list has a result for them.
+- On 2026-12-14, list number 5 had a result for the latest version of each Thunderstore package. New mod versions show Not tested in h2macmods until the list has a result for them.
 
 ## Tested in the game
 
@@ -58,6 +58,7 @@ These mod versions operated as they do on Windows in a test with Hell2Pomegranat
 
 | Mod | Version | What does not work |
 |---|---|---|
+| JarlUlsfark-AspectYoungMel | 1.0.13 | Five enemy models (ZeusDream, ZombieCrewman, ZombieCaptain, ZombieHeavyRanged, and ZombieSpawner) show a placeholder. Hell2Pomegranate 0.3.0 loads the model files of this mod two times. |
 | schmidtwmark-Hades_2_Competitive_Speedrunning | 0.6.7 | The competitive menu entry does not show. It needs game memory patterns that Hell2Pomegranate does not have on a Mac. |
 | zerp-MelSkin | 1.23.0 | Custom color presets do not work. They start a Windows program (colormap.exe) or the "python" command. |
 | zerp-MelSkinHelper | 0.2.0 | The Windows program (colormap.exe) for MelSkin custom color presets does not work on a Mac. |
@@ -70,6 +71,8 @@ These mod versions operated as they do on Windows in a test with Hell2Pomegranat
 | CrazyPenguin-Argus | 1.1.2 | It starts Python with the "python" command. A standard Mac does not have that command. |
 | Enderclem-CG3HBuilder | 3.9.3 | It starts a Windows program (cg3h_builder.exe). |
 | JakeyJakey-AGON | 0.2.0 | It needs Windows code (AgonGame.dll) and Hades2ModExtension. |
+| SW_ZY-handsomer_portrait_replacement | 1.0.1 | The new portraits do not load. Hell2Pomegranate 0.3.0 does not find the image package of this mod. |
+| SW_ZY-more_comfortable_cloth | 1.0.4 | The new portraits do not load. Hell2Pomegranate 0.3.0 does not find the image package of this mod. |
 | TheNormalnijMods-Coop | 0.1.8 | It needs Windows code (HadesCoopGame.dll) and Hades2ModExtension. |
 | TheNormalnijMods-Hades2ModExtension | 0.2.1 | It is Windows code (HadesModNativeExtension.asi). |
 
@@ -91,7 +94,7 @@ When you change the compatibility list, update this page in the same commit. To 
 
 ## All mod versions in the list
 
-This table has each mod version in compatibility list number 4. It includes earlier versions that users can still have. The Hell2Pomegranate version of each check is in parentheses.
+This table has each mod version in compatibility list number 5. It includes earlier versions that users can still have. The Hell2Pomegranate version of each check is in parentheses.
 
 | Mod | Version | Scan result | Test result |
 |---|---|---|---|
@@ -166,7 +169,7 @@ This table has each mod version in compatibility list number 4. It includes earl
 | hortWizard-SkipHarvestMinigames | 1.1.0 | No problems found (0.1.1) |  |
 | HotStreak-More_Infusion_Scaling | 1.0.1 | No problems found (0.1.1) |  |
 | JakeyJakey-AGON | 0.2.0 | Does not work (0.1.1) |  |
-| JarlUlsfark-AspectYoungMel | 1.0.13 | No problems found (0.1.1) |  |
+| JarlUlsfark-AspectYoungMel | 1.0.13 | No problems found (0.1.1) | Partly works (0.3.0) |
 | JarlUlsfark-CommunityPortraitMod | 1.0.0 | No problems found (0.1.1) |  |
 | JarlUlsfark-CommunityPortraitMod | 1.1.0 | No problems found (0.3.0) |  |
 | JarlUlsfark-H2NickCage | 1.0.0 | No problems found (0.1.1) |  |
@@ -244,8 +247,8 @@ This table has each mod version in compatibility list number 4. It includes earl
 | SMarBe-Random_Starting_Keepsake | 1.0.1 | No problems found (0.1.1) |  |
 | SMarBe-Run_Boon_Overview | 1.2.0 | No problems found (0.1.1) |  |
 | SMarBe-Weapon_Loadouts | 1.0.2 | No problems found (0.1.1) |  |
-| SW_ZY-handsomer_portrait_replacement | 1.0.1 | No problems found (0.1.1) |  |
-| SW_ZY-more_comfortable_cloth | 1.0.4 | No problems found (0.1.1) |  |
+| SW_ZY-handsomer_portrait_replacement | 1.0.1 | No problems found (0.1.1) | Does not work (0.3.0) |
+| SW_ZY-more_comfortable_cloth | 1.0.4 | No problems found (0.1.1) | Does not work (0.3.0) |
 | SWu-BoonEdits | 1.5.3 | No problems found (0.1.1) |  |
 | SWu-BoonEdits | 1.6.2 | No problems found (0.1.2) |  |
 | SWu-BoonEdits | 1.7.1 | No problems found (0.3.0) |  |
