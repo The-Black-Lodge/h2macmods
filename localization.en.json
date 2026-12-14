@@ -858,7 +858,7 @@
     "add_h2macmods_to_path": "Add h2macmods to PATH",
     "remove_h2macmods_from_path": "Remove h2macmods from PATH",
     "uninstall_mod_loader_and_all_mods": "Remove Hell2Pomegranate and all mods",
-    "profiles": "Profiles"
+    "profiles": "Profile options"
   },
   "back_up_saves": {
     "the_app_saved_the_backup_in_path": "The backup is in {path}"
@@ -1058,6 +1058,7 @@
     "there_are_no_folders_in_the_list": "There are no folders in the list.",
     "these_mods_are_not_on_thunderstore": "Your local mods need these mods, but they are not on Thunderstore:",
     "type_a_folder": "Type a folder path.",
+    "turn_on_dev_mode_in_profiles": "Turn on dev mode in Profile options to use Developer options.",
     "type_the_folder": "Type the folder path",
     "your_local_mods_need_these_mods": "Your local mods need these mods. The app will install or change:"
   },
