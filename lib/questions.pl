@@ -260,7 +260,9 @@ sub run_install_mod {
             my ($error) = @_;
             $after->();
             check_change($state);
-            show_message($state, phrase('run_install_mod.the_app_did_not_install_name', name => display_name($plan->{mod})), $error);
+            show_message($state, defined $plan->{mod}
+                ? phrase('run_install_mod.the_app_did_not_install_name', name => display_name($plan->{mod}))
+                : phrase('developer.the_app_did_not_install_the_needed_mods'), $error);
         },
     );
 }
@@ -289,6 +291,74 @@ sub ask_to_install_mod {
             };
         },
         run => sub { run_install_mod($state, $_[0]) },
+    );
+}
+
+# The plan to install the mods that local mods need. $needs is from dev_project_needs. Dies if the app cannot install
+# now. Without the Thunderstore list, each mod that is not installed goes in missing, and listed is false.
+sub dev_needs_plan {
+    my ($state, $needs) = @_;
+    die phrase('shared.close_hades_ii_before_you_install_mods') . "\n" if game_running();
+    die phrase('shared.finish_or_undo_the_earlier_change_before') . "\n"
+        if $state->{change} || $state->{changing};
+    my @packages = map { $_->{package} } grep { $_->{package} && !$_->{local} } @{ $state->{all} || [] };
+    my $plan = plan_install_mods(
+        needs => $needs,
+        packages => \@packages,
+        mods => $state->{mods} || {},
+        records => $state->{records} || {},
+        compatibility => ($state->{info}{compatibility} || {})->{data},
+    );
+    $plan->{listed} = @packages ? 1 : 0;
+    $plan->{loader} = loader_plan($state)
+        if $plan->{needs_loader} && (($state->{libraries} || {})->{state} || '') ne 'installed';
+    return $plan;
+}
+
+# Offers to install the mods that local mods need. It shows nothing if no mod is missing. If a mod is not on
+# Thunderstore, or the list is not loaded, it gives the names.
+sub ask_to_install_dev_needs {
+    my ($state, $needs) = @_;
+    return unless %$needs;
+    my $title = phrase('developer.install_the_needed_mods');
+    my $plan = eval { dev_needs_plan($state, $needs) };
+    return show_message($state, $title, $@) unless $plan;
+    my $missing = sub {
+        my ($plan) = @_;
+        return () unless @{ $plan->{missing} };
+        return (phrase($plan->{listed} ? 'developer.these_mods_are_not_on_thunderstore' : 'developer.the_thunderstore_list_is_not_loaded'),
+            map { '- ' . display_name($_) } @{ $plan->{missing} });
+    };
+    if (!@{ $plan->{steps} } && !$plan->{loader}) {
+        return show_message($state, $title, join "\n", $missing->($plan)) if @{ $plan->{missing} };
+        return;
+    }
+    ask($state,
+        previous => $state->{dialog},
+        default  => 'install',
+        plan     => sub { return dev_needs_plan($state, $needs) },
+        question => sub {
+            my ($plan) = @_;
+            my $mb = sprintf '%.1f', ($plan->{bytes} || 0) / (1024 * 1024);
+            return {
+                title   => $title,
+                text    => [
+                    phrase('developer.your_local_mods_need_these_mods'),
+                    (map { "- $_->{label}: $_->{action} $_->{version}" } @{ $plan->{steps} }),
+                    phrase('shared.total_download_size_about_mb_mib_from', mb => $mb),
+                    (@{ $plan->{ask_enable} } ? (
+                        phrase('shared.these_disabled_mods_would_be_enabled_list', list => join(', ', map { display_name($_) } @{ $plan->{ask_enable} }))
+                    ) : ()),
+                    (@{ $plan->{warnings} } ? (phrase('shared.warnings'), map { "- $_" } @{ $plan->{warnings} }) : ()),
+                    $missing->($plan),
+                    phrase('ask_to_install_mod.the_app_downloads_and_checks_each_package'),
+                ],
+                buttons => [
+                    { id => 'cancel', label => phrase('developer.not_now') },
+                    { id => 'install', label => phrase('shared.install'), run => sub { run_install_mod($state, $_[0]) } },
+                ],
+            };
+        },
     );
 }
 

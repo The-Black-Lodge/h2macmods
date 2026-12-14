@@ -147,6 +147,14 @@ When dev mode is on for the profile in use, Home shows **Developer options** bel
 
 Each folder list shows one folder on each line. Select **Add a folder** to type a new folder. The path goes in a box with **Folder** in its top border. While you type, the border is light orange, and a block shows where the next letter goes. The profile name box works the same way, with **Name** in its border. Select a folder to change it or remove it. A folder path must be absolute or start with `~/` (your home folder). It cannot have a `;` in it, and each folder can be in a list one time. The app saves the list in the setting, with `;` between the folders. Other text in the file does not change. **Back** goes back one question. Changes apply on game restart. Close the game first.
 
+After you add or change a folder in **Include folders**, the app looks for the mods that the local mods in that folder need. It also does this for all the include folders when you turn on dev mode. The search uses the same rules as Hell2Pomegranate: it finds each `thunderstore.toml` file in the folder and its subfolders, it does not follow links, and it skips the exclude folders. It reads the mods in `[package.dependencies]`. It does not show:
+
+- Hell2Modding.
+- A mod that a local mod in an include folder gives. Hell2Pomegranate loads the local mod in its place.
+- A mod that is installed and enabled, with the necessary version or a newer one.
+
+If mods are missing, the app shows **Install the needed mods**, with each step and the download size. A disabled mod is enabled, or updated and enabled. The install also gets the mods that each mod needs. **Install** installs them. **Not now** goes back one question. If the Thunderstore list is not loaded, or a mod is not on Thunderstore, the app gives the names. If no mod is missing, the app shows nothing.
+
 Both starts are always on Home. You do not have to scan the game first. A start that the app cannot do now is gray, and selecting it does nothing. Without color (NO_COLOR), its label says not available. The first start that is not gray has a right arrow. Before you select a line, the arrow moves to Start modded if that start becomes available.
 
 - Start modded is gray until the app finds Hell2Pomegranate in the game.
