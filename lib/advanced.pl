@@ -4,8 +4,7 @@
 # question in the same form.
 sub open_advanced {
     my ($state) = @_;
-    advanced_question($state, phrase('home.advanced'), 'profiles',
-        { id => 'profiles', label => phrase('advanced.profiles'), run => sub { open_profiles($state) } },
+    advanced_question($state, phrase('home.advanced'), 'saves',
         { id => 'saves', label => phrase('advanced.saves'), run => sub { open_saves($state) } },
         { id => 'misc', label => phrase('advanced.misc'), run => sub { open_misc($state) } },
         { id => 'reinstall', label => phrase('plan_library_change.reinstall_hell2pomegranate'), run => sub { reinstall_loader($state) } },
@@ -90,7 +89,7 @@ sub open_profiles {
             my @buttons = (
                 { id => 'switch', label => phrase('profiles.use_a_different_profile'), run => sub { choose_profile_to_use($state) } },
                 { id => 'new', label => phrase('profiles.make_a_new_profile'), run => sub { ask_profile_name($state) } },
-                { id => 'rename', label => phrase('profiles.rename_a_profile'), run => sub { choose_profile_to_rename($state) } },
+                { id => 'rename', label => phrase('profiles.rename_this_profile'), run => sub { ask_profile_name($state, $plan->{current}) } },
                 { id => 'remove', label => phrase('profiles.remove_a_profile'), run => sub { choose_profile_to_remove($state) } },
                 { id => 'dev', label => phrase('profiles.toggle_dev_mode_for_this_profile'),
                     run => sub { toggle_dev_mode($state, !$plan->{dev_mode}) } },
@@ -158,8 +157,9 @@ sub choose_profile_to_use {
 
 # Starts a switch right away. The key line shows it until it is done. The switch is a change, so it is all or
 # nothing (MOD-02). If it cannot start, a message gives the reason.
+# $after runs when the switch is complete and the profile is in use.
 sub switch_profile {
-    my ($state, $id) = @_;
+    my ($state, $id, $after) = @_;
     return if profiles_busy($state);
     my $where = { map { $_ => $state->{$_} } qw(root data_root) };
     my $title = phrase('profiles.use_a_different_profile');
@@ -168,68 +168,85 @@ sub switch_profile {
     start_change($state,
         text   => $text,
         plan   => sub { return profile_switch_options($where, $plan) },
-        done   => sub { refresh_profile($state) },
+        done   => sub {
+            my $status = refresh_profile($state);
+            $after->() if $after && ($status->{current} // '') eq $id;
+        },
         failed => sub { refresh_profile($state); show_message($state, $title, $_[0]) },
     );
 }
 
-# Shows a box for the name while the user types it. Without $id, it makes a new profile and switches to it.
+# Shows a box for the name while the user types it. Without $id, it makes a new profile and switches to it. For a new
+# profile, the question also has a Dev mode check box. Down goes from the box to the buttons, and Up on the first
+# button goes back to the box. Esc and Cancel go back to the profiles question.
 sub ask_profile_name {
     my ($state, $id) = @_;
     return if profiles_busy($state);
-    my $title = defined $id ? phrase('profiles.rename_a_profile') : phrase('profiles.make_a_new_profile');
-    my $start = defined $id ? profile_name($state->{profile}, $id) : '';
-    my $show = sub {
-        my ($text) = @_;
+    my $new   = !defined $id;
+    my $title = $new ? phrase('profiles.make_a_new_profile') : phrase('profiles.rename_this_profile');
+    my $text  = $new ? '' : profile_name($state->{profile}, $id);
+    my $dev   = 0;
+    open_profiles($state);
+    my $back = $state->{dialog};
+    my ($show, $type);
+    my $save = sub {
+        $state->{dialog} = undef;
+        my $made;
+        my $done = eval {
+            $new ? ($made = create_profile($state->{data_root}, $state->{root}, $text)) : rename_profile($state->{data_root}, $id, $text);
+            1;
+        };
+        my $error = $done ? undef : clean($@);
+        refresh_profile($state);
+        # A new profile is used immediately. Its dev mode setting is saved after the switch, in its own config folder.
+        return switch_profile($state, $made, $dev ? sub { turn_on_dev_mode($state, $title) } : undef) if defined $made;
+        open_profiles($state);
+        show_message($state, $title, $error) if defined $error;
+    };
+    $show = sub {
+        my ($choice) = @_;
         ask($state,
-            default  => 'save',
-            plan     => sub { return { typing => $text } },
+            previous => $back,
+            default  => $choice,
+            on_top   => $new ? $type : undef,
+            plan     => sub { return { typing => $text, dev => $dev } },
             question => sub {
                 return {
                     title   => $title,
-                    text    => [],
+                    text    => [$new ? phrase('profiles.push_down_to_go_to_dev_mode') : ()],
                     input   => { label => phrase('column.name'), text => $text },
                     stack   => 1,
                     buttons => [
-                        { id => 'save', label => phrase('mod_config.enter_save') },
+                        ($new ? { id => 'dev', label => phrase($dev ? 'profiles.dev_mode_checked' : 'profiles.dev_mode_not_checked'),
+                            run => sub { $dev = !$dev; $show->('dev') } } : ()),
+                        { id => 'save', label => phrase('mod_config.enter_save'), run => $save },
                         { id => 'cancel', label => phrase('mod_config.esc_cancel') },
                     ],
                 };
             },
         );
     };
-    $show->($start);
-    open_field($state, $start, $show,
-        in_dialog => 1,
-        prompt    => phrase('profiles.type_the_name_of_the_profile'),
-        entered   => sub {
-            my ($text) = @_;
-            $state->{dialog} = undef;
-            my $new;
-            my $done = eval {
-                defined $id
-                    ? rename_profile($state->{data_root}, $id, $text)
-                    : ($new = create_profile($state->{data_root}, $state->{root}, $text));
-                1;
-            };
-            my $error = $done ? undef : clean($@);
-            refresh_profile($state);
-            # A new profile is used immediately.
-            return switch_profile($state, $new) if defined $new;
-            open_profiles($state);
-            show_message($state, $title, $error) if defined $error;
-        },
-        canceled  => sub { open_profiles($state) },
-    );
+    $type = sub {
+        $show->('save');
+        open_field($state, $text, sub { $text = $_[0]; $show->('save') },
+            in_dialog => 1,
+            prompt    => phrase('profiles.type_the_name_of_the_profile'),
+            entered   => sub { $text = $_[0]; $save->() },
+            canceled  => sub { cancel_dialog($state) },
+            ($new ? (down => sub { $text = $_[0]; $show->('dev') }) : ()),
+        );
+    };
+    $type->();
 }
 
-sub choose_profile_to_rename {
-    my ($state) = @_;
-    choose_profile($state,
-        title  => phrase('profiles.rename_a_profile'),
-        ids    => [@{ $state->{profile}{profiles}{order} }],
-        choose => sub { ask_profile_name($state, $_[0]) },
-    );
+# Turns on dev mode for the profile in use, after a new profile is made with Dev mode selected.
+sub turn_on_dev_mode {
+    my ($state, $title) = @_;
+    my $done = eval { set_dev_mode($state->{root}, 1); 1 };
+    my $error = $done ? undef : clean($@);
+    refresh_profile($state);
+    return show_message($state, $title, $error) if defined $error;
+    offer_dev_needs($state);
 }
 
 sub choose_profile_to_remove {
@@ -277,17 +294,37 @@ sub toggle_dev_mode {
     refresh_profile($state);
     open_profiles($state);
     show_message($state, phrase('advanced.profiles'), $error) if defined $error;
+    offer_dev_needs($state) if $done && $on;
+}
+
+# Looks for the local mods in the Include folders, then offers to install the mods that they need. With $only, it
+# offers only the mods that the local mods in that folder need. The search runs as a task, so a large folder does not
+# stop the app.
+sub offer_dev_needs {
+    my ($state, $only) = @_;
+    my $root = $state->{root};
+    start_work($state,
+        busy   => 1,
+        work   => sub {
+            my @projects = scan_dev_projects([dev_folders($root, 'IncludePaths')], [dev_folders($root, 'ExcludePaths')]);
+            return dev_project_needs(\@projects, $only);
+        },
+        done   => sub { ask_to_install_dev_needs($state, $_[0]) },
+        failed => sub { show_message($state, phrase('developer.install_the_needed_mods'), $_[0]) },
+    );
 }
 
 # ---- Developer options ----
 
-# The Developer options button on Home. It is there only when dev mode is on for the profile in use. It does not turn
-# dev mode on or off: the Profiles question does that. check_mods reads the profile, so this does not read it again.
+# The Developer options button on Home. It is gray when dev mode is off for the profile in use, and selecting it then
+# does nothing. It does not turn dev mode on or off: the Profiles question does that. check_mods reads the profile, so
+# this does not read it again.
 sub developer_items {
     my ($state) = @_;
-    my $status = $state->{profile} or return ();
-    return () unless $status->{dev_mode};
-    return { id => 'developer', text => phrase('developer.developer_options'), run => sub { open_developer_options($state) } };
+    my $text = phrase('developer.developer_options');
+    return { id => 'developer', text => $text, error => phrase('developer.turn_on_dev_mode_in_profiles') }
+        unless ($state->{profile} || {})->{dev_mode};
+    return { id => 'developer', text => $text, run => sub { open_developer_options($state) } };
 }
 
 my %DEV_FOLDER_LISTS = (
@@ -420,16 +457,16 @@ sub ask_dev_folder {
             save_dev_folders($state, $key, sub {
                 my ($folders) = @_;
                 defined $at ? ($folders->[$at] = $text) : push @$folders, $text;
-            });
+            }, $key eq 'IncludePaths' ? $text : undef);
         },
         canceled  => sub { open_dev_folders($state, $key) },
     );
 }
 
 # Reads the list again, lets $change edit it, and saves it. Then the list shows again, with a message if the save
-# failed.
+# failed. After a save, if $added is a folder, the app offers the mods that the local mods in it need.
 sub save_dev_folders {
-    my ($state, $key, $change) = @_;
+    my ($state, $key, $change, $added) = @_;
     my $title = phrase($DEV_FOLDER_LISTS{$key}{title});
     return if profiles_busy($state, $title);
     my $done = eval {
@@ -440,7 +477,8 @@ sub save_dev_folders {
     };
     my $error = $done ? undef : clean($@);
     open_dev_folders($state, $key);
-    show_message($state, $title, $error) if defined $error;
+    return show_message($state, $title, $error) if defined $error;
+    offer_dev_needs($state, $added) if defined $added;
 }
 
 sub back_up_saves {

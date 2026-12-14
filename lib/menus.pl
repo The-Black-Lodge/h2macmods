@@ -66,10 +66,11 @@ sub home_items {
         @$change_items,
         @starts,
         { id => 'mods', text => phrase('home.mods'), run => $go->('browse') },
+        { id => 'profiles', text => phrase('advanced.profiles'), run => sub { open_profiles($state) } },
+        developer_items($state),
         { id => 'advanced', text => phrase('home.advanced'), run => sub { open_advanced($state) } },
         app_update_items($state),
         update_items($state),
-        developer_items($state),
         $open->('discord', phrase('home.discord')),
         $open->('repo', phrase('home.github')),
         game_location_items($state),
@@ -228,6 +229,12 @@ sub handle_field {
         $state->{field} = undef;
         $field->{entered}->($text) if $field->{entered};
         handle_action($state, $move, $page || 20);
+        return;
+    }
+    # In a question, Down can go from the box to the buttons, if the question lets it. The text stays.
+    if (!ref $key && $field->{down} && ($KEYS{$key} // '') eq 'down') {
+        $state->{field} = undef;
+        $field->{down}->($text);
         return;
     }
     if ($key =~ /\A(?:\e|\r|\n)\z/) {

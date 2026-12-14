@@ -290,9 +290,9 @@ is(current(), '1', 'good copies can be used again');
 
 # ---- The questions ----
 main::check_mods($state);
-main::open_advanced($state);
-press('profiles');
-is($state->{dialog}{title}, 'Profiles', 'Advanced options has Profiles');
+my ($profiles_button) = grep { $_->{id} eq q{profiles} } main::menu_items($state);
+$profiles_button->{run}->();
+is($state->{dialog}{title}, 'Profile options', 'Home has Profile options');
 like(question(), qr/Profile in use: Main/, '...which shows the profile in use');
 like(question(), qr/Dev mode: off\..*Dev mode loads the mods in your project folders/s, '...and the dev mode setting, and what it does');
 is_deeply([ids()], [qw(switch new rename remove dev cancel)], '...and these buttons');
@@ -309,9 +309,10 @@ sub type { my ($text) = @_; main::handle_field($state, $_) for split //, $text; 
 sub back { $state->{dialog}{choice} = 'cancel'; main::handle_dialog($state, 'enter', 20) }
 my @home = home_ids();
 ok((grep { $_ eq 'developer' } @home), 'with dev mode on, Home has Developer options');
-ok((grep({ $home[$_] eq 'advanced' } 0 .. $#home))[0] < (grep({ $home[$_] eq 'developer' } 0 .. $#home))[0], '...below the other buttons');
+is_deeply([grep { /\A(?:mods|profiles|developer|advanced)\z/ } @home], [qw(mods profiles developer advanced)], '...after Browse mods and Profile options, and before Advanced options');
 my ($developer) = grep { $_->{id} eq 'developer' } main::menu_items($state);
 is($developer->{text}, 'Developer options', '...with this label');
+ok($developer->{run} && !$developer->{error}, '...and it is not gray');
 $state->{dialog} = undef;
 $developer->{run}->();
 is($state->{dialog}{title}, 'Developer options', 'the button opens Developer options');
@@ -410,7 +411,11 @@ main::open_profiles($state);
 press('dev');
 like(question(), qr/Dev mode: off\./, '...and off');
 is(main::profile_label($state), 'Profile: Main', '...and Home shows the name only');
-ok(!(grep { $_ eq 'developer' } home_ids()), 'with dev mode off, Home has no Developer options');
+{
+    my ($off) = grep { $_->{id} eq 'developer' } main::menu_items($state);
+    ok($off && !$off->{run}, 'with dev mode off, Developer options is on Home but does nothing');
+    like($off->{error} // '', qr/Turn on dev mode in Profile options/, '...and it is gray, with the reason');
+}
 like(read_file($general), qr/^IncludePaths = ~\/mods\n/m, '...and the folder lists stay');
 unlink $general;
 
@@ -419,6 +424,23 @@ main::handle_field($state, $_) for split //, 'main';
 main::handle_field($state, "\r");
 like(question(), qr/already there/, 'a name that is used shows the reason');
 main::cancel_dialog($state);
+$state->{dialog} = undef;
+
+main::open_profiles($state);
+is((grep { $_->{id} eq 'rename' } main::dialog_buttons($state->{dialog}))[0]{label}, 'Rename this profile', 'the profiles question has Rename this profile');
+press('rename');
+is($state->{dialog}{title}, 'Rename this profile', '...which opens the name box immediately');
+is($state->{dialog}{input}{text}, 'Main', '...with the name of the profile in use');
+main::handle_field($state, "\x7f") for 1 .. 4;
+main::handle_field($state, $_) for split //, 'Home';
+main::handle_field($state, "\r");
+is(main::profile_name(status(), status()->{current}), 'Home', '...and Enter renames the profile in use');
+is($state->{dialog}{title}, 'Profile options', '...and the profiles question shows again');
+press('rename');
+main::handle_field($state, "\x7f") for 1 .. 4;
+main::handle_field($state, $_) for split //, 'Main';
+main::handle_field($state, "\r");
+is(main::profile_name(status(), status()->{current}), 'Main', '...and it can be renamed again');
 $state->{dialog} = undef;
 
 main::open_profiles($state);
@@ -454,5 +476,45 @@ like(question(), qr/Remove the profile Third\?.*does not delete them/s, '...and 
 press('confirm');
 like(question(), qr/The files of Third are in /, '...then shows where the files are');
 is_deeply(main::load_profiles($data)->{order}, ['1', '4'], '...and the list does not have it');
+
+# A new profile can have dev mode on from the start.
+main::open_profiles($state);
+press('new');
+main::handle_field($state, "\e");
+is($state->{dialog}{title}, 'Profile options', 'Esc in the name box goes back to the profiles question');
+press('new');
+is_deeply([ids()], [qw(dev save cancel)], 'a new profile has a Dev mode check box, then save and cancel');
+is((main::dialog_buttons($state->{dialog}))[0]{label}, '[ ] Dev mode', '...which is not checked');
+like(question(), qr/Push Down to go to Dev mode/, '...and the question says how to go to it');
+main::handle_field($state, $_) for split //, 'Dev';
+main::handle_field($state, "\e[B");
+ok(!$state->{field}, 'Down goes from the box to the buttons');
+is($state->{dialog}{choice}, 'dev', '...and selects Dev mode');
+is($state->{dialog}{input}{text}, 'Dev', '...and the name stays');
+main::handle_dialog($state, 'up', 20);
+ok($state->{field} && $state->{field}{text} eq 'Dev', 'Up on Dev mode goes back to the box, with the name');
+main::handle_field($state, "\e[B");
+$state->{deliberate} = 1;
+main::handle_dialog($state, 'enter', 20);
+is((main::dialog_buttons($state->{dialog}))[0]{label}, '[x] Dev mode', 'Enter on Dev mode checks it');
+is($state->{dialog}{choice}, 'dev', '...and Dev mode stays selected');
+$state->{deliberate} = 1;
+main::handle_dialog($state, 'enter', 20);
+is((main::dialog_buttons($state->{dialog}))[0]{label}, '[ ] Dev mode', '...and Enter again clears it');
+$state->{deliberate} = 1;
+main::handle_dialog($state, 'enter', 20);
+press('save');
+finish();
+is(main::profile_name(status(), current()), 'Dev', 'save makes the profile and switches to it');
+is(main::dev_mode_status($mods), 1, '...with dev mode on');
+is(main::profile_label($state), 'Profile: (DEV) Dev', '...and Home shows (DEV)');
+
+main::open_profiles($state);
+press('new');
+main::handle_field($state, $_) for split //, 'Plain';
+main::handle_field($state, "\r");
+finish();
+is(main::profile_name(status(), current()), 'Plain', 'Enter in the box makes the profile');
+is(main::dev_mode_status($mods), 0, '...with dev mode off if it is not checked');
 
 done_testing();
