@@ -231,6 +231,12 @@ sub handle_field {
         handle_action($state, $move, $page || 20);
         return;
     }
+    # In a question, Down can go from the box to the buttons, if the question lets it. The text stays.
+    if (!ref $key && $field->{down} && ($KEYS{$key} // '') eq 'down') {
+        $state->{field} = undef;
+        $field->{down}->($text);
+        return;
+    }
     if ($key =~ /\A(?:\e|\r|\n)\z/) {
         $state->{field} = undef;
         if ($key eq "\e") { $field->{canceled}->($text) if $field->{canceled} }

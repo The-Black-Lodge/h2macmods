@@ -54,6 +54,11 @@ sub handle_dialog {
     my @ids = map { $_->{id} } dialog_buttons($dialog);
     my ($at) = grep { $ids[$_] eq $dialog->{choice} } 0 .. $#ids;
     $at = 0 if !defined $at;
+    # Up on the first button goes back to the box, if the question has one to type in.
+    if ($dialog->{on_top} && $action eq 'up' && $at == 0) {
+        $dialog->{on_top}->();
+        return;
+    }
     # In a stack, Up and Down move between the buttons.
     $action = { up => 'left', down => 'right' }->{$action} || $action if $dialog->{stack};
     if    ($action eq 'left')      { $dialog->{choice} = $ids[ $at > 0 ? $at - 1 : 0 ] }
