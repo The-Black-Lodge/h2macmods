@@ -189,7 +189,12 @@ sub ask_profile_name {
     open_profiles($state);
     my $back = $state->{dialog};
     my ($show, $type);
+    # The reason that the name cannot be used, or undef. Save is gray until the name is correct.
+    my $problem = sub {
+        return eval { check_profile_name(($state->{profile} || {})->{profiles} || { order => [] }, $text, $id); 1 } ? undef : clean($@);
+    };
     my $save = sub {
+        return if defined $problem->();
         $state->{dialog} = undef;
         my $made;
         my $done = eval {
@@ -211,15 +216,16 @@ sub ask_profile_name {
             on_top   => $new ? $type : undef,
             plan     => sub { return { typing => $text, dev => $dev } },
             question => sub {
+                my $why = $problem->();
                 return {
                     title   => $title,
-                    text    => [$new ? phrase('profiles.push_down_to_go_to_dev_mode') : ()],
+                    text    => [($new ? phrase('profiles.push_down_to_go_to_dev_mode') : ()), (defined $why ? $why : ())],
                     input   => { label => phrase('column.name'), text => $text },
                     stack   => 1,
                     buttons => [
                         ($new ? { id => 'dev', label => phrase($dev ? 'profiles.dev_mode_checked' : 'profiles.dev_mode_not_checked'),
                             run => sub { $dev = !$dev; $show->('dev') } } : ()),
-                        { id => 'save', label => phrase('mod_config.enter_save'), run => $save },
+                        { id => 'save', label => phrase('mod_config.enter_save'), run => $save, off => defined $why },
                         { id => 'cancel', label => phrase('mod_config.esc_cancel') },
                     ],
                 };
@@ -231,7 +237,8 @@ sub ask_profile_name {
         open_field($state, $text, sub { $text = $_[0]; $show->('save') },
             in_dialog => 1,
             prompt    => phrase('profiles.type_the_name_of_the_profile'),
-            entered   => sub { $text = $_[0]; $save->() },
+            # Enter does nothing until the name is correct. The typing goes on.
+            entered   => sub { $text = $_[0]; defined $problem->() ? $type->() : $save->() },
             canceled  => sub { cancel_dialog($state) },
             ($new ? (down => sub { $text = $_[0]; $show->('dev') }) : ()),
         );

@@ -84,6 +84,7 @@ sub use_dialog_button {
     return if !$state->{deliberate} || !check_dialog($state);
     my $dialog = $state->{dialog};
     my ($button) = grep { $_->{id} eq $id } dialog_buttons($dialog);
+    return if $button && $button->{off};    # a gray button does nothing
     $state->{dialog} = undef;
     ($button && $button->{run} || $dialog->{run})->($dialog->{current_plan});
 }

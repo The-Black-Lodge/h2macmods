@@ -146,6 +146,7 @@ sub handle_mouse {
     if ($state->{field} && $state->{field}{in_dialog} && $state->{dialog} && !$state->{too_small} && ($event->{kind} || '') eq 'click') {
         my $which = dialog_button_at($state, $event->{x}, $event->{y}) or return;
         my ($button) = grep { $_->{id} eq $which } dialog_buttons($state->{dialog});
+        return if $button && $button->{off};
         return handle_field($state, "\e") if $which eq 'cancel';
         return handle_field($state, "\r") unless $button && $button->{run};
         $state->{field} = undef;

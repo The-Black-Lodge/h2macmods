@@ -364,7 +364,7 @@ sub dialog_button_layout {
     # A button in a box has its borders too. A button on a line has only the spaces and the arrow.
     my $extra = $dialog->{line} ? 4 : 6;
     for my $button (dialog_buttons($dialog)) {
-        my $label = text_width($button->{label});
+        my $label = text_width(button_label($button));
         $label = $most if $label > $most;
         my $wide = $label + $extra;
         if (@{ $rows[-1] } && $used + 2 + $wide > $inner) {
@@ -435,10 +435,10 @@ sub dialog_button_lines {
                     $at += 2;
                 }
                 my $on = $dialog->{choice} eq $button->{id};
-                my $body = ' ' . button_mark($on) . fit($button->{label}, $label_w) . ' ';
+                my $body = ' ' . button_mark($on) . fit(button_label($button), $label_w) . ' ';
                 my $wide = text_width($body);
                 $spans{ $button->{id} } = [$first + $row, $at, $at + $wide];
-                $line .= paint_label($body, $on);
+                $line .= $button->{off} && !$ENV{NO_COLOR} ? paint('disabled', $body) : paint_label($body, $on);
                 $at += $wide;
             }
             push @out, $line . ' ' x ($inner - $at);
@@ -450,14 +450,16 @@ sub dialog_button_lines {
         for my $row (0 .. $#rows) {
             my ($button, $label_w) = @{ $rows[$row][0] };
             my $on = $dialog->{choice} eq $button->{id};
-            my @shape = button_box($button->{label}, $label_w, $on);
+            my @shape = button_box(button_label($button), $label_w, $on);
             my $wide = text_width($shape[0]);
             my $pad = ' ' x ($inner - $wide);
             my $edge = $row ? "\x{251C}" . substr($shape[0], 1, -1) . "\x{2524}" : $shape[0];
             # A shared border is orange if the button above it or below it is highlighted.
             my $above = $row && $dialog->{choice} eq $rows[$row - 1][0][0]{id};
-            push @out, paint_box_line($edge, 0, $on || $above) . $pad, paint_box_line($shape[1], 1, $on) . $pad;
-            push @out, paint_box_line($shape[2], 2, $on) . $pad if $row == $#rows;
+            my $above_off = $row && $rows[$row - 1][0][0]{off};
+            push @out, paint_box_line($edge, 0, $on || $above, $button->{off} && (!$row || $above_off)) . $pad,
+                paint_box_line($shape[1], 1, $on, $button->{off}) . $pad;
+            push @out, paint_box_line($shape[2], 2, $on, $button->{off}) . $pad if $row == $#rows;
             $spans{ $button->{id} } = [$first + $row, 0, $wide];
         }
         return \@out, %spans;
@@ -472,10 +474,10 @@ sub dialog_button_lines {
                 $at += 2;
             }
             my $on = $dialog->{choice} eq $button->{id};
-            my @shape = button_box($button->{label}, $label_w, $on);
+            my @shape = button_box(button_label($button), $label_w, $on);
             my $wide = text_width($shape[0]);
             $spans{ $button->{id} } = [$first + $row, $at, $at + $wide];
-            $line[$_] .= paint_box_line($shape[$_], $_, $on) for 0 .. 2;
+            $line[$_] .= paint_box_line($shape[$_], $_, $on, $button->{off}) for 0 .. 2;
             $at += $wide;
         }
         my $pad = $inner - $at;
@@ -486,6 +488,12 @@ sub dialog_button_lines {
 }
 
 # Returns the id of the button that the click is on, using the position from the last draw.
+# The label of a button in a question. A gray button that cannot be used says so without color.
+sub button_label {
+    my ($button) = @_;
+    return $button->{label} . ($button->{off} && $ENV{NO_COLOR} ? phrase('menu_lines.not_available') : '');
+}
+
 sub dialog_button_at {
     my ($state, $x, $y) = @_;
     my $at = $state->{dialog} && $state->{dialog}{button_at} or return;
