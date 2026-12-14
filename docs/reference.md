@@ -351,6 +351,8 @@ Each result applies to an exact mod version. Each result is **scanned** or **tes
 
 A mod version without an applicable result is **Not tested**. **Needs review** is a separate label. **Not a game mod** marks a separate app, such as an installer. It is not a compatibility status.
 
+A status compares the mod on a Mac with the same mod on Windows. It does not show bugs in a mod that also occur on Windows.
+
 After a mod update, the status is Not tested unless a new result applies. The app can show an older result for reference. Automatic checks can add Does not work, but they cannot give Works, No problems found, or Partly works.
 
 If a needed mod does not work, this mod does not work, unless the list has an exception for those exact versions. If a needed mod partly works, the app shows a warning and keeps the status. A missing needed mod is a setup problem. The app ignores Hell2Modding as a dependency, because Hell2Pomegranate replaces it.

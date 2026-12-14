@@ -1,7 +1,7 @@
 {
-   "date" : "2026-12-06",
+   "date" : "2026-12-14",
    "format" : 1,
-   "number" : 3,
+   "number" : 4,
    "results" : [
       {
          "check" : "scanned",
@@ -403,6 +403,15 @@
       },
       {
          "check" : "scanned",
+         "date" : "2026-12-14",
+         "hell2pomegranate" : "0.3.0",
+         "mod" : "ebkr-r2modman",
+         "not_a_game_mod" : true,
+         "reason" : "This is the r2modman installer for Windows. Use h2macmods on a Mac.",
+         "version" : "3.2.22"
+      },
+      {
+         "check" : "scanned",
          "date" : "2026-12-06",
          "hell2pomegranate" : "0.1.1",
          "mod" : "ellomenop-BigRedPauseButton",
@@ -593,6 +602,14 @@
       },
       {
          "check" : "scanned",
+         "date" : "2026-12-14",
+         "hell2pomegranate" : "0.3.0",
+         "mod" : "JarlUlsfark-CommunityPortraitMod",
+         "status" : "no_problems_found",
+         "version" : "1.1.0"
+      },
+      {
+         "check" : "scanned",
          "date" : "2026-12-06",
          "hell2pomegranate" : "0.1.1",
          "mod" : "JarlUlsfark-H2NickCage",
@@ -622,6 +639,14 @@
          "mod" : "JarlUlsfark-SilenceMelinoeHelperMod",
          "status" : "no_problems_found",
          "version" : "1.1.0"
+      },
+      {
+         "check" : "scanned",
+         "date" : "2026-12-14",
+         "hell2pomegranate" : "0.3.0",
+         "mod" : "JarlUlsfark-SpawnEncounter",
+         "status" : "no_problems_found",
+         "version" : "1.0.0"
       },
       {
          "check" : "scanned",
@@ -730,6 +755,14 @@
          "mod" : "Jowday-DamageMeter",
          "status" : "works",
          "version" : "2.9.16"
+      },
+      {
+         "check" : "scanned",
+         "date" : "2026-12-14",
+         "hell2pomegranate" : "0.3.0",
+         "mod" : "Jowday-DamageMeter",
+         "status" : "no_problems_found",
+         "version" : "2.9.17"
       },
       {
          "check" : "scanned",
@@ -1420,6 +1453,14 @@
       },
       {
          "check" : "scanned",
+         "date" : "2026-12-14",
+         "hell2pomegranate" : "0.3.0",
+         "mod" : "SWu-BoonEdits",
+         "status" : "no_problems_found",
+         "version" : "1.7.1"
+      },
+      {
+         "check" : "scanned",
          "date" : "2026-12-06",
          "hell2pomegranate" : "0.1.1",
          "mod" : "SWu-MoreDuosMod",
@@ -1433,6 +1474,14 @@
          "mod" : "SWu-MoreDuosMod",
          "status" : "no_problems_found",
          "version" : "1.6.2"
+      },
+      {
+         "check" : "scanned",
+         "date" : "2026-12-14",
+         "hell2pomegranate" : "0.3.0",
+         "mod" : "SWu-MoreDuosMod",
+         "status" : "no_problems_found",
+         "version" : "1.7.1"
       },
       {
          "check" : "scanned",
@@ -1491,6 +1540,14 @@
          "mod" : "TrevTheModder-Nemesis_Skill_Issue",
          "status" : "no_problems_found",
          "version" : "1.0.4"
+      },
+      {
+         "check" : "scanned",
+         "date" : "2026-12-14",
+         "hell2pomegranate" : "0.3.0",
+         "mod" : "wekyisme0920-CrossroadsFeast",
+         "status" : "no_problems_found",
+         "version" : "0.3.56"
       },
       {
          "check" : "scanned",
@@ -1694,6 +1751,14 @@
       },
       {
          "check" : "scanned",
+         "date" : "2026-12-14",
+         "hell2pomegranate" : "0.3.0",
+         "mod" : "zerp-DreamDiveTweaks",
+         "status" : "no_problems_found",
+         "version" : "1.17.1"
+      },
+      {
+         "check" : "scanned",
          "date" : "2026-12-06",
          "hell2pomegranate" : "0.1.1",
          "mod" : "zerp-Extended_NPC_Encounters",
@@ -1798,6 +1863,14 @@
       },
       {
          "check" : "scanned",
+         "date" : "2026-12-14",
+         "hell2pomegranate" : "0.3.0",
+         "mod" : "zerp-More_Dash_Boons",
+         "status" : "no_problems_found",
+         "version" : "1.6.6"
+      },
+      {
+         "check" : "scanned",
          "date" : "2026-12-06",
          "hell2pomegranate" : "0.1.1",
          "mod" : "zerp-MoreFeaturedSirens",
@@ -1875,6 +1948,22 @@
          "mod" : "zerp-WeaponFusion",
          "status" : "no_problems_found",
          "version" : "1.9.0"
+      },
+      {
+         "check" : "scanned",
+         "date" : "2026-12-14",
+         "hell2pomegranate" : "0.3.0",
+         "mod" : "zerp-WeaponFusion",
+         "status" : "no_problems_found",
+         "version" : "1.10.0"
+      },
+      {
+         "check" : "scanned",
+         "date" : "2026-12-14",
+         "hell2pomegranate" : "0.3.0",
+         "mod" : "zerp-WeaponModelSwap",
+         "status" : "no_problems_found",
+         "version" : "1.0.0"
       }
    ]
 }
