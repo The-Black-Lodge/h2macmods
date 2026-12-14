@@ -329,6 +329,147 @@ sub save_dev_settings {
     return 1;
 }
 
+# ---- Local mod projects ----
+
+# A path in IncludePaths or ExcludePaths as the loader uses it: ~ is the home folder, and the path must then be
+# absolute. The loader compares paths without the file system, so this removes "." and "..", and repeated slashes,
+# with no look at links. Returns undef for a path that the loader skips.
+sub dev_path {
+    my ($path) = @_;
+    my $home = $ENV{HOME};
+    if ($path =~ m{\A~(?:/|\z)}) {
+        return undef unless defined $home && length $home;
+        $path = $home . substr($path, 1);
+    }
+    return undef unless $path =~ m{\A/};
+    my @parts;
+    for my $part (split m{/+}, $path) {
+        next if $part eq '' || $part eq '.';
+        if ($part eq '..') { pop @parts } else { push @parts, $part }
+    }
+    return '/' . join '/', @parts;
+}
+
+# True if $path is one of the folders in @$folders, or is in one of them.
+sub dev_path_in {
+    my ($path, $folders) = @_;
+    return scalar grep { $path eq $_ || index($path, $_ eq '/' ? '/' : "$_/") == 0 } @$folders;
+}
+
+# Reads the parts of a thunderstore.toml file that the app uses: namespace, name, and versionNumber in [package], and
+# the mods in [package.dependencies]. It reads only a small part of TOML: table names, "key = value" lines with a
+# string value, and comments. It skips the other lines, and the text of a string on more than one line.
+# Returns { mod, version, needs => { 'Namespace-Name' => version } }, or undef if there is no namespace or no name.
+sub read_package_toml {
+    my ($text) = @_;
+    my ($table, %package, %needs) = ('');
+    my @lines = split /\r?\n/, $text;
+    while (defined(my $line = shift @lines)) {
+        if (my ($quote, $rest) = $line =~ /\A[^#"'=]*=\s*("""|''')(.*)\z/) {
+            next if index($rest, $quote) >= 0;
+            while (defined(my $more = shift @lines)) { last if index($more, $quote) >= 0 }
+            next;
+        }
+        if ($line =~ /\A\s*\[\[.*\]\]\s*(?:#.*)?\z/) {
+            $table = '[[]]';    # the app reads no array of tables
+            next;
+        }
+        if (my ($name) = $line =~ /\A\s*\[([^\[\]]*)\]\s*(?:#.*)?\z/) {
+            $table = join '.', map { s/\A\s+|\s+\z//gr =~ s/\A"(.*)"\z|\A'(.*)'\z/$1 \/\/ $2/er } split /\./, $name;
+            next;
+        }
+        my ($key, $value) = $line =~ /\A\s*("[^"\\]*"|'[^']*'|[A-Za-z0-9_-]+)\s*=\s*(.*?)\s*\z/ or next;
+        $key =~ s/\A(["'])(.*)\1\z/$2/;
+        my $string = toml_string($value);
+        next unless defined $string;
+        if ($table eq 'package') {
+            $package{$key} = $string if $key =~ /\A(?:namespace|name|versionNumber)\z/;
+        }
+        elsif ($table eq 'package.dependencies') {
+            $needs{$key} = $string if $key =~ /\A[A-Za-z0-9_]+-[A-Za-z0-9_]+\z/;
+        }
+    }
+    return undef unless length($package{namespace} // '') && length($package{name} // '');
+    return { mod => "$package{namespace}-$package{name}", version => $package{versionNumber} // '', needs => \%needs };
+}
+
+# The text of a TOML string value on one line, with a comment after it or not. Returns undef for other values.
+sub toml_string {
+    my ($value) = @_;
+    return $1 if $value =~ /\A'([^']*)'\s*(?:#.*)?\z/;
+    my ($text) = $value =~ /\A"((?:[^"\\]|\\.)*)"\s*(?:#.*)?\z/ or return undef;
+    my %escape = (b => "\b", t => "\t", n => "\n", f => "\f", r => "\r", '"' => '"', '\\' => '\\');
+    $text =~ s/\\(?:u([0-9A-Fa-f]{4})|U([0-9A-Fa-f]{8})|(.))/defined $3 ? $escape{$3} \/\/ $3 : chr hex($1 \/\/ $2)/ge;
+    return $text;
+}
+
+# Reads one thunderstore.toml file. It does not follow a link. Returns undef if the file cannot be read.
+sub read_project_toml {
+    my ($path) = @_;
+    my @info = lstat $path or return undef;
+    return undef unless -f _ && $info[7] <= 1024 * 1024;
+    sysopen my $file, $path, Fcntl::O_RDONLY() | Fcntl::O_NOFOLLOW() | Fcntl::O_NONBLOCK() or return undef;
+    binmode $file;
+    my $bytes = do { local $/; <$file> } // return undef;
+    close $file;
+    return undef unless utf8::decode($bytes);
+    return read_package_toml($bytes);
+}
+
+# Finds the local mod projects in the Include folders, with the rules of the loader (Hell2Pomegranate
+# src/seams/hell2pomegranate/local_mods.cpp, scan_local_mods). A project is a folder with a thunderstore.toml file.
+# The scan looks in each folder and its subfolders. It does not follow links. It skips the Exclude folders, and the
+# folders in a project. If two projects give the same mod, the first one is used.
+# Returns a list of { folder, mod, version, needs }.
+sub scan_dev_projects {
+    my ($include, $exclude) = @_;
+    my @excludes = grep { defined } map { dev_path($_) } @$exclude;
+    my (@found, %seen);
+    my $walk;
+    $walk = sub {
+        my ($folder) = @_;
+        return if dev_path_in($folder, \@excludes);
+        my $toml = ($folder eq '/' ? '' : $folder) . '/thunderstore.toml';
+        if ((lstat $toml) && -f _) {
+            my $project = read_project_toml($toml);
+            push @found, { %$project, folder => $folder } if $project && !$seen{ $project->{mod} }++;
+            return;
+        }
+        opendir my $dir, $folder or return;
+        my @names = readdir $dir;
+        closedir $dir;
+        my $base = $folder eq '/' ? '' : $folder;
+        $walk->("$base/$_") for sort grep { $_ ne '.' && $_ ne '..' && (lstat "$base/$_") && -d _ } @names;
+    };
+    for my $from (@$include) {
+        my $path = dev_path($from) // next;
+        next unless (lstat $path) && -d _;
+        $walk->($path);
+    }
+    return sort { $a->{mod} cmp $b->{mod} } @found;
+}
+
+# The mods that local mods need, with the newest version that one of them asks for. It skips the mods that a local
+# project gives: the loader uses the local project in place of an installed mod. With $only, it uses only the projects
+# in that folder. It skips Hell2Modding too: dev mode is a setting of Hell2Pomegranate, so the loader is there.
+sub dev_project_needs {
+    my ($projects, $only) = @_;
+    my %local = map { $_->{mod} => 1 } @$projects;
+    my $folder = defined $only ? dev_path($only) : undef;
+    my %needs;
+    for my $project (@$projects) {
+        next if defined $only && !(defined $folder && dev_path_in($project->{folder}, [$folder]));
+        for my $mod (sort keys %{ $project->{needs} }) {
+            next if $local{$mod} || is_hell2modding($mod);
+            my $min = $project->{needs}{$mod};
+            my $newer = !defined $needs{$mod}
+                || (parse_version($min) && parse_version($needs{$mod}) && compare_versions($min, $needs{$mod}) > 0);
+            $needs{$mod} = $min if $newer;
+        }
+    }
+    return \%needs;
+}
+
 # The text of the file after save_dev_settings. $config is undef when there is no file.
 sub dev_settings_text {
     my ($config, $values) = @_;

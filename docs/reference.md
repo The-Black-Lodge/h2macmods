@@ -147,6 +147,14 @@ Home shows the name of the profile in use at the top left, for example **Profile
 
 Each folder list shows one folder on each line. Select **Add a folder** to type a new folder. The path goes in a box with **Folder** in its top border. While you type, the border is light orange, and a block shows where the next letter goes. The profile name box works the same way, with **Name** in its border. Select a folder to change it or remove it. A folder path must be absolute or start with `~/` (your home folder). It cannot have a `;` in it, and each folder can be in a list one time. The app saves the list in the setting, with `;` between the folders. Other text in the file does not change. **Back** goes back one question. Changes apply on game restart. Close the game first.
 
+After you add or change a folder in **Include folders**, the app looks for the mods that the local mods in that folder need. It also does this for all the include folders when you turn on dev mode. The search uses the same rules as Hell2Pomegranate: it finds each `thunderstore.toml` file in the folder and its subfolders, it does not follow links, and it skips the exclude folders. It reads the mods in `[package.dependencies]`. It does not show:
+
+- Hell2Modding.
+- A mod that a local mod in an include folder gives. Hell2Pomegranate loads the local mod in its place.
+- A mod that is installed and enabled, with the necessary version or a newer one.
+
+If mods are missing, the app shows **Install the needed mods**, with each step and the download size. A disabled mod is enabled, or updated and enabled. The install also gets the mods that each mod needs. **Install** installs them. **Not now** goes back one question. If the Thunderstore list is not loaded, or a mod is not on Thunderstore, the app gives the names. If no mod is missing, the app shows nothing.
+
 Both starts are always on Home. You do not have to scan the game first. A start that the app cannot do now is gray, and selecting it does nothing. Without color (NO_COLOR), its label says not available. The first start that is not gray has a right arrow. Before you select a line, the arrow moves to Start modded if that start becomes available.
 
 - Start modded is gray until the app finds Hell2Pomegranate in the game.
@@ -201,7 +209,7 @@ The profiles question shows the profile in use and its dev mode setting. It has 
 
 - **Use a different profile** asks you to select a profile. Then the question closes, and the switch starts immediately. The key line shows **Switching profile to** and the name until the switch is complete. If the switch cannot start, a message gives the reason. The switch moves `plugins/`, `plugins_data/`, `config/`, and `disabled/` of the profile in use to its profile folder. Then it moves the folders of the selected profile into the mod folder. It also changes the mod records. The switch is one change, so all of it happens or none of it does. It does not download or delete files. Close the game first.
 - **Make a new profile** asks for a name. Then the app switches to the new profile immediately. A new profile has no mods.
-- **Rename a profile** asks you to select a profile, and then asks for the new name.
+- **Rename this profile** shows the name of the profile in use in a box. Type the new name, and then push Enter.
 - **Remove a profile** asks you to select a profile that is not in use, and then asks first. The app removes the profile from the list. It does not delete its files. They stay in the `profiles` folder, in a folder named `removed-` with the number and the date.
 - **Toggle dev mode for** and the name of the profile in use turns its dev mode setting on or off. Dev mode is a Hell2Pomegranate setting: `Enabled` in the `[Developer]` section of `config/Hell2Pomegranate-General.cfg`. If the setting is not there, it is off, and the app adds it. The app also adds `IncludePaths` and `ExcludePaths` if they are not there, with empty values. Each setting has comments that tell how to use it. Other text in the file does not change. The config folder belongs to the profile, so each profile has its own setting. Home shows (DEV) before the name of a profile with dev mode on. With dev mode on, Hell2Pomegranate loads mods in development from the folders in `IncludePaths`. Changes apply on game restart. Close the game first.
 
