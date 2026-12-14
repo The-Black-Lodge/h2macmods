@@ -93,14 +93,14 @@ for my $screen (qw(landing filters)) {
     }
 }
 $state = main::new_state(root => $mods, data_root => "$root/home/data", cache_root => "$root/home/cache");
-is_deeply([ids()], [qw(modded unmodded mods advanced discord repo why find location)],
+is_deeply([ids()], [qw(modded unmodded mods profiles developer advanced discord repo why find location)],
     q{without the game, Home has both starts, the links, and the find step});
 my %first = map { $_->{id} => $_ } main::menu_items($state);
 like($first{modded}{error}, qr/needs the Hades II location/, q{...and Start modded is dimmed with the reason});
 ok(!$first{modded}{run}, q{...and does not start});
 like(shown(), qr/Find Hades II/, q{...and the find step shows on Home});
 $state->{game} = { app => q{/tmp/Hades II.app}, version => q{1}, build => q{1}, flags => q{4} };
-is_deeply([ids()], [qw(modded unmodded mods advanced discord repo)], q{when the game is found, the find step goes});
+is_deeply([ids()], [qw(modded unmodded mods profiles developer advanced discord repo)], q{when the game is found, the find step goes});
 ok(!$state->{dialog}, q{...and the app does not ask to scan});
 delete $state->{game};
 press(q{top});
@@ -124,17 +124,17 @@ is(main::landing_default_id(
     { item => { id => q{unmodded} }, part => 0 },
 ), q{unmodded}, q{...but not when Start modded is dimmed});
 {
-    # Developer options is a centered button below the others, only with dev mode on.
+    # Browse mods and Profile options are on one row. Developer options and Advanced options are on the row below.
     local $state->{profile} = { %{ $state->{profile} || {} }, dev_mode => 1 };
     my @lines = split /\n/, shown(100, 40);
-    my ($at) = grep { $lines[$_] =~ /\x{2502} *Developer options *\x{2502}/ } 0 .. $#lines;
-    ok(defined $at, 'with dev mode on, Home shows Developer options in a box');
-    my ($advanced) = grep { $lines[$_] =~ /Advanced options/ } 0 .. $#lines;
-    ok(defined $at && $at > $advanced, '...below the other buttons');
-    my ($left, $right) = defined $at ? $lines[$at] =~ /\A( *)\x{2502}.*\x{2502}( *)\z/ : ('', 'x');
-    ok(abs(length($left) - length($right)) <= 1, '...in the center');
+    my ($browse) = grep { $lines[$_] =~ /Browse.*\x{2502}.*\x{2502} *Profile options *\x{2502}/ } 0 .. $#lines;
+    ok(defined $browse, 'Home shows Browse mods and Profile options on one row');
+    my ($at) = grep { $lines[$_] =~ /\x{2502} *Developer options *\x{2502}.*\x{2502} *Advanced options *\x{2502}/ } 0 .. $#lines;
+    ok(defined $at && defined $browse && $at > $browse, '...and Developer options and Advanced options on the row below');
+    my @raw = main::render_screen($state, 100, 40);
+    ok(!(grep { /Developer options/ && /\e\[2m/ } @raw), '...and with dev mode on, Developer options is not gray');
     $state->{profile}{dev_mode} = 0;
-    unlike(shown(100, 40), qr/Developer options/, 'with dev mode off, Home does not show it');
+    ok((grep { /Developer options/ && /\e\[2m/ } main::render_screen($state, 100, 40)), 'with dev mode off, Developer options is gray');
 }
 like($home[0], qr/\e\[92m/, 'the Home mark is light green');
 like($home[0], qr/\e\[38;5;215m\x{250C}\x{2500}\x{2510}/, 'the 2 in the Home mark is light orange');
@@ -166,16 +166,21 @@ ok((grep { /Start modded/ && /\e\[2m/ } @home), q{...and Start modded is gray});
 # With the game location, the find lines go, so Down from Browse reaches the links.
 $state->{game} = { app => q{/tmp/Hades II.app}, version => q{1}, build => q{1}, flags => q{4} };
 press(q{down});
-is(current_id(), q{advanced}, q{Down keeps the column of Start unmodded and moves to Advanced});
+is(current_id(), q{profiles}, q{Down keeps the column of Start unmodded and moves to Profile options});
 press(q{left});
-is(current_id(), q{mods}, q{Left moves from Advanced to Browse});
+is(current_id(), q{mods}, q{Left moves from Profile options to Browse});
 press(q{right});
+press(q{down});
+is(current_id(), q{advanced}, q{Down keeps the column and moves to Advanced});
 press(q{down});
 is(current_id(), q{repo}, q{Down keeps the column and lands on GitHub});
 press(q{left});
 is(current_id(), q{discord}, q{Left moves from GitHub to Discord});
 press(q{up});
-is(current_id(), q{mods}, q{Up keeps the column and returns to Browse});
+is(current_id(), q{developer}, q{Up keeps the column and moves to Developer options, also when it is gray});
+press(q{up});
+is(current_id(), q{mods}, q{...and then to Browse});
+press(q{down});
 press(q{down});
 is(current_id(), q{discord}, q{Down keeps the column and lands on Discord});
 press(q{right});
@@ -199,7 +204,7 @@ press(q{right});
     main::handle_action($held, 'down', 20);
     $held->{libraries} = { %$libs };
     main::render_screen($held, 100, 30);
-    is(main::screen($held)->{item}, q{advanced}, q{a chosen Home line stays put when Start modded is allowed});
+    is(main::screen($held)->{item}, q{profiles}, q{a chosen Home line stays put when Start modded is allowed});
 }
 my $top = qr/\A *\x{250C}\x{2500}+\x{2510}/;
 my @wide_raw = main::render_screen($state, 80, 30);
@@ -207,7 +212,7 @@ ok((grep { (my $plain = $_) =~ s/\e\[[\d;]*m//g; $plain =~ /\A *\x{250C}\x{2500}
     'an unselected button keeps a light green border');
 ok((grep { (my $plain = $_) =~ s/\e\[[\d;]*m//g; $plain =~ /\x{2502}/ && $plain !~ /\x{2192}/ } @wide_raw),
     'an unselected button leaves the arrow slot empty');
-is(scalar(grep { /$top/ } map { s/\e\[[\d;]*m//gr } @wide_raw), 2, q{Home shows the starts on one row, then Browse and Advanced on one row});
+is(scalar(grep { /$top/ } map { s/\e\[[\d;]*m//gr } @wide_raw), 3, q{Home shows the starts on one row, then Browse and Profile options, then Developer and Advanced});
 ok(!(grep { /\x{2502}.*Browse/ } map { s/\e\[[\d;]*m//gr } main::render_screen($state, 20, 30)), q{a narrow window keeps a long label as text});
 my $narrow_text = join "\n", map { s/\e\[[\d;]*m//gr } main::render_screen($state, 20, 30);
 like($narrow_text, qr/Browse and manage/, 'a narrow window shows the full Browse label');
