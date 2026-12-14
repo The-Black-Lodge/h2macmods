@@ -38,4 +38,4 @@ To remove Hell2Pomegranate and all mods, select **Advanced options** on the firs
 
 h2macmods uses the [MIT License](LICENSE).
 
-The Hell2Pomegranate icon (`assets/hell2pomegranate.png`) was generated with ChatGPT.
+The h2macmods desktop icon is the Pom of Power icon, modified in Krita.

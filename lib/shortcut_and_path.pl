@@ -80,7 +80,7 @@ function run(argv) {
 }
 SCRIPT
 
-# Hides the .command ending of the shortcut and gives it the Hell2Pomegranate icon. These are Finder settings of the
+# Hides the .command ending of the shortcut and gives it the h2macmods desktop icon. These are Finder settings of the
 # file. Its text does not change. Returns true if both changed.
 sub style_desktop_shortcut {
     my ($path) = @_;
