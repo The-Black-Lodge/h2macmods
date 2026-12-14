@@ -253,7 +253,7 @@ A profile is a set of mods, their enabled and disabled states, and their config 
    - **Make a new profile**: type a name, and then push Enter. To turn on dev mode for the new profile, push Down to go to **[ ] Dev mode**, and push Enter to check it. Then select **Enter: save**. The app switches to the new profile immediately. A new profile has no mods. Close the game first.
    - **Rename this profile**: type the new name of the profile in use, and then push Enter.
    - **Remove a profile**: select a profile that is not in use, and then select **Remove**. The app does not delete its files.
-   - **Toggle dev mode for** and the name of the profile in use: turn dev mode on or off. Each profile has its own setting. When it is on, Home shows (DEV) before the name of the profile. With dev mode on, Hell2Pomegranate loads mods in development from the folders in **Include folders**. Changes apply on game restart. Close the game first.
+   - **Toggle dev mode for this profile**: turn dev mode on or off for the profile in use. Each profile has its own setting. When it is on, Home shows (DEV) before the name of the profile. With dev mode on, Hell2Pomegranate loads mods in development from the folders in **Include folders**. Changes apply on game restart. Close the game first.
 
 Each profile has its own copy of its mod files. If two profiles use the same mod version, the app downloads it only one time.
 

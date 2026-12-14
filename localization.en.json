@@ -1072,7 +1072,7 @@
     "dev_mode_not_checked": "[ ] Dev mode",
     "push_down_to_go_to_dev_mode": "Push Down to go to Dev mode. Push Up on Dev mode to type the name again.",
     "remove_a_profile": "Remove a profile",
-    "toggle_dev_mode_for_name": "Toggle dev mode for {name}",
+    "toggle_dev_mode_for_this_profile": "Toggle dev mode for this profile",
     "profile_in_use_name": "Profile in use: {name}",
     "dev_mode_is_on": "Dev mode: on.",
     "dev_mode_is_off": "Dev mode: off.",
