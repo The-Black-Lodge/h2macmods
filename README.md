@@ -38,3 +38,5 @@ To remove Hell2Pomegranate and all mods, select **Advanced options** on the firs
 - [Discord](https://discord.gg/KuMbyrN)
 
 h2macmods uses the [MIT License](LICENSE).
+
+The Hell2Pomegranate icon (`assets/hell2pomegranate.png`) was generated with ChatGPT.
