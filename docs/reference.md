@@ -79,7 +79,7 @@ You can also use the mouse.
 - Click Cancel to cancel the question.
 - Click Confirm to confirm the question.
 - Use the wheel to scroll the list or the question text. In the mod list, the wheel selects the row under the pointer. In question text, the selected button stays selected. Advanced options, Saves, and Misc have one button on each line. There, the wheel moves the selection up and down, the same as the Up and Down keys.
-- Move the pointer onto a Home button to highlight it. The button text turns white. When you push a movement key or open a different screen, the highlight goes away.
+- Move the pointer onto a Home button to highlight it. The button text turns white, and its border turns light orange. When you push a movement key or open a different screen, the highlight goes away.
 
 Wait a short time after the last click. Then click Confirm one time. Clicks on Confirm that arrive together do nothing. Moving the pointer does not restart the wait.
 
@@ -136,7 +136,7 @@ There is no status line, Activity screen, or keyboard help. The last line of eac
 
 ### Home
 
-Home shows the name of the profile in use at the top left, for example **Profile: default**. If dev mode is on for that profile, the label is **Profile: (DEV)** and the name. If the app cannot find which profile is in use, it shows **Profile: needs attention**. Home shows a light green mark at the top right. The 2 in that mark is light orange. The buttons are centered, and their borders and text are light green. Discord and GitHub are between two light green lines, above the keys. A narrow window stacks a pair of buttons.
+Home shows the name of the profile in use at the top left, for example **Profile: default**. If dev mode is on for that profile, the label is **Profile: (DEV)** and the name. If the app cannot find which profile is in use, it shows **Profile: needs attention**. Home shows a light green mark at the top right. The 2 in that mark is light orange. The buttons are centered, and their borders and text are light green. The highlighted button has a light orange border and white text. The buttons in a question work the same way. A button that cannot be used stays gray. Discord and GitHub are between two light green lines, above the keys. A narrow window stacks a pair of buttons.
 
 **Developer options** is next to **Advanced options** on Home. When dev mode is off for the profile in use, it is gray, and selecting it does nothing. Without color (NO_COLOR), its label says not available. It does not turn dev mode on or off. **Profile options** does that. Developer options shows the name of the profile in use. It has these buttons:
 

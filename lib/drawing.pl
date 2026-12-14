@@ -165,25 +165,21 @@ sub paint_label {
     return paint($on ? 'label_on' : 'label', $text);
 }
 
-# $row is 0, 1, or 2. Borders stay light green. The label is white when the button is highlighted.
-# A button that cannot be used ($off) is dim, with no green. The arrow still shows when it is selected.
+# $row is 0, 1, or 2. The border is light green, and light orange when the button is highlighted. The label is white
+# when the button is highlighted. A button that cannot be used ($off) is dim, with no green or orange. The arrow still
+# shows when it is selected.
 sub paint_box_line {
     my ($line, $row, $on, $off, $tint) = @_;
     return paint('selected', $line) if $on && $ENV{NO_COLOR};
     return ($ENV{NO_COLOR} ? $line : paint('disabled', $line)) if $off;
     # A tinted button, such as the update button, has its own color. Its label is white when highlighted.
-    if ($tint && !$ENV{NO_COLOR}) {
-        return paint($tint, $line) if $row != 1;
-        my @chars = $line =~ /\X/g;
-        return paint($tint, $line) if @chars < 2;
-        my $text = join('', @chars[1 .. $#chars - 1]);
-        return paint($tint, $chars[0]) . paint($on ? 'label_on' : $tint, $text) . paint($tint, $chars[-1]);
-    }
-    return paint_edge($line) if $row != 1;
+    my $edge = $on ? sub { paint('message', $_[0]) } : $tint && !$ENV{NO_COLOR} ? sub { paint($tint, $_[0]) } : \&paint_edge;
+    return $edge->($line) if $row != 1;
     my @chars = $line =~ /\X/g;
-    return $line if @chars < 2;
+    return $edge->($line) if @chars < 2;
     my $text = join('', @chars[1 .. $#chars - 1]);
-    return paint_edge($chars[0]) . paint_label($text, $on) . paint_edge($chars[-1]);
+    my $label = $tint && !$ENV{NO_COLOR} && !$on ? paint($tint, $text) : paint_label($text, $on);
+    return $edge->($chars[0]) . $label . $edge->($chars[-1]);
 }
 
 # A Home button label. A dimmed button is gray. With NO_COLOR there is no gray, so it keeps the
