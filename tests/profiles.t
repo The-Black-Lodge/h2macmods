@@ -517,4 +517,44 @@ finish();
 is(main::profile_name(status(), current()), 'Plain', 'Enter in the box makes the profile');
 is(main::dev_mode_status($mods), 0, '...with dev mode off if it is not checked');
 
+# The mouse works in the question while the user types.
+sub click_at { my ($x, $y) = @_; $state->{deliberate} = 1; main::handle_mouse($state, { kind => 'click', x => $x, y => $y }, 80, 30) }
+sub click_button {
+    my ($id) = @_;
+    main::render_box($state, 80, 30);
+    my $at = $state->{dialog}{button_at};
+    my ($row, $from) = @{ $at->{spans}{$id} };
+    click_at($at->{x} + $from + 2, $at->{y1} + ($row - ($at->{first} || 0)) * $at->{per_row} + 1);
+}
+main::open_profiles($state);
+press('new');
+main::handle_field($state, $_) for split //, 'Mouse';
+click_button('dev');
+is((main::dialog_buttons($state->{dialog}))[0]{label}, '[x] Dev mode', 'a click on Dev mode checks it while the user types');
+ok(!$state->{field}, '...and the typing stops');
+is($state->{dialog}{input}{text}, 'Mouse', '...and the name stays');
+main::render_box($state, 80, 30);
+click_at(40, $state->{dialog}{input_at}{y1} + 1);
+ok($state->{field} && $state->{field}{text} eq 'Mouse', 'a click on the box starts the typing again');
+click_button('dev');
+click_button('dev');
+is((main::dialog_buttons($state->{dialog}))[0]{label}, '[x] Dev mode', 'a second click clears it, and a third checks it again');
+main::render_box($state, 80, 30);
+click_at(40, $state->{dialog}{input_at}{y1} + 1);
+click_button('cancel');
+is($state->{dialog}{title}, 'Profile options', 'a click on cancel while the user types goes back to the profiles question');
+press('new');
+main::handle_field($state, $_) for split //, 'Mouse';
+click_button('dev');
+click_button('save');
+finish();
+is(main::profile_name(status(), current()), 'Mouse', 'a click on save makes the profile');
+is(main::dev_mode_status($mods), 1, '...with dev mode on');
+main::open_profiles($state);
+press('rename');
+main::handle_field($state, $_) for split //, '2';
+click_button('save');
+is(main::profile_name(status(), current()), 'Mouse2', 'a click on save while the user types does the same as Enter');
+$state->{dialog} = undef;
+
 done_testing();

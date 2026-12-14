@@ -315,6 +315,8 @@ sub render_box {
         first => $button_top,
         spans => \%spans,
     };
+    # The text box is below the border and the text lines that show.
+    $dialog->{input_at} = @input ? { y1 => $top + 1 + ($last - $first + 1), y2 => $top + ($last - $first + 1) + @input } : undef;
     return ($top, $left, @lines);
 }
 

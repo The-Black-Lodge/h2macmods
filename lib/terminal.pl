@@ -140,6 +140,16 @@ sub handle_mouse {
         handle_field($state, "\r");
         return;
     }
+    # In a question with a text box, a click on a button works while the user types. A button with no action of its
+    # own, such as Enter: save, does the same as Enter, and Cancel does the same as Esc. An other button ends the
+    # typing first. The text stays.
+    if ($state->{field} && $state->{field}{in_dialog} && $state->{dialog} && !$state->{too_small} && ($event->{kind} || '') eq 'click') {
+        my $which = dialog_button_at($state, $event->{x}, $event->{y}) or return;
+        my ($button) = grep { $_->{id} eq $which } dialog_buttons($state->{dialog});
+        return handle_field($state, "\e") if $which eq 'cancel';
+        return handle_field($state, "\r") unless $button && $button->{run};
+        $state->{field} = undef;
+    }
     return if $state->{too_small} || $state->{field} || !$width || !$height;
     return if app_busy($state) && !$state->{dialog};
     my $page = page_size($height);
@@ -198,6 +208,12 @@ sub handle_mouse {
     if ($state->{dialog}) {
         return if $state->{dialog}{hidden};
         my $which = dialog_button_at($state, $x, $y);
+        # A click on the text box starts the typing again, if the question lets it.
+        my $input = $state->{dialog}{input_at};
+        if (!$which && $state->{dialog}{on_top} && $input && $y >= $input->{y1} && $y <= $input->{y2}) {
+            $state->{dialog}{on_top}->();
+            return;
+        }
         if ($which && $which eq 'cancel') {
             cancel_dialog($state);
         }
