@@ -30,6 +30,19 @@ Fields of each result:
 
 A scanned result applies to that mod version with any Hell2Pomegranate version. A tested result applies only with the same Hell2Pomegranate version, and tested Works and Partly works also need the same game files. If a tested result applies, the app does not use a scanned result. Do not copy a result to a new mod version. Do not publish a result from an unreleased Hell2Pomegranate build.
 
+When you change the list, update the summary in [COMPATIBILITY.md](../COMPATIBILITY.md) in the same commit.
+
+### Mac problems and mod bugs
+
+A status compares the mod on a Mac with the same mod on Windows. A bug that also occurs on Windows is a mod bug. It does not change the status. You can record it in `problems`, for example "Also on Windows. Reported to the author." If a feature does not do what the mod page says, that is not part of the status.
+
+If a feature fails only on a Mac, the status is Partly works or Does not work. Also create an issue in Hell2Pomegranate. To find which type of bug it is, do these steps:
+
+1. Read the code that fails. Game Lua with ModUtil wraps operates the same on Windows and on a Mac. These items can be different on a Mac: `rom.memory` calls, file paths, file reads and writes, asset packages, Lovely patches, and ImGui.
+2. Read `LogOutput.log`. An error about a `rom` function, a memory pattern, or a path usually shows a Mac problem. An error in the game logic of the mod usually shows a mod bug.
+3. Look for the same report from Windows users: the Thunderstore page, the mod issues, and the modding Discord.
+4. If it is still not clear, ask the mod author or a Windows user to try the same steps.
+
 ### Scans
 
 To find the mod versions that need a scan, run `./scan-compatibility --new`. It downloads the Thunderstore package list and shows each latest mod version that has no result in this list. It does not show deprecated packages. To use a saved package list, add `--packages packages.json`.
@@ -37,6 +50,8 @@ To find the mod versions that need a scan, run `./scan-compatibility --new`. It 
 List number 2 has one scanned result for the latest version of each current Thunderstore package on 2026-12-06, with Hell2Pomegranate 0.1.1. Nobody started the game with these mods. A person examined each problem that the scan found and wrote the reason.
 
 List number 3 adds scanned results for four new mod versions on 2026-12-06, with Hell2Pomegranate 0.1.2: BoonEdits 1.6.2, MoreDuosMod 1.6.2, ArcanaTuner 1.0.4, and FearRandomizer 1.2.12. The results for the earlier versions stay, because users can still have those versions. Hell2Pomegranate 0.1.2 changed no Lua functions, so the 0.1.1 results did not need a new scan.
+
+List number 4 adds scanned results for 11 mod versions on 2026-12-14, with Hell2Pomegranate 0.3.0. These are 3 new mods (SpawnEncounter, CrossroadsFeast, and WeaponModelSwap) and 8 new versions. The scan found no problems. A person also examined the Lua files for calls to programs, Windows paths, and `rom.memory`. WeaponFusion 1.10.0 uses `rom.memory` patterns and a mid hook. Its `memory_patches.lua` has the same SHA-256 as version 1.8.1, so the Hell2Pomegranate Mac patch applies. r2modman 3.2.22 is too large to scan. It is not a game mod, the same as 3.2.21.
 
 Tested results wait until Jowday approves exact tests on released versions. First mod targets for those tests include the eight mods in the Hell2Pomegranate details document. They also include the file-keep candidates Zagreus Journey, Competitive Speedrunning, and Arcana Tuner (COPY-05).
 

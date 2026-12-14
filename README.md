@@ -34,6 +34,7 @@ To remove Hell2Pomegranate and all mods, select **Advanced options** on the firs
 
 - [Reference](docs/reference.md): all the details about the app
 - [Guide](docs/draft-guide.md): steps for each task
+- [Compatibility](COMPATIBILITY.md): which mods operate on a Mac
 - [Discord](https://discord.gg/KuMbyrN)
 
 h2macmods uses the [MIT License](LICENSE).
