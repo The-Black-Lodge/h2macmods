@@ -233,11 +233,13 @@ like(main::offline_help_text(), qr/13\.3/, 'offline help names the minimum macOS
 # ---- Desktop shortcut ----
 {
     my $desktop = "$home/Desktop";
-    my $shortcut = "$desktop/h2macmods.command";
+    my $shortcut = "$desktop/H2MacMods.command";
     ok(!-e $desktop, 'test home starts without a Desktop folder');
     like(main::make_shortcut(), qr/no Desktop folder/, 'no Desktop folder makes no shortcut');
     mkdir $desktop or die $!;
+    sub desktop_names { opendir my $dir, "$home/Desktop" or return (); return sort grep { !/\A\./ } readdir $dir }
     is(main::make_shortcut(), 'made', 'makes the Desktop shortcut');
+    is_deeply([desktop_names()], ['H2MacMods.command'], '...with the name H2MacMods.command');
     is(read_file($shortcut), $main::SHORTCUT_TEXT, '...with the known text');
     ok(-x $shortcut, '...and it can run');
     like(read_file($shortcut), qr{\.local/bin/h2macmods}, '...and it opens the installed app');
@@ -277,8 +279,26 @@ like(main::offline_help_text(), qr/13\.3/, 'offline help names the minimum macOS
         main::remove_shortcut();
     }
     ok(!-e $shortcut, 'removal deletes our shortcut');
-    is(main::make_shortcut(), 'made', 'shortcut is back for the full install test');
+
+    # An old shortcut, from an earlier version, gets the new name.
+    my $old = "$desktop/h2macmods.command";
+    write_file($old, $main::SHORTCUT_TEXT);
+    is(main::make_shortcut(), 'exists', 'an old shortcut counts as the shortcut');
+    is_deeply([desktop_names()], ['H2MacMods.command'], '...and the installer gives it the new name');
+    is(read_file($shortcut), $main::SHORTCUT_TEXT, '...with the same text');
     unlink $shortcut;
+    write_file($old, "#!/bin/sh\necho mine\n");
+    is(main::make_shortcut(), 'kept', 'a different file with the old name is kept');
+    is_deeply([desktop_names()], ['h2macmods.command'], '...and not renamed');
+    unlink $old;
+    write_file($old, $main::SHORTCUT_TEXT);
+    {
+        local *STDOUT;
+        open STDOUT, '>', "$root/rm-short.txt" or die $!;
+        main::remove_shortcut();
+    }
+    is_deeply([desktop_names()], [], 'removal deletes an old shortcut too');
+    like(read_file("$root/rm-short.txt"), qr/Removed \Q$old\E/, '...and names it');
 }
 
 # ---- Full run with local file URL and PATH already set ----
@@ -298,7 +318,7 @@ my $code;
 is($code, 0, 'full install succeeds with a local package');
 ok(-f "$home/.local/bin/h2macmods", '...and places the app');
 unlike(read_file("$root/out.txt"), qr/Add to PATH/, '...and does not ask about PATH when it is set');
-ok(!-e "$home/Desktop/h2macmods.command", '...and makes no shortcut without a yes');
+ok(!-e "$home/Desktop/H2MacMods.command", '...and makes no shortcut without a yes');
 like(read_file("$root/out.txt"), qr/\AH2macmods successfully installed at:\n\Q$home\E\/\.local\/bin\/h2macmods\n/,
     '...and starts with the install location');
 like(read_file("$root/out.txt"), qr/Setup is complete!\nStart H2macmods now\? Y \| n /, '...and ends with the start question');
@@ -320,15 +340,32 @@ my $started;
 is($code, 0, 'install with yes answers succeeds');
 my $said = read_file("$root/out-yes.txt");
 like($said, qr/A desktop shortcut will allow you to start H2macmods easily\.\nCreate desktop shortcut\? Y \| n /, '...asks about the shortcut');
-ok(main::is_our_shortcut("$home/Desktop/h2macmods.command"), '...and makes it');
+ok(main::is_our_shortcut("$home/Desktop/H2MacMods.command"), '...and makes it');
 like($said, qr/Updating your PATH will allow you to start H2macmods by typing `h2macmods` in the terminal\.\nAdd to PATH\? y \| N /,
     '...asks about PATH');
 like(read_file("$home/.zshrc"), qr/Added by the h2macmods installer/, '...and adds the line');
 is($started, "$home/.local/bin/h2macmods", '...and starts the installed app');
 
+# An install over an old shortcut gives it the new name, and does not ask again.
+unlink "$home/.local/bin/h2macmods";
+unlink "$home/Desktop/H2MacMods.command";
+write_file("$home/Desktop/h2macmods.command", $main::SHORTCUT_TEXT);
+write_file("$root/tty-old", "\n\n\n");
+$ENV{H2_INSTALL_TTY} = "$root/tty-old";
+{
+    no warnings 'once';
+    local $main::START_APP = sub { };
+    local *STDOUT;
+    open STDOUT, '>', "$root/out-old.txt" or die $!;
+    $code = main::run_install(url => "file://$pkg", sha256 => $sha);
+}
+is($code, 0, 'install with an old shortcut succeeds');
+unlike(read_file("$root/out-old.txt"), qr/Create desktop shortcut/, '...and does not ask about the shortcut');
+is_deeply([desktop_names()], ['H2MacMods.command'], '...and gives the shortcut the new name');
+
 # Enter to all questions gives the defaults: a shortcut and a start, but no PATH change.
 unlink "$home/.local/bin/h2macmods";
-unlink "$home/Desktop/h2macmods.command";
+unlink "$home/Desktop/H2MacMods.command";
 unlink "$home/.zshrc" if -e "$home/.zshrc" || -l "$home/.zshrc";
 write_file("$root/tty-enter", "\n\n\n");
 $ENV{H2_INSTALL_TTY} = "$root/tty-enter";
@@ -341,7 +378,7 @@ undef $started;
     $code = main::run_install(url => "file://$pkg", sha256 => $sha);
 }
 is($code, 0, 'install with Enter answers succeeds');
-ok(main::is_our_shortcut("$home/Desktop/h2macmods.command"), '...and makes the shortcut');
+ok(main::is_our_shortcut("$home/Desktop/H2MacMods.command"), '...and makes the shortcut');
 ok(!-e "$home/.zshrc", '...and does not change PATH');
 is($started, "$home/.local/bin/h2macmods", '...and starts the installed app');
 $ENV{H2_INSTALL_TTY} = "$root/tty-none";
@@ -356,7 +393,7 @@ $ENV{H2_TEST_LOGIN_PATH} = "$home/.local/bin:/usr/bin";
 }
 is($code, 0, 'remove flag succeeds');
 ok(!-e "$home/.local/bin/h2macmods", '...and removes the app');
-ok(!-e "$home/Desktop/h2macmods.command", '...and removes the shortcut');
+ok(!-e "$home/Desktop/H2MacMods.command", '...and removes the shortcut');
 
 # Unsupported Mac makes no change
 unlink "$home/.local/bin/h2macmods";

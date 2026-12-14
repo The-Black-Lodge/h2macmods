@@ -42,7 +42,10 @@ our $PATH_LINE_LABEL = '# Added by the h2macmods installer';
 our $PATH_LINE = 'export PATH="$HOME/.local/bin:$PATH"';
 our $MIN_MACOS = '13.3';
 our $PATH_CHECK_SECONDS = 8;
-our $SHORTCUT_NAME = 'h2macmods.command';
+# The app hides the .command ending and adds the icon when it starts, so the Desktop shows H2MacMods. Earlier versions
+# used the name h2macmods.command. Keep these the same as in the app.
+our $SHORTCUT_NAME = 'H2MacMods.command';
+our $OLD_SHORTCUT_NAME = 'h2macmods.command';
 # The remover deletes the shortcut only if its text is exactly this.
 our $SHORTCUT_TEXT = <<'SHORTCUT';
 #!/bin/sh
@@ -405,6 +408,32 @@ sub add_path_line {
 
 sub shortcut_path { return expand_home("~/Desktop/$SHORTCUT_NAME") }
 
+# The shortcut that the installer or the app made, with the new name or the old name, or undef. A Mac disk usually
+# ignores case, so the installer compares the names in the folder list exactly.
+sub find_shortcut {
+    my $desktop = expand_home('~/Desktop');
+    return undef if -l $desktop || !-d $desktop;
+    opendir my $dir, $desktop or return undef;
+    my %names = map { $_ => 1 } readdir $dir;
+    closedir $dir;
+    for my $name ($SHORTCUT_NAME, $OLD_SHORTCUT_NAME) {
+        return "$desktop/$name" if $names{$name} && is_our_shortcut("$desktop/$name");
+    }
+    return undef;
+}
+
+# Gives an old shortcut the new name, only if no different file has the new name. On a disk that ignores case, the
+# new name finds the same file, and the rename changes only the case.
+sub rename_old_shortcut {
+    my ($path) = @_;
+    my $new = shortcut_path();
+    return $path if $path eq $new;
+    my @old   = lstat $path or return $path;
+    my @there = lstat $new;
+    return $path if @there && ($there[0] != $old[0] || $there[1] != $old[1]);
+    return rename($path, $new) ? $new : $path;
+}
+
 # Whether a path is the shortcut that the installer made. Never follows a link.
 sub is_our_shortcut {
     my ($path) = @_;
@@ -422,9 +451,11 @@ sub make_shortcut {
     my $path = shortcut_path();
     my $desktop = File::Basename::dirname($path);
     return "There is no Desktop folder at $desktop" if -l $desktop || !-d $desktop;
-    if (-e $path || -l $path) {
-        return is_our_shortcut($path) ? 'exists' : 'kept';
+    if (my $found = find_shortcut()) {
+        rename_old_shortcut($found);
+        return 'exists';
     }
+    return 'kept' if -e $path || -l $path;
     require Fcntl;
     sysopen my $fh, $path, Fcntl::O_WRONLY() | Fcntl::O_CREAT() | Fcntl::O_EXCL(), 0755
         or return "Cannot make $path: $!";
@@ -463,7 +494,7 @@ sub start_app {
 our $START_APP = \&start_app;
 
 sub remove_shortcut {
-    my $path = shortcut_path();
+    my $path = find_shortcut() // shortcut_path();
     return unless -e $path || -l $path;
     if (!is_our_shortcut($path)) {
         print "Kept $path because the installer did not make it or it changed.\n";
@@ -488,7 +519,7 @@ Supported Macs
 
 Install location
 - The app installs at ~/.local/bin/h2macmods
-- The installer can make a shortcut at ~/Desktop/h2macmods.command. Double-click it to open the app in Terminal
+- The installer can make a shortcut on the Desktop: H2MacMods, with the file name H2MacMods.command. Double-click it to open the app in Terminal
 - Open it with that full path, or open a new Terminal window and type h2macmods after PATH is set
 
 App Management
@@ -681,7 +712,10 @@ sub run_install {
         print "The installer did not remove any copy. Use the full path above to open this install.\n";
     }
 
-    if (!is_our_shortcut(shortcut_path())) {
+    if (my $found = find_shortcut()) {
+        rename_old_shortcut($found);
+    }
+    else {
         print "\nA desktop shortcut will allow you to start H2macmods easily.\n";
         report_shortcut() if ask_yes_no('Create desktop shortcut?', 1);
     }

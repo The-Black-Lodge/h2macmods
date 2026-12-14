@@ -54,6 +54,7 @@ our %COMMANDS = (
     df    => '/bin/df',
     ditto => '/usr/bin/ditto',
     open  => '/usr/bin/open',
+    osascript => '/usr/bin/osascript',
     pbcopy => '/usr/bin/pbcopy',
     pgrep => '/usr/bin/pgrep',
     plutil => '/usr/bin/plutil',

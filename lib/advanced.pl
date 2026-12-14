@@ -24,7 +24,7 @@ sub open_misc {
     my ($state) = @_;
     advanced_question($state, phrase('advanced.misc'), 'folder',
         { id => 'folder', label => phrase('advanced.open_mod_folder'), run => sub { open_mod_folder($state) } },
-        is_our_shortcut(desktop_shortcut_path())
+        find_desktop_shortcut()
             ? { id => 'shortcut', label => phrase('advanced.remove_desktop_shortcut'), run => sub { remove_shortcut($state) } }
             : { id => 'shortcut', label => phrase('advanced.create_desktop_shortcut'), run => sub { create_shortcut($state) } },
         path_line_file()
@@ -550,8 +550,8 @@ sub add_app_to_path {
 sub remove_shortcut {
     my ($state) = @_;
     my $title = phrase('advanced.remove_desktop_shortcut');
-    eval { remove_desktop_shortcut(); 1 } or return show_message($state, $title, $@);
-    show_message($state, $title, phrase('remove_shortcut.the_app_removed_the_shortcut_at', path => display_name(desktop_shortcut_path())));
+    my $path = eval { remove_desktop_shortcut() } or return show_message($state, $title, $@);
+    show_message($state, $title, phrase('remove_shortcut.the_app_removed_the_shortcut_at', path => display_name($path)));
 }
 
 sub remove_app_from_path {

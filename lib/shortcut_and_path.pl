@@ -9,7 +9,94 @@ SHORTCUT
 our $PATH_LINE_LABEL = '# Added by the h2macmods installer';
 our $PATH_LINE = 'export PATH="$HOME/.local/bin:$PATH"';
 
-sub desktop_shortcut_path { return "$ENV{HOME}/Desktop/h2macmods.command" }
+# The shortcut name. The app hides the .command ending, so the Desktop shows H2MacMods. Earlier versions of the installer
+# and the app made h2macmods.command. The app gives that shortcut the new name. Keep these the same as in install-h2macmods.
+our $SHORTCUT_NAME     = 'H2MacMods.command';
+our $OLD_SHORTCUT_NAME = 'h2macmods.command';
+
+sub desktop_folder { return "$ENV{HOME}/Desktop" }
+sub desktop_shortcut_path { return desktop_folder() . "/$SHORTCUT_NAME" }
+
+# The shortcut that the installer or the app made, with the new name or the old name, or undef. A Mac disk usually
+# ignores case, so the app compares the names in the folder list exactly.
+sub find_desktop_shortcut {
+    my $desktop = desktop_folder();
+    return undef if -l $desktop || !-d $desktop;
+    opendir my $dir, $desktop or return undef;
+    my %names = map { $_ => 1 } readdir $dir;
+    closedir $dir;
+    for my $name ($SHORTCUT_NAME, $OLD_SHORTCUT_NAME) {
+        return "$desktop/$name" if $names{$name} && is_our_shortcut("$desktop/$name");
+    }
+    return undef;
+}
+
+# Gives the shortcut that the installer or the app made the new name, the icon, and a hidden ending. The app does this
+# when it starts, so an update changes an old shortcut. It renames only if no different file has the new name. It sets
+# the icon only if the shortcut has no icon of its own. Returns the path, or undef if there is no shortcut.
+sub update_desktop_shortcut {
+    my $path = find_desktop_shortcut() // return undef;
+    my $new  = desktop_shortcut_path();
+    if ($path ne $new) {
+        # On a disk that ignores case, the new name finds the same file. Then the rename changes only the case.
+        my @old   = lstat $path or return undef;
+        my @there = lstat $new;
+        return $path if @there && ($there[0] != $old[0] || $there[1] != $old[1]);
+        rename $path, $new or die phrase('shared.cannot_make_path_error', path => $new, error => $!) . "\n";
+        $path = $new;
+    }
+    style_desktop_shortcut($path) unless shortcut_has_icon($path);
+    return $path;
+}
+
+# Whether the file has an icon of its own: the custom icon flag in its Finder information. Never changes the file.
+sub shortcut_has_icon {
+    my ($path) = @_;
+    my $pid = open my $xattr, '-|';
+    return 1 unless defined $pid;    # if the app cannot look, it changes nothing
+    if (!$pid) {
+        open STDERR, '>', '/dev/null';
+        exec { $COMMANDS{xattr} } $COMMANDS{xattr}, '-px', 'com.apple.FinderInfo', $path or POSIX::_exit(127);
+    }
+    my $hex = do { local $/; <$xattr> } // '';
+    close $xattr;
+    my $code = $? >> 8;
+    return 0 if $code == 1;    # no Finder information
+    return 1 unless $code == 0;
+    my @bytes = map { hex } $hex =~ /([0-9A-Fa-f]{2})/g;
+    return @bytes > 8 && ($bytes[8] & 0x04) ? 1 : 0;
+}
+
+# The script that hides the .command ending and sets the icon. The icon comes on standard input, in base64.
+my $SHORTCUT_SCRIPT = <<'SCRIPT';
+function run(argv) {
+    ObjC.import('AppKit');
+    var path = argv[0];
+    var text = $.NSFileHandle.fileHandleWithStandardInput.readDataToEndOfFile;
+    var image = $.NSImage.alloc.initWithData($.NSData.alloc.initWithBase64EncodedDataOptions(text, 1));
+    var hidden = $.NSFileManager.defaultManager.setAttributesOfItemAtPathError($({ NSFileExtensionHidden: true }), path, null);
+    var icon = !image.isNil() && $.NSWorkspace.sharedWorkspace.setIconForFileOptions(image, path, 0);
+    if (!hidden || !icon) throw new Error();
+}
+SCRIPT
+
+# Hides the .command ending of the shortcut and gives it the Hell2Pomegranate icon. These are Finder settings of the
+# file. Its text does not change. Returns true if both changed.
+sub style_desktop_shortcut {
+    my ($path) = @_;
+    my $pid = open my $to, '|-';
+    return 0 unless defined $pid;
+    if (!$pid) {
+        open STDOUT, '>', '/dev/null';
+        open STDERR, '>', '/dev/null';
+        %ENV = (HOME => '/var/empty', PATH => '/usr/bin:/bin');
+        exec { $COMMANDS{osascript} } $COMMANDS{osascript}, '-l', 'JavaScript', '-e', $SHORTCUT_SCRIPT, $path or POSIX::_exit(127);
+    }
+    local $SIG{PIPE} = 'IGNORE';
+    print {$to} $SHORTCUT_ICON;
+    close $to;
+    return $? == 0 ? 1 : 0;
+}
 
 # Whether a path is the shortcut that the installer or the app made. Never follows a link.
 sub is_our_shortcut {
@@ -29,10 +116,11 @@ sub make_desktop_shortcut {
     my $desktop = File::Basename::dirname($path);
     die phrase('make_desktop_shortcut.there_is_no_desktop_folder_at_path', path => $desktop) . "\n"
         if -l $desktop || !-d $desktop;
-    if (-e $path || -l $path) {
-        return 'exists' if is_our_shortcut($path);
-        die phrase('make_desktop_shortcut.a_different_file_is_at_path', path => $path) . "\n";
+    if (find_desktop_shortcut()) {
+        update_desktop_shortcut();
+        return 'exists';
     }
+    die phrase('make_desktop_shortcut.a_different_file_is_at_path', path => $path) . "\n" if -e $path || -l $path;
     sysopen my $file, $path, Fcntl::O_WRONLY() | Fcntl::O_CREAT() | Fcntl::O_EXCL() | Fcntl::O_NOFOLLOW(), 0755
         or die phrase('shared.cannot_make_path_error', path => $path, error => $!) . "\n";
     my $ok = print {$file} $SHORTCUT_TEXT;
@@ -44,6 +132,7 @@ sub make_desktop_shortcut {
         die phrase('shared.cannot_make_path_error', path => $path, error => $error) . "\n";
     }
     chmod 0755, $path;
+    style_desktop_shortcut($path);    # if this fails, the shortcut works with the plain icon and name
     return 'made';
 }
 
@@ -183,10 +272,11 @@ sub remove_from_path {
 }
 
 # Removes the Desktop shortcut only if it has the exact text that the installer or the app wrote.
+# Returns the path that it removed.
 sub remove_desktop_shortcut {
-    my $path = desktop_shortcut_path();
-    die phrase('remove_desktop_shortcut.the_shortcut_at_path_changed_or', path => $path) . "\n" unless is_our_shortcut($path);
+    my $path = find_desktop_shortcut()
+        // die phrase('remove_desktop_shortcut.the_shortcut_at_path_changed_or', path => desktop_shortcut_path()) . "\n";
     unlink $path or die phrase('remove_h2macmods.cannot_remove_path_error', path => $path, error => $!) . "\n";
-    return 1;
+    return $path;
 }
 

@@ -36,7 +36,7 @@ All text that a user can see is in `localization.en.json`. This includes errors.
 2. Open Terminal, and run `curl -fsSL https://github.com/The-Black-Lodge/h2macmods/releases/latest/download/install-h2macmods | /usr/bin/perl`. Add ` - --help` to the end of the command for offline help. The installer checks the Mac and macOS version first.
 3. It downloads a set app release and checks the SHA-256 in the installer.
 4. It installs the app at `~/.local/bin/h2macmods`. It does not replace an unknown file or a link.
-5. It asks if you want the shortcut `h2macmods.command` on your Desktop. Double-click the shortcut to open the app in Terminal. If a different file has that name, the installer does not change it.
+5. It asks if you want a shortcut on your Desktop. Double-click **H2MacMods** to open the app in Terminal. When the app starts, the shortcut gets the Hell2Pomegranate icon. If a different file has that name, the installer does not change it.
 6. If `~/.local/bin` is not on PATH, it asks before it changes shell settings. The question uses the Terminal. It does not read the answer from a `curl` pipe.
 7. If you say no, or if it cannot ask, it still installs the app. It shows the full path and the manual PATH steps.
 8. At the end, it asks if you want to start the app now. You can also open the app with the Desktop shortcut or the full path. After PATH is set, you can open a new Terminal window and type `h2macmods`.
@@ -240,7 +240,7 @@ The config files in `config/` stay. Changed files can be saved when records exis
 **Misc** has these buttons:
 
 - **Open mod/log folder**: the app opens the Hell2Pomegranate folder in Finder, and selects `LogOutput.log`. To report a problem, send this file. `lovely.log` is in the same folder.
-- **Create desktop shortcut**: the app makes `h2macmods.command` on the Desktop, the same as the installer. If you have this shortcut, the button is **Remove desktop shortcut**. The app removes only a shortcut that did not change.
+- **Create desktop shortcut**: the app makes the **H2MacMods** shortcut on the Desktop, the same as the installer. If you have this shortcut, the button is **Remove desktop shortcut**. The app removes only a shortcut that did not change.
 - **Add h2macmods to PATH**: the app adds the installer's PATH line to the zsh or bash settings file. It saves a copy of the file first. If the file has this line, the button is **Remove h2macmods from PATH**. The app removes only that exact line, and it saves a copy of the file first.
 
 ### Use profiles

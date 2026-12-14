@@ -54,9 +54,9 @@ our @RELEASE_KEYS = (
 # and it never reads code from a different file.
 our @APP_PARTS = qw(
     constants downloads thunderstore compatibility tasks start_game app_data release_data saved_lists installed_mods
-    mod_config mod_changes find_game game_files library save_backups shortcut_and_path loader_install mod_checks
-    packages records copies app_updates loader_logs safe_changes profiles text state change_queue menus advanced updates actions
-    mod_card mod_settings questions confirmations drawing filters terminal
+    mod_config mod_changes find_game game_files library save_backups shortcut_icon shortcut_and_path loader_install
+    mod_checks packages records copies app_updates loader_logs safe_changes profiles text state change_queue menus advanced
+    updates actions mod_card mod_settings questions confirmations drawing filters terminal
 );
 {
     # A release and a test build have the parts inside them. Only a copy from the repository reads the files.

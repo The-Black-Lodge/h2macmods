@@ -14,6 +14,25 @@ load_app(
     pgrep => make_command('pgrep', 'exit(-e "$ENV{HOME}/game-open" ? 0 : 1);'),
     df    => make_command('df', 'print "Disk 1 2 3 4 5\nx 1000 10 100000000 5% /\n";'),
     open  => make_command('open', 'open my $f, ">>", "$ENV{HOME}/opened" or exit 1; print $f "@ARGV\n"; exit 0;'),
+    # The app runs osascript with HOME=/var/empty, so the test versions use the full path of the test folder.
+    osascript => make_command('osascript', qq{
+        my \$icons = "$root/home/icons";
+        exit 1 if -e "$root/home/osascript-fails";
+        my \$input = do { local \$/; <STDIN> };
+        mkdir \$icons;
+        open my \$log, '>>', "$root/home/osascript-log" or exit 1;
+        print \$log join("|", \@ARGV[0 .. 2], \$ARGV[-1]), "|", length(\$input), "\\n";
+        (my \$name = \$ARGV[-1]) =~ s{.*/}{};
+        open my \$mark, '>', "\$icons/\$name" or exit 1;
+        print \$mark \$input;
+        exit 0;
+    }),
+    xattr => make_command('xattr', qq{
+        (my \$name = \$ARGV[-1]) =~ s{.*/}{};
+        exit 1 unless -e "$root/home/icons/\$name";
+        print "00 00 00 00 00 00 00 00 04 00 00 00 00 00 00 00\\n";
+        exit 0;
+    }),
 );
 {
     no warnings qw(redefine once);
@@ -104,7 +123,11 @@ main::cancel_dialog($state);
 {
     no warnings 'once';
     local $ENV{HOME} = $home;
-    my $shortcut = "$home/Desktop/h2macmods.command";
+    my $shortcut = "$home/Desktop/H2MacMods.command";
+    my $old = "$home/Desktop/h2macmods.command";
+    my $log = "$home/osascript-log";
+    sub desktop_names { opendir my $dir, "$home/Desktop" or return (); return sort grep { !/\A\./ } readdir $dir }
+    sub styled { return -e $log ? scalar(() = read_file($log) =~ /\n/g) : 0 }
     main::create_shortcut($state);
     like(message(), qr/no Desktop folder/, 'without a Desktop folder, the app says so');
     main::cancel_dialog($state);
@@ -113,6 +136,9 @@ main::cancel_dialog($state);
     like(message(), qr/The shortcut is at/, 'the app makes the Desktop shortcut');
     main::cancel_dialog($state);
     ok(-x $shortcut, '...and it can run');
+    is_deeply([desktop_names()], ['H2MacMods.command'], '...with the name H2MacMods.command');
+    like(read_file($log), qr{\A-l\|JavaScript\|-e\|\Q$shortcut\E\|\d+\n\z}, '...and the app sets its icon and hides its ending');
+    is(read_file("$home/icons/H2MacMods.command"), $main::SHORTCUT_ICON, '...with the icon');
     main::create_shortcut($state);
     like(message(), qr/already at/, 'a second time, the app says that it is there');
     main::cancel_dialog($state);
@@ -136,6 +162,55 @@ main::cancel_dialog($state);
     my $installer = do { open my $f, '<', Cwd::realpath(File::Basename::dirname(__FILE__) . '/..') . "/install-h2macmods" or die $!; local $/; <$f> };
     ok(defined $installer && index($installer, $main::SHORTCUT_TEXT) >= 0, 'the installer has the same shortcut text');
     ok(defined $installer && index($installer, q{our $PATH_LINE = '} . $main::PATH_LINE . q{'}) >= 0, '...and the same PATH line');
+    ok(defined $installer && index($installer, "our \$SHORTCUT_NAME = '$main::SHORTCUT_NAME';") >= 0
+        && index($installer, "our \$OLD_SHORTCUT_NAME = '$main::OLD_SHORTCUT_NAME';") >= 0, '...and the same shortcut names');
+    {
+        require MIME::Base64;
+        my $repo = Cwd::realpath(File::Basename::dirname(__FILE__) . '/..');
+        is(MIME::Base64::decode_base64($main::SHORTCUT_ICON), read_file("$repo/assets/shortcut-icon.png"), 'the icon in the app is assets/shortcut-icon.png');
+    }
+
+    # An update: the app gives an old shortcut the new name and the icon when it starts.
+    unlink $log;
+    unlink glob "$home/icons/*";
+    write_file($old, $main::SHORTCUT_TEXT);
+    chmod 0755, $old;
+    main::open_misc($state);
+    ($button) = grep { $_->{id} eq 'shortcut' } main::dialog_buttons($state->{dialog});
+    is($button->{label}, 'Remove desktop shortcut', 'with the old shortcut there, Advanced offers to remove it');
+    main::cancel_dialog($state);
+    is(main::update_desktop_shortcut(), $shortcut, 'the app gives the old shortcut the new name');
+    is_deeply([desktop_names()], ['H2MacMods.command'], '...exactly, with no other file');
+    is(read_file($shortcut), $main::SHORTCUT_TEXT, '...and its text does not change');
+    ok(-x $shortcut, '...and it can run');
+    is(styled(), 1, '...and the app sets the icon');
+    main::update_desktop_shortcut();
+    is(styled(), 1, 'when the shortcut has an icon, the app does not set it again');
+    unlink "$home/icons/H2MacMods.command";
+    main::update_desktop_shortcut();
+    is(styled(), 2, '...and when it has no icon, the app sets it');
+    write_file("$home/osascript-fails", '');
+    unlink "$home/icons/H2MacMods.command";
+    is(main::update_desktop_shortcut(), $shortcut, 'if the icon cannot change, the shortcut stays and works');
+    unlink "$home/osascript-fails";
+    unlink $shortcut;
+    is(main::update_desktop_shortcut(), undef, 'with no shortcut, the app changes nothing');
+    write_file($old, "#!/bin/sh\necho mine\n");
+    unlink $log;
+    is(main::update_desktop_shortcut(), undef, 'a different file with the old name is not the shortcut');
+    is_deeply([desktop_names()], ['h2macmods.command'], '...and the app does not rename it');
+    is(styled(), 0, '...or change its icon');
+    unlink $old;
+    write_file($old, $main::SHORTCUT_TEXT);
+    main::remove_shortcut($state);
+    like(message(), qr/Removed the shortcut.*h2macmods\.command/, 'the app removes a shortcut with the old name');
+    main::cancel_dialog($state);
+    is_deeply([desktop_names()], [], '...and the file is gone');
+    write_file($old, $main::SHORTCUT_TEXT);
+    main::create_shortcut($state);
+    like(message(), qr/already at/, 'with the old shortcut there, Create desktop shortcut says it is there');
+    main::cancel_dialog($state);
+    is_deeply([desktop_names()], ['H2MacMods.command'], '...and gives it the new name');
 
     unlink $shortcut;
     write_file($shortcut, "#!/bin/sh\necho mine\n");
