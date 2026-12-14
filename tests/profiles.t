@@ -420,10 +420,34 @@ like(read_file($general), qr/^IncludePaths = ~\/mods\n/m, '...and the folder lis
 unlink $general;
 
 press('new');
+sub save_button { return (grep { $_->{id} eq 'save' } main::dialog_buttons($state->{dialog}))[0] }
+ok(save_button()->{off}, 'with no name, save is gray');
+like(question(), qr/Type a name for the profile/, '...and the question says why');
+{
+    my (undef, undef, @box) = main::render_box($state, 80, 30);
+    ok((grep { /Enter: save/ && /\e\[2m/ } @box), '...and it is drawn gray');
+    local $ENV{NO_COLOR} = 1;
+    (undef, undef, @box) = main::render_box($state, 80, 30);
+    ok((grep { /Enter: save \(not available\)/ } @box), '...and without color, its label says not available');
+}
 main::handle_field($state, $_) for split //, 'main';
+like(question(), qr/already there/, 'a name that is used shows the reason while the user types');
+ok(save_button()->{off}, '...and save stays gray');
 main::handle_field($state, "\r");
-like(question(), qr/already there/, 'a name that is used shows the reason');
-main::cancel_dialog($state);
+ok($state->{field} && $state->{field}{text} eq 'main', '...and Enter does nothing: the typing goes on, with the name');
+is($state->{dialog}{title}, 'Make a new profile', '...in the same question');
+main::handle_field($state, "\e[B");
+$state->{dialog}{choice} = 'save';
+$state->{deliberate} = 1;
+main::handle_dialog($state, 'enter', 20);
+is($state->{dialog}{title}, 'Make a new profile', '...and Enter on the gray save button does nothing');
+main::handle_dialog($state, 'up', 20);
+main::handle_dialog($state, 'up', 20);
+main::handle_field($state, $_) for split //, 'X';
+ok(!save_button()->{off}, 'a name that can be used makes save available');
+unlike(question(), qr/already there/, '...and the reason goes');
+main::cancel_dialog($state) if !$state->{field};
+main::handle_field($state, "\e") if $state->{field};
 $state->{dialog} = undef;
 
 main::open_profiles($state);
@@ -516,5 +540,50 @@ main::handle_field($state, "\r");
 finish();
 is(main::profile_name(status(), current()), 'Plain', 'Enter in the box makes the profile');
 is(main::dev_mode_status($mods), 0, '...with dev mode off if it is not checked');
+
+# The mouse works in the question while the user types.
+sub click_at { my ($x, $y) = @_; $state->{deliberate} = 1; main::handle_mouse($state, { kind => 'click', x => $x, y => $y }, 80, 30) }
+sub click_button {
+    my ($id) = @_;
+    main::render_box($state, 80, 30);
+    my $at = $state->{dialog}{button_at};
+    my ($row, $from) = @{ $at->{spans}{$id} };
+    click_at($at->{x} + $from + 2, $at->{y1} + ($row - ($at->{first} || 0)) * $at->{per_row} + 1);
+}
+main::open_profiles($state);
+press('new');
+main::handle_field($state, $_) for split //, 'Mouse';
+click_button('dev');
+is((main::dialog_buttons($state->{dialog}))[0]{label}, '[x] Dev mode', 'a click on Dev mode checks it while the user types');
+ok(!$state->{field}, '...and the typing stops');
+is($state->{dialog}{input}{text}, 'Mouse', '...and the name stays');
+main::render_box($state, 80, 30);
+click_at(40, $state->{dialog}{input_at}{y1} + 1);
+ok($state->{field} && $state->{field}{text} eq 'Mouse', 'a click on the box starts the typing again');
+click_button('dev');
+click_button('dev');
+is((main::dialog_buttons($state->{dialog}))[0]{label}, '[x] Dev mode', 'a second click clears it, and a third checks it again');
+main::render_box($state, 80, 30);
+click_at(40, $state->{dialog}{input_at}{y1} + 1);
+click_button('cancel');
+is($state->{dialog}{title}, 'Profile options', 'a click on cancel while the user types goes back to the profiles question');
+press('new');
+main::handle_field($state, $_) for split //, 'Mouse';
+click_button('dev');
+click_button('save');
+finish();
+is(main::profile_name(status(), current()), 'Mouse', 'a click on save makes the profile');
+is(main::dev_mode_status($mods), 1, '...with dev mode on');
+main::open_profiles($state);
+press('new');
+click_button('save');
+ok($state->{field} && $state->{dialog}{title} eq 'Make a new profile', 'a click on the gray save button does nothing');
+main::handle_field($state, "\e");
+main::open_profiles($state);
+press('rename');
+main::handle_field($state, $_) for split //, '2';
+click_button('save');
+is(main::profile_name(status(), current()), 'Mouse2', 'a click on save while the user types does the same as Enter');
+$state->{dialog} = undef;
 
 done_testing();
