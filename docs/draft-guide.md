@@ -266,6 +266,7 @@ Each profile has its own copy of its mod files. If two profiles use the same mod
 3. Select **Include folders** or **Exclude folders**. Hell2Pomegranate searches the include folders and their subfolders for mod projects. It skips the exclude folders and their subfolders.
 4. To add a folder, select **Add a folder**. Type the path, and then push Enter. The path must start with `/` or `~/`.
 5. To change or remove a folder, select it. Then select **Change the folder** or **Remove the folder**.
+6. After you add or change an include folder, the app looks for the mods that your local mods need. If mods are missing, select **Install** to install them, or **Not now**. The app also does this when you turn on dev mode.
 
 Close the game first. Changes apply on game restart.
 

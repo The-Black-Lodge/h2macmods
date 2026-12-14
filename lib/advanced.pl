@@ -268,6 +268,24 @@ sub toggle_dev_mode {
     refresh_profile($state);
     open_profiles($state);
     show_message($state, phrase('advanced.profiles'), $error) if defined $error;
+    offer_dev_needs($state) if $done && $on;
+}
+
+# Looks for the local mods in the Include folders, then offers to install the mods that they need. With $only, it
+# offers only the mods that the local mods in that folder need. The search runs as a task, so a large folder does not
+# stop the app.
+sub offer_dev_needs {
+    my ($state, $only) = @_;
+    my $root = $state->{root};
+    start_work($state,
+        busy   => 1,
+        work   => sub {
+            my @projects = scan_dev_projects([dev_folders($root, 'IncludePaths')], [dev_folders($root, 'ExcludePaths')]);
+            return dev_project_needs(\@projects, $only);
+        },
+        done   => sub { ask_to_install_dev_needs($state, $_[0]) },
+        failed => sub { show_message($state, phrase('developer.install_the_needed_mods'), $_[0]) },
+    );
 }
 
 # ---- Developer options ----
@@ -411,16 +429,16 @@ sub ask_dev_folder {
             save_dev_folders($state, $key, sub {
                 my ($folders) = @_;
                 defined $at ? ($folders->[$at] = $text) : push @$folders, $text;
-            });
+            }, $key eq 'IncludePaths' ? $text : undef);
         },
         canceled  => sub { open_dev_folders($state, $key) },
     );
 }
 
 # Reads the list again, lets $change edit it, and saves it. Then the list shows again, with a message if the save
-# failed.
+# failed. After a save, if $added is a folder, the app offers the mods that the local mods in it need.
 sub save_dev_folders {
-    my ($state, $key, $change) = @_;
+    my ($state, $key, $change, $added) = @_;
     my $title = phrase($DEV_FOLDER_LISTS{$key}{title});
     return if profiles_busy($state, $title);
     my $done = eval {
@@ -431,7 +449,8 @@ sub save_dev_folders {
     };
     my $error = $done ? undef : clean($@);
     open_dev_folders($state, $key);
-    show_message($state, $title, $error) if defined $error;
+    return show_message($state, $title, $error) if defined $error;
+    offer_dev_needs($state, $added) if defined $added;
 }
 
 sub back_up_saves {
