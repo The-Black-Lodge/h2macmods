@@ -19,7 +19,7 @@ The installer puts the app at `~/.local/bin/h2macmods`. It can also put a shortc
 
 ## Run
 
-Double-click `h2macmods.command` on your Desktop. Or open a new Terminal window, and run this command:
+Double-click **H2MacMods** on your Desktop. Or open a new Terminal window, and run this command:
 
 ```sh
 h2macmods

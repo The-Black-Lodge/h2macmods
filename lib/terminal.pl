@@ -386,6 +386,8 @@ sub main {
     }
     check_change($state);
     check_mods($state);
+    # An update gives an old Desktop shortcut its new name and icon. A problem here does not stop the app.
+    start_work($state, work => sub { update_desktop_shortcut(); return 1 }, done => sub { }, failed => sub { });
 
     chomp(my $saved = `$COMMANDS{stty} -g`);
     die phrase('main.cannot_read_the_terminal_settings') . "\n" unless $saved;
