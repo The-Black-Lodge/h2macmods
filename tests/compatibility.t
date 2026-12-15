@@ -91,6 +91,11 @@ my $parsed = parse_compat(compat_bytes(
         dependencies => { 'B-Dep' => '2.0.0' },
         exceptions => [{ check => 'dependency', reason => 'Tested without that mod.' }],
     ),
+    entry(
+        mod => 'G-Fix', version => '1.0.0', status => 'works', reason => 'Replaces the part of C-Dep that fails.',
+        dependencies => { 'C-Dep' => '1.0.0' },
+        exceptions => [{ check => 'dependency', reason => 'This mod replaces the part that does not work.' }],
+    ),
 ));
 
 my $agree = status(mod => 'A-Mod', version => '1.0.0', list => $parsed, h2macos => '0.1.0', game => $game);
@@ -178,6 +183,25 @@ my $except_dep = status(
     }],
 );
 is($except_dep->{status}, 'Works', 'an exact dependency exception keeps Works');
+
+my $partly_dep = status(
+    mod => 'G-Fix', version => '1.0.0', list => $parsed, h2macos => '0.1.0', game => $game,
+    needed => [{
+        mod => 'C-Dep', version => '1.0.0',
+        result => status(mod => 'C-Dep', version => '1.0.0', list => $parsed, h2macos => '0.1.0', game => $game),
+    }],
+);
+is($partly_dep->{status}, 'Works', 'a dependency exception for a mod that partly works keeps Works');
+is_deeply($partly_dep->{warnings}, [], '...and shows no warning for that mod');
+
+my $partly_other = status(
+    mod => 'G-Fix', version => '1.0.0', list => $parsed, h2macos => '0.1.0', game => $game,
+    needed => [{
+        mod => 'C-Dep', version => '1.1.0',
+        result => { status => 'Partly works' },
+    }],
+);
+like(join(' ', @{ $partly_other->{warnings} }), qr/C-Dep/, '...but another version of that mod still gets a warning');
 
 # Exception for an automatic check on a Works result
 my $with_exception = parse_compat(compat_bytes(entry(
@@ -275,6 +299,7 @@ is($uses_helper->{status}, 'No problems found', '...so a mod that needs it is no
     close $fh;
     my ($app_list) = eval { main::read_compatibility($bytes) };
     ok($app_list, 'the app reads every entry of data/compatibility.json') or diag($@);
+    no warnings 'once';    # %LISTS comes from the app file.
     is($main::LISTS{compatibility}{url}, 'https://raw.githubusercontent.com/The-Black-Lodge/h2macmods/main/data/compatibility.json',
         'the app downloads the list from the main branch of the repository');
     ok(!defined &main::load_app_compatibility, '...and has no copy of the list inside the app');

@@ -1,7 +1,7 @@
 {
    "date" : "2026-12-15",
    "format" : 1,
-   "number" : 6,
+   "number" : 7,
    "results" : [
       {
          "check" : "scanned",
@@ -832,6 +832,15 @@
       {
          "check" : "scanned",
          "date" : "2026-12-15",
+         "dependencies" : {
+            "zerp-MelSkin" : "1.23.0"
+         },
+         "exceptions" : [
+            {
+               "check" : "dependency",
+               "reason" : "LuaMelSkin replaces the MelSkin custom color presets that do not work on a Mac."
+            }
+         ],
          "hell2pomegranate" : "0.3.0",
          "mod" : "Jowday-LuaMelSkin",
          "status" : "no_problems_found",
@@ -840,6 +849,15 @@
       {
          "check" : "tested",
          "date" : "2026-12-15",
+         "dependencies" : {
+            "zerp-MelSkin" : "1.23.0"
+         },
+         "exceptions" : [
+            {
+               "check" : "dependency",
+               "reason" : "LuaMelSkin replaces the MelSkin custom color presets that do not work on a Mac."
+            }
+         ],
          "game" : {
             "depot" : "1145355",
             "manifest" : "6074399018039939872"
@@ -1949,7 +1967,7 @@
          "date" : "2026-12-06",
          "hell2pomegranate" : "0.1.1",
          "mod" : "zerp-MelSkin",
-         "reason" : "Custom color presets do not work. They start a Windows program (colormap.exe) or the \"python\" command. To use custom color presets on a Mac, install Jowday-LuaMelSkin.",
+         "reason" : "Custom color presets do not work. They start a Windows program (colormap.exe) or the \"python\" command. Install Jowday-LuaMelSkin for full Mac compatibility.",
          "status" : "partly_works",
          "version" : "1.23.0"
       },
@@ -1964,7 +1982,7 @@
          ],
          "hell2pomegranate" : "0.1.1",
          "mod" : "zerp-MelSkinHelper",
-         "reason" : "This package has a Windows program (colormap.exe) for MelSkin custom color presets. That program does not work on a Mac. To use custom color presets on a Mac, install Jowday-LuaMelSkin.",
+         "reason" : "This package has a Windows program (colormap.exe) for MelSkin custom color presets. That program does not work on a Mac. Install Jowday-LuaMelSkin for full Mac compatibility.",
          "status" : "partly_works",
          "version" : "0.2.0"
       },
