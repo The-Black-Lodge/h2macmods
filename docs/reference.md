@@ -340,7 +340,7 @@ Browse mods shows the date and time of the last good check. The mod list is out 
 
 The app examines the full list before it saves it. If part of a list is damaged, the app does not use that list. You can enable and disable mods without a new list.
 
-The compatibility list of Mac results is part of the app. A new list comes with an app update. The app does not download it. In the repository, the list is `data/compatibility.json`. A release puts the list inside the app file. Before you change that file, run `./check-compatibility --previous-number N`, where N is the old list number, so the list number must rise. The list of tested game versions is not available at this time.
+The app downloads the compatibility list of Mac results from the main branch of the repository. A new list does not need an app update. The app checks for a new list when it opens and when you select Refresh. It keeps the last good list for offline use. If the app has no list, each mod is Not tested, and the automatic checks still operate. In the repository, the list is `data/compatibility.json`. A merge to the main branch publishes it. Before you change that file, run `./check-compatibility --previous-number N`, where N is the old list number, so the list number must rise. The list of tested game versions is not available at this time.
 
 ### Mac compatibility
 

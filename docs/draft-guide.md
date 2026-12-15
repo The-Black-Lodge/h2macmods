@@ -338,7 +338,7 @@ The app did not install this version of the mod, or the mod changed outside the 
 
 ### Mac compatibility status
 
-The compatibility list is part of the app. Each result is scanned or tested. A scanned result means that a person and a tool examined the mod files, but nobody started the game. A tested result means that a person used the mod in the game on a Mac.
+The app downloads the compatibility list, so new results arrive without an app update. Each result is scanned or tested. A scanned result means that a person and a tool examined the mod files, but nobody started the game. A tested result means that a person used the mod in the game on a Mac.
 
 The **C** column in Browse mods shows the status of the installed version, or of the latest version if the mod is not installed. The second line of the list is a key to the marks:
 

@@ -2,7 +2,7 @@
 
 ## Compatibility list (`data/compatibility.json`)
 
-Unsigned JSON for Mac compatibility results (COMP-01). The list is part of the app: `make-release` puts it inside the app file, and a checkout reads this file. The app does not download a list. Fields:
+Unsigned JSON for Mac compatibility results (COMP-01). The app downloads this file from the main branch of the repository (#138). A merge to the main branch publishes the list, so users get new results without an app update. The app checks for a new list when it opens and when the user selects Refresh. It keeps the last good list for offline use. Fields:
 
 | Field | Meaning |
 |---|---|
