@@ -185,8 +185,6 @@ sub load_local_h2macos_fixture {
 # Opens the saved lists, then checks for new ones. The user can keep using the app.
 sub load_lists {
     my ($state) = @_;
-    # The compatibility list is part of the app (COMP-01). It is not downloaded.
-    load_app_compatibility($state);
     for my $name (grep { $LISTS{$_}{url} && $LISTS{$_}{read} } sort keys %LISTS) {
         my $info = $state->{info}{$name};
         start_work($state,
@@ -273,6 +271,8 @@ sub use_list {
     }
     else {
         $info->{data} = $list->{data};
+        # The C column and its filters use the compatibility list. It can arrive after the mod list.
+        update_lists($state) if $name eq 'compatibility' && $state->{all};
     }
     @$info{qw(checked number date source unknown_age)} = (@$list{qw(checked number date source)}, 0);
 }

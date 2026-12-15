@@ -31,7 +31,8 @@ our %LISTS = (
     compatibility => {
         name => 'list.compatibility', max => 8 * 1024 * 1024, old => 7 * 24 * 3600, format => 1, numbered => 1,
         read => \&read_compatibility,
-        # No url: the list is part of the app (load_app_compatibility). A new list comes with an app update.
+        # The app downloads the list from the repository, so a new list does not need an app update (COMP-01).
+        url => 'https://raw.githubusercontent.com/The-Black-Lodge/h2macmods/main/data/compatibility.json',
     },
     tested => {
         name => 'list.tested', max => 8 * 1024 * 1024, old => 7 * 24 * 3600, format => 1,

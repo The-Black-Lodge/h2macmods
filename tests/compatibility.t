@@ -266,27 +266,25 @@ my $uses_helper = status(
 );
 is($uses_helper->{status}, 'No problems found', '...so a mod that needs it is not marked Does not work');
 
-# ---- The list that is part of the app ----
+# ---- The list in the repository, which the app downloads ----
 {
     my $list = Cwd::realpath(File::Basename::dirname(__FILE__) . '/../data/compatibility.json');
     open my $fh, '<:raw', $list or die $!;
     local $/;
     my $bytes = <$fh>;
     close $fh;
-    my ($app_list, $app_number) = eval { main::read_compatibility($bytes) };
+    my ($app_list) = eval { main::read_compatibility($bytes) };
     ok($app_list, 'the app reads every entry of data/compatibility.json') or diag($@);
-    my $state = { info => { compatibility => {} } };
-    main::load_app_compatibility($state);
-    is($state->{info}{compatibility}{number}, $app_number, 'a checkout loads data/compatibility.json at start');
-    is($state->{info}{compatibility}{source}, 'app', '...as the list of the app');
-    local $main::EMBEDDED_COMPATIBILITY = compat_bytes(scanned(mod => 'In-App'));
-    $state = { info => { compatibility => {} } };
-    main::load_app_compatibility($state);
-    ok($state->{info}{compatibility}{data}{by_mod}{'In-App'}, 'a release uses the list inside the app');
-    local $main::EMBEDDED_COMPATIBILITY = '{';
-    $state = { info => { compatibility => {} } };
-    main::load_app_compatibility($state);
-    ok(!$state->{info}{compatibility}{data}, 'a damaged list is not used');
+    is($main::LISTS{compatibility}{url}, 'https://raw.githubusercontent.com/The-Black-Lodge/h2macmods/main/data/compatibility.json',
+        'the app downloads the list from the main branch of the repository');
+    ok(!defined &main::load_app_compatibility, '...and has no copy of the list inside the app');
+
+    my $state = main::new_state(root => "$root/download");
+    $state->{all} = main::prepare_rows([SafeTest::package_data('S-Late')]);
+    main::update_lists($state);
+    is($state->{all}[0]{compat_result}, undef, 'before the list arrives, a mod is Not tested');
+    main::use_list($state, 'compatibility', { data => parse_compat(compat_bytes(scanned(mod => 'S-Late'))), number => 9, date => '2026-02-01', source => 'new' });
+    is($state->{all}[0]{compat_result}{status}, 'No problems found', 'a list that arrives after the mod list changes the C column');
 }
 
 

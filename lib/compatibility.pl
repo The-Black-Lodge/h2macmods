@@ -21,32 +21,6 @@ my %COMPAT_CHECK_STATUS = (
     tested  => { works => 1, partly_works => 1, does_not_work => 1 },
 );
 
-# The compatibility list that is part of the app. A release has it inside this script: the build replaces the
-# line below. A checkout reads data/compatibility.json from the folder of the script.
-our $EMBEDDED_COMPATIBILITY = undef;
-
-# The bytes of the app's compatibility list, or undef if a checkout has no list file.
-sub app_compatibility_bytes {
-    return $EMBEDDED_COMPATIBILITY if defined $EMBEDDED_COMPATIBILITY;
-    my $path = File::Basename::dirname(app_script_path()) . '/data/compatibility.json';
-    return undef if -l $path || !-f $path;
-    open my $fh, '<:raw', $path or return undef;
-    local $/;
-    my $bytes = <$fh>;
-    close $fh;
-    return $bytes;
-}
-
-# Reads the app's compatibility list into the state. A bad list is not used: the app then shows Not tested.
-sub load_app_compatibility {
-    my ($state) = @_;
-    my $bytes = app_compatibility_bytes();
-    return unless defined $bytes;
-    my ($data, $number, $date) = eval { read_compatibility($bytes) };
-    return unless $data;
-    use_list($state, 'compatibility', { data => $data, number => $number, date => $date, source => 'app' });
-}
-
 # Checks the whole compatibility list. Rejects it if any entry is bad. Returns (data, number, date).
 # data is { results => [...], by_mod => { Mod => [results...] } }. Never run anything from this list.
 sub read_compatibility {
