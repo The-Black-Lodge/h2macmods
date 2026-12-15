@@ -2,7 +2,9 @@
 
 ## Compatibility list (`data/compatibility.json`)
 
-Unsigned JSON for Mac compatibility results (COMP-01). The app downloads this file from the main branch of the repository (#138). A merge to the main branch publishes the list, so users get new results without an app update. The app checks for a new list when it opens and when the user selects Refresh. It keeps the last good list for offline use. Fields:
+Unsigned JSON for Mac compatibility results (COMP-01). The app downloads this file from the main branch of the repository (#138). A merge to the main branch publishes the list, so users get new results without an app update. The app checks for a new list when it opens and when the user selects Refresh. It keeps the last good list for offline use.
+
+The `Compatibility list` workflow runs `./check-compatibility` on each pull request. A ruleset on the main branch requires this check, so a pull request with a bad list cannot merge. Repository admins can bypass the ruleset. This lets `make-release` push its version commit. Fields:
 
 | Field | Meaning |
 |---|---|
