@@ -55,6 +55,10 @@ List number 4 adds scanned results for 11 mod versions on 2026-12-14, with Hell2
 
 List number 5 adds tested Does not work results on 2026-12-14 for SW_ZY-handsomer_portrait_replacement 1.0.1 and SW_ZY-more_comfortable_cloth 1.0.4, with Hell2Pomegranate 0.3.0. An automatic start-up test started the game with these mods. The game log shows that the image packages do not load. Nobody compared the portraits in the game. It also adds a tested Partly works result for JarlUlsfark-AspectYoungMel 1.0.13. In the same test, the game log shows that five enemy models get a temporary model. Nobody looked at these enemies in the game. The causes are in Hell2Pomegranate, so test these three mods again with the version that corrects them.
 
+List number 6 adds scanned results for 10 mod versions on 2026-12-15, with Hell2Pomegranate 0.3.0. These are 2 new mods (LuaMelSkin and Dracon_Familiar) and 8 new versions. The scan found no problems. A person also examined the Lua files for calls to programs, Windows paths, and `rom.memory`. Zagreus Journey 2.0.0 (1.8 GB) is too large for the scanner. A person examined its file types and Lua files. It has no Windows programs. The Hell2Pomegranate patch for its Hades 1 search finds its text one time in `FileHandling.lua`, so the patch applies.
+
+List number 6 also adds a tested Works result for Jowday-LuaMelSkin 0.1.0, with Hell2Pomegranate 0.3.0. LuaMelSkin replaces the colormap.exe step of MelSkin with Lua, so custom color presets work on a Mac. The MelSkin and MelSkinHelper results stay Partly works, because they need LuaMelSkin for that feature. Their reasons tell users to install LuaMelSkin.
+
 Tested results wait until Jowday approves exact tests on released versions. First mod targets for those tests include the eight mods in the Hell2Pomegranate details document. They also include the file-keep candidates Zagreus Journey, Competitive Speedrunning, and Arcana Tuner (COPY-05).
 
 ## File-keep rules (`data/file-keep-rules.json`)
