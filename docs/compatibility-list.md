@@ -63,6 +63,8 @@ List number 6 also adds a tested Works result for Jowday-LuaMelSkin 0.1.0, with 
 
 List number 7 changes the MelSkin and MelSkinHelper reasons to "Install Jowday-LuaMelSkin for full Mac compatibility." The LuaMelSkin results now have a `dependency` exception for MelSkin 1.23.0. LuaMelSkin replaces the part of MelSkin that does not work, so the LuaMelSkin card shows no warning for MelSkin.
 
+List number 8 adds a `dependency` exception to MelSkin 1.23.0 for MelSkinHelper 0.2.0. The MelSkin reason already tells users about the MelSkinHelper program and LuaMelSkin, so the MelSkin card shows no warning for MelSkinHelper.
+
 Tested results wait until Jowday approves exact tests on released versions. First mod targets for those tests include the eight mods in the Hell2Pomegranate details document. They also include the file-keep candidates Zagreus Journey, Competitive Speedrunning, and Arcana Tuner (COPY-05).
 
 ## File-keep rules (`data/file-keep-rules.json`)

@@ -2,7 +2,7 @@
 
 This page gives a summary of the [compatibility list](data/compatibility.json) for Hades II mods on [Thunderstore](https://thunderstore.io/c/hades-ii/). h2macmods downloads this list and shows the status of each mod version in **Browse and manage mods**. New results arrive without an app update. For the list format and the rules, see [docs/compatibility-list.md](docs/compatibility-list.md).
 
-Summary date: 2026-12-15. Compatibility list number 7, from 2026-12-15.
+Summary date: 2026-12-15. Compatibility list number 8, from 2026-12-15.
 
 ## Status of each mod
 
@@ -25,7 +25,7 @@ A person also used 22 mod versions in the game on a Mac. Their main features ope
 - A tested result applies only with the same Hell2Pomegranate version and game files. 21 of the tested Works results are for Hell2Pomegranate 0.1.1. With Hell2Pomegranate 0.3.0, h2macmods shows No problems found for these mods.
 - A result applies only to its exact mod version. DamageMeter 2.9.17, DreamDiveTweaks 1.17.1, and Zagreus Journey 2.0.0 are new versions of tested mods. These new versions have only a scan result.
 - AspectYoungMel 1.0.14 has only a scan result. The Hell2Pomegranate problem from the test of 1.0.13 can also occur with 1.0.14.
-- On 2026-12-15, list number 7 had a result for the latest version of each Thunderstore package. New mod versions show Not tested in h2macmods until the list has a result for them.
+- On 2026-12-15, list number 8 had a result for the latest version of each Thunderstore package. New mod versions show Not tested in h2macmods until the list has a result for them.
 
 ## Tested in the game
 
@@ -95,7 +95,7 @@ When you change the compatibility list, update this page in the same commit. To 
 
 ## All mod versions in the list
 
-This table has each mod version in compatibility list number 7. It includes earlier versions that users can still have. The Hell2Pomegranate version of each check is in parentheses.
+This table has each mod version in compatibility list number 8. It includes earlier versions that users can still have. The Hell2Pomegranate version of each check is in parentheses.
 
 | Mod | Version | Scan result | Test result |
 |---|---|---|---|
