@@ -27,7 +27,7 @@ Fields of each result:
 | `problems` | Optional. More known problems |
 | `game` | `depot` and `manifest`. Required for tested `works` and `partly_works`. Not allowed for `scanned` |
 | `not_a_game_mod` | `true` for a separate app, such as an installer |
-| `exceptions` | Optional. `check` and `reason`. Stops one automatic check, for example `windows_native` for a package whose Windows program affects only one feature |
+| `exceptions` | Optional. `check` and `reason`. Stops one automatic check, for example `windows_native` for a package whose Windows program affects only one feature. `dependency` with the exact version in `dependencies` stops the status change and the warning for that needed mod |
 | `dependencies`, `links` | Optional |
 
 A scanned result applies to that mod version with any Hell2Pomegranate version. A tested result applies only with the same Hell2Pomegranate version, and tested Works and Partly works also need the same game files. If a tested result applies, the app does not use a scanned result. Do not copy a result to a new mod version. Do not publish a result from an unreleased Hell2Pomegranate build.
@@ -60,6 +60,8 @@ List number 5 adds tested Does not work results on 2026-12-14 for SW_ZY-handsome
 List number 6 adds scanned results for 10 mod versions on 2026-12-15, with Hell2Pomegranate 0.3.0. These are 2 new mods (LuaMelSkin and Dracon_Familiar) and 8 new versions. The scan found no problems. A person also examined the Lua files for calls to programs, Windows paths, and `rom.memory`. Zagreus Journey 2.0.0 (1.8 GB) is too large for the scanner. A person examined its file types and Lua files. It has no Windows programs. The Hell2Pomegranate patch for its Hades 1 search finds its text one time in `FileHandling.lua`, so the patch applies.
 
 List number 6 also adds a tested Works result for Jowday-LuaMelSkin 0.1.0, with Hell2Pomegranate 0.3.0. LuaMelSkin replaces the colormap.exe step of MelSkin with Lua, so custom color presets work on a Mac. The MelSkin and MelSkinHelper results stay Partly works, because they need LuaMelSkin for that feature. Their reasons tell users to install LuaMelSkin.
+
+List number 7 changes the MelSkin and MelSkinHelper reasons to "Install Jowday-LuaMelSkin for full Mac compatibility." The LuaMelSkin results now have a `dependency` exception for MelSkin 1.23.0. LuaMelSkin replaces the part of MelSkin that does not work, so the LuaMelSkin card shows no warning for MelSkin.
 
 Tested results wait until Jowday approves exact tests on released versions. First mod targets for those tests include the eight mods in the Hell2Pomegranate details document. They also include the file-keep candidates Zagreus Journey, Competitive Speedrunning, and Arcana Tuner (COPY-05).
 

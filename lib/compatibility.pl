@@ -286,8 +286,9 @@ sub compatibility_status {
         push @auto_used, { check => $item->{check} || '', reason => clean($item->{reason} || ''), review => 1 };
     }
 
-    # Needed mods: Does not work spreads unless an exception names both versions. Partly works only warns.
-    # A missing mod is a setup problem. Hell2Modding is ignored.
+    # Needed mods: Does not work spreads unless an exception names both versions. Partly works only warns, and the
+    # same exception stops the warning (for a mod made to replace the part that fails). A missing mod is a setup
+    # problem. Hell2Modding is ignored.
     my $caused_by;
     for my $dep (@{ $args{needed} || [] }) {
         next unless ref $dep eq 'HASH';
@@ -299,20 +300,20 @@ sub compatibility_status {
         }
         my $dep_result = $dep->{result} || next;
         next if $dep_result->{not_a_game_mod};
+        my $allowed = 0;
+        for my $entry (@matching) {
+            my $want = $entry->{dependencies}{$name};
+            $allowed = 1 if defined $want && defined $dep->{version} && $want eq $dep->{version}
+                && grep { $_->{check} eq 'dependency' } @{ $entry->{exceptions} || [] };
+        }
         if (($dep_result->{status} || '') eq 'Does not work') {
-            my $allowed = 0;
-            for my $entry (@matching) {
-                my $want = $entry->{dependencies}{$name};
-                $allowed = 1 if defined $want && defined $dep->{version} && $want eq $dep->{version}
-                    && grep { $_->{check} eq 'dependency' } @{ $entry->{exceptions} || [] };
-            }
             if (!$allowed) {
                 $status = worse_compatibility_status($status, 'Does not work');
                 $caused_by ||= $name;
                 push @warnings, phrase('compatibility_status.does_not_work_because_name_does_not', name => $name);
             }
         }
-        elsif (($dep_result->{status} || '') eq 'Partly works') {
+        elsif (($dep_result->{status} || '') eq 'Partly works' && !$allowed) {
             push @warnings, phrase('compatibility_status.warning_name_partly_works', name => $name);
         }
     }
