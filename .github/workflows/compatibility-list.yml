@@ -1,19 +1,19 @@
 # Checks the compatibility list before a merge (#138). The app downloads data/compatibility.json from the main
 # branch, so a merge publishes the list. This check stops a damaged list, or a list number that does not increase.
+# A ruleset on main requires this check, so it runs on every pull request. A pull request that does not change the
+# list gets the short check only.
 name: Compatibility list
 
 on:
   pull_request:
-    paths:
-      - 'data/compatibility.json'
-      - 'check-compatibility'
 
 permissions:
   contents: read
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    # The app runs with the macOS system Perl, which has the modules it needs (Digest::CRC is not on Ubuntu).
+    runs-on: macos-latest
     steps:
       - name: Check out
         uses: actions/checkout@v4
