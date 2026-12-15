@@ -12,7 +12,8 @@ permissions:
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    # The app runs with the macOS system Perl, which has the modules it needs (Digest::CRC is not on Ubuntu).
+    runs-on: macos-latest
     steps:
       - name: Check out
         uses: actions/checkout@v4
