@@ -256,10 +256,12 @@ sub handle_field {
 }
 
 # Shows a message with only an OK button. It changes nothing. A question that was open comes back after OK.
+# closed => a sub that runs when the user closes the message.
 sub show_message {
-    my ($state, $title, $text) = @_;
+    my ($state, $title, $text, %options) = @_;
     my @lines = map { clean($_) } grep { length } split /\n/, ($text // '');
     ask($state,
+        %options,
         previous => $state->{dialog},
         plan     => sub { return { title => $title, text => \@lines } },
         question => sub {

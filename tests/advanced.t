@@ -55,7 +55,7 @@ $item->{run}->();
 is($state->{dialog}{title}, 'Advanced options', 'Advanced options opens a question');
 is_deeply([ids()], [qw(saves misc reinstall uninstall cancel)], '...with these buttons in this order');
 is_deeply([map { $_->{label} } main::dialog_buttons($state->{dialog})],
-    ['Saves', 'Misc', 'Reinstall Hell2Pomegranate', 'Remove Hell2Pomegranate and all mods', 'Cancel'],
+    ['Saves', 'Misc', 'Reinstall Hell2Pomegranate', 'Remove H2MacMods and Hell2Pomegranate', 'Cancel'],
     '...and these names');
 is($state->{dialog}{choice}, 'saves', '...and Saves is selected first');
 ok(!(grep { $_ eq 'profiles' } ids()), '...and Profile options is on Home, not here');

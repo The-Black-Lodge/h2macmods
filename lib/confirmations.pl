@@ -5,6 +5,7 @@
 #   question => gets the plan, and returns its title, text (a list of paragraphs) and action (the button's name)
 #   run      => gets the plan the user agreed to, and makes the change. It must stop if the plan is out of date.
 #   default  => the id of the button to select first. Without it, Cancel is selected first.
+#   closed   => runs when the user closes the question with Cancel, Esc, or q.
 sub ask {
     my ($state, %options) = @_;
     $state->{dialog} = { %options };
@@ -94,6 +95,7 @@ sub cancel_dialog {
     my $dialog = $state->{dialog};
     $state->{dialog}  = $dialog->{previous};
     check_dialog($state) if $state->{dialog};
+    $dialog->{closed}->() if $dialog && $dialog->{closed};
 }
 
 # How many lines of text fit in a box. $button_lines is 3 for each row of buttons.

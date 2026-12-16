@@ -28,7 +28,13 @@ h2macmods
 1. Select **Browse and manage mods**, and install the mods that you want.
 2. Push Esc to go back, and then select **Start modded**.
 
-To remove Hell2Pomegranate and all mods, select **Advanced options** on the first screen.
+## Uninstall
+
+1. Close Hades II.
+2. Open h2macmods, and select **Advanced options** on the first screen.
+3. Select **Remove H2MacMods and Hell2Pomegranate**, and then select **Remove**.
+
+This removes Hell2Pomegranate, all mods, the app, the Desktop shortcut, and the PATH line. Your saves stay. The app opens its data folder in Finder. That folder has your save backups and your other profiles. Delete it if you do not need them.
 
 ## More information
 
