@@ -369,7 +369,8 @@ sub check_repo_ready {
 # The draft notes of a release. Each change is a commit title since the last release. Commits about the release
 # tool and the version of the repository copy are not changes that users see.
 sub release_notes {
-    my ($version, @titles) = @_;
+    my ($version, $installer_sha256, @titles) = @_;
+    die "The release notes need the SHA-256 of the installer.\n" unless ($installer_sha256 // '') =~ /\A[0-9a-f]{64}\z/;
     my @changes = grep { length && !/make-release|^Set the repository version/i } @titles;
     my $list = @changes ? join('', map { "- $_\n" } @changes) : "- Small changes.\n";
     return <<"NOTES";
@@ -388,7 +389,32 @@ Or open Terminal, and run this command:
 curl -fsSL https://github.com/$GITHUB_REPO/releases/latest/download/install-h2macmods | /usr/bin/perl
 ```
 
-You need an Apple silicon Mac with macOS 13.3 or later, and the Steam version of Hades II. You can read `install-h2macmods` before you run it.
+You need an Apple silicon Mac with macOS 13.3 or later, and the Steam version of Hades II.
+
+## Check the installer before you run it
+
+To read and check the installer first, run these commands one at a time:
+
+```sh
+curl -fsSLo install-h2macmods https://github.com/$GITHUB_REPO/releases/download/v$version/install-h2macmods
+less install-h2macmods
+shasum -a 256 install-h2macmods
+/usr/bin/perl install-h2macmods
+```
+
+The SHA-256 of the installer of this release is:
+
+```text
+$installer_sha256
+```
+
+`shasum` must show the same value. If it shows a different value, do not run the installer.
+
+GitHub Actions builds the app and the installer again from the code of this release, and makes an [attestation](https://github.com/$GITHUB_REPO/attestations) for them. If you have the [GitHub CLI](https://cli.github.com), you can check it:
+
+```sh
+gh attestation verify install-h2macmods --repo $GITHUB_REPO
+```
 
 License: MIT. See the [README](https://github.com/$GITHUB_REPO#readme) for the steps to use the app.
 NOTES
@@ -468,22 +494,12 @@ sub run_repo_tests {
     return 1;
 }
 
-sub build_release {
+# Writes the files that do not need the release key: the app, its checksum, the installer, and LICENSE. The same
+# commit and version always give the same bytes. The release attestation workflow uses this to build the files again
+# and compare them with the published files.
+sub build_app_files {
     my (%opts) = @_;
-    my $version = $opts{version} or die "build_release needs a version.\n";
-    die "The version is not a final or test release version.\n" unless is_release_version($version);
-    my $repo = $opts{repo} || $REPO;
-    my $outdir = $opts{outdir} or die "build_release needs an outdir.\n";
-    my $key = $opts{key} or die "build_release needs a signing key path.\n";
-    my $base_url = $opts{base_url}
-        || "https://github.com/The-Black-Lodge/h2macmods/releases/download/v$version";
-
-    require_licenses($repo);
-    run_repo_tests($repo) unless $opts{skip_tests};
-
-    File::Path::remove_tree($outdir) if -d $outdir && $opts{clean};
-    File::Path::make_path($outdir);
-
+    my ($repo, $outdir, $version, $base_url) = @opts{qw(repo outdir version base_url)};
     my $app_bytes = set_app_version(join_app_parts(release_read_file("$repo/h2macmods"), $repo), $version);
     $app_bytes = set_app_language($app_bytes, release_read_file("$repo/localization.en.json"));
     my $app_path = "$outdir/h2macmods";
@@ -502,6 +518,50 @@ sub build_release {
     check_private_paths("$outdir/install-h2macmods");
 
     release_write_file("$outdir/LICENSE", release_read_file("$repo/LICENSE"));
+    return { sha256 => $sha, size => $size, installer_sha256 => file_sha256("$outdir/install-h2macmods") };
+}
+
+# Builds the app, the installer, and LICENSE of a published version again, without the release key and without the
+# tests. The repository must be a clean copy of the release tag. Writes no signed release data.
+sub rebuild_release {
+    my (%opts) = @_;
+    my $version = $opts{version} or die "rebuild_release needs a version.\n";
+    die "The version is not a final or test release version.\n" unless is_release_version($version);
+    my $repo = $opts{repo} || $REPO;
+    my $outdir = $opts{outdir} or die "rebuild_release needs an outdir.\n";
+    if (-e $outdir || -l $outdir) {
+        die "The folder for the rebuilt files is not a folder: $outdir\n" if -l $outdir || !-d $outdir;
+        opendir my $dir, $outdir or die "Cannot read $outdir: $!\n";
+        my @names = grep { $_ ne '.' && $_ ne '..' } readdir $dir;
+        closedir $dir;
+        die "The folder for the rebuilt files must be empty: $outdir\n" if @names;
+    }
+    require_licenses($repo);
+    File::Path::make_path($outdir);
+    my $files = build_app_files(repo => $repo, outdir => $outdir, version => $version,
+        base_url => "https://github.com/$GITHUB_REPO/releases/download/v$version");
+    verify_release_files($outdir, $version);
+    return { %$files, version => $version, outdir => $outdir };
+}
+
+sub build_release {
+    my (%opts) = @_;
+    my $version = $opts{version} or die "build_release needs a version.\n";
+    die "The version is not a final or test release version.\n" unless is_release_version($version);
+    my $repo = $opts{repo} || $REPO;
+    my $outdir = $opts{outdir} or die "build_release needs an outdir.\n";
+    my $key = $opts{key} or die "build_release needs a signing key path.\n";
+    my $base_url = $opts{base_url}
+        || "https://github.com/The-Black-Lodge/h2macmods/releases/download/v$version";
+
+    require_licenses($repo);
+    run_repo_tests($repo) unless $opts{skip_tests};
+
+    File::Path::remove_tree($outdir) if -d $outdir && $opts{clean};
+    File::Path::make_path($outdir);
+
+    my $files = build_app_files(repo => $repo, outdir => $outdir, version => $version, base_url => $base_url);
+    my ($sha, $size) = @$files{qw(sha256 size)};
 
     my $data = build_release_json(
         version => $version,
@@ -527,6 +587,7 @@ sub build_release {
         outdir => $outdir,
         sha256 => $sha,
         size => $size,
+        installer_sha256 => $files->{installer_sha256},
         type => release_type($version),
     };
 }
@@ -627,6 +688,11 @@ Options:
   --mark-bad VERSION --problem TEXT --from-signed FILE
                       Write new signed data that marks a release as bad
   --no-publish        Only build. Do not ask to publish.
+  --rebuild VERSION --outdir DIR [--repo DIR]
+                      Build the app, the installer, and LICENSE of a published version
+                      again, from a clean copy of its tag. Needs no key, runs no tests,
+                      and writes no release data. The release attestation workflow
+                      compares these files with the published files.
   --draft             Create a GitHub release draft with gh (never publishes)
   --help              Show this help
 
@@ -658,8 +724,20 @@ sub main {
         elsif ($arg eq '--previous') { push @{ $opts{previous_files} }, shift @argv }
         elsif ($arg eq '--first') { $opts{first} = 1 }
         elsif ($arg eq '--no-publish') { $opts{no_publish} = 1 }
+        elsif ($arg eq '--rebuild') { $opts{rebuild} = shift @argv }
+        elsif ($arg eq '--repo') { $opts{repo} = shift @argv }
         else { die "Unknown option: $arg\n" . usage() }
     }
+    # A rebuild needs no key, so it does not read the settings file.
+    if ($opts{rebuild}) {
+        die "--rebuild needs --outdir.\n" unless $opts{outdir};
+        my $rebuilt = rebuild_release(version => $opts{rebuild}, outdir => $opts{outdir}, repo => $opts{repo});
+        print "Rebuilt h2macmods $rebuilt->{version} in $rebuilt->{outdir}\n";
+        print "App SHA-256: $rebuilt->{sha256}\n";
+        print "Installer SHA-256: $rebuilt->{installer_sha256}\n";
+        return 0;
+    }
+
     $opts{key} //= read_config($CONFIG)->{key};
 
     if ($opts{mark_bad}) {
@@ -705,7 +783,7 @@ sub main {
     if ($publish) {
         my @titles = split /\n/, run_git($REPO, 'log', '--format=%s', $last_tag ? ("v$last_tag..HEAD") : ('-20'));
         my $notes = "$built->{outdir}/release-notes.md";
-        release_write_file($notes, release_notes($built->{version}, @titles));
+        release_write_file($notes, release_notes($built->{version}, $built->{installer_sha256}, @titles));
         if (!confirm_publish($built->{version}, $notes, \*STDIN, \*STDOUT)) {
             print "Not published. The files are in $built->{outdir}\n";
             return 0;

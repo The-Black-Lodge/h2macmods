@@ -32,7 +32,7 @@ All text that a user can see is in `localization.en.json`. This includes errors.
 
 **Before you use the installer, make sure that you trust its source.** A signature cannot find a changed installer before the first installation. It also cannot stop bad code that the maintainer signs by mistake, or a stolen key.
 
-1. Read the installer before you run it. It is in the [latest release](https://github.com/The-Black-Lodge/h2macmods/releases/latest).
+1. Read the installer before you run it. It is in the [latest release](https://github.com/The-Black-Lodge/h2macmods/releases/latest). The release notes give its SHA-256 and the steps to check it. See [Check the installer](reference.md#check-the-installer).
 2. Open Terminal, and run `curl -fsSL https://github.com/The-Black-Lodge/h2macmods/releases/latest/download/install-h2macmods | /usr/bin/perl`. Add ` - --help` to the end of the command for offline help. The installer checks the Mac and macOS version first.
 3. It downloads a set app release and checks the SHA-256 in the installer.
 4. It installs the app at `~/.local/bin/h2macmods`. It does not replace an unknown file or a link.

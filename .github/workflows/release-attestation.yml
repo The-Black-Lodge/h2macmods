@@ -1,0 +1,79 @@
+# Makes a GitHub build attestation for the app and the installer of a release.
+# The release key must never be on GitHub (REL-04), so the maintainer builds and signs each release on a Mac.
+# This job builds the app and the installer again from the release tag, without the key. It makes the attestation
+# only if the two files are the same as the published files. Users can then check that a published installer comes
+# from the public code of its tag: gh attestation verify install-h2macmods --repo The-Black-Lodge/h2macmods
+name: Release attestation
+
+on:
+  release:
+    types: [published]
+  # For a release that was published before this job existed. Give the tag, for example v0.3.1.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag, for example v0.3.1'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  attest:
+    # The release tool runs with the macOS system Perl.
+    runs-on: macos-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    env:
+      TAG: ${{ github.event.release.tag_name || github.event.inputs.tag }}
+    steps:
+      - name: Check the tag
+        run: |
+          set -euo pipefail
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-test\.[1-9][0-9]*)?$ ]]; then
+            echo "The tag is not a release tag: $TAG" >&2
+            exit 1
+          fi
+          echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
+
+      # The release tool of the commit that runs this job. It can rebuild releases from before --rebuild existed.
+      - name: Check out the release tool
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2, Node 24
+        with:
+          path: tool
+          persist-credentials: false
+
+      - name: Check out the release tag
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2, Node 24
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          path: source
+          persist-credentials: false
+
+      - name: Build the app and the installer again
+        run: ./tool/make-release --rebuild "$VERSION" --repo "$GITHUB_WORKSPACE/source" --outdir "$RUNNER_TEMP/rebuilt"
+
+      - name: Download the published files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p h2macmods -p install-h2macmods -D "$RUNNER_TEMP/published"
+
+      - name: Compare the files
+        run: |
+          set -euo pipefail
+          for name in h2macmods install-h2macmods; do
+            if ! cmp -s "$RUNNER_TEMP/rebuilt/$name" "$RUNNER_TEMP/published/$name"; then
+              echo "The published $name is not the same as the file built from $TAG. No attestation." >&2
+              exit 1
+            fi
+          done
+          shasum -a 256 "$RUNNER_TEMP/published/h2macmods" "$RUNNER_TEMP/published/install-h2macmods"
+
+      - name: Make the attestation
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6  # v4.2.2
+        with:
+          subject-path: |
+            ${{ runner.temp }}/published/h2macmods
+            ${{ runner.temp }}/published/install-h2macmods
