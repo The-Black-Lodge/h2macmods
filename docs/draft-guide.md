@@ -65,9 +65,12 @@ The installer puts the previous copy back without the internet. Mods, settings, 
 ### Remove h2macmods
 
 1. Close Hades II. Finish any change that is not complete.
-2. Run `curl -fsSL https://github.com/The-Black-Lodge/h2macmods/releases/latest/download/install-h2macmods | /usr/bin/perl - --remove`.
+2. Open h2macmods. On Home, select **Advanced options**.
+3. Select **Remove H2MacMods and Hell2Pomegranate**, and then select **Remove**.
 
-The installer removes the app file, the Desktop shortcut, and an unchanged PATH line. It keeps a shortcut that you changed. It keeps mods, saves, backups, and Hell2Pomegranate.
+The app puts the original game library back, and removes all mods, the app file, the Desktop shortcut, and an unchanged PATH line. It keeps a shortcut that you changed. It keeps saves, save backups, config files, and the app data folder. The app data folder also has your other profiles. The app opens this folder in Finder, and the last message shows its path. If you do not need it, delete it.
+
+If the app does not open, use the installer: run `curl -fsSL https://github.com/The-Black-Lodge/h2macmods/releases/latest/download/install-h2macmods | /usr/bin/perl - --remove`. The installer removes the app file, the Desktop shortcut, and an unchanged PATH line. It keeps mods, saves, backups, and Hell2Pomegranate.
 
 ### Scan a package (maintainer)
 
@@ -229,7 +232,7 @@ The config files in `config/` stay. Changed files can be saved when records exis
    - **Saves**: back up your saves, or open the folder of save backups.
    - **Misc**: open the mod and log folder, make a desktop shortcut, or add h2macmods to PATH.
    - **Reinstall Hell2Pomegranate**: the app downloads Hell2Pomegranate again and puts it in the game. Close the game first.
-   - **Remove Hell2Pomegranate and all mods**: the app asks first. Cancel is selected first. Select **Remove** to put the original game library back and remove all mods. The config files stay. Select **Remove with config** to also move the config files to the `removed-settings` folder in the h2macmods data folder.
+   - **Remove H2MacMods and Hell2Pomegranate**: the app asks first. Cancel is selected first. Select **Remove** to put the original game library back, remove all mods, and then remove the app, the Desktop shortcut, and the PATH line. The config files and the app data stay. Select **Remove with config** to also move the config files to the `removed-settings` folder in the h2macmods data folder. The last message tells you anything to do by hand. Then h2macmods closes.
    - **Cancel**: close the question.
 
 **Saves** has these buttons:
@@ -388,4 +391,4 @@ If you open a link, your browser sends a request to that site. The app asks with
 
 To remove h2macmods, use the steps in [Remove h2macmods](#remove-h2macmods). Close the game first.
 
-If you only want to stop mods for one session, use **Start unmodded** instead of removal. To remove Hell2Pomegranate and all mods from the game, use **Remove Hell2Pomegranate and all mods** in **Advanced options** first.
+If you only want to stop mods for one session, use **Start unmodded** instead of removal.

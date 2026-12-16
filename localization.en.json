@@ -857,7 +857,7 @@
     "remove_desktop_shortcut": "Remove desktop shortcut",
     "add_h2macmods_to_path": "Add h2macmods to PATH",
     "remove_h2macmods_from_path": "Remove h2macmods from PATH",
-    "uninstall_mod_loader_and_all_mods": "Remove Hell2Pomegranate and all mods",
+    "remove_h2macmods_and_hell2pomegranate": "Remove H2MacMods and Hell2Pomegranate",
     "profiles": "Profile options"
   },
   "back_up_saves": {
@@ -867,13 +867,29 @@
     "hell2pomegranate_is_installed_again": "Hell2Pomegranate is installed again."
   },
   "ask_to_uninstall_all": {
-    "uninstall_the_mod_loader_and_all_mods": "Remove Hell2Pomegranate and all mods?",
-    "this_will_remove_the_modloader_and_all": "This removes Hell2Pomegranate and all mods, and puts the original game file back. The config files stay, unless you select Remove with config.",
+    "remove_h2macmods_and_hell2pomegranate": "Remove H2MacMods and Hell2Pomegranate?",
+    "this_removes_hell2pomegranate_all_mods_and": "This removes Hell2Pomegranate and all mods, and puts the original game file back.",
+    "then_it_removes_the_app": "Then it removes the app, the Desktop shortcut, and the PATH line that H2MacMods added.",
+    "the_config_files_and_the_app_data_stay": "The config files stay, unless you select Remove with config. The app data stays. It has your save backups and your other profiles. After the removal, the app opens this folder in Finder. You can delete it if you do not need it.",
     "uninstall_and_remove_settings": "Remove with config"
   },
   "run_uninstall_all": {
     "the_app_removed_the_mod_loader_and": "Hell2Pomegranate and all mods are removed.",
     "the_settings_are_now_in_path": "The config files are now in {path}"
+  },
+  "uninstall_all_message": {
+    "removed_the_app_at_path": "Removed the app at {path}.",
+    "delete_path_yourself": "To remove the app, delete {path} yourself.",
+    "this_copy_stays_at_path": "This copy of the app is not the installed copy. It stays at {path}.",
+    "the_file_at_path_is_not_the_shortcut": "The file at {path} is not the shortcut that H2MacMods made, so it stays.",
+    "to_remove_it_yourself_delete_these_lines": "To remove it yourself, delete these two lines from {path}:",
+    "the_app_data_stays_in_path": "The app data stays in {path}. It has your save backups and your other profiles. If you do not need them, delete the folder.",
+    "the_app_data_folder_is_open_in_finder": "The app data folder is open in Finder: {path}. It has your save backups and your other profiles. If you do not need them, delete the folder.",
+    "h2macmods_closes_when_you_close_this": "H2MacMods closes when you close this message."
+  },
+  "remove_installed_app": {
+    "the_install_path_is_a_link": "The install path is a link. It was not changed: {path}",
+    "the_file_at_path_is_not_h2macmods": "The file at {path} is not H2MacMods. It was not removed."
   },
   "make_save_backup": {
     "the_app_cannot_make_a_unique_folder_2": "Cannot make a unique folder for the save backup.",

@@ -27,6 +27,34 @@ sub running_app_path {
     return $path;
 }
 
+# Whether this copy is the installed copy in ~/.local/bin.
+sub is_installed_copy {
+    my ($state) = @_;
+    my $target = installed_app_path();
+    return -f $target && !-l $target && running_app_path($target) eq ($state->{running_path} // running_app_path()) ? 1 : 0;
+}
+
+# Removes the installed app and its checked previous copy, as install-h2macmods --remove does. It removes the app file
+# only if it is a h2macmods app, and never follows a link. Returns the paths that it removed.
+sub remove_installed_app {
+    my $target = installed_app_path();
+    my @removed;
+    if (-l $target) {
+        die phrase('remove_installed_app.the_install_path_is_a_link', path => $target) . "\n";
+    }
+    if (-e $target) {
+        die phrase('remove_installed_app.the_file_at_path_is_not_h2macmods', path => $target) . "\n" unless is_h2macmods_app_file($target);
+        unlink $target or die phrase('remove_h2macmods.cannot_remove_path_error', path => $target, error => $!) . "\n";
+        push @removed, $target;
+    }
+    for my $extra ("$target.previous", "$target.previous.json") {
+        next unless -f $extra && !-l $extra;
+        unlink $extra or die phrase('remove_h2macmods.cannot_remove_path_error', path => $extra, error => $!) . "\n";
+        push @removed, $extra;
+    }
+    return \@removed;
+}
+
 # Check mode: no mods, settings, or game changes. Returns 0 on success.
 sub run_self_check {
     my ($path) = @_;

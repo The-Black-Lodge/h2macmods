@@ -8,7 +8,7 @@ sub open_advanced {
         { id => 'saves', label => phrase('advanced.saves'), run => sub { open_saves($state) } },
         { id => 'misc', label => phrase('advanced.misc'), run => sub { open_misc($state) } },
         { id => 'reinstall', label => phrase('plan_library_change.reinstall_hell2pomegranate'), run => sub { reinstall_loader($state) } },
-        { id => 'uninstall', label => phrase('advanced.uninstall_mod_loader_and_all_mods'), run => sub { ask_to_uninstall_all($state) } },
+        { id => 'uninstall', label => phrase('advanced.remove_h2macmods_and_hell2pomegranate'), run => sub { ask_to_uninstall_all($state) } },
     );
 }
 
@@ -589,9 +589,8 @@ sub ask_to_update_app {
     my $release = app_update($state) or return;
     my $title = phrase('ask_to_update_app.update_h2macmods');
     my $target = installed_app_path();
-    my $installed = -f $target && !-l $target && running_app_path($target) eq ($state->{running_path} // running_app_path());
     return show_message($state, $title, phrase('ask_to_update_app.this_copy_cannot_update_itself', version => $release->{version}))
-        unless $installed;
+        unless is_installed_copy($state);
     return show_message($state, $title, phrase('ask_to_update_app.close_hades_ii_before_you_update')) if game_running();
     return show_message($state, $title, phrase('shared.finish_or_undo_the_earlier_change_before'))
         if $state->{change} || $state->{changing};

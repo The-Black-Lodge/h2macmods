@@ -225,6 +225,22 @@ sub path_line_file {
     return defined $data && defined path_line_at($data) ? $file : undef;
 }
 
+# Each shell settings file that has the PATH line that the installer or the app added. The uninstall looks in all the
+# files that the installer can change for zsh and bash, because the shell can be different since the install.
+sub path_line_files {
+    my @names;
+    my $zdot = $ENV{ZDOTDIR};
+    push @names, ($zdot =~ s/\A~/$ENV{HOME}/r) . '/.zshrc' if defined $zdot && length $zdot;
+    push @names, map { "$ENV{HOME}/$_" } qw(.zshrc .bash_profile .bash_login .profile);
+    my (%seen, @files);
+    for my $file (@names) {
+        next if $seen{$file}++ || -l $file || !-f $file;
+        my $data = eval { read_settings_file($file) };
+        push @files, $file if defined $data && defined path_line_at($data);
+    }
+    return \@files;
+}
+
 # Adds the PATH line, as the installer does. Saves a copy of the earlier file first.
 # Returns { result => 'exists' } or { result => 'added', file, backup }, or dies with the reason.
 sub add_to_path {
@@ -242,11 +258,13 @@ sub add_to_path {
     return { result => 'added', file => $file, backup => $backup };
 }
 
-# Removes only the exact PATH line that the installer or the app added. Saves a copy of the file first.
+# Removes only the exact PATH line that the installer or the app added. Saves a copy of the file first. $file is the
+# settings file that path_line_file found before, for work that runs without the shell of the user.
 # Returns { file, backup }, or dies with the reason.
 sub remove_from_path {
-    my $file = path_line_file();
-    die phrase('remove_from_path.the_app_did_not_find_its_path') . "\n" unless defined $file;
+    my ($file) = @_;
+    $file //= path_line_file();
+    die phrase('remove_from_path.the_app_did_not_find_its_path') . "\n" unless defined $file && -f $file && !-l $file;
     my $data = read_settings_file($file);
     my $at = path_line_at($data);
     die phrase('remove_from_path.the_app_did_not_find_its_path') . "\n" unless defined $at;
