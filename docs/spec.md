@@ -340,6 +340,7 @@ Decisions: [instructions](https://github.com/The-Black-Lodge/h2macmods/issues/27
 - **REL-04:** Jowday must use two-factor authentication on GitHub. Jowday must make a new release key with a password, and a separate backup key. Use them only for releases. Keep the private backup key offline. Test a signature with each key, and put both public keys in the app.
 
   Never put a private key in a repository, a release, or GitHub. If a private key becomes public, stop and replace it. Make and sign the affected files again. Agents must not make or copy these keys.
+- **REL-05:** Put the SHA-256 of the installer and the steps to check it in the release notes. Use immutable GitHub releases. After each release, build the app and the installer again from the tag on GitHub, without the release key. Make a GitHub build attestation only if the files are the same as the published files.
 
 ## 20. Tests and release sequence
 

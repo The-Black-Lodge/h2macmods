@@ -202,6 +202,34 @@ main::build_release(
 my $final = JSON::PP->new->utf8->decode(read_file("$final_out/release-data.json"));
 is($final->{releases}[0]{type}, 'final', 'final version is marked final');
 
+# ---- A rebuild without the key gives the same app and installer ----
+{
+    unlink "$ENV{HOME}/ssh-log";
+    my $again = "$root/rebuilt";
+    my $rebuilt = main::rebuild_release(version => '0.2.0', outdir => $again, repo => "$root/repo");
+    for my $name (qw(h2macmods install-h2macmods h2macmods.sha256 LICENSE)) {
+        is(read_file("$again/$name"), read_file("$final_out/$name"), "a rebuild writes the same $name");
+    }
+    ok(!-e "$again/release-data.json" && !-e "$again/release-data.signed", '...and writes no release data');
+    ok(!-e "$ENV{HOME}/ssh-log", '...and does not use ssh-keygen');
+    is($rebuilt->{installer_sha256}, Digest::SHA->new(256)->add(read_file("$final_out/install-h2macmods"))->hexdigest,
+        '...and gives the SHA-256 of the installer');
+    ok(!eval { main::rebuild_release(version => '0.2.0', outdir => $again, repo => "$root/repo"); 1 }, 'a folder that is not empty is refused');
+    like($@, qr/must be empty/, '...and says why');
+    write_file("$root/rebuild-file", "x\n");
+    ok(!eval { main::rebuild_release(version => '0.2.0', outdir => "$root/rebuild-file", repo => "$root/repo"); 1 }, 'a file in place of the folder is refused');
+    ok(!eval { main::rebuild_release(version => '0.2.0-dev', outdir => "$root/rebuild-dev", repo => "$root/repo"); 1 }, 'a version that is not a release is refused');
+    ok(!-e "$root/rebuild-dev", '...before it makes the folder');
+    {
+        local *STDOUT;
+        open STDOUT, '>', "$root/rebuild-out" or die $!;
+        is(main::main('--rebuild', '0.2.0', '--outdir', "$root/rebuild-cli", '--repo', "$root/repo"), 0, 'the --rebuild option needs no key');
+    }
+    is(read_file("$root/rebuild-cli/install-h2macmods"), read_file("$final_out/install-h2macmods"), '...and writes the same installer');
+    like(read_file("$root/rebuild-out"), qr/Installer SHA-256: [0-9a-f]{64}/, '...and shows its SHA-256');
+    ok(!eval { main::main('--rebuild', '0.2.0'); 1 }, '--rebuild without --outdir is refused');
+}
+
 # ---- Earlier releases stay in the list, with a higher number ----
 {
     my ($public) = read_file("$key.pub") =~ /\A(ssh-ed25519 \S+)/;
@@ -287,12 +315,17 @@ is($final->{releases}[0]{type}, 'final', 'final version is marked final');
 
 # ---- Release notes, the question, publish, and the check ----
 {
-    my $notes = main::release_notes('0.3.0', 'Add a button', 'Download the newest release data in make-release', 'Set the repository version to 0.2.9-dev', 'Fix a crash');
+    my $installer_sha = 'a' x 64;
+    my $notes = main::release_notes('0.3.0', $installer_sha, 'Add a button', 'Download the newest release data in make-release', 'Set the repository version to 0.2.9-dev', 'Fix a crash');
     like($notes, qr/\Ah2macmods 0\.3\.0\. Created by Jowday\./, 'the notes start with the version and the credit');
     like($notes, qr/## Changes\n\n- Add a button\n- Fix a crash\n/, '...and list the changes that users see');
     unlike($notes, qr/make-release|repository version/, '...without the changes to the release tool or the dev version');
     like($notes, qr{releases/latest/download/install-h2macmods \| /usr/bin/perl}, '...and give the install command');
-    like(main::release_notes('0.3.0'), qr/- Small changes\./, 'with no changes that users see, the notes say so');
+    like($notes, qr{releases/download/v0\.3\.0/install-h2macmods\n}, '...and a download command for the installer of this version');
+    like($notes, qr/^$installer_sha$/m, '...and the SHA-256 of the installer');
+    like($notes, qr{gh attestation verify install-h2macmods --repo The-Black-Lodge/h2macmods}, '...and the attestation check');
+    like(main::release_notes('0.3.0', $installer_sha), qr/- Small changes\./, 'with no changes that users see, the notes say so');
+    ok(!eval { main::release_notes('0.3.0', 'abc'); 1 }, 'notes without a correct installer SHA-256 are refused');
 
     my $path = "$root/notes.md";
     write_file($path, "Notes\n");

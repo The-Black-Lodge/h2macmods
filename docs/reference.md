@@ -40,6 +40,10 @@ The app opens immediately. Then it opens the saved mod list and checks for a new
 
 In a terminal, the tool also publishes a final release. Before the tests, it checks that all changes are committed and that the commit is on GitHub. After the build, it shows draft release notes. The changes in the notes are the commit titles since the last release, without commits about the release tool. Type `e` to change the notes in your editor, `y` to publish, or `n` to stop. After it publishes, it downloads the app, the installer, and the release data, and compares them with the built files. Then it commits and pushes the new `-dev` version of the repository copy. Without a terminal, or with `--no-publish`, the tool only builds, and does not change the repository copy.
 
+The release notes include the SHA-256 of the installer and the steps to check the installer before you run it. The repository uses immutable releases, so GitHub does not let anyone change or replace the files of a published release.
+
+`--rebuild VERSION --outdir DIR` builds the app, the installer, and LICENSE of a published version again. It does not need the key, does not run the tests, and does not write release data. Use `--repo DIR` to give a clean copy of the release tag. The same tag and version always give the same files. After each published release, the GitHub Actions job `Release attestation` builds the two files again from the tag. If they are the same as the published files, it makes a GitHub build attestation for them. If they are different, the job fails and makes no attestation. To make an attestation for an earlier release, start the job by hand and give its tag.
+
 ## App updates
 
 The app reads the signed list of h2macmods releases from the newest GitHub release. If a newer final version is available, Home shows the orange button **Update available** with that version. The app does not offer a bad release, or the version that you restored past with `--restore`. A copy from the repository is never offered an update. The bottom right of the screen shows the Hell2Pomegranate version in the game (h2pom), then the app version (h2mm). It shows "unknown" for a Hell2Pomegranate that is not a release, such as a local build.
@@ -48,9 +52,26 @@ The app never updates automatically. Before an update, it checks that Hades II i
 
 ## Installer
 
-`install-h2macmods` installs a checked app release at `~/.local/bin/h2macmods`. Read it before you run it. The install command is `curl -fsSL https://github.com/The-Black-Lodge/h2macmods/releases/latest/download/install-h2macmods | /usr/bin/perl`. To give the installer an option, add ` - ` and the option after `perl`. For example, add ` - --help` for offline help. The installer asks if you want the shortcut `H2MacMods.command` on the Desktop. It does not replace a different file with that name. If the old shortcut `h2macmods.command` is there, the installer gives it the new name. It checks the Mac and macOS version before it changes any file. It checks the release SHA-256 that is built into the installer. It does not replace an unknown file or a link at that path. When it replaces a recognized app, it keeps one checked previous copy. Use `--restore` to put that copy back. If `~/.local/bin` is not on PATH, it asks before it changes zsh or bash settings. It reads that answer from the Terminal, not from a `curl` pipe. If you refuse or it cannot ask, it still installs the app and shows the full path. Use `--remove` to remove the app file and the Desktop shortcut. Removal keeps a shortcut that you changed. It also keeps mods, saves, backups, and Hell2Pomegranate.
+`install-h2macmods` installs a checked app release at `~/.local/bin/h2macmods`. Read it before you run it. See [Check the installer](#check-the-installer). The install command is `curl -fsSL https://github.com/The-Black-Lodge/h2macmods/releases/latest/download/install-h2macmods | /usr/bin/perl`. To give the installer an option, add ` - ` and the option after `perl`. For example, add ` - --help` for offline help. The installer asks if you want the shortcut `H2MacMods.command` on the Desktop. It does not replace a different file with that name. If the old shortcut `h2macmods.command` is there, the installer gives it the new name. It checks the Mac and macOS version before it changes any file. It checks the release SHA-256 that is built into the installer. It does not replace an unknown file or a link at that path. When it replaces a recognized app, it keeps one checked previous copy. Use `--restore` to put that copy back. If `~/.local/bin` is not on PATH, it asks before it changes zsh or bash settings. It reads that answer from the Terminal, not from a `curl` pipe. If you refuse or it cannot ask, it still installs the app and shows the full path. Use `--remove` to remove the app file and the Desktop shortcut. Removal keeps a shortcut that you changed. It also keeps mods, saves, backups, and Hell2Pomegranate.
 
 If macOS shows **Possible malware, Paste blocked** for an install command from the official page, make sure that the command is from that page. Select **Paste Anyway** only if you trust the command. If macOS shows **Malware Detected, Paste Blocked**, stop and report the problem. Do not bypass **Malware Detected**.
+
+### Check the installer
+
+You can download the installer and check it before you run it. Use the version of the release, for example `0.3.1`, in place of `VERSION`:
+
+```sh
+curl -fsSLo install-h2macmods https://github.com/The-Black-Lodge/h2macmods/releases/download/vVERSION/install-h2macmods
+less install-h2macmods
+shasum -a 256 install-h2macmods
+/usr/bin/perl install-h2macmods
+```
+
+The release notes of each release give the SHA-256 of its installer. `shasum` must show the same value. If it shows a different value, do not run the installer.
+
+GitHub Actions builds the app and the installer again from the public code of each release tag. It makes a build attestation only if the files are the same as the published files. If you have the [GitHub CLI](https://cli.github.com), run `gh attestation verify install-h2macmods --repo The-Black-Lodge/h2macmods`. The command shows the workflow and the commit that built the file. An attestation shows where a file comes from. It does not show that the code is safe. Read the installer to know what it does.
+
+The command `curl ... | /usr/bin/perl` is safer than `curl ... | sh` if the download stops early. Perl reads and compiles the full script before it runs any part of it, so a partial download stops with an error and does nothing.
 
 ## Keys and mouse
 
