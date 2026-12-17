@@ -21,6 +21,8 @@ my %CURL_ERRORS = (
 #   size    => the exact size, if it's known
 #   report  => called with the progress (see start_task)
 #   compressed => whether the website can compress it
+#   headers => more request headers, such as "Accept: application/json". They go in the curl arguments, so other
+#              programs can read them. Never put a secret in them.
 sub fetch {
     my ($url, $sink, %options) = @_;
     my ($what, $max, $seconds, $size) = @options{qw(what max seconds size)};
@@ -28,10 +30,12 @@ sub fetch {
     $stop->(phrase('fetch.the_address_is_not_a_safe_https')) unless $url =~ m{\Ahttps://[a-z0-9.-]+(?::[0-9]+)?(?:[/?][!-~]*)?\z}i;
     $stop->(phrase('fetch.the_limits_are_not_set')) unless $max && $seconds;
     $stop->(phrase('fetch.the_file_is_too_large')) if defined $size && $size > $max;
+    my @headers = @{ $options{headers} || [] };
+    $stop->(phrase('fetch.a_request_header_is_not_correct')) if grep { !is_text($_) || !/\A[A-Za-z0-9-]+: [ -~]+\z/ || /\AAuthorization:/i } @headers;
 
     # -q ignores ~/.curlrc, which could add personal headers. --globoff stops [] and {} making more requests.
     my $pid = open my $curl, '-|', $COMMANDS{curl}, '-q', '-fsL', '--globoff',
-        ($options{compressed} ? '--compressed' : ()),
+        ($options{compressed} ? '--compressed' : ()), (map { ('-H', $_) } @headers),
         '--proto', '=https', '--proto-redir', '=https', '--max-redirs', '5', '--tlsv1.2',
         '--connect-timeout', '15', '--max-time', $seconds, '--max-filesize', $max,
         '-A', $USER_AGENT, '--url', $url;

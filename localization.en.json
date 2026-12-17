@@ -163,7 +163,8 @@
     "the_app_cannot_read_the_data_error": "Cannot read the data: {error}",
     "the_file_is_not_complete": "The file is not complete",
     "the_file_is_too_large": "The file is too large",
-    "the_limits_are_not_set": "The limits are not set"
+    "the_limits_are_not_set": "The limits are not set",
+    "a_request_header_is_not_correct": "A request header is not correct"
   },
   "fetch_list": {
     "the_name": "the {name}"
@@ -1105,10 +1106,10 @@
   },
   "other_source": {
     "a_path_must_start_with": "A path must start with / or ~/ (your home folder).",
-    "drag_a_thunderstore_zip_file": "Drag a Thunderstore zip file from Finder into the box, or type or paste its path. Then push Enter.",
+    "drag_a_thunderstore_zip_file": "Drag a Thunderstore zip file from Finder into the box, or type or paste its path. You can also paste the address of a GitHub release. Then push Enter.",
     "each_package_is_checked_again": "Each package is checked again before a mod folder changes. Cancel is selected first.",
     "enter_continue": "Enter: continue",
-    "file_label": "File",
+    "file_label": "File or address",
     "give_the_path_of_a_zip_file": "Give the path of a zip file.",
     "install_a_mod_from_a_file": "Install a mod from a file or address",
     "name_is_not_a_thunderstore_package": "{name} is not a Thunderstore package. The name of a package must be Namespace-Name-Version.zip.",
@@ -1129,6 +1130,15 @@
     "these_needed_mods_are_not_on_thunderstore": "The mod needs these mods, but they are not on Thunderstore. They are not installed:",
     "this_replaces_the_installed_version": "This replaces the installed version {version}.",
     "type_or_paste_the_path": "Type or paste the path",
-    "version_is_older_than_the_installed": "{version} is older than the installed version {installed}."
+    "version_is_older_than_the_installed": "{version} is older than the installed version {installed}.",
+    "github_sent_data_that_is_not_correct": "GitHub sent data that is not correct.",
+    "select_a_package": "Select a package",
+    "source_asset_from_the_github_release": "Source: {asset} from the GitHub release {address}",
+    "the_address_is_not_correct": "The address is not correct. Use the address of a GitHub release, such as https://github.com/OWNER/REPO/releases/tag/TAG.",
+    "the_github_release": "the GitHub release",
+    "the_release_has_no_thunderstore_package": "The release has no Thunderstore package. The name of a package must be Namespace-Name-Version.zip.",
+    "the_sha_256_of_the_download_does_not_agree": "The SHA-256 of the download does not agree with GitHub. The download was not used.",
+    "the_size_of_the_download_does_not_agree": "The size of the download does not agree with GitHub. The download was not used.",
+    "there_is_more_than_one_package": "There is more than one Thunderstore package. Select the package to install."
   }
 }

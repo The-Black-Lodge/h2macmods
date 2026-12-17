@@ -182,7 +182,7 @@ If mods are missing, the app shows **Install the needed mods**, with each step a
 
 Mod authors often publish beta versions on GitHub before Thunderstore. In dev mode, **Install a mod from a file or address** in Developer options installs one of these versions. Without dev mode, a mod that is not on Thunderstore cannot be installed.
 
-The source is a Thunderstore zip file on the Mac. Drag the file from Finder into the box, or type or paste its path. Then push Enter. A dropped or pasted path never counts as Enter.
+The source is a Thunderstore zip file on the Mac, or a GitHub release. Drag the file from Finder into the box, or type or paste its path or address. Then push Enter. A dropped or pasted path never counts as Enter.
 
 - A typed path must start with `/` or `~/`. A relative path is not accepted.
 - Terminal adds a backslash before a space or special character in a dropped path. If the text is not the path of a file, the app removes these backslashes and tries again. Thus a typed path with spaces and no backslashes also operates.
@@ -190,6 +190,8 @@ The source is a Thunderstore zip file on the Mac. Drag the file from Finder into
 - The path must go to a file, not to a link or a folder. For a folder with a `manifest.json` file, the message says that it is probably an unzipped package. For a mod folder, add it to **Include folders**.
 
 The app copies the file into a new download folder, and the checks use only the copy. The file must be a valid Thunderstore package with the name `Namespace-Name-Version.zip`. The `name` and `version_number` in its `manifest.json` must agree with that name. The app does not ask for a namespace. It uses all the package checks of a Thunderstore download. A browser or macOS can add a number to the name, such as `A-Mod-1.0.0 (1).zip` or `A-Mod-1.0.0 2.zip`. The app removes one such number.
+
+A GitHub release address must be `https://github.com/OWNER/REPO/releases/tag/TAG`. Other addresses, such as a `/releases/download/` address, are not accepted. The app gets the release from the GitHub API, without a token. It uses only the assets with a package name. If there is more than one, you select one. If there is none, the app says that the release has no Thunderstore package. The app downloads the asset from `github.com`, and the size must agree with GitHub. If GitHub gives a SHA-256 digest, it must agree with the download too. Then the app checks the package in the same way as a file.
 
 A downloaded GitHub Actions artifact is a zip around the package zip. If the zip has only one file, and that file has a package name, the app uses the package in it. Then the name of the outer file has no effect. The app removes only one zip around the package.
 
@@ -342,7 +344,7 @@ The app saves data about each mod, but it does not change the mod files. The fir
 
 The app cannot confirm the version of a mod that it did not install. It uses only the saved mod list to look for updates to these mods. It does not send a request for each mod. If a newer version is available, the app shows that there may be an update.
 
-When the app installs or updates a mod, it records the version and where the mod came from. For a mod from a different source, it also records the file name and the SHA-256 of the package. It also records the mods it needs, and the size and checksum of each file. The version is then confirmed.
+When the app installs or updates a mod, it records the version and where the mod came from. For a mod from a different source, it also records the name and location of the zip, and the SHA-256 of the package. It also records the mods it needs, and the size and checksum of each file. The version is then confirmed.
 
 You can put a different version of a mod in the mods folder yourself, for example a beta version from GitHub. Then the app shows the version in its manifest, but the version is not confirmed. The app keeps its record of the version that it installed. It offers an update only if Thunderstore has a newer version than the one in the manifest. Before an update or removal, the app examines the files, and saves a copy of the files that it did not install.
 

@@ -1,7 +1,7 @@
 # ---- Mods from other sources, in dev mode: no terminal code here ----
 
 # In dev mode, a user can install a mod that is not from Thunderstore (MOD-08, MOD-12). The source is a zip file on
-# the Mac. Each source gives one Thunderstore package, and the package gets all the checks that a Thunderstore
+# the Mac, or a GitHub release. Each source gives one Thunderstore package, and the package gets all the checks that a Thunderstore
 # download gets (PKG-01 to PKG-03). The zip never goes in the package cache and never comes from it, because a
 # version from a different source can have different files than the same version on Thunderstore. Only call the
 # slow functions in a task.
@@ -22,7 +22,8 @@ sub is_package_source {
     return is_text($source) && ($source eq 'thunderstore' || $OTHER_SOURCES{$source}) ? 1 : 0;
 }
 
-# Reads the text from the box: the path of a zip file. Returns { kind => 'file', path }. Dies with the reason.
+# Reads the text from the box: the path of a zip file, or a GitHub address (see read_github_address). Returns
+# { kind => 'file', path } for a file. Dies with the reason.
 # Terminal adds a backslash before a space or special character in a dropped path. A path copied from a shell can
 # have them too. They are removed only if the text is not the path of a file, so a typed path with spaces and no
 # backslashes also operates.
@@ -33,6 +34,7 @@ sub read_source_text {
     $text = $1 if $text =~ /\A'(.*)'\z/s || $text =~ /\A"(.*)"\z/s;
     $text =~ s/\A\s+|\s+\z//g;
     die phrase('other_source.give_the_path_of_a_zip_file') . "\n" unless length $text;
+    return read_github_address($text) if $text =~ m{\A[a-z]+://}i;
     die phrase('other_source.a_path_must_start_with') . "\n" unless $text =~ m{\A(?:/|~/)};
     $text =~ s{\A~/}{$home/};
     my @tries = ($text);
@@ -255,7 +257,84 @@ sub source_text {
     my ($source, $from) = @_;
     return '' unless is_other_source($source);
     $from = {} unless ref $from eq 'HASH';
-    my %text = map { $_ => clean(display_name($from->{$_} // '')) } qw(file inner);
+    my %text = map { $_ => clean(display_name($from->{$_} // '')) } qw(file inner address asset);
+    return phrase('other_source.source_asset_from_the_github_release', asset => $text{asset}, address => $text{address})
+        if $source eq 'github_release';
     return phrase('other_source.source_inner_in_the_file', inner => $text{inner}, file => $text{file}) if length $text{inner};
     return phrase('other_source.source_the_file', file => $text{file});
+}
+
+# ---- GitHub ----
+
+my $GITHUB_OWNER = qr/[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/;
+my $GITHUB_REPO  = qr/(?!\.\.?\/)[A-Za-z0-9._-]{1,100}/;
+my $GITHUB_TAG   = qr/[A-Za-z0-9][A-Za-z0-9._+-]{0,99}/;
+
+# Accepts only https://github.com/OWNER/REPO/releases/tag/TAG. Each part is checked here, before the app uses it
+# in a request. Returns { kind => 'github_release', owner, repo, tag, address }.
+sub read_github_address {
+    my ($text) = @_;
+    if (my ($owner, $repo, $tag) = $text =~ m{\Ahttps://github\.com/($GITHUB_OWNER)/($GITHUB_REPO)/releases/tag/($GITHUB_TAG)\z}) {
+        return { kind => 'github_release', owner => $owner, repo => $repo, tag => $tag, address => $text };
+    }
+    die phrase('other_source.the_address_is_not_correct') . "\n";
+}
+
+# Reads JSON from the GitHub API. It is small, so the limit is small too.
+sub fetch_github_json {
+    my ($url, $what, %options) = @_;
+    my $bytes = fetch_text($url, what => $what, max => 4 * 1024 * 1024, seconds => 60,
+        headers => ['Accept: application/vnd.github+json', 'X-GitHub-Api-Version: 2022-11-28'], %options);
+    my $data = eval { JSON::PP->new->utf8->decode($bytes) };
+    die phrase('other_source.github_sent_data_that_is_not_correct') . "\n" unless ref $data eq 'HASH';
+    return $data;
+}
+
+# The digest in GitHub data, as a SHA-256 in lowercase hex, or undef if there is none.
+sub github_digest {
+    my ($digest) = @_;
+    return is_text($digest) && $digest =~ /\Asha256:([0-9A-Fa-f]{64})\z/ ? lc $1 : undef;
+}
+
+# The packages that a source has: a list of { name, url, size, digest }. Only an item with a package name is used.
+# Dies if there is none. Get the list in a task, because it uses the network.
+sub source_choices {
+    my ($source) = @_;
+    my $data = fetch_github_json(
+        "https://api.github.com/repos/$source->{owner}/$source->{repo}/releases/tags/$source->{tag}",
+        phrase('other_source.the_github_release'));
+    my @items;
+    for my $asset (ref $data->{assets} eq 'ARRAY' ? @{ $data->{assets} } : ()) {
+        next unless ref $asset eq 'HASH' && package_name_parts($asset->{name});
+        my ($url, $size) = @$asset{qw(browser_download_url size)};
+        # Redirects go to a GitHub file server, and fetch permits only HTTPS.
+        next unless is_text($url) && $url =~ m{\Ahttps://github\.com/[!-~]+\z};
+        next unless is_text($size) && $size =~ /\A[1-9][0-9]{0,11}\z/;
+        push @items, { name => $asset->{name}, url => $url, size => 0 + $size, digest => github_digest($asset->{digest}) };
+    }
+    die phrase('other_source.the_release_has_no_thunderstore_package') . "\n" unless @items;
+    return [sort { $a->{name} cmp $b->{name} } @items];
+}
+
+# Downloads one item from source_choices into $args{folder}, and then checks it as check_source_file does.
+sub check_source_download {
+    my (%args) = @_;
+    my ($source, $item, $folder) = @args{qw(source item folder)};
+    my $zip = "$folder/source.zip";
+    fetch_file($item->{url}, $zip,
+        what    => phrase('take_package_zip.the_package'),
+        max     => $SOURCE_MAX,
+        seconds => 600,
+        size    => $item->{size},
+        report  => $args{report},
+    );
+    my @info = lstat $zip or die phrase('shared.the_package_file_is_missing') . "\n";
+    die phrase('take_package_zip.the_package_file_is_not_a_file') . "\n" if -l _ || !-f _;
+    die phrase('other_source.the_size_of_the_download_does_not_agree') . "\n" if $info[7] != $item->{size};
+    die phrase('other_source.the_sha_256_of_the_download_does_not_agree') . "\n"
+        if defined $item->{digest} && hash_source_zip($zip) ne $item->{digest};
+    return check_source_package(
+        zip => $zip, name => $item->{name}, folder => $folder, report => $args{report},
+        source => $source->{kind}, from => { address => $source->{address}, asset => $item->{name} },
+    );
 }

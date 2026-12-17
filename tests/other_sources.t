@@ -8,7 +8,26 @@ use SafeTest qw(setup load_app make_command read_file write_file make_folder pac
 
 my $root = setup();
 my $home = "$root/home";
-load_app(pgrep => make_command('pgrep', 'exit 1;'));
+# The stand-in for curl logs its arguments and its input. It sends the file in ~/web that has the name of the
+# address, with each character that is not a letter or a number changed to _.
+load_app(
+    pgrep => make_command('pgrep', 'exit 1;'),
+    curl  => make_command('curl', <<'CODE'),
+my $input = '';
+if (grep { $_ eq '--config' } @ARGV) { local $/; $input = <STDIN> // '' }
+open my $log, '>>', "$ENV{HOME}/curl-log" or exit 22;
+print {$log} join("\t", @ARGV), "\tINPUT:", $input =~ s/\n/\\n/gr, "\n";
+close $log;
+(my $key = $ARGV[-1]) =~ s/[^A-Za-z0-9]/_/g;
+open my $in, '<:raw', "$ENV{HOME}/web/$key" or exit 22;
+binmode STDOUT;
+local $/;
+print scalar <$in>;
+exit 0;
+CODE
+);
+sub web { my ($url, $bytes) = @_; (my $key = $url) =~ s/[^A-Za-z0-9]/_/g; write_file("$ENV{HOME}/web/$key", $bytes) }
+sub curl_log { return -e "$ENV{HOME}/curl-log" ? read_file("$ENV{HOME}/curl-log") : '' }
 {
     no warnings qw(redefine once);
     *main::game_running = sub { return -e "$home/game-open" };
@@ -324,5 +343,80 @@ ok(!$state->{field}, '...and the box is not open under it');
 main::cancel_dialog($state);
 is($state->{dialog}{title}, 'Install a mod from a file or address', 'after OK, the box comes back');
 is($state->{field}{text}, '~/My Downloads', '...with the same text');
+
+# ---- A GitHub release (#135) ----
+sub address { my $source = eval { main::read_source_text($_[0], $home) }; return $source || "error: $@" }
+my $release = address('https://github.com/Some-One/My.Mod_2/releases/tag/v1.0.0-beta+1');
+is_deeply($release, { kind => 'github_release', owner => 'Some-One', repo => 'My.Mod_2', tag => 'v1.0.0-beta+1',
+    address => 'https://github.com/Some-One/My.Mod_2/releases/tag/v1.0.0-beta+1' }, 'a release address gives each part');
+is(address(" https://github.com/o/r/releases/tag/v1\n")->{tag}, 'v1', '...also with spaces and a new line around it');
+for my $bad (
+    'http://github.com/o/r/releases/tag/v1', 'https://example.com/o/r/releases/tag/v1', 'https://www.github.com/o/r/releases/tag/v1',
+    'https://github.com/o/r/releases/download/v1/A-B-1.0.0.zip', 'https://github.com/o/r/releases/tag/v1/extra',
+    'https://github.com/o/r/releases/tag/v1?x=1', 'https://github.com/o/r/releases/tag/', 'https://github.com/o/r/releases',
+    'https://github.com/o/../releases/tag/v1', 'https://github.com/-o/r/releases/tag/v1', 'https://github.com/o/r/releases/tag/v1#x',
+    'https://github.com/o/r r/releases/tag/v1', 'https://github.com/o/r/releases/tag/.v1', 'https://github.com:8443/o/r/releases/tag/v1',
+) {
+    like(address($bad), qr/\Aerror: The address is not correct/, "the address is refused: $bad");
+}
+
+my $api = 'https://api.github.com/repos/o/r/releases/tags/v1';
+my $one = package_zip('G-Rel', '2.0.0-beta.1', needs => ['B-Need-1.0.0']);
+my $asset = 'https://github.com/o/r/releases/download/v1/G-Rel-2.0.0-beta.1.zip';
+sub asset_json { my (@assets) = @_; return JSON::PP->new->canonical->encode({ tag_name => 'v1', assets => \@assets }) }
+my $source = address('https://github.com/o/r/releases/tag/v1');
+web($api, asset_json());
+like(eval { main::source_choices($source) } // $@, qr/The release has no Thunderstore package/, 'a release with no asset is refused');
+web($api, asset_json(
+    { name => 'notes.txt', browser_download_url => 'https://github.com/o/r/releases/download/v1/notes.txt', size => 5 },
+    { name => 'G-Rel-2.0.0-beta.1.zip', browser_download_url => 'https://example.com/G-Rel-2.0.0-beta.1.zip', size => length $one },
+    { name => 'G-Rel-2.0.0-beta.1.zip', browser_download_url => $asset, size => 'x' },
+));
+like(eval { main::source_choices($source) } // $@, qr/no Thunderstore package/, '...and so is a release with only assets that cannot be used');
+like(curl_log(), qr{-H\tAccept: application/vnd\.github\+json\t.*--url\t\Q$api\E\tINPUT:\n}, 'the release comes from the GitHub API, with no token');
+web($api, asset_json({ name => 'G-Rel-2.0.0-beta.1.zip', browser_download_url => $asset, size => length $one,
+    digest => 'sha256:' . uc Digest::SHA::sha256_hex($one) }));
+my $items = main::source_choices($source);
+is_deeply($items, [{ name => 'G-Rel-2.0.0-beta.1.zip', url => $asset, size => length $one, digest => Digest::SHA::sha256_hex($one) }],
+    'a release with one package gives it, with its size and digest');
+web($asset, $one);
+@before = downloads();
+sub download {
+    my ($item, $keep) = @_;
+    my $folder = folder();
+    my $info = eval { main::check_source_download(source => $source, item => $item, folder => $folder) };
+    my $error = $@;
+    main::remove_download_folder($data, $folder) unless $info && $keep;
+    return $info // $error;
+}
+like(download({ %{ $items->[0] }, digest => '0' x 64 }), qr/The SHA-256 of the download does not agree with GitHub/, 'a digest that does not agree stops the install');
+like(download({ %{ $items->[0] }, size => 1 + length $one }), qr/The file is not complete/, 'a size that does not agree stops the install');
+like(download({ %{ $items->[0] }, size => length($one) - 1 }), qr/The file is too large/, '...also when the file is larger');
+is_deeply([downloads()], \@before, '...and the download folders are removed');
+$info = download({ %{ $items->[0] }, digest => undef }, 1);
+is($info->{mod}, 'G-Rel', 'without a digest, the size and the package checks are enough');
+main::remove_download_folder($data, File::Basename::dirname($info->{zip}));
+$info = download($items->[0], 1);
+is_deeply($info->{from}, { address => 'https://github.com/o/r/releases/tag/v1', asset => 'G-Rel-2.0.0-beta.1.zip', sha256 => Digest::SHA::sha256_hex($one) },
+    'the download gives the release address, the asset, and the SHA-256');
+is(install(main::source_install_plan($state, $info)), '', 'the mod from the release installs');
+is_deeply([@{ $state->{records}{'G-Rel'} }{qw(source version)}], ['github_release', '2.0.0-beta.1'], '...and the record has the source and the version');
+is_deeply($state->{records}{'G-Rel'}{from}, $info->{from}, '...and where it came from');
+is(main::source_text('github_release', $info->{from}), 'Source: G-Rel-2.0.0-beta.1.zip from the GitHub release https://github.com/o/r/releases/tag/v1',
+    '...and the mod card shows it');
+
+web($api, asset_json(map { { name => $_, browser_download_url => "https://github.com/o/r/releases/download/v1/$_", size => 10 } }
+    'Z-Two-1.0.0.zip', 'Y-One-1.0.0.zip', 'readme.md'));
+is_deeply([map { $_->{name} } @{ main::source_choices($source) }], ['Y-One-1.0.0.zip', 'Z-Two-1.0.0.zip'], 'a release with more packages gives all of them');
+$state->{dialog} = undef;
+$button->{run}->();
+main::handle_field($state, \'https://github.com/o/r/releases/tag/v1');
+main::handle_field($state, "\r");
+finish();
+is($state->{dialog}{title}, 'Select a package', 'the user selects one of them');
+is_deeply([ids()], ['item-0', 'item-1', 'cancel'], '...with a button for each, and Cancel');
+sub ids { return map { $_->{id} } main::dialog_buttons($state->{dialog}) }
+main::cancel_dialog($state);
+is($state->{field}{text}, 'https://github.com/o/r/releases/tag/v1', 'Cancel goes back to the box, with the address');
 
 done_testing();

@@ -492,7 +492,8 @@ sub save_dev_folders {
 # ---- Install a mod from a different source (MOD-12) ----
 
 # Only Developer options has this, so it shows only when dev mode is on for the profile in use. The user drags a zip
-# file from Finder into the box, or types or pastes its path. A dropped or pasted path never counts as Enter.
+# file from Finder into the box, or types or pastes its path or a GitHub release address. A dropped or pasted path
+# never counts as Enter.
 sub ask_mod_source {
     my ($state, $start) = @_;
     $start = '' unless defined $start;
@@ -541,6 +542,41 @@ sub start_mod_source {
         my $error = $@;
         return $again->($error);
     }
+    return check_mod_source($state, $source, undef, $again) if $source->{kind} eq 'file';
+    # A GitHub source can have more than one package. The user selects one before the download.
+    start_work($state,
+        busy   => 1,
+        work   => sub { return source_choices($source) },
+        done   => sub { choose_source_item($state, $source, $_[0], $again, sub { ask_mod_source($state, $text) }) },
+        failed => $again,
+    );
+}
+
+# If there is one package, the app uses it. Otherwise the user selects one. Cancel goes back to the box.
+sub choose_source_item {
+    my ($state, $source, $items, $again, $back) = @_;
+    return check_mod_source($state, $source, $items->[0], $again) if @$items == 1;
+    ask($state,
+        closed   => $back,
+        plan     => sub { return { items => [map { $_->{name} } @$items] } },
+        question => sub {
+            return {
+                title   => phrase('other_source.select_a_package'),
+                text    => [phrase('other_source.there_is_more_than_one_package')],
+                stack   => 1,
+                buttons => [
+                    (map { my $at = $_; { id => "item-$at", label => clean(display_name($items->[$at]{name})),
+                        run => sub { check_mod_source($state, $source, $items->[$at], $again) } } } 0 .. $#$items),
+                    { id => 'cancel', label => phrase('shared.cancel') },
+                ],
+            };
+        },
+    );
+}
+
+# Checks the file, or downloads the item and checks it, in a task. Then it asks to install.
+sub check_mod_source {
+    my ($state, $source, $item, $again) = @_;
     my $folder = eval { new_download_folder($state->{data_root}) };
     if (!$folder) {
         my $error = $@;
@@ -549,7 +585,11 @@ sub start_mod_source {
     my $finally = sub { eval { remove_download_folder($state->{data_root}, $folder) } };
     start_work($state,
         busy   => 1,
-        work   => sub { return check_source_file(path => $source->{path}, folder => $folder, report => $_[0]) },
+        work   => sub {
+            my ($report) = @_;
+            return check_source_file(path => $source->{path}, folder => $folder, report => $report) if $source->{kind} eq 'file';
+            return check_source_download(source => $source, item => $item, folder => $folder, report => $report);
+        },
         done   => sub { ask_to_install_from_source($state, $_[0], $finally) },
         failed => sub {
             my ($error) = @_;
