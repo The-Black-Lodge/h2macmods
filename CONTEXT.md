@@ -13,6 +13,10 @@ _Avoid_: plugin, addon
 **Installed mod**:
 A mod that is in the mods folder. It can be enabled or disabled.
 
+**Mod source**:
+Where the app got an installed mod. The values are Thunderstore, a file, a GitHub release, a GitHub artifact, or existing. An existing mod was installed without h2macmods. Only dev mode permits a file, a GitHub release, or a GitHub artifact.
+_Avoid_: origin
+
 **Enabled mod**:
 An installed mod that is in the folders that Hell2Pomegranate uses. This term does not mean that the mod operates correctly.
 _Avoid_: active mod, turned on
