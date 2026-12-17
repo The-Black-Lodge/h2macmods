@@ -162,9 +162,9 @@ Decisions: [mod changes](https://github.com/The-Black-Lodge/h2macmods/issues/16)
 - **MOD-09:** Let users enable or disable a mod. Move its `plugins/` and `plugins_data/` folders together, but keep `config/`. Include needed mods when a user enables a mod. Include all mods that need it when a user disables a mod. An enable action must not enable unrelated mods.
 - **MOD-10:** Keep mods enabled or disabled after an update. Keep settings in place. Update an existing mod only to the newest version. Explain which downloads Thunderstore will see.
 - **MOD-11:** Include every installed mod that needs the removed mod, even if it is disabled. Keep settings unless the user selects deletion. Suggest unused mods, but never remove them automatically. Remove a mod from its enabled or disabled folders.
-- **MOD-12:** A mod from a different source (MOD-08) must be a valid Thunderstore package with the name `Namespace-Name-Version.zip`. The name and version must agree with its `manifest.json`. If not, stop. Do not ask for a namespace.
+- **MOD-12:** A mod from a different source (MOD-08) must be a valid Thunderstore package. Use only its contents. Get the namespace, name, and version from its `manifest.json`, as the Thunderstore CLI writes them. If one is missing or not safe, stop. Do not ask for a namespace. The name of the file, asset, or artifact has no effect.
 
-  A GitHub Actions artifact is a zip around the package zip. Accept one such wrapper, and use the package in it. Check the wrapper and the package with all package checks. Use all PKG-01 to PKG-03 checks. Do not skip a check because the user chose the file.
+  A GitHub Actions artifact is a zip around the package zip. A zip with no `manifest.json` and only one file is a wrapper. Accept one such wrapper, and use the package in it. Check the wrapper and the package with all package checks. Use all PKG-01 to PKG-03 checks. Do not skip a check because the user chose the file.
 
   Install needed mods from Thunderstore, as in MOD-08. The new version can replace an installed mod from any source, also an older version. Warn the user before the change. Use the COPY rules.
 

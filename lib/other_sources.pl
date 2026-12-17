@@ -60,93 +60,92 @@ sub check_source_path {
     return $info[7];
 }
 
-# Returns (Namespace-Name, version, Name) if $name is a package name that the app can save, or an empty list.
-sub package_name_parts {
-    my ($name) = @_;
-    return () unless is_text($name);
-    my ($namespace, $short, $version) = $name =~ /\A([A-Za-z0-9_]+)-([A-Za-z0-9_]+)-([0-9A-Za-z][0-9A-Za-z._+-]*)\.zip\z/
-        or return ();
-    my $mod = "$namespace-$short";
-    return () unless eval { package_zip_name($mod, $version) eq $name };
-    return ($mod, $version, $short);
+# The zip at $path has a manifest.json at its top, as a Thunderstore package must. prepare_package reads it too.
+sub zip_has_manifest {
+    my ($zip) = @_;
+    return grep { !$_->{folder} && $_->{name} eq 'manifest.json' } @{ $zip->{entries} };
 }
 
-# macOS or a browser can add a number to the name of a downloaded file, such as "A-B-1.0.0 2.zip" or
-# "A-B-1.0.0 (1).zip". This removes one of them.
-sub remove_copy_number {
-    my ($name) = @_;
-    $name =~ s/(?: [0-9]+| \([0-9]+\))(?=\.zip\z)//;
-    return $name;
-}
-
-# A GitHub Actions artifact is a zip that GitHub makes around the uploaded files. The Thunderstore workflow uploads
-# the package zip, so a downloaded artifact is a zip in a zip. If the zip at $zip has exactly one entry, and the entry
-# is a file with a package name, this reads the entry into $folder and uses it as the package. The name of the outer
-# file then has no effect. Otherwise $zip is the package, and $name (without a copy number) is its name. Only one
-# level is unwrapped. Both zips get all the checks of open_zip and read_entry.
-# Returns { path, size, name, mod, version, short, wrapper => the outer name if there was one }.
-sub unwrap_package {
-    my ($zip, $name, $folder) = @_;
+# The package is found from its contents. The name of a file, an asset, or an artifact has no effect. A GitHub
+# Actions artifact is a zip that GitHub makes around the uploaded files, so a downloaded artifact is usually a zip
+# in a zip. If the zip at $zip has no manifest.json and only one file, that file is the package: this reads it into
+# $folder. Only one level is unwrapped. Both zips get all the checks of open_zip and read_entry.
+# Returns { path, size, inner => the name of the file in the wrapper, if there was one }.
+sub find_package {
+    my ($zip, $folder) = @_;
     my $outer = open_zip($zip, -s $zip);
-    my @entries = @{ $outer->{entries} };
-    my %package;
-    if (@entries == 1 && !$entries[0]{folder} && package_name_parts($entries[0]{name})) {
-        my $entry = $entries[0];
-        die phrase('other_source.the_package_in_the_zip_file_is') . "\n" if $entry->{size} > $SOURCE_MAX;
-        my $path = "$folder/package.zip";
-        sysopen my $file, $path, Fcntl::O_WRONLY() | Fcntl::O_CREAT() | Fcntl::O_EXCL() | Fcntl::O_NOFOLLOW(), 0600
-            or die phrase('shared.cannot_save_path_error', path => $path, error => $!) . "\n";
-        binmode $file;
-        my $ok = eval {
-            read_entry($outer, $entry, sub {
-                eval { write_all($file, $_[0]); 1 } or die phrase('shared.cannot_save_path_error', path => $path, error => $@);
-            });
-            close $file or die phrase('shared.cannot_save_path_error', path => $path, error => $!) . "\n";
-            1;
-        };
-        if (!$ok) {
-            my $error = $@;
-            unlink $path;
-            die $error;
-        }
-        my $inner = open_zip($path, -s $path);
-        my @inside = @{ $inner->{entries} };
-        die phrase('other_source.the_package_is_in_more_than_one') . "\n"
-            if @inside == 1 && !$inside[0]{folder} && package_name_parts($inside[0]{name});
-        %package = (path => $path, size => -s $path, name => $entry->{name}, wrapper => $name);
+    my @files = grep { !$_->{folder} } @{ $outer->{entries} };
+    return { path => $zip, size => -s $zip } if zip_has_manifest($outer) || @files != 1;
+    my $entry = $files[0];
+    die phrase('other_source.the_package_in_the_zip_file_is') . "\n" if $entry->{size} > $SOURCE_MAX;
+    my $path = "$folder/package.zip";
+    sysopen my $file, $path, Fcntl::O_WRONLY() | Fcntl::O_CREAT() | Fcntl::O_EXCL() | Fcntl::O_NOFOLLOW(), 0600
+        or die phrase('shared.cannot_save_path_error', path => $path, error => $!) . "\n";
+    binmode $file;
+    my $ok = eval {
+        read_entry($outer, $entry, sub {
+            eval { write_all($file, $_[0]); 1 } or die phrase('shared.cannot_save_path_error', path => $path, error => $@);
+        });
+        close $file or die phrase('shared.cannot_save_path_error', path => $path, error => $!) . "\n";
+        1;
+    };
+    if (!$ok) {
+        my $error = $@;
+        unlink $path;
+        die $error;
     }
-    else {
-        %package = (path => $zip, size => -s $zip, name => remove_copy_number($name));
+    # A file that does not start as a zip is not a package. A damaged zip gives the reason from open_zip.
+    open my $start, '<:raw', $path or die phrase('shared.cannot_read_path_error', path => $path, error => $!) . "\n";
+    my $mark = '';
+    read $start, $mark, 4;
+    close $start;
+    die phrase('other_source.the_zip_file_has_no_manifest') . "\n" unless $mark eq "PK\3\4";
+    my $inner = open_zip($path, -s $path);
+    if (!zip_has_manifest($inner)) {
+        my @inside = grep { !$_->{folder} } @{ $inner->{entries} };
+        die phrase(@inside == 1 ? 'other_source.the_package_is_in_more_than_one' : 'other_source.the_zip_file_has_no_manifest') . "\n";
     }
-    my ($mod, $version, $short) = package_name_parts($package{name});
-    die phrase('other_source.name_is_not_a_thunderstore_package', name => clean(display_name($package{name}))) . "\n"
-        unless defined $mod;
-    return { %package, mod => $mod, version => $version, short => $short };
+    return { path => $path, size => -s $path, inner => $entry->{name} };
 }
 
-# Checks the package in the zip at $args{zip}, which is a private copy in $args{folder}. $args{name} is the file
-# name that the user knows. prepare_package does all the package checks, and the manifest must agree with the
-# package name. The unpacked check folder is removed after. Returns what the plan and the install need.
+# Reads the namespace, name, and version from the manifest.json of a package. A package that the Thunderstore CLI
+# builds has all three. Returns (Namespace-Name, version). Dies with the reason.
+sub source_package_name {
+    my ($path) = @_;
+    my $zip = open_zip($path, -s $path);
+    my ($entry) = zip_has_manifest($zip) or die phrase('other_source.the_zip_file_has_no_manifest') . "\n";
+    die phrase('prepare_package.the_package_manifest_is_too_large') . "\n" if $entry->{size} > 1024 * 1024;
+    my $json = '';
+    read_entry($zip, $entry, sub { $json .= $_[0] });
+    $json =~ s/^\xEF\xBB\xBF//;
+    my $manifest = eval { JSON::PP->new->utf8->relaxed->decode($json) };
+    die phrase('read_package_manifest.the_package_does_not_have_a_correct') . "\n" unless ref $manifest eq 'HASH';
+    my ($namespace, $name, $version) = @$manifest{qw(namespace name version_number)};
+    die phrase('other_source.the_manifest_has_no_namespace') . "\n" unless is_text($namespace) && length $namespace;
+    my $mod = "$namespace-" . (is_text($name) ? $name : '');
+    # The names are folder names, so they get the same checks as a name from the Thunderstore list.
+    die phrase('other_source.the_manifest_names_are_not_correct') . "\n" unless eval { package_zip_name($mod, $version); 1 };
+    return ($mod, $version);
+}
+
+# Checks the package in the zip at $args{zip}, which is a private copy in $args{folder}. prepare_package does all
+# the package checks. The unpacked check folder is removed after. Returns what the plan and the install need.
 sub check_source_package {
     my (%args) = @_;
     my $folder = $args{folder};
-    my $package = unwrap_package($args{zip}, $args{name}, $folder);
+    my $package = find_package($args{zip}, $folder);
+    my ($mod, $version) = source_package_name($package->{path});
     my $check = "$folder/check";
-    my $prepared = prepare_package($package->{path}, $package->{size}, $package->{mod}, $check, $args{report});
+    my $prepared = prepare_package($package->{path}, $package->{size}, $mod, $check, $args{report});
     remove_folder($folder, $check);
-    my $manifest = $prepared->{package};
-    die phrase('other_source.the_manifest_does_not_agree',
-        manifest => clean("$manifest->{name} $manifest->{version_number}"), name => clean(display_name($package->{name}))) . "\n"
-        unless $manifest->{name} eq $package->{short} && $manifest->{version_number} eq $package->{version};
     my %from = (%{ $args{from} || {} }, sha256 => hash_source_zip($package->{path}));
-    $from{inner} = $package->{name} if defined $package->{wrapper};
+    $from{inner} = $package->{inner} if defined $package->{inner};
     return {
-        mod          => $package->{mod},
-        name         => $package->{name},
-        version      => $package->{version},
+        mod          => $mod,
+        version      => $version,
         zip          => $package->{path},
         zip_size     => $package->{size},
-        dependencies => $manifest->{dependencies},
+        dependencies => $prepared->{package}{dependencies},
         source       => $args{source},
         from         => \%from,
     };
@@ -167,12 +166,11 @@ sub check_source_file {
     my (%args) = @_;
     my $path = $args{path};
     check_source_path($path);
-    my $name = File::Basename::basename($path);
     my $copy = "$args{folder}/source.zip";
     copy_private_bytes($path, $copy, $SOURCE_MAX);
     return check_source_package(
-        zip => $copy, name => $name, folder => $args{folder}, report => $args{report},
-        source => 'file', from => { file => $name },
+        zip => $copy, folder => $args{folder}, report => $args{report},
+        source => 'file', from => { file => File::Basename::basename($path) },
     );
 }
 
@@ -342,8 +340,8 @@ sub github_token {
     return $token;
 }
 
-# The packages that a source has: a list of { name, url, size, digest }. Only an item with a package name is used.
-# A release asset has an exact size, and an artifact has only a limit. Dies if there is none. Get the list in a
+# The files that a source has: a list of { name, url, size, digest }. The names have no effect on the checks: the
+# contents of the file must be a package. A release asset has an exact size, and an artifact has only a limit. Dies if there is none. Get the list in a
 # task, because it uses the network.
 sub source_choices {
     my ($source) = @_;
@@ -353,18 +351,18 @@ sub source_choices {
         phrase('other_source.the_github_release'));
     my @items;
     for my $asset (ref $data->{assets} eq 'ARRAY' ? @{ $data->{assets} } : ()) {
-        next unless ref $asset eq 'HASH' && package_name_parts($asset->{name});
+        next unless ref $asset eq 'HASH' && is_text($asset->{name});
         my ($url, $size) = @$asset{qw(browser_download_url size)};
         # Redirects go to a GitHub file server, and fetch permits only HTTPS.
         next unless is_text($url) && $url =~ m{\Ahttps://github\.com/[!-~]+\z};
         next unless is_text($size) && $size =~ /\A[1-9][0-9]{0,11}\z/;
         push @items, { name => $asset->{name}, url => $url, size => 0 + $size, digest => github_digest($asset->{digest}) };
     }
-    die phrase('other_source.the_release_has_no_thunderstore_package') . "\n" unless @items;
+    die phrase('other_source.the_release_has_no_files') . "\n" unless @items;
     return [sort { $a->{name} cmp $b->{name} } @items];
 }
 
-# The artifacts of a run that are not expired and have a package name. If all are expired, it says so.
+# The artifacts of a run that are not expired. If all are expired, it says so.
 sub artifact_choices {
     my ($source) = @_;
     my $token = github_token();
@@ -373,7 +371,7 @@ sub artifact_choices {
         phrase('other_source.the_list_of_artifacts'), token => $token);
     my ($expired, @items) = (0);
     for my $artifact (ref $data->{artifacts} eq 'ARRAY' ? @{ $data->{artifacts} } : ()) {
-        next unless ref $artifact eq 'HASH' && package_name_parts($artifact->{name});
+        next unless ref $artifact eq 'HASH' && is_text($artifact->{name});
         if ($artifact->{expired}) {
             $expired++;
             next;
@@ -384,13 +382,13 @@ sub artifact_choices {
         push @items, { name => $artifact->{name}, url => $url, max => 0 + $size, digest => github_digest($artifact->{digest}) };
     }
     die phrase('other_source.all_the_artifacts_are_expired') . "\n" if !@items && $expired;
-    die phrase('other_source.the_run_has_no_thunderstore_package') . "\n" unless @items;
+    die phrase('other_source.the_run_has_no_artifacts') . "\n" unless @items;
     return [sort { $a->{name} cmp $b->{name} } @items];
 }
 
 # Downloads one item from source_choices into $args{folder}, and then checks it as check_source_file does. A
 # downloaded artifact is usually a wrapper. If upload-artifact used archive: false, it is the package itself.
-# unwrap_package accepts both. The package name must agree with the artifact name.
+# find_package accepts both.
 sub check_source_download {
     my (%args) = @_;
     my ($source, $item, $folder) = @args{qw(source item folder)};
@@ -408,11 +406,8 @@ sub check_source_download {
     die phrase('other_source.the_size_of_the_download_does_not_agree') . "\n" if !$artifact && $info[7] != $item->{size};
     die phrase('other_source.the_sha_256_of_the_download_does_not_agree') . "\n"
         if defined $item->{digest} && hash_source_zip($zip) ne $item->{digest};
-    my $info = check_source_package(
-        zip => $zip, name => $item->{name}, folder => $folder, report => $args{report}, source => $source->{kind},
+    return check_source_package(
+        zip => $zip, folder => $folder, report => $args{report}, source => $source->{kind},
         from => { address => $source->{address}, ($artifact ? (artifact => $item->{name}) : (asset => $item->{name})) },
     );
-    die phrase('other_source.the_package_name_does_not_agree', package => clean(display_name($info->{name})), artifact => clean(display_name($item->{name}))) . "\n"
-        if $artifact && $info->{name} ne $item->{name};
-    return $info;
 }

@@ -54,13 +54,14 @@ sub make_zip {
     return $zip . $list . pack('a4 v4 V2 v', "PK\5\6", 0, 0, $count, $count, length $list, length $zip, 0);
 }
 
-# The bytes of a package. %options can give a different manifest name or version, and what it needs.
+# The bytes of a package, with a manifest as the Thunderstore CLI makes it. %options can give a different
+# namespace, and what it needs.
 sub package_zip {
     my ($mod, $version, %options) = @_;
-    my (undef, $name) = split /-/, $mod, 2;
-    my $deps = join ',', map { qq{"$_"} } @{ $options{needs} || [] };
-    my $manifest = sprintf '{"name":"%s","version_number":"%s","dependencies":[%s]}',
-        $options{name} // $name, $options{version} // $version, $deps;
+    my ($namespace, $name) = split /-/, $mod, 2;
+    $namespace = $options{namespace} if exists $options{namespace};
+    my $manifest = JSON::PP->new->canonical->encode({ (defined $namespace ? (namespace => $namespace) : ()), name => $name,
+        version_number => $version, dependencies => $options{needs} || [] });
     return make_zip([
         { name => 'manifest.json', data => $manifest },
         { name => 'plugins/main.lua', data => $options{lua} // "-- $mod $version\n" },
@@ -121,33 +122,33 @@ ok(index($info->{zip}, "$data/downloads/") == 0, '...and the zip is a copy in a 
 ok(!-e "$cache", '...and the package cache is not used');
 main::remove_download_folder($data, File::Basename::dirname($info->{zip}));
 
-like(check_file(put('Top-1.0.0.zip', package_zip('A-Top', '1.0.0'))), qr/Top-1\.0\.0\.zip is not a Thunderstore package/, 'a name without a namespace is refused');
-like(check_file(put('A-Top.zip', package_zip('A-Top', '1.0.0'))), qr/is not a Thunderstore package/, 'a name without a version is refused');
-like(check_file(put('A-Top-1.0.0.tar', package_zip('A-Top', '1.0.0'))), qr/is not a Thunderstore package/, 'a name that does not end with .zip is refused');
-like(check_file(put('A-Top-1.0.0 copy.zip', package_zip('A-Top', '1.0.0'))), qr/is not a Thunderstore package/, 'a name with other text is refused');
-like(check_file(put('A-Top-2.0.0.zip', package_zip('A-Top', '1.0.0'))), qr/The manifest of the package gives Top 1\.0\.0, but the file name gives A-Top-2\.0\.0\.zip/,
-    'a manifest with a different version is refused');
-like(check_file(put('A-Other-1.0.0.zip', package_zip('A-Top', '1.0.0'))), qr/gives Top 1\.0\.0, but the file name gives A-Other-1\.0\.0\.zip/,
-    'a manifest with a different name is refused');
-is(check_file(put('A-Top-1.0.0 2.zip', package_zip('A-Top', '1.0.0')))->{mod}, 'A-Top', 'a name with " 2" from macOS is accepted');
-is(check_file(put('A-Top-1.0.0 (1).zip', package_zip('A-Top', '1.0.0')))->{version}, '1.0.0', 'a name with " (1)" from a browser is accepted');
-like(check_file(put('A-Top-1.0.0 (1) 2.zip', package_zip('A-Top', '1.0.0'))), qr/is not a Thunderstore package/, 'only one number is removed');
-like(check_file(put('A-Top-1.0.0.zip.zip', 'not a zip')), qr/damaged or not safe/, 'a file that is not a zip is refused');
+# The contents decide. The name of the file has no effect.
+for my $name ('download.zip', 'A-Top-1.0.0 (1) 2.zip', 'Other-Mod-9.9.9.zip', 'package', 'A-Top-1.0.0.tar') {
+    my $found = check_file(put($name, package_zip('A-Top', '1.0.0')));
+    is_deeply(ref $found ? [@$found{qw(mod version)}] : $found, ['A-Top', '1.0.0'], "the mod and version come from the manifest, also for the name $name");
+}
+like(check_file(put('no-namespace.zip', package_zip('A-Top', '1.0.0', namespace => undef))), qr/The manifest\.json of the package has no namespace/,
+    'a manifest without a namespace is refused');
+like(check_file(put('bad-namespace.zip', package_zip('A-Top', '1.0.0', namespace => '../x'))), qr/namespace, name, or version_number .* is not correct/,
+    'a namespace that is not safe as a folder name is refused');
+like(check_file(put('bad-version.zip', package_zip('A-Top', '1.0/0'))), qr/is not correct/, 'a version that is not safe is refused');
+like(check_file(put('files.zip', wrap_zip(['plugins/main.lua', 'x'], ['README.md', 'y']))), qr/is not a Thunderstore package\. A package must have a manifest\.json/,
+    'a zip without a manifest is refused');
+like(check_file(put('readme.zip', wrap_zip(['README.md', 'y']))), qr/must have a manifest\.json/, '...also with only one file in it');
+like(check_file(put('not-a-zip.zip', 'not a zip')), qr/damaged or not safe/, 'a file that is not a zip is refused');
 
 my $package = package_zip('A-Top', '1.0.0');
-$info = check_file(put('A-Top-1.0.0 (2).zip', wrap_zip(['A-Top-1.0.0.zip', $package])), 1);
-is_deeply([@$info{qw(mod version)}], ['A-Top', '1.0.0'], 'a wrapper with a browser name gives the package in it');
-is($info->{from}{file}, 'A-Top-1.0.0 (2).zip', '...and the record has the name of the file');
-is($info->{from}{inner}, 'A-Top-1.0.0.zip', '...and the name of the package in it');
+$info = check_file(put('artifact (2).zip', wrap_zip(['whatever.bin', $package])), 1);
+is_deeply([@$info{qw(mod version)}], ['A-Top', '1.0.0'], 'a zip with one file and no manifest is a wrapper, and gives the package in it');
+is($info->{from}{file}, 'artifact (2).zip', '...and the record has the name of the file');
+is($info->{from}{inner}, 'whatever.bin', '...and the name of the package in it');
 is($info->{from}{sha256}, Digest::SHA::sha256_hex($package), '...and the SHA-256 of the package, not of the wrapper');
 is(read_file($info->{zip}), $package, '...and the zip to install is the package');
 main::remove_download_folder($data, File::Basename::dirname($info->{zip}));
-like(check_file(put('Artifact.zip', wrap_zip(['A-Top-1.0.0.zip', $package], ['README.txt', 'x']))), qr/Artifact\.zip is not a Thunderstore package/,
-    'a zip with two entries is not a wrapper');
+like(check_file(put('two.zip', wrap_zip(['A-Top-1.0.0.zip', $package], ['README.txt', 'x']))), qr/must have a manifest\.json/,
+    'a zip with two files and no manifest is not a wrapper');
 like(check_file(put('B-Two-1.0.0.zip', wrap_zip(['B-Two-1.0.0.zip', wrap_zip(['A-Top-1.0.0.zip', $package])]))), qr/more than one zip/,
     'a wrapper in a wrapper is refused');
-like(check_file(put('Odd.zip', wrap_zip(['A-Top-2.0.0.zip', $package]))), qr/The manifest of the package gives Top 1\.0\.0, but the file name gives A-Top-2\.0\.0\.zip/,
-    'the name of the package in a wrapper must agree with its manifest');
 {
     my $bytes = wrap_zip(['A-Top-1.0.0.zip', $package]);
     my $at = index $bytes, "PK\3\4", 4;    # the data of the inner zip starts with its own header
@@ -156,7 +157,7 @@ like(check_file(put('Odd.zip', wrap_zip(['A-Top-2.0.0.zip', $package]))), qr/The
     my $folder = folder();
     main::copy_private_bytes(put('Large.zip', wrap_zip(['A-Top-1.0.0.zip', $package])), "$folder/source.zip");
     local $main::SOURCE_MAX = length($package) - 1;
-    ok(!eval { main::unwrap_package("$folder/source.zip", 'Large.zip', $folder) }, 'an inner zip that is too large is refused');
+    ok(!eval { main::find_package("$folder/source.zip", $folder) }, 'an inner zip that is too large is refused');
     like($@, qr/The package in the zip file is too large/, '...with the reason');
     ok(!-e "$folder/package.zip", '...before it is read');
     main::remove_download_folder($data, $folder);
@@ -366,13 +367,12 @@ my $asset = 'https://github.com/o/r/releases/download/v1/G-Rel-2.0.0-beta.1.zip'
 sub asset_json { my (@assets) = @_; return JSON::PP->new->canonical->encode({ tag_name => 'v1', assets => \@assets }) }
 my $source = address('https://github.com/o/r/releases/tag/v1');
 web($api, asset_json());
-like(eval { main::source_choices($source) } // $@, qr/The release has no Thunderstore package/, 'a release with no asset is refused');
+like(eval { main::source_choices($source) } // $@, qr/The release has no files/, 'a release with no asset is refused');
 web($api, asset_json(
-    { name => 'notes.txt', browser_download_url => 'https://github.com/o/r/releases/download/v1/notes.txt', size => 5 },
     { name => 'G-Rel-2.0.0-beta.1.zip', browser_download_url => 'https://example.com/G-Rel-2.0.0-beta.1.zip', size => length $one },
     { name => 'G-Rel-2.0.0-beta.1.zip', browser_download_url => $asset, size => 'x' },
 ));
-like(eval { main::source_choices($source) } // $@, qr/no Thunderstore package/, '...and so is a release with only assets that cannot be used');
+like(eval { main::source_choices($source) } // $@, qr/The release has no files/, '...and so is a release with only assets that cannot be downloaded');
 like(curl_log(), qr{-H\tAccept: application/vnd\.github\+json\t.*--url\t\Q$api\E\tINPUT:\n}, 'the release comes from the GitHub API, with no token');
 web($api, asset_json({ name => 'G-Rel-2.0.0-beta.1.zip', browser_download_url => $asset, size => length $one,
     digest => 'sha256:' . uc Digest::SHA::sha256_hex($one) }));
@@ -407,14 +407,15 @@ is(main::source_text('github_release', $info->{from}), 'Source: G-Rel-2.0.0-beta
 
 web($api, asset_json(map { { name => $_, browser_download_url => "https://github.com/o/r/releases/download/v1/$_", size => 10 } }
     'Z-Two-1.0.0.zip', 'Y-One-1.0.0.zip', 'readme.md'));
-is_deeply([map { $_->{name} } @{ main::source_choices($source) }], ['Y-One-1.0.0.zip', 'Z-Two-1.0.0.zip'], 'a release with more packages gives all of them');
+is_deeply([map { $_->{name} } @{ main::source_choices($source) }], ['Y-One-1.0.0.zip', 'Z-Two-1.0.0.zip', 'readme.md'],
+    'a release with more files gives all of them, because the names have no effect');
 $state->{dialog} = undef;
 $button->{run}->();
 main::handle_field($state, \'https://github.com/o/r/releases/tag/v1');
 main::handle_field($state, "\r");
 finish();
-is($state->{dialog}{title}, 'Select a package', 'the user selects one of them');
-is_deeply([ids()], ['item-0', 'item-1', 'cancel'], '...with a button for each, and Cancel');
+is($state->{dialog}{title}, 'Select a file', 'the user selects one of them');
+is_deeply([ids()], ['item-0', 'item-1', 'item-2', 'cancel'], '...with a button for each, and Cancel');
 sub ids { return map { $_->{id} } main::dialog_buttons($state->{dialog}) }
 main::cancel_dialog($state);
 is($state->{field}{text}, 'https://github.com/o/r/releases/tag/v1', 'Cancel goes back to the box, with the address');
@@ -481,11 +482,11 @@ sub artifact { my (%a) = @_; return { name => 'H-Art-0.0.1.zip', expired => JSON
     archive_download_url => 'https://api.github.com/repos/o/r/actions/artifacts/77/zip', %a } }
 sub artifacts { web($list, JSON::PP->new->canonical->encode({ total_count => scalar @_, artifacts => [@_] })) }
 artifacts();
-like(eval { main::source_choices($run) } // $@, qr/The run has no Thunderstore package/, 'a run with no artifact is refused');
-artifacts(artifact(expired => JSON::PP::true), artifact(name => 'logs'));
-like(eval { main::source_choices($run) } // $@, qr/All the Thunderstore packages of this run are expired/, 'a run with only expired packages says so');
+like(eval { main::source_choices($run) } // $@, qr/The run has no artifacts/, 'a run with no artifact is refused');
+artifacts(artifact(expired => JSON::PP::true), artifact(name => 'logs', expired => JSON::PP::true));
+like(eval { main::source_choices($run) } // $@, qr/All the artifacts of this run are expired/, 'a run with only expired artifacts says so');
 artifacts(artifact(archive_download_url => 'https://example.com/77/zip'), artifact(archive_download_url => 'https://api.github.com/repos/x/y/actions/artifacts/77/zip'));
-like(eval { main::source_choices($run) } // $@, qr/no Thunderstore package/, 'an artifact with a download address on a different host or repository is not used');
+like(eval { main::source_choices($run) } // $@, qr/The run has no artifacts/, 'an artifact with a download address on a different host or repository is not used');
 unlink "$home/curl-log";
 artifacts(artifact(digest => 'sha256:' . Digest::SHA::sha256_hex($wrapped)), artifact(name => 'H-Art-0.0.2.zip', expired => JSON::PP::true));
 $items = main::source_choices($run);
@@ -515,8 +516,8 @@ web($zip_url, $pkg);
 $info = download({ %{ $items->[0] }, max => length $pkg, digest => undef });
 is($info->{mod}, 'H-Art', 'a download that is the package itself is accepted too (archive: false)');
 web($zip_url, wrap_zip(['H-Art-0.0.3.zip', package_zip('H-Art', '0.0.3')]));
-like(download({ %{ $items->[0] }, digest => undef, max => 10_000 }), qr/The package H-Art-0\.0\.3\.zip does not agree with the artifact name H-Art-0\.0\.1\.zip/,
-    'a package name that does not agree with the artifact name is refused');
+is(download({ %{ $items->[0] }, name => 'build', digest => undef, max => 10_000 })->{version}, '0.0.3',
+    'the artifact name has no effect: the version comes from the manifest');
 web($zip_url, $wrapped);
 like(download({ %{ $items->[0] }, digest => '1' x 64 }), qr/The SHA-256 of the download does not agree with GitHub/, 'a digest that does not agree is refused');
 like(download({ %{ $items->[0] }, max => length($wrapped) - 1 }), qr/The file is too large/, 'a download larger than size_in_bytes is refused');
