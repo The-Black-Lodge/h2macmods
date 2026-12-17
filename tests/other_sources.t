@@ -419,4 +419,109 @@ sub ids { return map { $_->{id} } main::dialog_buttons($state->{dialog}) }
 main::cancel_dialog($state);
 is($state->{field}{text}, 'https://github.com/o/r/releases/tag/v1', 'Cancel goes back to the box, with the address');
 
+# ---- A GitHub Actions artifact (#136) ----
+my $run = address('https://github.com/o/r/actions/runs/123456');
+is_deeply($run, { kind => 'github_artifact', owner => 'o', repo => 'r', run => '123456', address => 'https://github.com/o/r/actions/runs/123456' },
+    'a run address gives each part');
+for my $bad ('https://github.com/o/r/actions/runs/abc', 'https://github.com/o/r/actions/runs/1/job/2', 'https://github.com/o/r/actions/runs/',
+    'https://github.com/o/r/actions/runs/0', 'https://github.com/o/r/actions/runs/12?pr=3', 'https://github.com/o/r/actions/runs/1/artifacts/2') {
+    like(address($bad), qr/\Aerror: The address is not correct/, "the address is refused: $bad");
+}
+
+# The token goes only to api.github.com, and only on the input of curl.
+my $TOKEN = 'gho_Test0123456789abcdefTOKEN';
+sub fetch_error { my ($url, %options) = @_; return eval { main::fetch_text($url, what => 'x', max => 100, seconds => 5, %options); 1 } ? '' : $@ }
+unlink "$home/curl-log";
+like(fetch_error('https://example.com/x', token => $TOKEN), qr/A token can go only to api\.github\.com/, 'a token is never sent to a different host');
+like(fetch_error('https://api.github.com.example.com/x', token => $TOKEN), qr/only to api\.github\.com/, '...also a host that starts with the same name');
+like(fetch_error('https://api.github.com/x', token => 'bad"token'), qr/The token is not correct/, 'a token with other characters is refused');
+like(fetch_error('https://api.github.com/x', headers => ["Authorization: Bearer $TOKEN"]), qr/A request header is not correct/,
+    'a token cannot go in the headers, because they are curl arguments');
+is(curl_log(), '', '...and none of these starts curl');
+unlike(fetch_error('https://api.github.com/x', token => $TOKEN), qr/\Q$TOKEN\E/, 'an error does not show the token');
+my ($args, $input) = split /\tINPUT:/, curl_log();
+unlike($args, qr/\Q$TOKEN\E/, 'the token is not in the curl arguments');
+like($args, qr/\t--config\t-\t/, '...because curl reads its header from its input');
+unlike($args, qr/--location-trusted/, '...and curl does not send it after a redirect to a different host');
+is($input, 'header = "Authorization: Bearer ' . $TOKEN . '"\n' . "\n", '...and the input has the header');
+
+# gh is only in the two places, and it must be safe.
+my $ghs = "$home/gh";
+@main::GH_PATHS = ("$ghs/opt/bin/gh", "$ghs/local/bin/gh");
+like(eval { main::github_token() } // $@, qr/Install the GitHub command gh, and then run gh auth login/, 'without gh, the user is told to install it');
+write_file("$ghs/opt/bin/gh", "#!/usr/bin/perl\nexit 1;\n");
+chmod 0755, "$ghs/opt/bin/gh";
+like(eval { main::github_token() } // $@, qr/gh is not logged in to GitHub\. Run gh auth login/, 'gh that is not logged in gives the reason');
+write_file("$ghs/local/Cellar/gh/bin/gh", "#!/usr/bin/perl\nprint qq{$TOKEN\\n};\n");
+chmod 0755, "$ghs/local/Cellar/gh/bin/gh";
+make_folder("$ghs/local/bin") unless -d "$ghs/local/bin";
+symlink "$ghs/local/Cellar/gh/bin/gh", "$ghs/local/bin/gh" or die $!;
+@main::GH_PATHS = ("$ghs/local/bin/gh");
+is(main::github_token(), $TOKEN, 'a Homebrew link to gh in its Cellar is used');
+chmod 0757, "$ghs/local/Cellar/gh/bin/gh";
+like(eval { main::github_token() } // $@, qr/Install the GitHub command gh/, '...but not if other users can change it');
+chmod 0755, "$ghs/local/Cellar/gh/bin/gh";
+write_file("$home/elsewhere/gh", "#!/usr/bin/perl\nprint qq{$TOKEN\\n};\n");
+chmod 0755, "$home/elsewhere/gh";
+make_folder("$ghs/far") ; make_folder("$ghs/far/bin");
+symlink "$home/elsewhere/gh", "$ghs/far/bin/gh" or die $!;
+@main::GH_PATHS = ("$ghs/far/bin/gh");
+like(eval { main::github_token() } // $@, qr/Install the GitHub command gh/, '...and not a link to a different folder');
+{
+    local $ENV{PATH} = "$home/elsewhere:$ENV{PATH}";
+    @main::GH_PATHS = ("$ghs/none/bin/gh");
+    like(eval { main::github_token() } // $@, qr/Install the GitHub command gh/, 'gh in PATH is not used');
+}
+@main::GH_PATHS = ("$ghs/local/bin/gh");
+
+my $list = 'https://api.github.com/repos/o/r/actions/runs/123456/artifacts?per_page=100';
+my $pkg = package_zip('H-Art', '0.0.1');
+my $wrapped = wrap_zip(['H-Art-0.0.1.zip', $pkg]);
+sub artifact { my (%a) = @_; return { name => 'H-Art-0.0.1.zip', expired => JSON::PP::false, size_in_bytes => length $wrapped,
+    archive_download_url => 'https://api.github.com/repos/o/r/actions/artifacts/77/zip', %a } }
+sub artifacts { web($list, JSON::PP->new->canonical->encode({ total_count => scalar @_, artifacts => [@_] })) }
+artifacts();
+like(eval { main::source_choices($run) } // $@, qr/The run has no Thunderstore package/, 'a run with no artifact is refused');
+artifacts(artifact(expired => JSON::PP::true), artifact(name => 'logs'));
+like(eval { main::source_choices($run) } // $@, qr/All the Thunderstore packages of this run are expired/, 'a run with only expired packages says so');
+artifacts(artifact(archive_download_url => 'https://example.com/77/zip'), artifact(archive_download_url => 'https://api.github.com/repos/x/y/actions/artifacts/77/zip'));
+like(eval { main::source_choices($run) } // $@, qr/no Thunderstore package/, 'an artifact with a download address on a different host or repository is not used');
+unlink "$home/curl-log";
+artifacts(artifact(digest => 'sha256:' . Digest::SHA::sha256_hex($wrapped)), artifact(name => 'H-Art-0.0.2.zip', expired => JSON::PP::true));
+$items = main::source_choices($run);
+is_deeply([map { $_->{name} } @$items], ['H-Art-0.0.1.zip'], 'only an artifact that is not expired is used');
+is($items->[0]{max}, length $wrapped, '...with size_in_bytes as the limit');
+($args) = split /\tINPUT:/, curl_log();
+like($args, qr{--url\t\Q$list\E\z}, '...from the GitHub API');
+like(curl_log(), qr/INPUT:header = "Authorization: Bearer \Q$TOKEN\E"/, '...with the token of gh');
+artifacts(artifact(), artifact(name => 'H-Art-0.0.2.zip'));
+is(scalar @{ main::source_choices($run) }, 2, 'a run with more packages gives all of them');
+
+my $zip_url = 'https://api.github.com/repos/o/r/actions/artifacts/77/zip';
+$source = $run;
+@before = downloads();
+web($zip_url, $wrapped);
+$info = download($items->[0], 1);
+is_deeply([@$info{qw(mod version source)}], ['H-Art', '0.0.1', 'github_artifact'], 'a downloaded artifact is a wrapper with the package in it');
+is_deeply($info->{from}, { address => 'https://github.com/o/r/actions/runs/123456', artifact => 'H-Art-0.0.1.zip', inner => 'H-Art-0.0.1.zip',
+    sha256 => Digest::SHA::sha256_hex($pkg) }, '...and the record has the run address, the artifact, and the SHA-256 of the package');
+like(curl_log(), qr{--url\t\Q$zip_url\E\tINPUT:header = "Authorization: Bearer}, '...and the download uses the token too');
+is(install(main::source_install_plan($state, $info)), '', 'the mod from the artifact installs');
+is($state->{records}{'H-Art'}{source}, 'github_artifact', '...with the source in the record');
+main::remove_download_folder($data, File::Basename::dirname($info->{zip}));
+is(main::source_text('github_artifact', $state->{records}{'H-Art'}{from}), 'Source: the GitHub artifact H-Art-0.0.1.zip from https://github.com/o/r/actions/runs/123456',
+    '...and the mod card shows it');
+web($zip_url, $pkg);
+$info = download({ %{ $items->[0] }, max => length $pkg, digest => undef });
+is($info->{mod}, 'H-Art', 'a download that is the package itself is accepted too (archive: false)');
+web($zip_url, wrap_zip(['H-Art-0.0.3.zip', package_zip('H-Art', '0.0.3')]));
+like(download({ %{ $items->[0] }, digest => undef, max => 10_000 }), qr/The package H-Art-0\.0\.3\.zip does not agree with the artifact name H-Art-0\.0\.1\.zip/,
+    'a package name that does not agree with the artifact name is refused');
+web($zip_url, $wrapped);
+like(download({ %{ $items->[0] }, digest => '1' x 64 }), qr/The SHA-256 of the download does not agree with GitHub/, 'a digest that does not agree is refused');
+like(download({ %{ $items->[0] }, max => length($wrapped) - 1 }), qr/The file is too large/, 'a download larger than size_in_bytes is refused');
+unlink "$ghs/local/bin/gh";
+like(download($items->[0]), qr/Install the GitHub command gh/, 'the download also needs gh');
+is_deeply([downloads()], \@before, '...and the download folders are removed');
+
 done_testing();

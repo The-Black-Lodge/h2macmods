@@ -1,7 +1,7 @@
 # ---- Mods from other sources, in dev mode: no terminal code here ----
 
 # In dev mode, a user can install a mod that is not from Thunderstore (MOD-08, MOD-12). The source is a zip file on
-# the Mac, or a GitHub release. Each source gives one Thunderstore package, and the package gets all the checks that a Thunderstore
+# the Mac, a GitHub release, or a GitHub Actions artifact. Each source gives one Thunderstore package, and the package gets all the checks that a Thunderstore
 # download gets (PKG-01 to PKG-03). The zip never goes in the package cache and never comes from it, because a
 # version from a different source can have different files than the same version on Thunderstore. Only call the
 # slow functions in a task.
@@ -142,6 +142,7 @@ sub check_source_package {
     $from{inner} = $package->{name} if defined $package->{wrapper};
     return {
         mod          => $package->{mod},
+        name         => $package->{name},
         version      => $package->{version},
         zip          => $package->{path},
         zip_size     => $package->{size},
@@ -257,7 +258,9 @@ sub source_text {
     my ($source, $from) = @_;
     return '' unless is_other_source($source);
     $from = {} unless ref $from eq 'HASH';
-    my %text = map { $_ => clean(display_name($from->{$_} // '')) } qw(file inner address asset);
+    my %text = map { $_ => clean(display_name($from->{$_} // '')) } qw(file inner address asset artifact);
+    return phrase('other_source.source_the_github_artifact', artifact => $text{artifact}, address => $text{address})
+        if $source eq 'github_artifact';
     return phrase('other_source.source_asset_from_the_github_release', asset => $text{asset}, address => $text{address})
         if $source eq 'github_release';
     return phrase('other_source.source_inner_in_the_file', inner => $text{inner}, file => $text{file}) if length $text{inner};
@@ -270,12 +273,16 @@ my $GITHUB_OWNER = qr/[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/;
 my $GITHUB_REPO  = qr/(?!\.\.?\/)[A-Za-z0-9._-]{1,100}/;
 my $GITHUB_TAG   = qr/[A-Za-z0-9][A-Za-z0-9._+-]{0,99}/;
 
-# Accepts only https://github.com/OWNER/REPO/releases/tag/TAG. Each part is checked here, before the app uses it
-# in a request. Returns { kind => 'github_release', owner, repo, tag, address }.
+# Accepts only https://github.com/OWNER/REPO/releases/tag/TAG and https://github.com/OWNER/REPO/actions/runs/RUN_ID.
+# Each part is checked here, before the app uses it in a request. Returns { kind => 'github_release', owner, repo,
+# tag, address } or { kind => 'github_artifact', owner, repo, run, address }.
 sub read_github_address {
     my ($text) = @_;
     if (my ($owner, $repo, $tag) = $text =~ m{\Ahttps://github\.com/($GITHUB_OWNER)/($GITHUB_REPO)/releases/tag/($GITHUB_TAG)\z}) {
         return { kind => 'github_release', owner => $owner, repo => $repo, tag => $tag, address => $text };
+    }
+    if (my ($owner, $repo, $run) = $text =~ m{\Ahttps://github\.com/($GITHUB_OWNER)/($GITHUB_REPO)/actions/runs/([1-9][0-9]{0,19})\z}) {
+        return { kind => 'github_artifact', owner => $owner, repo => $repo, run => $run, address => $text };
     }
     die phrase('other_source.the_address_is_not_correct') . "\n";
 }
@@ -296,10 +303,51 @@ sub github_digest {
     return is_text($digest) && $digest =~ /\Asha256:([0-9A-Fa-f]{64})\z/ ? lc $1 : undef;
 }
 
+# GitHub sends artifacts only to a user who is logged in, also for a public repository. The app uses the token of
+# the gh command. It looks for gh only in these places, not in PATH. A Homebrew gh is a link into its Cellar, so the
+# real file must be inside the same folder as bin.
+our @GH_PATHS = ('/opt/homebrew/bin/gh', '/usr/local/bin/gh');
+
+# The real path of gh, or undef. It must be a file that only its owner can change, and the owner must be root or
+# the user.
+sub find_gh {
+    for my $path (@GH_PATHS) {
+        next unless lstat $path;
+        my $real = Cwd::realpath($path) or next;
+        my $top = File::Basename::dirname(File::Basename::dirname($path));
+        next unless index($real, "$top/") == 0;
+        my @info = lstat $real or next;
+        next unless -f _ && -x _ && !($info[2] & 022) && ($info[4] == 0 || $info[4] == $>);
+        return $real;
+    }
+    return undef;
+}
+
+# Gets the token from gh auth token. It is only in memory: it is not saved, logged, or shown. Get it in a task, so
+# it never goes to the main process of the app.
+sub github_token {
+    my $gh = find_gh() or die phrase('other_source.install_gh_to_use_an_artifact') . "\n";
+    my $pid = open my $out, '-|', $gh, 'auth', 'token', '--hostname', 'github.com';
+    die phrase('other_source.gh_did_not_start') . "\n" unless $pid;
+    my $token = '';
+    while (length $token <= 4096) {
+        my $count = sysread $out, $token, 4096, length $token;
+        next if !defined $count && $!{EINTR};
+        last unless $count;
+    }
+    close $out;
+    my $ok = !$?;
+    $token =~ s/\s+\z//;
+    die phrase('other_source.log_in_with_gh_auth_login') . "\n" unless $ok && $token =~ /\A[A-Za-z0-9_]{1,255}\z/;
+    return $token;
+}
+
 # The packages that a source has: a list of { name, url, size, digest }. Only an item with a package name is used.
-# Dies if there is none. Get the list in a task, because it uses the network.
+# A release asset has an exact size, and an artifact has only a limit. Dies if there is none. Get the list in a
+# task, because it uses the network.
 sub source_choices {
     my ($source) = @_;
+    return artifact_choices($source) if $source->{kind} eq 'github_artifact';
     my $data = fetch_github_json(
         "https://api.github.com/repos/$source->{owner}/$source->{repo}/releases/tags/$source->{tag}",
         phrase('other_source.the_github_release'));
@@ -316,25 +364,55 @@ sub source_choices {
     return [sort { $a->{name} cmp $b->{name} } @items];
 }
 
-# Downloads one item from source_choices into $args{folder}, and then checks it as check_source_file does.
+# The artifacts of a run that are not expired and have a package name. If all are expired, it says so.
+sub artifact_choices {
+    my ($source) = @_;
+    my $token = github_token();
+    my $data = fetch_github_json(
+        "https://api.github.com/repos/$source->{owner}/$source->{repo}/actions/runs/$source->{run}/artifacts?per_page=100",
+        phrase('other_source.the_list_of_artifacts'), token => $token);
+    my ($expired, @items) = (0);
+    for my $artifact (ref $data->{artifacts} eq 'ARRAY' ? @{ $data->{artifacts} } : ()) {
+        next unless ref $artifact eq 'HASH' && package_name_parts($artifact->{name});
+        if ($artifact->{expired}) {
+            $expired++;
+            next;
+        }
+        my ($url, $size) = @$artifact{qw(archive_download_url size_in_bytes)};
+        next unless is_text($url) && $url =~ m{\Ahttps://api\.github\.com/repos/\Q$source->{owner}\E/\Q$source->{repo}\E/actions/artifacts/[0-9]{1,20}/zip\z}i;
+        next unless is_text($size) && $size =~ /\A[1-9][0-9]{0,11}\z/;
+        push @items, { name => $artifact->{name}, url => $url, max => 0 + $size, digest => github_digest($artifact->{digest}) };
+    }
+    die phrase('other_source.all_the_artifacts_are_expired') . "\n" if !@items && $expired;
+    die phrase('other_source.the_run_has_no_thunderstore_package') . "\n" unless @items;
+    return [sort { $a->{name} cmp $b->{name} } @items];
+}
+
+# Downloads one item from source_choices into $args{folder}, and then checks it as check_source_file does. A
+# downloaded artifact is usually a wrapper. If upload-artifact used archive: false, it is the package itself.
+# unwrap_package accepts both. The package name must agree with the artifact name.
 sub check_source_download {
     my (%args) = @_;
     my ($source, $item, $folder) = @args{qw(source item folder)};
+    my $artifact = $source->{kind} eq 'github_artifact';
     my $zip = "$folder/source.zip";
     fetch_file($item->{url}, $zip,
         what    => phrase('take_package_zip.the_package'),
-        max     => $SOURCE_MAX,
+        max     => $artifact && $item->{max} < $SOURCE_MAX ? $item->{max} : $SOURCE_MAX,
         seconds => 600,
-        size    => $item->{size},
+        ($artifact ? (token => github_token()) : (size => $item->{size})),
         report  => $args{report},
     );
     my @info = lstat $zip or die phrase('shared.the_package_file_is_missing') . "\n";
     die phrase('take_package_zip.the_package_file_is_not_a_file') . "\n" if -l _ || !-f _;
-    die phrase('other_source.the_size_of_the_download_does_not_agree') . "\n" if $info[7] != $item->{size};
+    die phrase('other_source.the_size_of_the_download_does_not_agree') . "\n" if !$artifact && $info[7] != $item->{size};
     die phrase('other_source.the_sha_256_of_the_download_does_not_agree') . "\n"
         if defined $item->{digest} && hash_source_zip($zip) ne $item->{digest};
-    return check_source_package(
-        zip => $zip, name => $item->{name}, folder => $folder, report => $args{report},
-        source => $source->{kind}, from => { address => $source->{address}, asset => $item->{name} },
+    my $info = check_source_package(
+        zip => $zip, name => $item->{name}, folder => $folder, report => $args{report}, source => $source->{kind},
+        from => { address => $source->{address}, ($artifact ? (artifact => $item->{name}) : (asset => $item->{name})) },
     );
+    die phrase('other_source.the_package_name_does_not_agree', package => clean(display_name($info->{name})), artifact => clean(display_name($item->{name}))) . "\n"
+        if $artifact && $info->{name} ne $item->{name};
+    return $info;
 }

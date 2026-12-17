@@ -182,7 +182,7 @@ If mods are missing, the app shows **Install the needed mods**, with each step a
 
 Mod authors often publish beta versions on GitHub before Thunderstore. In dev mode, **Install a mod from a file or address** in Developer options installs one of these versions. Without dev mode, a mod that is not on Thunderstore cannot be installed.
 
-The source is a Thunderstore zip file on the Mac, or a GitHub release. Drag the file from Finder into the box, or type or paste its path or address. Then push Enter. A dropped or pasted path never counts as Enter.
+The source is a Thunderstore zip file on the Mac, a GitHub release, or a GitHub Actions artifact. Drag the file from Finder into the box, or type or paste its path or address. Then push Enter. A dropped or pasted path never counts as Enter.
 
 - A typed path must start with `/` or `~/`. A relative path is not accepted.
 - Terminal adds a backslash before a space or special character in a dropped path. If the text is not the path of a file, the app removes these backslashes and tries again. Thus a typed path with spaces and no backslashes also operates.
@@ -194,6 +194,15 @@ The app copies the file into a new download folder, and the checks use only the 
 A GitHub release address must be `https://github.com/OWNER/REPO/releases/tag/TAG`. Other addresses, such as a `/releases/download/` address, are not accepted. The app gets the release from the GitHub API, without a token. It uses only the assets with a package name. If there is more than one, you select one. If there is none, the app says that the release has no Thunderstore package. The app downloads the asset from `github.com`, and the size must agree with GitHub. If GitHub gives a SHA-256 digest, it must agree with the download too. Then the app checks the package in the same way as a file.
 
 A downloaded GitHub Actions artifact is a zip around the package zip. If the zip has only one file, and that file has a package name, the app uses the package in it. Then the name of the outer file has no effect. The app removes only one zip around the package.
+
+A GitHub Actions address must be `https://github.com/OWNER/REPO/actions/runs/RUN_ID`, where `RUN_ID` is a number. GitHub sends artifacts only to a user who is logged in, also for a public repository. Thus the app uses the token of the `gh` command:
+
+- The app looks for `gh` only at `/opt/homebrew/bin/gh` and `/usr/local/bin/gh`, not in `PATH`. The real file must be in the same folder, and only its owner can change it.
+- If `gh` is not there or is not logged in, install it, and then run `gh auth login` in Terminal.
+- The app keeps the token only in memory. It does not save the token, put it in a log, or show it.
+- The token goes to `curl` on its input, not in its arguments, and only to `api.github.com`. `curl` does not send it after a redirect to a different host.
+
+The app uses only the artifacts that are not expired and have a package name. If there is more than one, you select one. GitHub removes an artifact after some days, and some workflows keep it for only one day. If all the packages of a run are expired, the app says so. Start the workflow again to make a new artifact. The download can be a wrapper or the package itself. The package name must agree with the artifact name. The size limit is the artifact size from GitHub, and a SHA-256 digest must agree when GitHub gives one.
 
 Then the app shows one question with the full plan. Cancel is selected first. The needed mods come from Thunderstore. If a needed mod is not on Thunderstore, the question gives its name, and it is not installed. If the mod is installed, the new version replaces it, also when the new version is older. The mod stays enabled or disabled, and the app saves a copy of the files that the mod changed or added. If the new version is older, or the installed version is from Thunderstore, the question shows a warning.
 

@@ -164,7 +164,9 @@
     "the_file_is_not_complete": "The file is not complete",
     "the_file_is_too_large": "The file is too large",
     "the_limits_are_not_set": "The limits are not set",
-    "a_request_header_is_not_correct": "A request header is not correct"
+    "a_request_header_is_not_correct": "A request header is not correct",
+    "the_token_is_not_correct": "The token is not correct",
+    "a_token_goes_only_to_api_github_com": "A token can go only to api.github.com"
   },
   "fetch_list": {
     "the_name": "the {name}"
@@ -1106,7 +1108,7 @@
   },
   "other_source": {
     "a_path_must_start_with": "A path must start with / or ~/ (your home folder).",
-    "drag_a_thunderstore_zip_file": "Drag a Thunderstore zip file from Finder into the box, or type or paste its path. You can also paste the address of a GitHub release. Then push Enter.",
+    "drag_a_thunderstore_zip_file": "Drag a Thunderstore zip file from Finder into the box, or type or paste its path. You can also paste the address of a GitHub release or a GitHub Actions run. Then push Enter.",
     "each_package_is_checked_again": "Each package is checked again before a mod folder changes. Cancel is selected first.",
     "enter_continue": "Enter: continue",
     "file_label": "File or address",
@@ -1134,11 +1136,19 @@
     "github_sent_data_that_is_not_correct": "GitHub sent data that is not correct.",
     "select_a_package": "Select a package",
     "source_asset_from_the_github_release": "Source: {asset} from the GitHub release {address}",
-    "the_address_is_not_correct": "The address is not correct. Use the address of a GitHub release, such as https://github.com/OWNER/REPO/releases/tag/TAG.",
+    "the_address_is_not_correct": "The address is not correct. Use the address of a GitHub release or a GitHub Actions run, such as https://github.com/OWNER/REPO/releases/tag/TAG or https://github.com/OWNER/REPO/actions/runs/RUN_ID.",
     "the_github_release": "the GitHub release",
     "the_release_has_no_thunderstore_package": "The release has no Thunderstore package. The name of a package must be Namespace-Name-Version.zip.",
     "the_sha_256_of_the_download_does_not_agree": "The SHA-256 of the download does not agree with GitHub. The download was not used.",
     "the_size_of_the_download_does_not_agree": "The size of the download does not agree with GitHub. The download was not used.",
-    "there_is_more_than_one_package": "There is more than one Thunderstore package. Select the package to install."
+    "there_is_more_than_one_package": "There is more than one Thunderstore package. Select the package to install.",
+    "install_gh_to_use_an_artifact": "GitHub sends artifacts only to a user who is logged in. Install the GitHub command gh, and then run gh auth login in Terminal.",
+    "gh_did_not_start": "The gh command did not start.",
+    "log_in_with_gh_auth_login": "gh is not logged in to GitHub. Run gh auth login in Terminal, and then try again.",
+    "the_list_of_artifacts": "the list of artifacts",
+    "all_the_artifacts_are_expired": "All the Thunderstore packages of this run are expired. GitHub removes an artifact after some days. Start the workflow again to make a new one.",
+    "the_run_has_no_thunderstore_package": "The run has no Thunderstore package. The name of an artifact must be Namespace-Name-Version.zip.",
+    "the_package_name_does_not_agree": "The package {package} does not agree with the artifact name {artifact}.",
+    "source_the_github_artifact": "Source: the GitHub artifact {artifact} from {address}"
   }
 }
