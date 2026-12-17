@@ -339,17 +339,20 @@ my %COMPAT_MARK = (
 );
 
 # Sets the Mac compatibility of a row from the compatibility list that is part of the app. The version is the
-# installed version, or the latest version if the mod is not installed. Needed mods count too (COMP-04). A tested
+# installed version, or the latest version if the mod is not installed. A mod from a different source is always
+# Not tested. Needed mods count too (COMP-04). A tested
 # result also needs the installed Hell2Pomegranate version and the game files.
 sub set_compatibility {
     my ($state, $row) = @_;
     my $mod = $row->{package} && $row->{package}{full_name};
     my $list = $state->{info}{compatibility}{data};
     my %found = (h2macos => ($state->{libraries} || {})->{h2macos_version}, game => $state->{game});
-    my ($installed) = $row->{installed} ? record_version($state->{records}{ $mod // '' }) : ();
+    my $record = $row->{installed} ? ($state->{records} || {})->{ $mod // '' } : undef;
+    my ($installed) = $row->{installed} ? record_version($record) : ();
     my $version = defined $installed && length $installed ? $installed : $row->{version};
     my $result;
-    if ($list && is_text($mod) && is_text($version)) {
+    # The list does not apply to a mod from a different source, also when the version is the same (MOD-12).
+    if ($list && is_text($mod) && is_text($version) && !($record && is_other_source($record->{source}))) {
         my ($entry) = grep { $_->{version_number} eq $version } @{ $row->{package}{versions} || [] };
         my @needed;
         for my $dep (@{ $entry && $entry->{dependencies} || [] }) {

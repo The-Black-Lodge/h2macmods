@@ -242,9 +242,11 @@ sub install_mod {
 }
 
 # Hell2Pomegranate goes in first, if the plan needs it. If it cannot, the app installs no mod.
+# $finally runs after the work, also if it failed.
 sub run_install_mod {
-    my ($state, $plan) = @_;
+    my ($state, $plan, $finally) = @_;
     my $after = sub {
+        $finally->() if $finally;
         check_mods($state);
         start_library_examine($state, force => 1) if $plan->{loader};
     };
@@ -359,6 +361,69 @@ sub ask_to_install_dev_needs {
                 ],
             };
         },
+    );
+}
+
+# The plan to install a checked package from a different source (MOD-12). $info is from check_source_package. Dies
+# if the app cannot install now.
+sub source_install_plan {
+    my ($state, $info) = @_;
+    die phrase('shared.finish_or_undo_the_earlier_change_before') . "\n"
+        if $state->{change} || $state->{changing};
+    my @packages = map { $_->{package} } grep { $_->{package} && !$_->{local} } @{ $state->{all} || [] };
+    my $plan = plan_source_install(
+        info => $info,
+        packages => \@packages,
+        mods => $state->{mods} || {},
+        records => $state->{records} || {},
+        compatibility => ($state->{info}{compatibility} || {})->{data},
+    );
+    $plan->{loader} = loader_plan($state)
+        if $plan->{needs_loader} && (($state->{libraries} || {})->{state} || '') ne 'installed';
+    return $plan;
+}
+
+# One question for the full plan (MOD-01), with Cancel selected. $finally removes the download folder of the
+# source. It runs when the question closes without an install, or after the install.
+sub ask_to_install_from_source {
+    my ($state, $info, $finally) = @_;
+    my $title = phrase('title.install_name', name => display_name($info->{mod}));
+    if (!eval { source_install_plan($state, $info); 1 }) {
+        my $error = $@;
+        $finally->();
+        return show_message($state, $title, $error);
+    }
+    ask($state,
+        plan     => sub { return source_install_plan($state, $info) },
+        closed   => $finally,
+        question => sub {
+            my ($plan) = @_;
+            my $mb = sprintf '%.1f', ($plan->{bytes} || 0) / (1024 * 1024);
+            my @needed = grep { !$_->{source} && $_->{action} =~ /install|update/ } @{ $plan->{steps} };
+            return {
+                title  => $title,
+                action => phrase('shared.install'),
+                text   => [
+                    source_text($plan->{source}, $plan->{from}),
+                    phrase('ask_to_install_mod.the_app_will_install_or_change'),
+                    (map { "- $_->{label}: $_->{action} $_->{version}" } @{ $plan->{steps} }),
+                    ($plan->{replace} ? (
+                        phrase('other_source.this_replaces_the_installed_version', version => length $plan->{from_version} ? $plan->{from_version} : phrase('shared.unknown')),
+                        phrase($plan->{enabled} ? 'ask_to_update_mod.the_mod_stays_enabled_settings_stay_in' : 'ask_to_update_mod.the_mod_stays_disabled_settings_stay_in'),
+                        phrase('ask_to_update_mod.changed_and_added_files_are_saved_before_3'),
+                    ) : ()),
+                    (@needed ? phrase('shared.total_download_size_about_mb_mib_from', mb => $mb) : ()),
+                    (@{ $plan->{ask_enable} } ? (
+                        phrase('shared.these_disabled_mods_would_be_enabled_list', list => join(', ', map { display_name($_) } @{ $plan->{ask_enable} }))
+                    ) : ()),
+                    (@{ $plan->{missing} } ? (phrase('other_source.these_needed_mods_are_not_on_thunderstore'), map { '- ' . display_name($_) } @{ $plan->{missing} }) : ()),
+                    (@{ $plan->{warnings} } ? (phrase('shared.warnings'), map { "- $_" } @{ $plan->{warnings} }) : ()),
+                    phrase('other_source.the_compatibility_list_does_not_apply'),
+                    phrase('other_source.each_package_is_checked_again'),
+                ],
+            };
+        },
+        run => sub { run_install_mod($state, $_[0], $finally) },
     );
 }
 

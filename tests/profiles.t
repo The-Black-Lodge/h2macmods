@@ -317,7 +317,7 @@ $state->{dialog} = undef;
 $developer->{run}->();
 is($state->{dialog}{title}, 'Developer options', 'the button opens Developer options');
 like(question(), qr/for the profile Main\..*Changes apply on game restart\./s, '...which names the profile and says when a change starts');
-is_deeply([ids()], [qw(IncludePaths ExcludePaths folder cancel)], '...and has the two folder lists, then Open mod/log folder');
+is_deeply([ids()], [qw(IncludePaths ExcludePaths source folder cancel)], '...and has the two folder lists, Install a mod from a file or address, then Open mod/log folder');
 is((grep { $_->{id} eq 'folder' } main::dialog_buttons($state->{dialog}))[0]{label}, 'Open mod/log folder', '...with the label of the Misc button');
 press('folder');
 like(question(), qr/\AOpen mod\/log folder\nThe folder is not there/, '...which opens the folder, or says why it cannot');

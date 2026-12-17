@@ -164,6 +164,7 @@ Home shows the name of the profile in use at the top left, for example **Profile
 
 - **Include folders** shows the folders that Hell2Pomegranate searches for mod projects, with their subfolders. This is the `IncludePaths` setting.
 - **Exclude folders** shows the folders that the search skips, with their subfolders. This is the `ExcludePaths` setting.
+- **Install a mod from a file or address** installs a mod that is not from Thunderstore. See [Install a mod from a different source](#install-a-mod-from-a-different-source).
 - **Open mod/log folder** opens the Hell2Pomegranate folder in Finder, the same as the button in Misc. Developer options stays open.
 - **Close** closes the question.
 
@@ -176,6 +177,25 @@ After you add or change a folder in **Include folders**, the app looks for the m
 - A mod that is installed and enabled, with the necessary version or a newer one.
 
 If mods are missing, the app shows **Install the needed mods**, with each step and the download size. A disabled mod is enabled, or updated and enabled. The install also gets the mods that each mod needs. **Install** installs them. **Not now** goes back one question. If the Thunderstore list is not loaded, or a mod is not on Thunderstore, the app gives the names. If no mod is missing, the app shows nothing.
+
+#### Install a mod from a different source
+
+Mod authors often publish beta versions on GitHub before Thunderstore. In dev mode, **Install a mod from a file or address** in Developer options installs one of these versions. Without dev mode, a mod that is not on Thunderstore cannot be installed.
+
+The source is a Thunderstore zip file on the Mac. Drag the file from Finder into the box, or type or paste its path. Then push Enter. A dropped or pasted path never counts as Enter.
+
+- A typed path must start with `/` or `~/`. A relative path is not accepted.
+- Terminal adds a backslash before a space or special character in a dropped path. If the text is not the path of a file, the app removes these backslashes and tries again. Thus a typed path with spaces and no backslashes also operates.
+- The app removes quotes around the path, and spaces and new lines at its ends.
+- The path must go to a file, not to a link or a folder. For a folder with a `manifest.json` file, the message says that it is probably an unzipped package. For a mod folder, add it to **Include folders**.
+
+The app copies the file into a new download folder, and the checks use only the copy. The file must be a valid Thunderstore package with the name `Namespace-Name-Version.zip`. The `name` and `version_number` in its `manifest.json` must agree with that name. The app does not ask for a namespace. It uses all the package checks of a Thunderstore download. A browser or macOS can add a number to the name, such as `A-Mod-1.0.0 (1).zip` or `A-Mod-1.0.0 2.zip`. The app removes one such number.
+
+A downloaded GitHub Actions artifact is a zip around the package zip. If the zip has only one file, and that file has a package name, the app uses the package in it. Then the name of the outer file has no effect. The app removes only one zip around the package.
+
+Then the app shows one question with the full plan. Cancel is selected first. The needed mods come from Thunderstore. If a needed mod is not on Thunderstore, the question gives its name, and it is not installed. If the mod is installed, the new version replaces it, also when the new version is older. The mod stays enabled or disabled, and the app saves a copy of the files that the mod changed or added. If the new version is older, or the installed version is from Thunderstore, the question shows a warning.
+
+The app does not put the zip in the package cache, and it does not take a zip from the cache. A version from a different source can have different files than the same version on Thunderstore. The compatibility list does not apply to the mod, so its Mac compatibility is Not tested. The mod card shows the source. The app offers an update only when Thunderstore has a newer version.
 
 Both starts are always on Home. You do not have to scan the game first. A start that the app cannot do now is gray, and selecting it does nothing. Without color (NO_COLOR), its label says not available. The first start that is not gray has a right arrow. Before you select a line, the arrow moves to Start modded if that start becomes available.
 
@@ -322,7 +342,7 @@ The app saves data about each mod, but it does not change the mod files. The fir
 
 The app cannot confirm the version of a mod that it did not install. It uses only the saved mod list to look for updates to these mods. It does not send a request for each mod. If a newer version is available, the app shows that there may be an update.
 
-When the app installs or updates a mod, it records the version and where the mod came from. It also records the mods it needs, and the size and checksum of each file. The version is then confirmed.
+When the app installs or updates a mod, it records the version and where the mod came from. For a mod from a different source, it also records the file name and the SHA-256 of the package. It also records the mods it needs, and the size and checksum of each file. The version is then confirmed.
 
 You can put a different version of a mod in the mods folder yourself, for example a beta version from GitHub. Then the app shows the version in its manifest, but the version is not confirmed. The app keeps its record of the version that it installed. It offers an update only if Thunderstore has a newer version than the one in the manifest. Before an update or removal, the app examines the files, and saves a copy of the files that it did not install.
 
@@ -376,7 +396,7 @@ A mod version without an applicable result is **Not tested**. **Needs review** i
 
 A status compares the mod on a Mac with the same mod on Windows. It does not show bugs in a mod that also occur on Windows.
 
-After a mod update, the status is Not tested unless a new result applies. The app can show an older result for reference. Automatic checks can add Does not work, but they cannot give Works, No problems found, or Partly works.
+A mod from a different source is always Not tested, also when Thunderstore has the same version. After a mod update, the status is Not tested unless a new result applies. The app can show an older result for reference. Automatic checks can add Does not work, but they cannot give Works, No problems found, or Partly works.
 
 If a needed mod does not work, this mod does not work, unless the list has an exception for those exact versions. If a needed mod partly works, the app shows a warning and keeps the status. The same exception stops this warning. A missing needed mod is a setup problem. The app ignores Hell2Modding as a dependency, because Hell2Pomegranate replaces it.
 

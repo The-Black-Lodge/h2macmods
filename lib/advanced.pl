@@ -357,6 +357,7 @@ sub open_developer_options {
                 buttons => [
                     (map { my $key = $_; { id => $key, label => phrase($DEV_FOLDER_LISTS{$key}{title}), run => sub { open_dev_folders($state, $key) } } }
                         qw(IncludePaths ExcludePaths)),
+                    { id => 'source', label => phrase('other_source.install_a_mod_from_a_file'), run => sub { ask_mod_source($state) } },
                     # The same as the Misc button, but Developer options stays open.
                     { id => 'folder', label => phrase('advanced.open_mod_folder'),
                         run => sub { open_developer_options($state); open_mod_folder($state) } },
@@ -486,6 +487,76 @@ sub save_dev_folders {
     open_dev_folders($state, $key);
     return show_message($state, $title, $error) if defined $error;
     offer_dev_needs($state, $added) if defined $added;
+}
+
+# ---- Install a mod from a different source (MOD-12) ----
+
+# Only Developer options has this, so it shows only when dev mode is on for the profile in use. The user drags a zip
+# file from Finder into the box, or types or pastes its path. A dropped or pasted path never counts as Enter.
+sub ask_mod_source {
+    my ($state, $start) = @_;
+    $start = '' unless defined $start;
+    my $title = phrase('other_source.install_a_mod_from_a_file');
+    my $show = sub {
+        my ($text) = @_;
+        ask($state,
+            default  => 'next',
+            plan     => sub { return { typing => $text } },
+            question => sub {
+                return {
+                    title   => $title,
+                    text    => [phrase('other_source.drag_a_thunderstore_zip_file'), phrase('other_source.a_path_must_start_with')],
+                    input   => { label => phrase('other_source.file_label'), text => $text },
+                    stack   => 1,
+                    buttons => [
+                        { id => 'next', label => phrase('other_source.enter_continue') },
+                        { id => 'cancel', label => phrase('mod_config.esc_cancel') },
+                    ],
+                };
+            },
+        );
+    };
+    $show->($start);
+    open_field($state, $start, $show,
+        in_dialog => 1,
+        prompt    => phrase('other_source.type_or_paste_the_path'),
+        entered   => sub { $state->{dialog} = undef; start_mod_source($state, $_[0]) },
+        canceled  => sub { open_developer_options($state) },
+    );
+}
+
+# Reads the text from the box, then checks the source in a task. A problem shows a message over Developer options.
+# After OK, the box comes back with the same text. The box is not open under the message, so keys go to the message.
+sub start_mod_source {
+    my ($state, $text) = @_;
+    my $title = phrase('other_source.install_a_mod_from_a_file');
+    my $again = sub {
+        my ($error) = @_;
+        open_developer_options($state);
+        show_message($state, $title, $error, closed => sub { ask_mod_source($state, $text) });
+    };
+    return if profiles_busy($state, $title);
+    my $source = eval { read_source_text($text, $ENV{HOME}) };
+    if (!$source) {
+        my $error = $@;
+        return $again->($error);
+    }
+    my $folder = eval { new_download_folder($state->{data_root}) };
+    if (!$folder) {
+        my $error = $@;
+        return $again->($error);
+    }
+    my $finally = sub { eval { remove_download_folder($state->{data_root}, $folder) } };
+    start_work($state,
+        busy   => 1,
+        work   => sub { return check_source_file(path => $source->{path}, folder => $folder, report => $_[0]) },
+        done   => sub { ask_to_install_from_source($state, $_[0], $finally) },
+        failed => sub {
+            my ($error) = @_;
+            $finally->();
+            $again->($error);
+        },
+    );
 }
 
 sub back_up_saves {

@@ -1102,5 +1102,33 @@
     "the_files_of_name_are_in_path": "The files of {name} are in {path}.",
     "name_had_no_files": "{name} had no files.",
     "switching_profile_to_name": "Switching profile to {name}"
+  },
+  "other_source": {
+    "a_path_must_start_with": "A path must start with / or ~/ (your home folder).",
+    "drag_a_thunderstore_zip_file": "Drag a Thunderstore zip file from Finder into the box, or type or paste its path. Then push Enter.",
+    "each_package_is_checked_again": "Each package is checked again before a mod folder changes. Cancel is selected first.",
+    "enter_continue": "Enter: continue",
+    "file_label": "File",
+    "give_the_path_of_a_zip_file": "Give the path of a zip file.",
+    "install_a_mod_from_a_file": "Install a mod from a file or address",
+    "name_is_not_a_thunderstore_package": "{name} is not a Thunderstore package. The name of a package must be Namespace-Name-Version.zip.",
+    "path_is_a_folder": "{path} is a folder. Give the path of a zip file. To use a mod folder in dev mode, add it to Include folders.",
+    "path_is_a_link": "{path} is a link. Give the path of the zip file itself.",
+    "path_is_an_unzipped_package": "{path} is a folder with a manifest.json file, so it is probably an unzipped package. Give the path of the zip file that you downloaded.",
+    "path_is_not_a_file": "{path} is not a file.",
+    "source_inner_in_the_file": "Source: {inner} in the file {file}",
+    "source_the_file": "Source: the file {file}",
+    "the_compatibility_list_does_not_apply": "The compatibility list does not apply to a mod from a different source, so its Mac compatibility is Not tested.",
+    "the_installed_version_is_from_thunderstore": "The installed version is from Thunderstore. This replaces it with a version from a different source.",
+    "the_manifest_does_not_agree": "The manifest of the package gives {manifest}, but the file name gives {name}. They must agree.",
+    "the_package_changed_after_the_check": "The package changed after the check. Try again.",
+    "the_package_in_the_zip_file_is": "The package in the zip file is too large.",
+    "the_package_is_in_more_than_one": "The package is in more than one zip. Only one zip around the package is permitted.",
+    "the_zip_file_is_too_large": "The zip file is too large.",
+    "there_is_no_file_at_path": "There is no file at {path}.",
+    "these_needed_mods_are_not_on_thunderstore": "The mod needs these mods, but they are not on Thunderstore. They are not installed:",
+    "this_replaces_the_installed_version": "This replaces the installed version {version}.",
+    "type_or_paste_the_path": "Type or paste the path",
+    "version_is_older_than_the_installed": "{version} is older than the installed version {installed}."
   }
 }

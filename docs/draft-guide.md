@@ -271,6 +271,20 @@ Each profile has its own copy of its mod files. If two profiles use the same mod
 
 Close the game first. Changes apply on game restart.
 
+### Install a mod from a file in dev mode
+
+Use this to install a beta version of a mod that is not on Thunderstore yet. The mod must be a Thunderstore zip file, with a name such as `Author-Mod-1.0.0.zip`.
+
+1. Turn on dev mode for the profile. See the steps above.
+2. On Home, select **Developer options**.
+3. Select **Install a mod from a file or address**.
+4. Drag the zip file from Finder into the box. You can also type or paste its path. A typed path must start with `/` or `~/`.
+5. Push Enter.
+6. Read the question. It shows the mods that the app will install or change, and the warnings.
+7. To install the mod, select **Install**.
+
+The app checks the file in the same way as a Thunderstore download. The mods that the mod needs come from Thunderstore. If the mod is installed, the new version replaces it. The app saves a copy of the files that the mod changed or added. The Mac compatibility of the mod is Not tested. The app offers an update only when Thunderstore has a newer version.
+
 ### Search and filter mods
 
 1. Open **Browse mods**.
