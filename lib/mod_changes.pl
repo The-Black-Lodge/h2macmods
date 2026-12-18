@@ -346,9 +346,10 @@ sub package_fixture_dir {
     return $path;
 }
 
-# Copies one file the app made or a test supplied. It does not follow a link.
+# Copies one file the app made or a test supplied. It does not follow a link. With $max, it stops if the file has
+# more bytes than that.
 sub copy_private_bytes {
-    my ($from, $to) = @_;
+    my ($from, $to, $max) = @_;
     die phrase('shared.the_package_file_is_missing') . "\n" if !-f $from || -l $from;
     sysopen my $in, $from, Fcntl::O_RDONLY() | Fcntl::O_NOFOLLOW() | Fcntl::O_NONBLOCK()
         or die phrase('copy_private_bytes.cannot_read_the_package_file_error', error => $!) . "\n";
@@ -357,11 +358,14 @@ sub copy_private_bytes {
         or die phrase('copy_private_bytes.cannot_save_the_package_file_error', error => $!) . "\n";
     binmode $out;
     my $ok = eval {
+        my $got = 0;
         while (1) {
             my $count = sysread $in, my $part, 65536;
             next if !defined $count && $!{EINTR};
             die phrase('copy_private_bytes.cannot_read_the_package_file_error', error => $!) . "\n" unless defined $count;
             last unless $count;
+            $got += $count;
+            die phrase('other_source.the_zip_file_is_too_large') . "\n" if defined $max && $got > $max;
             write_all($out, $part);
         }
         close $out or die phrase('copy_private_bytes.cannot_save_the_package_file_error', error => $!) . "\n";
@@ -445,7 +449,8 @@ sub save_cached_package_zip {
 }
 
 # Downloads every package in a plan, checks each zip, then installs. Dependencies are included.
-# An optional old version is saved for comparison and is not installed.
+# An optional old version is saved for comparison and is not installed. A step with a source (MOD-12) has its zip
+# already, from check_source_package. It is checked again, and it never goes in the package cache.
 # $args{fixture} is a test folder. Leave it unset to download from Thunderstore.
 sub install_downloaded_packages {
     my (%args) = @_;
@@ -465,12 +470,20 @@ sub install_downloaded_packages {
         for my $step (@need) {
             $index++;
             $report->($index - 1, scalar @need || 1);
+            my $out = "$folder/prepared-$step->{mod}";
+            if ($step->{source}) {
+                my ($zip, $size) = take_source_zip($state->{data_root}, $step);
+                my $package = prepare_package($zip, $size, $step->{mod}, $out, $report)->{package};
+                die phrase('other_source.the_package_changed_after_the_check') . "\n"
+                    unless $package->{version_number} eq $step->{version};
+                $prepared{ $step->{mod} } = $out;
+                next;
+            }
             my %take = (
                 mod => $step->{mod}, version => $step->{version}, url => $step->{download_url},
                 zip_size => $step->{zip_size}, folder => $folder, fixture => $fixture, report => $report,
             );
             my ($zip, $size, $cached) = take_cached_package_zip(%take, cache_root => $state->{cache_root});
-            my $out = "$folder/prepared-$step->{mod}";
             if (!eval { prepare_package($zip, $size, $step->{mod}, $out, $report); 1 }) {
                 die $@ unless $cached;
                 # The saved zip is damaged. Get it again. The copy is in this download folder, which the app made.
@@ -526,7 +539,8 @@ sub install_downloaded_packages {
 # Saves a record for each mod that a plan installed or updated (REC-01): the package version, confirmed, where it
 # came from, what it needs, its mod ID, the package manifest, and every file. Call it only after the files are in
 # place, while the change lock is held. A new install is chosen if it is the mod the user selected, not a needed
-# mod. An update keeps chosen as it was. Other records stay the same.
+# mod. An update keeps chosen as it was. A mod from a different source (MOD-12) is chosen, and its record has the
+# source and where it came from. Other records stay the same.
 sub record_installed_mods {
     my ($data_root, $root, $plan) = @_;
     my @steps = grep { ($_->{action} || '') =~ /\A(?:install|update|update_enable)\z/ } @{ $plan->{steps} || [] };
@@ -541,9 +555,11 @@ sub record_installed_mods {
         my %paths = mod_paths($root, $name, $status);
         my $now = read_mod($paths{plugins});
         my $old = $records{$name};
+        my $other = is_other_source($step->{source});
         $records{$name} = {
-            source    => 'thunderstore',
-            chosen    => ($old ? $old->{chosen} : grep { $_ eq $name } ($plan->{mod} // ()), @{ $plan->{chosen} || [] }) ? 1 : 0,
+            source    => $other ? $step->{source} : 'thunderstore',
+            ($other ? (from => { %{ $step->{from} || {} } }) : ()),
+            chosen    => ($other || ($old ? $old->{chosen} : grep { $_ eq $name } ($plan->{mod} // ()), @{ $plan->{chosen} || [] })) ? 1 : 0,
             version   => $step->{version},
             confirmed => 1,
             needs     => $now->{needs},
@@ -903,7 +919,7 @@ sub mod_needs {
     my ($root, $name, $status, $record) = @_;
     my $folder = ($status eq 'off' ? "$root/disabled" : $root) . "/plugins/$name";
     my @needs  = dependencies($folder);
-    push @needs, @{ $record->{needs} } if $record && ($record->{source} || '') eq 'thunderstore' && !$record->{found} && ref $record->{needs} eq 'ARRAY';
+    push @needs, @{ $record->{needs} } if $record && is_package_source($record->{source}) && !$record->{found} && ref $record->{needs} eq 'ARRAY';
     my %needs;
     for my $text (@needs) {
         my ($need, $version) = is_text($text) ? $text =~ /\A([^-]+-[^-]+)-([^-]+)\z/ : ();

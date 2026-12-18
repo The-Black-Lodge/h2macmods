@@ -1,7 +1,11 @@
 # ---- Mod records: no terminal code here ----
 
 # The "mods" record has what the app knows about each mod, as Namespace-Name => a hash of:
-#   source    => thunderstore if the app installed it, or existing
+#   source    => thunderstore if the app installed it, or existing. In dev mode, the app can also install a mod
+#                from a file, github_release, or github_artifact (MOD-12).
+#   from      => for those three: where the zip came from. file is its file name, address is the GitHub address,
+#                asset or artifact is the name on GitHub, inner is the name of the package in a wrapper zip, and
+#                sha256 is the checksum of the package zip.
 #   chosen    => whether the user chose it. If not, it's only there because another mod needs it.
 #   version   => the package's version, or for an existing mod, its manifest's. It can be empty.
 #   confirmed => whether the app knows that's right
@@ -231,7 +235,7 @@ sub compare_files {
         my $type = !$files->{$name} ? 'missing' : !$old->{$name} ? 'added' : same_file($old->{$name}, $files->{$name}) ? 'unchanged' : 'changed';
         push @{ $result{$type} }, $name;
     }
-    $result{packaged} = $record && $record->{files} && $record->{source} eq 'thunderstore' && !$record->{found} ? 1 : 0;
+    $result{packaged} = $record && $record->{files} && is_package_source($record->{source}) && !$record->{found} ? 1 : 0;
     $result{unknown}  = $result{packaged} ? $result{added} : [sort keys %$files];
     $result{same}     = $record && $record->{files} && !@{ $result{changed} } && !@{ $result{added} } && !@{ $result{missing} } ? 1 : 0;
     return \%result;

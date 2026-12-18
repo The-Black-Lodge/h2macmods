@@ -242,9 +242,11 @@ sub install_mod {
 }
 
 # Hell2Pomegranate goes in first, if the plan needs it. If it cannot, the app installs no mod.
+# $finally runs after the work, also if it failed.
 sub run_install_mod {
-    my ($state, $plan) = @_;
+    my ($state, $plan, $finally) = @_;
     my $after = sub {
+        $finally->() if $finally;
         check_mods($state);
         start_library_examine($state, force => 1) if $plan->{loader};
     };
@@ -359,6 +361,50 @@ sub ask_to_install_dev_needs {
                 ],
             };
         },
+    );
+}
+
+# The plan to install a checked package from a different source (MOD-12). $info is from check_source_package. Dies
+# if the app cannot install now.
+sub source_install_plan {
+    my ($state, $info) = @_;
+    die phrase('shared.finish_or_undo_the_earlier_change_before') . "\n"
+        if $state->{change} || $state->{changing};
+    my @packages = map { $_->{package} } grep { $_->{package} && !$_->{local} } @{ $state->{all} || [] };
+    my $plan = plan_source_install(
+        info => $info,
+        packages => \@packages,
+        mods => $state->{mods} || {},
+        records => $state->{records} || {},
+        compatibility => ($state->{info}{compatibility} || {})->{data},
+    );
+    $plan->{loader} = loader_plan($state)
+        if $plan->{needs_loader} && (($state->{libraries} || {})->{state} || '') ne 'installed';
+    return $plan;
+}
+
+# One question for the full plan (MOD-01), with Cancel selected. $finally removes the download folder of the
+# source. It runs when the question closes without an install, or after the install.
+sub ask_to_install_from_source {
+    my ($state, $info, $finally) = @_;
+    my $title = phrase('title.install_name', name => display_name($info->{mod}));
+    if (!eval { source_install_plan($state, $info); 1 }) {
+        my $error = $@;
+        $finally->();
+        return show_message($state, $title, $error);
+    }
+    ask($state,
+        plan     => sub { return source_install_plan($state, $info) },
+        closed   => $finally,
+        question => sub {
+            my ($plan) = @_;
+            return {
+                title  => $title,
+                action => phrase('shared.install'),
+                text   => [source_text($plan->{source}, $plan->{from})],
+            };
+        },
+        run => sub { run_install_mod($state, $_[0], $finally) },
     );
 }
 

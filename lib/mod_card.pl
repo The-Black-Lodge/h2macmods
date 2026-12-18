@@ -51,6 +51,9 @@ sub mod_card_plan {
         update    => ($row->{installed} && !$problem && !$block && $status =~ /\A(?:update|maybe)\z/) ? 1 : 0,
         config    => $row->{installed} && !$block && eval { my @file = lstat mod_config_path($state->{root}, $mod) } ? 1 : 0,
         page      => package_page_url($package),
+        # A mod from a different source (MOD-12) shows where it came from.
+        source    => $row->{installed} && $record && is_other_source($record->{source})
+            ? source_text($record->{source}, $record->{from}) : '',
     };
 }
 
@@ -64,6 +67,7 @@ sub mod_card_question {
     my @text;
     push @text, phrase('mod_card_question.downloads_number', number => format_number($row->{downloads} || 0)) unless $row->{local};
     push @text, phrase('mod_card_question.this_mod_needs_attention_problem', problem => $plan->{problem}) if $plan->{problem};
+    push @text, $plan->{source}, phrase('other_source.the_compatibility_list_does_not_apply') if length $plan->{source};
     push @text, mod_card_compatibility($row);
     my $description = clean($row->{description} // '');
     push @text, '' if length $description && @text;

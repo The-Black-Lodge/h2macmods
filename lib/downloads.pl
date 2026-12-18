@@ -21,6 +21,11 @@ my %CURL_ERRORS = (
 #   size    => the exact size, if it's known
 #   report  => called with the progress (see start_task)
 #   compressed => whether the website can compress it
+#   headers => more request headers, such as "Accept: application/json". They go in the curl arguments, so other
+#              programs can read them. Never put a secret in them.
+#   token   => a GitHub token, only for an address on api.github.com. It goes to curl on its input, never in its
+#              arguments. curl does not send it after a redirect to a different host, because the app does not use
+#              --location-trusted. The token is never in an error.
 sub fetch {
     my ($url, $sink, %options) = @_;
     my ($what, $max, $seconds, $size) = @options{qw(what max seconds size)};
@@ -28,13 +33,40 @@ sub fetch {
     $stop->(phrase('fetch.the_address_is_not_a_safe_https')) unless $url =~ m{\Ahttps://[a-z0-9.-]+(?::[0-9]+)?(?:[/?][!-~]*)?\z}i;
     $stop->(phrase('fetch.the_limits_are_not_set')) unless $max && $seconds;
     $stop->(phrase('fetch.the_file_is_too_large')) if defined $size && $size > $max;
+    my @headers = @{ $options{headers} || [] };
+    $stop->(phrase('fetch.a_request_header_is_not_correct')) if grep { !is_text($_) || !/\A[A-Za-z0-9-]+: [ -~]+\z/ || /\AAuthorization:/i } @headers;
+    my $token = $options{token};
+    if (defined $token) {
+        $stop->(phrase('fetch.the_token_is_not_correct')) unless is_text($token) && $token =~ /\A[A-Za-z0-9_]{1,255}\z/;
+        $stop->(phrase('fetch.a_token_goes_only_to_api_github_com')) unless $url =~ m{\Ahttps://api\.github\.com/};
+    }
 
     # -q ignores ~/.curlrc, which could add personal headers. --globoff stops [] and {} making more requests.
-    my $pid = open my $curl, '-|', $COMMANDS{curl}, '-q', '-fsL', '--globoff',
-        ($options{compressed} ? '--compressed' : ()),
+    my @args = ('-q', '-fsL', '--globoff',
+        ($options{compressed} ? '--compressed' : ()), (map { ('-H', $_) } @headers), (defined $token ? ('--config', '-') : ()),
         '--proto', '=https', '--proto-redir', '=https', '--max-redirs', '5', '--tlsv1.2',
         '--connect-timeout', '15', '--max-time', $seconds, '--max-filesize', $max,
-        '-A', $USER_AGENT, '--url', $url;
+        '-A', $USER_AGENT, '--url', $url);
+    my ($pid, $curl);
+    if (!defined $token) {
+        $pid = open $curl, '-|', $COMMANDS{curl}, @args;
+    }
+    else {
+        # Other programs can read the arguments of curl, so the header with the token goes to its input.
+        pipe my $in, my $give or $stop->(phrase('fetch.curl_did_not_start_error', error => $!));
+        $pid = open $curl, '-|';
+        if (defined $pid && !$pid) {
+            close $give;
+            open STDIN, '<&', $in or POSIX::_exit(127);
+            exec { $COMMANDS{curl} } $COMMANDS{curl}, @args or POSIX::_exit(127);
+        }
+        close $in;
+        if ($pid) {
+            local $SIG{PIPE} = 'IGNORE';
+            print {$give} qq{header = "Authorization: Bearer $token"\n};
+        }
+        close $give;
+    }
     $stop->(phrase('fetch.curl_did_not_start_error', error => $!)) unless $pid;
     binmode $curl;
 
