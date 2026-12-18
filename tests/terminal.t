@@ -157,7 +157,16 @@ sub open_toggle_question {
     select undef, undef, undef, 0.5;
     $app->{out} = '';
     press($app, "\r");
-    return wait_for($app, qr/\?.*\xe2\x86\x92 Cancel/s);
+    my $out = wait_for($app, qr/\?.*\xe2\x86\x92 Cancel/s) or return;
+    # Cancel can arrive before the Confirm button. On a busy Mac the rest of the screen comes in a later read.
+    my $end = time + 10;
+    until (button_click($out, "\x{2502}   Enable") || button_click($out, "\x{2502}   Disable")) {
+        return $out if time > $end;
+        drain($app, 0.1);
+        $out .= $app->{out};
+        $app->{out} = '';
+    }
+    return $out;
 }
 
 sub open_browse {
