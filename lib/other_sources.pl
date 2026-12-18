@@ -216,13 +216,6 @@ sub plan_source_install {
 
     my ($from_version) = record_version($records->{$mod});
     $from_version = '' unless defined $from_version;
-    my @warnings = @{ $needed->{warnings} };
-    if ($status) {
-        push @warnings, phrase('other_source.version_is_older_than_the_installed', version => $info->{version}, installed => $from_version)
-            if parse_version($from_version) && parse_version($info->{version}) && compare_versions($info->{version}, $from_version) < 0;
-        push @warnings, phrase('other_source.the_installed_version_is_from_thunderstore')
-            if (($records->{$mod} || {})->{source} || '') eq 'thunderstore';
-    }
     # A needed mod can need this mod too. The package from the different source takes the place of that step.
     my @steps = grep { $_->{mod} ne $mod } @{ $needed->{steps} };
     push @steps, {
@@ -242,7 +235,7 @@ sub plan_source_install {
         steps        => \@steps,
         order        => [map { $_->{mod} } @steps],
         bytes        => $needed->{bytes},
-        warnings     => \@warnings,
+        warnings     => $needed->{warnings},
         ask_enable   => $needed->{ask_enable},
         missing      => $needed->{missing},
         needs_loader => $needed->{needs_loader},

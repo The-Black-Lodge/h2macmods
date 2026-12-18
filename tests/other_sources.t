@@ -203,7 +203,7 @@ my $plan = main::source_install_plan($state, $info);
 is_deeply([map { "$_->{mod} $_->{action} $_->{version}" } @{ $plan->{steps} }], ['B-Need install 1.0.0', 'C-Beta install 0.1.0'],
     'the plan installs the needed mods from Thunderstore, then the mod');
 is_deeply($plan->{missing}, ['Z-Gone'], '...and names a needed mod that is not on Thunderstore');
-ok(!$plan->{replace} && !@{ $plan->{warnings} }, '...and a new install has no warning');
+ok(!$plan->{replace}, '...and a new install replaces nothing');
 ok(!$plan->{loader}, '...and Hell2Pomegranate is installed, so it is not in the plan');
 is(install($plan), '', 'the install operates') or diag(install($plan));
 is(read_file("$mods/plugins/C-Beta/main.lua"), "-- C-Beta 0.1.0\n", '...and the mod is in place');
@@ -243,15 +243,12 @@ like(join("\n", @{ main::mod_card_question($state, $card)->{text} }),
     qr/Source: the file A-Top-1\.0\.0\.zip\nThe compatibility list does not apply to a mod from a different source, so its Mac compatibility is Not tested\.\nMac compatibility: Not tested\./,
     '...and that the compatibility list does not apply');
 
-# A replacement of a Thunderstore mod, and an older version, with warnings and the COPY rules.
+# A replacement of a Thunderstore mod with an older version, with the COPY rules.
 write_file("$mods/plugins/B-Need/main.lua", "-- changed by the user\n");
 $info = new_info('B-Need-0.9.0.zip', package_zip('B-Need', '0.9.0'));
 $plan = main::source_install_plan($state, $info);
 ok($plan->{replace}, 'an installed mod is replaced');
 is_deeply([map { "$_->{mod} $_->{action} $_->{version}" } @{ $plan->{steps} }], ['B-Need update 0.9.0'], '...with an update step');
-is_deeply($plan->{warnings}, ['0.9.0 is older than the installed version 1.0.0.',
-    'The installed version is from Thunderstore. This replaces it with a version from a different source.'],
-    '...and warnings for an older version and a Thunderstore version');
 $state->{deliberate} = 1;
 my @installs;
 {
@@ -262,10 +259,7 @@ my @installs;
     main::ask_to_install_from_source($state, $info, sub { $finished++ });
     is($state->{dialog}{choice}, 'cancel', 'the question has Cancel selected');
     my $text = join "\n", @{ $state->{dialog}{text} };
-    like($text, qr/\ASource: the file B-Need-0\.9\.0\.zip\nThis will install or change:\n- B-Need: update 0\.9\.0\nThis replaces the installed version 1\.0\.0\.\nThe mod stays enabled\./,
-        '...and shows the source, the change, and the version that it replaces');
-    like($text, qr/Warnings:\n- 0\.9\.0 is older than the installed version 1\.0\.0\.\n- The installed version is from Thunderstore/, '...and the warnings');
-    unlike($text, qr/Total download size/, '...and no download size, because nothing comes from Thunderstore');
+    is($text, 'Source: the file B-Need-0.9.0.zip', '...and shows only the source');
     main::cancel_dialog($state);
     is($finished, 1, 'Cancel removes the download folder');
     main::ask_to_install_from_source($state, $info, sub { $finished++ });
@@ -285,7 +279,6 @@ main::check_mods($state);
 $info = new_info('B-Need-0.9.1.zip', package_zip('B-Need', '0.9.1'));
 $plan = main::source_install_plan($state, $info);
 ok(!$plan->{enabled}, 'a disabled mod is replaced as a disabled mod');
-is_deeply($plan->{warnings}, [], '...and a newer version of a mod from a file has no warning');
 is(install($plan), '', '...and the install operates');
 is(read_file("$mods/disabled/plugins/B-Need/main.lua"), "-- B-Need 0.9.1\n", '...and the new files are in the disabled folder');
 is($state->{mods}{'B-Need'}, 'off', '...and the mod stays disabled');
@@ -330,7 +323,7 @@ my @before = downloads();
 main::handle_field($state, "\r");
 finish();
 is($state->{dialog}{title}, 'Install E-Drop?', 'Enter checks the file and asks once');
-like(join("\n", @{ $state->{dialog}{text} }), qr/\ASource: the file E-Drop-1\.0\.0\.zip\n/, '...with the source');
+is_deeply($state->{dialog}{text}, ['Source: the file E-Drop-1.0.0.zip'], '...with the source');
 main::cancel_dialog($state);
 is_deeply([downloads()], \@before, '...and Cancel removes the download folder');
 

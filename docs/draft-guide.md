@@ -284,7 +284,7 @@ Use this to install a beta version of a mod that is not on Thunderstore yet. The
 
    For a GitHub Actions artifact, paste the address of the workflow run, such as `https://github.com/OWNER/REPO/actions/runs/RUN_ID`.
 5. Push Enter. If the release or the run has more than one file, select the file.
-6. Read the question. It shows the mods that the app will install or change, and the warnings.
+6. Read the question. It shows the source of the mod.
 7. To install the mod, select **Install**.
 
 The app checks the file in the same way as a Thunderstore download. For a release, the size and SHA-256 must agree with GitHub.

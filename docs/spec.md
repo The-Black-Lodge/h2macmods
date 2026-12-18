@@ -166,7 +166,7 @@ Decisions: [mod changes](https://github.com/The-Black-Lodge/h2macmods/issues/16)
 
   A GitHub Actions artifact is a zip around the package zip. A zip with no `manifest.json` and only one file is a wrapper. Accept one such wrapper, and use the package in it. Check the wrapper and the package with all package checks. Use all PKG-01 to PKG-03 checks. Do not skip a check because the user chose the file.
 
-  Install needed mods from Thunderstore, as in MOD-08. The new version can replace an installed mod from any source, also an older version. Warn the user before the change. Use the COPY rules.
+  Install needed mods from Thunderstore, as in MOD-08. The new version can replace an installed mod from any source, also an older version. Use the COPY rules. The question shows only the source. This is an exception to MOD-01 for dev mode.
 
   Do not put the zip in the package cache, and do not take it from the cache. A version from a different source can have different files than the same version on Thunderstore.
 
