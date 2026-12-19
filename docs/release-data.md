@@ -48,7 +48,38 @@ Do not use other version types or build data such as `+1`. The app ignores field
 
 ### Extra fields for Hell2Pomegranate
 
-The Hell2Pomegranate list can also include `games` and `originals`. See [Hell2Pomegranate tested-versions.md](https://github.com/The-Black-Lodge/Hell2Pomegranate/blob/main/docs/tested-versions.md).
+The Hell2Pomegranate list can also include:
+
+| Field | Contents |
+|---|---|
+| `games` | Tested game files for each Hell2Pomegranate version |
+| `originals` | Right original libraries by exact game IDs, even when Hell2Pomegranate was not tested with that game |
+
+Each `games` entry has:
+
+| Field | Contents |
+|---|---|
+| `Hell2Pomegranate` | SemVer version of Hell2Pomegranate |
+| `depot` | Mac depot ID, such as `1145355` |
+| `manifest` | Manifest ID for those exact files |
+| `build` | Steam build ID, for reference only |
+| `game_version` | The game's own version string, for reference only |
+| `result` | `works` or `does_not_work` |
+| `reason` | Required when the result is `does_not_work` (maximum 500 characters) |
+| `blocks_unmodded` | Optional. `true` if a known problem can stop an unmodded start |
+
+A game version that is not listed is not tested.
+
+Each `originals` entry has:
+
+| Field | Contents |
+|---|---|
+| `depot` | Mac depot ID |
+| `manifest` | Manifest ID |
+| `size` | Size of the right original library in bytes |
+| `sha256` | SHA-256 of that library file |
+
+Never invent data for an unknown game.
 
 Each Hell2Pomegranate release can include:
 
