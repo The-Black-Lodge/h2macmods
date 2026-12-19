@@ -182,8 +182,8 @@ fake_app("$home/.local/bin/h2macmods");
     is(main::ask_yes_no('First?'), 1, 'asks again after an unknown answer, and Y is yes');
     is(main::ask_yes_no('Second?'), 0, '...and the next question reads the next answer');
     close STDOUT;
-    like(read_file("$root/ask-out.txt"), qr/Add to PATH\? Y \| n /, 'a default of yes shows Y | n');
-    like(read_file("$root/ask-out.txt"), qr/Add to PATH\? y \| N /, 'a default of no shows y | N');
+    like(read_file("$root/ask-out.txt"), qr/Add to PATH\? \(Y\/n\) /, 'a default of yes shows (Y/n)');
+    like(read_file("$root/ask-out.txt"), qr/Add to PATH\? \(y\/N\) /, 'a default of no shows (y/N)');
     write_file("$root/tty-none", "");
     $ENV{H2_INSTALL_TTY} = "$root/tty-none";    # no answers: the installer does nothing optional
 }
@@ -319,9 +319,9 @@ is($code, 0, 'full install succeeds with a local package');
 ok(-f "$home/.local/bin/h2macmods", '...and places the app');
 unlike(read_file("$root/out.txt"), qr/Add to PATH/, '...and does not ask about PATH when it is set');
 ok(!-e "$home/Desktop/H2MacMods.command", '...and makes no shortcut without a yes');
-like(read_file("$root/out.txt"), qr/\AH2macmods successfully installed at:\n\Q$home\E\/\.local\/bin\/h2macmods\n/,
+like(read_file("$root/out.txt"), qr/\AH2MacMods successfully installed at:\n\Q$home\E\/\.local\/bin\/h2macmods\n/,
     '...and starts with the install location');
-like(read_file("$root/out.txt"), qr/Setup is complete!\nStart H2macmods now\? Y \| n /, '...and ends with the start question');
+like(read_file("$root/out.txt"), qr/Setup is complete!\nStart H2MacMods now\? \(Y\/n\) /, '...and ends with the start question');
 
 # Yes to all questions: shortcut, PATH, and start.
 unlink "$home/.local/bin/h2macmods";
@@ -339,9 +339,9 @@ my $started;
 }
 is($code, 0, 'install with yes answers succeeds');
 my $said = read_file("$root/out-yes.txt");
-like($said, qr/A desktop shortcut will allow you to start H2macmods easily\.\nCreate desktop shortcut\? Y \| n /, '...asks about the shortcut');
+like($said, qr/This allows you to start the mod manager without first opening the terminal\.\nCreate desktop shortcut\? \(Y\/n\) /, '...asks about the shortcut');
 ok(main::is_our_shortcut("$home/Desktop/H2MacMods.command"), '...and makes it');
-like($said, qr/Updating your PATH will allow you to start H2macmods by typing `h2macmods` in the terminal\.\nAdd to PATH\? y \| N /,
+like($said, qr/This allows typing h2macmods in the terminal to start the mod manager\.\nAdd to PATH\? \(y\/N\) /,
     '...asks about PATH');
 like(read_file("$home/.zshrc"), qr/Added by the h2macmods installer/, '...and adds the line');
 is($started, "$home/.local/bin/h2macmods", '...and starts the installed app');

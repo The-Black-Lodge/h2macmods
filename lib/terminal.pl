@@ -402,6 +402,10 @@ sub main {
     clean_downloads($DATA_ROOT, $$);
     $MOUSE_REPORTING = 0;
     print "\e[?1003l\e[?1006l\e[?1000l\e[?2004l\e[?7h\e[?25h\e[?1049l";
+    # A click that closes the app sends the button release after the app stops reading. Without this, the shell
+    # gets the release as text, for example 0;7;17m. Wait a short time for the terminal, then discard the input.
+    Time::HiRes::sleep(0.05);
+    POSIX::tcflush(fileno(STDIN), POSIX::TCIFLUSH());
     system $COMMANDS{stty}, $saved;
     die $error unless $ok;
     if (my $restart = $state->{restart}) {
