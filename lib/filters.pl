@@ -542,11 +542,14 @@ sub wrap {
     return @lines;
 }
 
-# Like wrap, but keeps any spaces at the start on every line. Cleans the text too.
+# Like wrap, but keeps any spaces at the start on every line. A line that starts with "- " is a list item: the lines
+# after its first line start under its text. Cleans the text too.
 sub wrap_indented {
     my ($text, $width) = @_;
-    my ($indent) = $text =~ /^( *)/;
-    return map { "$indent$_" } wrap(clean($text), $width - length $indent);
+    my ($indent, $bullet) = $text =~ /^( *)((?:- )?)/;
+    my $hang = ' ' x length $bullet;
+    my @lines = wrap(clean(substr $text, length "$indent$bullet"), $width - length "$indent$bullet");
+    return map { $indent . ($_ ? $hang : $bullet) . $lines[$_] } 0 .. $#lines;
 }
 
 # Returns the columns that fit, each as [column, width]. $sorted is the key of the column that has to stay.

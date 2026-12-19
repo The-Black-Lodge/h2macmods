@@ -257,9 +257,11 @@ sub handle_field {
 
 # Shows a message with only an OK button. It changes nothing. A question that was open comes back after OK.
 # closed => a sub that runs when the user closes the message.
+# $text is one string, and the message drops its blank lines. Or it is a list of lines, and an empty line in it shows.
 sub show_message {
     my ($state, $title, $text, %options) = @_;
-    my @lines = map { clean($_) } grep { length } split /\n/, ($text // '');
+    my @lines = ref $text eq 'ARRAY' ? map { clean($_) } @$text
+        : map { clean($_) } grep { length } split /\n/, ($text // '');
     ask($state,
         %options,
         previous => $state->{dialog},

@@ -315,14 +315,16 @@ game_open(0);
 # Uninstall asks first, with Cancel selected.
 new_app();
 write_file("$mods/config/D-Direct/settings.cfg", "keep\n");
+write_file("$mods/config/Old-Mod.cfg", "old\n");
 main::ask_to_uninstall_all($state);
 like(message(), qr/Remove H2MacMods and Hell2Pomegranate\?/, 'Uninstall asks first');
-is_deeply([map { $_->{label} } main::dialog_buttons($state->{dialog})], ['Cancel', 'Remove', 'Remove with config'],
-    '...with Cancel, Uninstall, and Uninstall and remove settings');
-like(message(), qr/This removes Hell2Pomegranate and all mods, and puts the original game file back\./, '...and says what it removes from the game');
-like(message(), qr/Then it removes the app, the Desktop shortcut, and the PATH line/, '...and from the Mac');
-like(message(), qr/The config files stay, unless you select Remove with config\. The app data stays\. It has your save backups and your other profiles\./, '...and says what stays');
-like(message(), qr/After the removal, the app opens this folder in Finder\./, '...and that Finder shows it after');
+is_deeply([map { $_->{label} } main::dialog_buttons($state->{dialog})], ['Cancel', 'Remove'], '...with only Cancel and Remove');
+is_deeply($state->{dialog}{text}, [
+    'This will do the following:',
+    '- Returns your Hades II installation to default',
+    '- Removes Hell2Pomegranate and H2MacMods',
+    '- Opens your H2MacMods folder so you can choose to delete profiles, configurations, and downloaded mods',
+], '...and lists what it does, without a shortcut, a PATH line, or save backups');
 is($state->{dialog}{choice}, 'cancel', '...and Cancel is selected first');
 main::cancel_dialog($state);
 is(read_file("$app/$LIB"), $loader, 'Cancel changes nothing');
@@ -331,39 +333,22 @@ main::ask_to_uninstall_all($state);
 $state->{deliberate} = 1;
 main::use_dialog_button($state, 'confirm');
 wait_tasks();
-like(message(), qr/Hell2Pomegranate and all mods are removed/, 'Uninstall says that it is complete');
+like(message(), qr/Successfully removed H2MacMods and Hell2Pomegranate/, 'Uninstall says that it is complete');
 like(message(), qr/This copy of the app is not the installed copy/, '...says that a copy from the repository stays');
-like(message(), qr/The app data folder is open in Finder: .*save backups and your other profiles/, '...and says where the app data is');
+unlike(message(), qr/Finder did not open/, '...does not give the folder path when Finder shows it');
+like(message(), qr/Hope to see you again soon!/, '...and ends with a goodbye');
 like(read_file("$home/open-log"), qr/^\Q$data\E$/m, '...and opens the app data folder in Finder');
 ok(-d $data, '...and the app data stays');
 is(read_file("$app/$LIB"), $original, '...the original library is active again');
 ok(!-e "$app/$ORIG", '...the renamed original is gone');
 ok(!-e "$mods/plugins/D-Direct", '...the mods are removed');
-is(read_file("$mods/config/D-Direct/settings.cfg"), "keep\n", '...and settings stay');
-is($state->{libraries}{state}, 'not_installed', '...and the app checks the library again');
-main::cancel_dialog($state);
-
-# Uninstall and remove settings moves the settings into the app data. It does not delete them.
-write_file("$home/served.dylib", $loader);
-main::install_mod($state, 'D-Direct');
-wait_tasks();
-main::cancel_dialog($state) if $state->{dialog};
-new_app();
-write_file("$mods/config/D-Direct/settings.cfg", "keep\n");
-write_file("$mods/config/Old-Mod.cfg", "old\n");
-main::ask_to_uninstall_all($state);
-$state->{deliberate} = 1;
-main::use_dialog_button($state, 'settings');
-wait_tasks();
-like(message(), qr/Hell2Pomegranate and all mods are removed.*config files are now in/s, 'Uninstall and remove settings says where the settings are');
-is(read_file("$app/$LIB"), $original, '...puts the original library back');
-ok(!-e "$mods/plugins/D-Direct", '...removes the mods');
-ok(!-e "$mods/config/D-Direct" && !-e "$mods/config/Old-Mod.cfg", '...and no settings stay in the mod folder');
+ok(!-e "$mods/config/D-Direct" && !-e "$mods/config/Old-Mod.cfg", '...and no config files stay in the mod folder');
 opendir my $moved_dh, "$data/removed-settings" or die $!;
 my ($moved) = grep { !/^\./ } readdir $moved_dh;
 closedir $moved_dh;
 is(read_file("$data/removed-settings/$moved/D-Direct/settings.cfg"), "keep\n", '...but keeps a copy of each in the app data');
-is(read_file("$data/removed-settings/$moved/Old-Mod.cfg"), "old\n", '...including settings of mods that are not installed');
+is(read_file("$data/removed-settings/$moved/Old-Mod.cfg"), "old\n", '...including config files of mods that are not installed');
+is($state->{libraries}{state}, 'not_installed', '...and the app checks the library again');
 main::cancel_dialog($state);
 
 # ---- The installed copy removes itself, the shortcut, and the PATH line ----
@@ -385,20 +370,25 @@ main::cancel_dialog($state);
         $state->{running_path} = main::running_app_path($installed);
     };
     $setup->();
+    File::Path::make_path("$data/save-backups/2026-12-19 10-00-00");
     main::ask_to_uninstall_all($state);
+    is_deeply([@{ $state->{dialog}{text} }[3 .. 5]], [
+        '- Removes desktop shortcut',
+        '- Removes PATH entry',
+        '- Opens your H2MacMods folder so you can choose to delete profiles, configurations, downloaded mods, and save backups',
+    ], 'with a shortcut, a PATH line, and a save backup, the question names each');
     $state->{deliberate} = 1;
     main::use_dialog_button($state, 'confirm');
     wait_tasks();
-    like(message(), qr/Removed the app at .*\.local\/bin\/h2macmods/, 'the installed copy says that it removed the app');
+    ok(-d "$data/save-backups/2026-12-19 10-00-00", 'the save backups stay');
+    File::Path::remove_tree("$data/save-backups");
+    is_deeply($state->{dialog}{text}, ['Successfully removed H2MacMods and Hell2Pomegranate', '', 'Hope to see you again soon!'],
+        'when all goes well, the message is short');
     ok(!-e $installed && !-e "$installed.previous" && !-e "$installed.previous.json", '...the app and its previous copy are gone');
     ok(!-e $shortcut, '...the Desktop shortcut is gone');
-    like(message(), qr/Removed the shortcut at/, '...and the message says so');
     is(read_file($rc), "alias ll='ls -l'\n", '...the PATH line is gone and the other settings stay');
     ok(-e "$rc.h2macmods-bak", '...with a copy of the earlier file');
     unlink "$rc.h2macmods-bak";
-    like(message(), qr/Removed the PATH line from .*\.zshrc/, '...and the message says so');
-    unlike(message(), qr/not the installed copy/, '...it does not say that this copy stays');
-    like(message(), qr/H2MacMods closes when you close this message/, '...and says that the app closes');
     ok(!$state->{quit}, 'the app stays open while the message shows');
     main::cancel_dialog($state);
     ok($state->{quit}, '...and closes when the user closes the message');
@@ -421,7 +411,6 @@ main::cancel_dialog($state);
     like(message(), qr/is not H2MacMods\. It was not removed\..*delete .*\.local\/bin\/h2macmods yourself/s, '...and the message tells what to do');
     like(message(), qr/delete these two lines from .*\.zshrc:\n\Q$main::PATH_LINE_LABEL\E\n\Q$main::PATH_LINE\E/,
         'a PATH line that the app cannot remove gets the manual step');
-    unlike(message(), qr/closes when you close/, '...and the app does not close');
     main::cancel_dialog($state);
     ok(!$state->{quit}, '...after the message');
     unlink $_ for $shortcut, $installed, $rc, @copies;
@@ -440,7 +429,6 @@ main::cancel_dialog($state);
     is(read_file($rc), "alias ll='ls -l'\n", 'with bash, the PATH line in .zshrc is also gone');
     is(read_file($bash), "export EDITOR=vi\n", '...and the line in .bash_profile is gone');
     is(read_file("$home/.profile"), "$main::PATH_LINE\n", '...but a line that the user wrote stays');
-    like(message(), qr/Removed the PATH line from .*\.zshrc.*Removed the PATH line from .*\.bash_profile/s, '...and the message names each file');
     main::cancel_dialog($state);
 
     # If Finder cannot open the folder, the message still gives its path.
@@ -451,7 +439,7 @@ main::cancel_dialog($state);
     $state->{deliberate} = 1;
     main::use_dialog_button($state, 'confirm');
     wait_tasks();
-    like(message(), qr/The app data stays in \Q$data\E\. It has your save backups and your other profiles\./, 'if Finder cannot open the folder, the message gives its path');
+    like(message(), qr/Finder did not open your H2MacMods folder\. It is at \Q$data\E\./, 'if Finder cannot open the folder, the message gives its path');
     main::cancel_dialog($state);
     $main::COMMANDS{open} = $open;
     unlink glob(qq{"$home/.zshrc.h2macmods-bak*" "$home/.bash_profile.h2macmods-bak*"}), $shortcut, $installed, $rc, $bash, "$home/.profile";

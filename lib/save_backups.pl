@@ -9,6 +9,17 @@ sub save_backups_root {
     return private_folder("$data_root/save-backups");
 }
 
+# Whether the save backups folder has a backup. Makes no folder.
+sub has_save_backups {
+    my ($data_root) = @_;
+    my $root = "$data_root/save-backups";
+    return 0 if -l $root || !-d $root;
+    opendir my $dir, $root or return 0;
+    my $found = grep { !/\A\./ } readdir $dir;
+    closedir $dir;
+    return $found ? 1 : 0;
+}
+
 # Copies the Hades II save folder into a new folder with the date and time as its name. Never changes the saves.
 # Returns { path, bytes }. If a step fails, the folder name gets " incomplete" at the end.
 sub make_save_backup {
