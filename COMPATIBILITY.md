@@ -2,7 +2,7 @@
 
 This page gives a summary of the [compatibility list](data/compatibility.json) for Hades II mods on [Thunderstore](https://thunderstore.io/c/hades-ii/). h2macmods downloads this list and shows the status of each mod version in **Browse and manage mods**. New results arrive without an app update. For the list format and the rules, see [docs/compatibility-list.md](docs/compatibility-list.md).
 
-Summary date: 2026-12-15. Compatibility list number 8, from 2026-12-15.
+Summary date: 2026-12-19. Compatibility list number 9, from 2026-12-19.
 
 ## Status of each mod
 
@@ -17,15 +17,15 @@ This table uses the latest mod version in the list for each of the 197 game mods
 
 Passes code checks means that the scan found nothing in the package files that cannot operate on a Mac. In h2macmods, these mods show the status No problems found or Works.
 
-A person also used 22 mod versions in the game on a Mac. Their main features operated as they do on Windows. For 19 mods, the tested version is the latest version. See [Tested in the game](#tested-in-the-game).
+A person also used 22 mod versions in the game on a Mac. Their main features operated as they do on Windows. For 16 mods, the tested version is the latest version. See [Tested in the game](#tested-in-the-game).
 
 ## Limits of these results
 
 - A scan does not start the game. A mod that passes code checks can still have problems in the game.
-- A tested result applies only with the same Hell2Pomegranate version and game files. 21 of the tested Works results are for Hell2Pomegranate 0.1.1. With Hell2Pomegranate 0.3.0, h2macmods shows No problems found for these mods.
-- A result applies only to its exact mod version. DamageMeter 2.9.17, DreamDiveTweaks 1.17.1, and Zagreus Journey 2.0.0 are new versions of tested mods. These new versions have only a scan result.
+- A tested result applies only with the same Hell2Pomegranate version and game files. 21 of the tested Works results are for Hell2Pomegranate 0.1.1, and 1 is for 0.3.0. With Hell2Pomegranate 0.3.2, h2macmods shows No problems found for these mods.
+- A result applies only to its exact mod version. BanManager 0.3.0, BoonBuddy 1.1.2, DamageMeter 2.9.17, DreamDiveTweaks 1.17.1, LuaMelSkin 0.1.2, and Zagreus Journey 2.0.0 are new versions of tested mods. These new versions have only a scan result.
 - AspectYoungMel 1.0.14 has only a scan result. The Hell2Pomegranate problem from the test of 1.0.13 can also occur with 1.0.14.
-- On 2026-12-15, list number 8 had a result for the latest version of each Thunderstore package. New mod versions show Not tested in h2macmods until the list has a result for them.
+- On 2026-12-19, list number 9 had a result for the latest version of each Thunderstore package. New mod versions show Not tested in h2macmods until the list has a result for them.
 
 ## Tested in the game
 
@@ -61,8 +61,8 @@ These mod versions operated as they do on Windows in a test on a Mac.
 | Mod | Version | What does not work |
 |---|---|---|
 | schmidtwmark-Hades_2_Competitive_Speedrunning | 0.6.7 | The competitive menu entry does not show. It needs game memory patterns that Hell2Pomegranate does not have on a Mac. |
-| zerp-MelSkin | 1.23.0 | Custom color presets do not work. They start a Windows program (colormap.exe) or the "python" command. Install [Jowday-LuaMelSkin](https://thunderstore.io/c/hades-ii/p/Jowday/LuaMelSkin/) for full Mac compatibility. |
-| zerp-MelSkinHelper | 0.2.0 | The Windows program (colormap.exe) for MelSkin custom color presets does not work on a Mac. Install [Jowday-LuaMelSkin](https://thunderstore.io/c/hades-ii/p/Jowday/LuaMelSkin/) for full Mac compatibility. |
+| zerp-MelSkin | 1.24.0 | Custom color presets do not work. They start a Windows program (colormap.exe) or the "python" command. Install [Jowday-LuaMelSkin](https://thunderstore.io/c/hades-ii/p/Jowday/LuaMelSkin/) for full Mac compatibility. |
+| zerp-MelSkinHelper | 0.3.0 | The Windows program (colormap.exe) for MelSkin custom color presets does not work on a Mac. Install [Jowday-LuaMelSkin](https://thunderstore.io/c/hades-ii/p/Jowday/LuaMelSkin/) for full Mac compatibility. |
 
 ## Does not work
 
@@ -95,7 +95,7 @@ When you change the compatibility list, update this page in the same commit. To 
 
 ## All mod versions in the list
 
-This table has each mod version in compatibility list number 8. It includes earlier versions that users can still have. The Hell2Pomegranate version of each check is in parentheses.
+This table has each mod version in compatibility list number 9. It includes earlier versions that users can still have. The Hell2Pomegranate version of each check is in parentheses.
 
 | Mod | Version | Scan result | Test result |
 |---|---|---|---|
@@ -175,6 +175,7 @@ This table has each mod version in compatibility list number 8. It includes earl
 | JarlUlsfark-AspectYoungMel | 1.0.14 | No problems found (0.3.0) |  |
 | JarlUlsfark-CommunityPortraitMod | 1.0.0 | No problems found (0.1.1) |  |
 | JarlUlsfark-CommunityPortraitMod | 1.1.0 | No problems found (0.3.0) |  |
+| JarlUlsfark-CommunityPortraitMod | 1.2.0 | No problems found (0.3.2) |  |
 | JarlUlsfark-H2NickCage | 1.0.0 | No problems found (0.1.1) |  |
 | JarlUlsfark-Horde_Mode | 1.0.1 | No problems found (0.1.1) |  |
 | JarlUlsfark-MelinoeCallsForAid | 1.0.6 | No problems found (0.1.1) |  |
@@ -189,11 +190,14 @@ This table has each mod version in compatibility list number 8. It includes earl
 | JarlUlsfark-Tools_of_the_Trade | 1.0.9 | No problems found (0.1.1) |  |
 | JarlUlsfark-UnderworldRites | 0.1.5 | No problems found (0.1.1) |  |
 | Jowday-BanManager | 0.2.1 | No problems found (0.1.1) | Works (0.1.1) |
+| Jowday-BanManager | 0.3.0 | No problems found (0.3.2) |  |
 | Jowday-BoonBuddy | 1.1.0 | No problems found (0.1.1) | Works (0.1.1) |
+| Jowday-BoonBuddy | 1.1.2 | No problems found (0.3.2) |  |
 | Jowday-DamageMeter | 2.9.16 | No problems found (0.1.1) | Works (0.1.1) |
 | Jowday-DamageMeter | 2.9.17 | No problems found (0.3.0) |  |
 | Jowday-ItsComplicated | 0.1.4 | No problems found (0.1.1) | Works (0.1.1) |
 | Jowday-LuaMelSkin | 0.1.0 | No problems found (0.3.0) | Works (0.3.0) |
+| Jowday-LuaMelSkin | 0.1.2 | No problems found (0.3.2) |  |
 | Jowday-Perfectoinist | 0.2.3 | No problems found (0.1.1) | Works (0.1.1) |
 | Jowday-Scyllaphonia | 1.0.1 | No problems found (0.1.1) | Works (0.1.1) |
 | Juggler95-NoAphrodite | 1.0.2 | No problems found (0.1.1) |  |
@@ -261,10 +265,12 @@ This table has each mod version in compatibility list number 8. It includes earl
 | SWu-BoonEdits | 1.6.2 | No problems found (0.1.2) |  |
 | SWu-BoonEdits | 1.7.1 | No problems found (0.3.0) |  |
 | SWu-BoonEdits | 1.7.2 | No problems found (0.3.0) |  |
+| SWu-BoonEdits | 1.8.0 | No problems found (0.3.2) |  |
 | SWu-MoreDuosMod | 1.5.3 | No problems found (0.1.1) |  |
 | SWu-MoreDuosMod | 1.6.2 | No problems found (0.1.2) |  |
 | SWu-MoreDuosMod | 1.7.1 | No problems found (0.3.0) |  |
 | SWu-MoreDuosMod | 1.7.2 | No problems found (0.3.0) |  |
+| SWu-MoreDuosMod | 1.8.0 | No problems found (0.3.2) |  |
 | TheNormalnijMods-Coop | 0.1.8 | Does not work (0.1.1) |  |
 | TheNormalnijMods-Hades2ModExtension | 0.2.1 | Does not work (0.1.1) |  |
 | thevdude-Haha_Yes | 1.0.1 | No problems found (0.1.1) |  |
@@ -273,6 +279,7 @@ This table has each mod version in compatibility list number 8. It includes earl
 | TrevTheModder-InstantOmegaCast | 1.0.0 | No problems found (0.1.1) |  |
 | TrevTheModder-Nemesis_Skill_Issue | 1.0.4 | No problems found (0.1.1) |  |
 | wekyisme0920-CrossroadsFeast | 0.3.56 | No problems found (0.3.0) |  |
+| wekyisme0920-CrossroadsFeast | 0.3.57 | No problems found (0.3.2) |  |
 | Winctran-NudeMelinoe | 1.2.0 | No problems found (0.1.1) |  |
 | Wistiti-HermesDuos | 1.1.1 | No problems found (0.1.1) |  |
 | Wistiti-WrathOfOlympus | 2.4.3 | No problems found (0.1.1) |  |
@@ -294,6 +301,7 @@ This table has each mod version in compatibility list number 8. It includes earl
 | zerp-DreamDiveTweaks | 1.17.0 | No problems found (0.1.1) | Works (0.1.1) |
 | zerp-DreamDiveTweaks | 1.17.1 | No problems found (0.3.0) |  |
 | zerp-Extended_NPC_Encounters | 0.8.0 | No problems found (0.1.1) |  |
+| zerp-Extended_NPC_Encounters | 0.9.0 | No problems found (0.3.2) |  |
 | zerp-Familiar_Costume_Randomizer | 1.4.0 | No problems found (0.1.1) |  |
 | zerp-FastMenuTransitions | 0.1.0 | No problems found (0.1.1) |  |
 | zerp-GameOverScreen | 1.1.5 | No problems found (0.1.1) |  |
@@ -303,7 +311,9 @@ This table has each mod version in compatibility list number 8. It includes earl
 | zerp-LowOpacityTexturePack | 0.0.4 | No problems found (0.1.1) |  |
 | zerp-MainMenuRestoration | 1.0.2 | No problems found (0.1.1) |  |
 | zerp-MelSkin | 1.23.0 | Partly works (0.1.1) |  |
+| zerp-MelSkin | 1.24.0 | Partly works (0.3.2) |  |
 | zerp-MelSkinHelper | 0.2.0 | Partly works (0.1.1) |  |
+| zerp-MelSkinHelper | 0.3.0 | Partly works (0.3.2) |  |
 | zerp-More_Dash_Boons | 1.6.4 | No problems found (0.1.1) |  |
 | zerp-More_Dash_Boons | 1.6.6 | No problems found (0.3.0) |  |
 | zerp-MoreFeaturedSirens | 1.0.1 | No problems found (0.1.1) |  |
@@ -317,5 +327,6 @@ This table has each mod version in compatibility list number 8. It includes earl
 | zerp-StrengthOrDeath | 1.0.1 | No problems found (0.1.1) |  |
 | zerp-WeaponFusion | 1.9.0 | No problems found (0.1.1) |  |
 | zerp-WeaponFusion | 1.10.0 | No problems found (0.3.0) |  |
+| zerp-WeaponFusion | 1.10.1 | No problems found (0.3.2) |  |
 | zerp-WeaponModelSwap | 1.0.0 | No problems found (0.3.0) |  |
 | zerp-WeaponModelSwap | 1.1.0 | No problems found (0.3.0) |  |
