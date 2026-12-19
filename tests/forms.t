@@ -60,11 +60,9 @@ is($config->{blank_issues_enabled}, 'false', 'the website always uses the form')
 my ($discord) = $app =~ /discord\s*=> '([^']+)'/;
 is($config->{contact_links}[0]{url}, $discord, 'Discord is for help, with the same link as the app');
 
-my $security = read_file("$repo/SECURITY.md");
-like($security, qr{https://github\.com/The-Black-Lodge/h2macmods/security/advisories/new}, 'security reports have a private page');
-like($security, qr/\Q$discord\E.*Do not include the details/s, '...and a safe choice if it is not available');
-for my $text ($all, $security, map({ $_->{attributes}{description} || '' } @fields)) {
-    my @bad = grep { !m{\Ahttps://(?:discord\.gg/KuMbyrN|github\.com/The-Black-Lodge/h2macmods/(?:blob/main/SECURITY\.md|security/advisories/new|issues/new\?template=report\.yml))\z} } $text =~ m{(https?://[^\s)]+)}g;
+like($all, qr{https://github\.com/The-Black-Lodge/h2macmods/security/advisories/new}, 'security reports go to the private report page');
+for my $text ($all, map({ $_->{attributes}{description} || '' } @fields)) {
+    my @bad = grep { !m{\Ahttps://(?:discord\.gg/KuMbyrN|github\.com/The-Black-Lodge/h2macmods/(?:security/advisories/new|issues/new\?template=report\.yml))\z} } $text =~ m{(https?://[^\s)]+)}g;
     is_deeply(\@bad, [], 'every link is one of ours');
 }
 

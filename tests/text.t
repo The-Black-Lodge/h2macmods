@@ -46,25 +46,11 @@ like(join("\n", check_code(qq{print '$long';})), qr/long sentence/, 'finds long 
 is_deeply([check_code(qq{# It can't \x{2014} a comment\nprint "It cannot start.";})], [], 'comments are not app text');
 
 # ---- The project's text ----
-my %warnings = (
-    'SECURITY.md' => ['Warning: do not put a security problem in a public issue or on Discord.'],
-    'docs/reference.md' => ['Warning: make a backup of your saves before you disable a mod.'],
-    'docs/release-data.md' => ['Before you use the installer, make sure that you trust its source.'],
-    'docs/draft-guide.md' => [
-        'Warning: make a backup of your saves before you disable a mod.',
-        'Do not put it on the wiki before Jowday approves it.',
-        'Before you use the installer, make sure that you trust its source.',
-    ],
-    'docs/volunteer-instructions.md' => [
-        'Do not bypass **Malware Detected**.',
-        'Turn **Steam Cloud off** for that profile before you install mods.',
-    ],
-);
-my %allowed = (
-    # These are examples of text that breaks the rules.
-    'docs/writing-style.md' => [q{not "don't"}],
-);
-for my $path ('README.md', 'SECURITY.md', 'CLAUDE.md', 'CONTEXT.md', map { s{^\Q$repo\E/}{}r } glob(qq{"$repo/docs/*.md"}), glob(qq{"$repo/docs/agents/*.md"})) {
+my %warnings = ();
+my %allowed = ();
+# README.md and COMPATIBILITY.md are written by hand and are not checked. CLAUDE.md is local only, not in git.
+# Check it only when it is there.
+for my $path ((-f "$repo/CLAUDE.md" ? ('CLAUDE.md') : ())) {
     my $text = Encode::decode('UTF-8', read_file("$repo/$path"), Encode::FB_CROAK());
     my ($folder) = "$repo/$path" =~ m{^(.*)/};
     my @problems = check_markdown($text, folder => $folder, root => $repo,

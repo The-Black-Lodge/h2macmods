@@ -8,7 +8,7 @@ body:
 
         Do not add logs, saves, backups, account data, or Mac user names. Examine all text and images before you submit the report. If logs are necessary, Jowday can ask for them on Discord. Examine them first. Share them only if you agree.
 
-        Do not use this form for a security problem. Use the private method in the [security instructions](https://github.com/The-Black-Lodge/h2macmods/blob/main/SECURITY.md).
+        Do not use this form for a security problem. Send a [private report](https://github.com/The-Black-Lodge/h2macmods/security/advisories/new).
 
         If you need help, use [Discord](https://discord.gg/KuMbyrN).
   - type: dropdown

@@ -1,6 +1,6 @@
 # Mod compatibility on a Mac
 
-This page gives a summary of the [compatibility list](data/compatibility.json) for Hades II mods on [Thunderstore](https://thunderstore.io/c/hades-ii/). h2macmods downloads this list and shows the status of each mod version in **Browse and manage mods**. New results arrive without an app update. For the list format and the rules, see [docs/compatibility-list.md](docs/compatibility-list.md).
+This page gives a summary of the [compatibility list](data/compatibility.json) for Hades II mods on [Thunderstore](https://thunderstore.io/c/hades-ii/). h2macmods downloads this list and shows the status of each mod version in **Browse and manage mods**. New results arrive without an app update.
 
 Summary date: 2026-12-19. Compatibility list number 9, from 2026-12-19.
 

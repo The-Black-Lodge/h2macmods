@@ -1,6 +1,6 @@
 # ---- Signed release data: no terminal code here ----
 
-# docs/release-data.md explains the format and its limits. Keep them the same.
+# h2-workspace notes/h2macmods/release-data.md explains the format and its limits. Keep them the same.
 
 my $SIGNED_START = "H2-SIGNED-1\n";
 my %PROJECTS     = map { $_ => 1 } qw(h2macmods hell2pomegranate);

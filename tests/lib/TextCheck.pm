@@ -1,6 +1,6 @@
 package TextCheck;
 
-# Finds text that doesn't follow docs/writing-style.md. It only reports problems and never changes a file.
+# Finds text that doesn't follow the writing style (h2-workspace notes/h2macmods/writing-style.md). It only reports problems and never changes a file.
 # A person still needs to read the text: this can't find every kind of mistake.
 use strict;
 use warnings;
