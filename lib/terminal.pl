@@ -124,7 +124,7 @@ sub read_keys {
 }
 
 # A click uses the row or button under the pointer. The wheel scrolls and leaves the selection where it is.
-# Mouse reports are never passed to the text field. In a search, a click keeps the search, the same as Enter.
+# Mouse reports are never passed to the text field.
 # The index of the list row on screen line $y, or undef. The first three lines are the title, the key to the
 # columns, and the headings. The last line is the keys.
 sub list_row_at {
@@ -136,10 +136,6 @@ sub list_row_at {
 
 sub handle_mouse {
     my ($state, $event, $width, $height) = @_;
-    if ($state->{field} && $state->{field}{search} && !$state->{too_small} && ($event->{kind} || '') eq 'click') {
-        handle_field($state, "\r");
-        return;
-    }
     # In a question with a text box, a click on a button works while the user types. A button with no action of its
     # own, such as Enter: save, does the same as Enter, and Cancel does the same as Esc. An other button ends the
     # typing first. The text stays.
@@ -295,6 +291,7 @@ sub select_board_hit {
 sub run {
     my ($state) = @_;
     my ($buffer, $redraw, $shown, $was_busy) = ('', 1, '', 0);
+    my $shown_field;    # the text box that the user typed in when the last frame was drawn
     local $SIG{WINCH} = sub { $redraw = 1 };
     local @SIG{qw(TERM HUP)} = (sub { $state->{quit} = 1 }) x 2;
     local $SIG{INT} = sub { $state->{interrupted} = 1 };
@@ -321,7 +318,12 @@ sub run {
             }
             print $frame, "\e[?2026l";
             my $showing = $state->{dialog} && !@small ? "$state->{dialog} $state->{dialog}{key}" : '';
-            if ($showing && $showing ne $shown) {
+            # A question with a text box shows again after each letter. The letters after it are typed text, so
+            # they stay. Only a new question or a new text box throws them away.
+            my $field = $state->{field} && $state->{field}{in_dialog} ? $state->{field} : undef;
+            my $typing = $field && $shown_field && $field == $shown_field;
+            $shown_field = $field;
+            if ($showing && $showing ne $shown && !$typing) {
                 # Throw away keys pressed before the question was shown, and start the wait again.
                 POSIX::tcflush(fileno(STDIN), POSIX::TCIFLUSH());
                 $buffer   = '';

@@ -45,11 +45,6 @@ sub handle_action {
         return;
     }
     my $list = current_list($state);
-    if ($action eq 'configure') {
-        my $row = $list ? current_row($state) : undef;
-        open_mod_config($state, $row->{package}{full_name}) if $row && $row->{package} && $row->{installed};
-        return;
-    }
     if (!$list) {
         handle_menu($state, $action, $page);
     }

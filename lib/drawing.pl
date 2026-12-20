@@ -71,7 +71,7 @@ sub render_footer_keys {
     # A field that belongs to a box shows over the box. Other fields are hidden while a box is open.
     if ($field && (!$state->{dialog} || $field->{in_dialog})) {
         my $line = $field->{search}
-            ? phrase('render_footer.search_text', text => $field->{text})
+            ? phrase('render_footer.search_text')
             : phrase('render_footer.field_text', prompt => $field->{prompt} // '', text => $field->{text});
         return paint('help', fit_end($line, $width));
     }
@@ -113,7 +113,7 @@ my @LANDING_GROUPS = (
     [qw(update)],
     [qw(updates)],
 );
-my @LANDING_LINKS = qw(discord repo);
+my @LANDING_LINKS = qw(discord repo quit);
 
 # Puts the mark on the right. A narrow window keeps the right side of the mark.
 # The 2 is light orange. The rest of the mark stays light green.
@@ -498,18 +498,25 @@ sub render_landing {
         my $link_line = '';
         my @link_hits;
         my $col = 1;
-        for my $i (@{ $link_row->{indices} }) {
-            my $label = $items[$i]{item}{text};
-            my $mark = button_mark($i == $at);
-            my $shown = $mark . $label;
-            if ($col > 1) {
-                $link_line .= '  ';
-                $col += 2;
+        my @links = map { { index => $_, shown => button_mark($_ == $at) . $items[$_]{item}{text} } } @{ $link_row->{indices} };
+        $_->{width} = text_width($_->{shown}) for @links;
+        # In a narrow window, the line starts at a later link, so the selected link shows.
+        my ($sel) = grep { $links[$_]{index} == $at } 0 .. $#links;
+        my $from = 0;
+        my $span = sub { my ($a, $b) = @_; my $w = 2 * ($b - $a); $w += $links[$_]{width} for $a .. $b; $w };
+        $from++ while defined $sel && $from < $sel && $span->($from, $sel) > $width;
+        for my $link (@links[$from .. $#links]) {
+            # Quit is at the right end of the line. The other links are at the left.
+            my $gap = $col > 1 ? 2 : 0;
+            if ($items[ $link->{index} ]{item}{id} eq 'quit') {
+                my $room = $width - ($col - 1) - $link->{width};
+                $gap = $room if $room > $gap;
             }
-            my $on = $i == $at;
-            $link_line .= paint_label($shown, $on);
-            push @link_hits, { x1 => $col, x2 => $col + text_width($shown) - 1, index => $i };
-            $col += text_width($shown);
+            last if $col > 1 && $col - 1 + $gap + $link->{width} > $width;
+            $link_line .= (' ' x $gap) . paint_label($link->{shown}, $link->{index} == $at);
+            $col += $gap;
+            push @link_hits, { x1 => $col, x2 => $col + $link->{width} - 1, index => $link->{index} };
+            $col += $link->{width};
         }
         $link_line .= ' ' x ($width - ($col - 1)) if $col - 1 < $width;
         push @lines, $link_line;

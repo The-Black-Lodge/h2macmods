@@ -21,8 +21,9 @@ sub open_saves {
 }
 
 sub open_misc {
-    my ($state) = @_;
-    advanced_question($state, phrase('advanced.misc'), 'folder',
+    my ($state, $default) = @_;
+    my $help = !app_flag($state->{data_root}, 'hide_browse_help');
+    advanced_question($state, phrase('advanced.misc'), $default // 'folder',
         { id => 'folder', label => phrase('advanced.open_mod_folder'), run => sub { open_mod_folder($state) } },
         find_desktop_shortcut()
             ? { id => 'shortcut', label => phrase('advanced.remove_desktop_shortcut'), run => sub { remove_shortcut($state) } }
@@ -30,7 +31,18 @@ sub open_misc {
         path_line_file()
             ? { id => 'path', label => phrase('advanced.remove_h2macmods_from_path'), run => sub { remove_app_from_path($state) } }
             : { id => 'path', label => phrase('advanced.add_h2macmods_to_path'), run => sub { add_app_to_path($state) } },
+        { id => 'browse_help', label => phrase($help ? 'advanced.show_mod_browser_help_checked' : 'advanced.show_mod_browser_help'),
+            run => sub { toggle_browse_help($state, $help) } },
     );
+}
+
+# Turns the mod browser help on or off. When it is on again, it shows the next time the user opens the browser.
+sub toggle_browse_help {
+    my ($state, $hide) = @_;
+    my $done = eval { set_app_flag($state->{data_root}, 'hide_browse_help', $hide); 1 };
+    $state->{browse_help_shown} = 0 if !$hide;
+    open_misc($state, 'browse_help');
+    show_message($state, phrase('advanced.misc'), clean($@)) if !$done;
 }
 
 # A question with one button on each line, then Cancel.

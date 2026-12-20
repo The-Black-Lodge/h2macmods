@@ -243,18 +243,50 @@ sub restore_find_defaults {
     $list->{find} = default_find_state();
 }
 
-# Opens search for the current list. Results update as the user types. Enter, Up, and Down keep the text. Esc clears it.
+# Opens the search box for the current list. The list behind the box changes as the user types. Enter or OK keeps
+# the search. Esc or Clear removes it. Down goes from the box to the buttons, and Up on the buttons goes back.
 sub start_list_search {
     my ($state) = @_;
     my $list = current_list($state) or return;
     my $find = $list->{find} ||= default_find_state();
-    open_field($state, $find->{search}, sub {
-        my $changed = $find->{search} ne $_[0];
-        $find->{search} = $_[0];
-        update_lists($state);
-        # The best match is at the top, so a new search text selects it.
-        $list->{selected} = $list->{top} = 0 if $changed;
-    }, search => 1, canceled => sub { clear_list_search($state, $list) });
+    my ($show, $type);
+    $show = sub {
+        my ($choice) = @_;
+        ask($state,
+            default  => $choice // 'ok',
+            on_top   => $type,
+            plan     => sub { return { typing => $find->{search} } },
+            question => sub {
+                return {
+                    title   => phrase('start_list_search.search'),
+                    text    => [],
+                    input   => { label => phrase('start_list_search.search'), text => $find->{search} },
+                    buttons => [
+                        { id => 'ok', label => phrase('show_message.ok'), run => sub { } },
+                        { id => 'clear', label => phrase('start_list_search.clear'), run => sub { clear_list_search($state, $list) } },
+                    ],
+                };
+            },
+        );
+    };
+    $type = sub {
+        $show->();
+        open_field($state, $find->{search}, sub {
+            my $changed = $find->{search} ne $_[0];
+            $find->{search} = $_[0];
+            update_lists($state);
+            # The best match is at the top, so a new search text selects it.
+            $list->{selected} = $list->{top} = 0 if $changed;
+            $show->();
+        },
+            in_dialog => 1,
+            search    => 1,
+            entered   => sub { $state->{dialog} = undef },
+            canceled  => sub { $state->{dialog} = undef; clear_list_search($state, $list) },
+            down      => sub { $show->('ok') },
+        );
+    };
+    $type->();
 }
 
 # Removes the search text from a list. Returns true if there was a search.

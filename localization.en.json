@@ -200,6 +200,7 @@
   "home": {
     "discord": "Discord",
     "github": "GitHub",
+    "quit": "Quit",
     "modded": "Start modded",
     "mods": "Browse and manage mods",
     "unmodded": "Start unmodded",
@@ -575,14 +576,31 @@
     "lines_first_last_of_total_up_down": "Lines {first}-{last} of {total} (↑↓)",
     "buttons_first_last_of_total": "Buttons {first}-{last} of {total}"
   },
+  "browse_help": {
+    "mod_browser": "Mod browser",
+    "installed_mods_are_at_the_top": "Installed mods are at the top of the list in green with a ✓.",
+    "move": "↑↓ or mouse wheel: Navigates the list",
+    "open": "Enter, Space, or mouse click: Bring up the install window",
+    "sort": "Tab: Switch sort method",
+    "search": "s or /: Open search",
+    "filters": "f: Open filters",
+    "back": "Esc or q: Back to main menu",
+    "available_commands_are_at_the_bottom": "Available commands are visible at the bottom of the window.",
+    "do_not_show_again": "[ ] Do not show this again",
+    "do_not_show_again_checked": "[x] Do not show this again"
+  },
+  "start_list_search": {
+    "search": "Search",
+    "clear": "Clear"
+  },
   "render_footer": {
     "dialog_keys": "←→: select  Enter or Space: confirm  ↑↓: scroll  Esc or q: cancel",
     "esc_or_q_back": "Esc or q: back",
     "field_text": "{prompt}  Esc: close  Text: {text}",
     "home_keys": "↑↓←→: move  Enter or Space: select  Esc or q: quit",
-    "list_keys": "{place}Esc or q: back  Enter or Space: open  Tab: sort  /: search  f: filters  c: config",
+    "list_keys": "{place}Esc or q: back  Enter or Space: open  Tab: sort  s or /: search  f: filters",
     "menu_keys": "r: refresh lists  {value}  ↑↓: move  Enter or Space: select",
-    "search_text": "Enter or ↑↓: keep the search  Esc: clear the search  Search: {text}",
+    "search_text": "Enter: OK  Esc: clear the search  ↓: buttons",
     "working": "Working...",
     "stack_keys": "↑↓: select  Enter or Space: confirm  Esc or q: cancel",
     "version": "h2mm: {version}",
@@ -861,6 +879,8 @@
     "add_h2macmods_to_path": "Add h2macmods to PATH",
     "remove_h2macmods_from_path": "Remove h2macmods from PATH",
     "remove_h2macmods_and_hell2pomegranate": "Remove H2MacMods and Hell2Pomegranate",
+    "show_mod_browser_help": "[ ] Show mod browser help",
+    "show_mod_browser_help_checked": "[x] Show mod browser help",
     "profiles": "Profile options"
   },
   "back_up_saves": {

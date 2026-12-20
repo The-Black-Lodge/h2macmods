@@ -154,7 +154,7 @@ my %KEYS = (
     'q'     => 'quit',
     'r'     => 'refresh',
     '/'     => 'search',
+    's'     => 'search',
     'f'     => 'filters',
-    'c'     => 'configure',
 );
 

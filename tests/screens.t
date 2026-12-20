@@ -93,21 +93,27 @@ for my $screen (qw(landing filters)) {
     }
 }
 $state = main::new_state(root => $mods, data_root => "$root/home/data", cache_root => "$root/home/cache");
-is_deeply([ids()], [qw(modded unmodded mods profiles developer advanced discord repo why find location)],
+is_deeply([ids()], [qw(modded unmodded mods profiles developer advanced discord repo quit why find location)],
     q{without the game, Home has both starts, the links, and the find step});
 my %first = map { $_->{id} => $_ } main::menu_items($state);
 like($first{modded}{error}, qr/needs the Hades II location/, q{...and Start modded is dimmed with the reason});
 ok(!$first{modded}{run}, q{...and does not start});
 like(shown(), qr/Find Hades II/, q{...and the find step shows on Home});
 $state->{game} = { app => q{/tmp/Hades II.app}, version => q{1}, build => q{1}, flags => q{4} };
-is_deeply([ids()], [qw(modded unmodded mods profiles developer advanced discord repo)], q{when the game is found, the find step goes});
+is_deeply([ids()], [qw(modded unmodded mods profiles developer advanced discord repo quit)], q{when the game is found, the find step goes});
 ok(!$state->{dialog}, q{...and the app does not ask to scan});
 delete $state->{game};
 press(q{top});
 ok(choose(q{mods}), q{Mods is on Home without the game});
 is(name(), q{browse}, q{...and opens the mod list});
+is($state->{dialog}{title}, q{Mod browser}, q{...and shows the mod browser help the first time});
+press(q{escape});
+ok(!$state->{dialog}, q{...and Esc closes the help});
 press(q{escape});
 is(name(), q{landing}, q{...and Esc returns});
+ok(choose(q{mods}), q{Mods opens again});
+ok(!$state->{dialog}, q{...and the help does not show again in the same run});
+press(q{escape});
 
 # ---- Home and links ----
 $state = main::new_state(root => $mods, data_root => "$root/home/data", cache_root => "$root/home/cache");
@@ -290,6 +296,7 @@ my $browse = $state->{lists}{browse};
 is(scalar @{ $browse->{rows} }, 5, 'Browse shows all mods');
 choose('mods');
 is(name(), 'browse', 'Browse and manage mods opens Browse mods');
+press('escape');    # the mod browser help
 press(qw(next_sort down));
 is("$browse->{selected} $browse->{sort}", '1 1', 'Browse keeps its place and sort order');
 press('escape');
@@ -439,6 +446,16 @@ ok(!$state->{field}, 'Esc closes the field');
 is($typed, "qa? \x{65e5}", '...and keeps the text');
 is(name(), 'landing', '...without going back');
 
+# ---- Quit on Home ----
+$state = main::new_state(root => $mods, data_root => "$root/home/data", cache_root => "$root/home/cache");
+$state->{width} = 80;
+my ($link_line) = grep { /Discord/ } map { s/\e\[[\d;]*m//gr } main::render_screen($state, 80, 30);
+like($link_line, qr/Discord.*GitHub {2,}Quit\z/, 'Quit is at the right end of the Discord and GitHub line');
+is(main::text_width($link_line), 80, '...at the last column');
+ok(choose('quit'), 'Quit can be selected');
+ok($state->{quit}, '...and closes the app');
+$state->{quit} = 0;
+
 # ---- Small windows ----
 for my $size ([20, 5], [40, 9], [200, 60]) {
     for my $screen (qw(landing filters)) {
@@ -452,6 +469,11 @@ for my $size ([20, 5], [40, 9], [200, 60]) {
             my $now = shown(@$size);
             $seen .= "$now\n";
             main::handle_action($state, 'down', $page);
+        }
+        # Links on one line are reached with Right.
+        for (0 .. 3) {
+            main::handle_action($state, 'right', $page);
+            $seen .= shown(@$size) . "\n";
         }
         my @missing = grep { index($seen, $_->{text}) < 0 } @all;
         my @drawn   = main::render_screen($state, @$size);

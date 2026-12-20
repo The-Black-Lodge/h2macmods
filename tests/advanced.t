@@ -110,8 +110,15 @@ main::open_advanced($state);
 main::use_dialog_button($state, 'misc');
 is($state->{dialog}{title}, 'Misc', 'Misc opens a question');
 is_deeply([map { $_->{label} } main::dialog_buttons($state->{dialog})],
-    ['Open mod/log folder', 'Create desktop shortcut', 'Add h2macmods to PATH', 'Cancel'], '...with the other buttons');
+    ['Open mod/log folder', 'Create desktop shortcut', 'Add h2macmods to PATH', '[x] Show mod browser help', 'Cancel'], '...with the other buttons');
 is($state->{dialog}{choice}, 'folder', '...and Open mod/log folder is selected first');
+main::use_dialog_button($state, 'browse_help');
+ok(main::app_flag($state->{data_root}, 'hide_browse_help'), 'Show mod browser help turns the help off');
+is($state->{dialog}{title}, 'Misc', '...and Misc stays open');
+is((grep { $_->{id} eq 'browse_help' } main::dialog_buttons($state->{dialog}))[0]{label}, '[ ] Show mod browser help', '...with the box clear');
+is($state->{dialog}{choice}, 'browse_help', '...and the same button selected');
+main::use_dialog_button($state, 'browse_help');
+ok(!main::app_flag($state->{data_root}, 'hide_browse_help'), '...and again turns it on');
 main::cancel_dialog($state);
 main::open_advanced($state);
 main::fit_screen($state, 100, 40);

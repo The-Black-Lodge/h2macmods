@@ -20,6 +20,38 @@ sub order_rows {
     } @{ $list->{rows} };
 }
 
+# The help for the mod browser. It shows the first time the user opens the browser after the app starts, until the
+# user selects Don't show this again.
+sub offer_browse_help {
+    my ($state) = @_;
+    return if $state->{browse_help_shown}++ || app_flag($state->{data_root}, 'hide_browse_help');
+    my $hide = 0;
+    my $show;
+    $show = sub {
+        ask($state,
+            default  => 'ok',
+            plan     => sub { return { hide => $hide } },
+            question => sub {
+                return {
+                    title   => phrase('browse_help.mod_browser'),
+                    text    => [phrase('browse_help.installed_mods_are_at_the_top'), '',
+                        map({ "- $_" } phrase('browse_help.move'), phrase('browse_help.open'), phrase('browse_help.sort'),
+                            phrase('browse_help.search'), phrase('browse_help.filters'), phrase('browse_help.back')),
+                        '', phrase('browse_help.available_commands_are_at_the_bottom')],
+                    buttons => [
+                        { id => 'hide', label => phrase($hide ? 'browse_help.do_not_show_again_checked' : 'browse_help.do_not_show_again'),
+                            run => sub { $hide = !$hide; $show->(); $state->{dialog}{choice} = 'hide' } },
+                        { id => 'ok', label => phrase('show_message.ok'), run => sub {
+                            eval { set_app_flag($state->{data_root}, 'hide_browse_help') } if $hide;
+                        } },
+                    ],
+                };
+            },
+        );
+    };
+    $show->();
+}
+
 # Returns the lines for a screen that isn't a list. Each has:
 #   id    => a name that stays the same when the text changes
 #   text  => what to show
@@ -65,7 +97,7 @@ sub home_items {
     return (
         @$change_items,
         @starts,
-        { id => 'mods', text => phrase('home.mods'), run => $go->('browse') },
+        { id => 'mods', text => phrase('home.mods'), run => sub { $go->('browse')->(); offer_browse_help($state) } },
         { id => 'profiles', text => phrase('advanced.profiles'), run => sub { open_profiles($state) } },
         developer_items($state),
         { id => 'advanced', text => phrase('home.advanced'), run => sub { open_advanced($state) } },
@@ -73,6 +105,7 @@ sub home_items {
         update_items($state),
         $open->('discord', phrase('home.discord')),
         $open->('repo', phrase('home.github')),
+        { id => 'quit', text => phrase('home.quit'), run => sub { request_quit($state) } },
         game_location_items($state),
     );
 }
@@ -223,14 +256,6 @@ sub handle_field {
     return if app_busy($state) && !$state->{dialog};
     my $field = $state->{field};
     my $text  = $field->{text};
-    # In a search, a move in the list keeps the search, the same as Enter, and then moves.
-    my $move = !ref $key && $field->{search} ? $KEYS{$key} // '' : '';
-    if ($move =~ /\A(?:up|down|page_up|page_down)\z/) {
-        $state->{field} = undef;
-        $field->{entered}->($text) if $field->{entered};
-        handle_action($state, $move, $page || 20);
-        return;
-    }
     # In a question, Down can go from the box to the buttons, if the question lets it. The text stays.
     if (!ref $key && $field->{down} && ($KEYS{$key} // '') eq 'down') {
         $state->{field} = undef;
