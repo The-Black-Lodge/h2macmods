@@ -105,7 +105,7 @@ my $LIGHT_ORANGE = '38;5;215';
 my %COLORS = (
     title     => '1;35',    # bold magenta
     heading   => '1',       # bold
-    sorted    => $LIGHT_ORANGE, # light orange: the sorted column's heading
+    sorted    => "1;$LIGHT_ORANGE", # bold light orange: the sorted column's heading
     installed => '1;32',    # bold green: the check mark and names of installed mods
     disabled  => '2',       # dim: the circle and names of disabled mods
     name      => '1',
@@ -152,9 +152,8 @@ my %KEYS = (
     "\e"    => 'escape',
     ' '     => 'enter',     # Space does the same as Enter everywhere
     'q'     => 'quit',
-    'r'     => 'refresh',
     '/'     => 'search',
+    's'     => 'search',
     'f'     => 'filters',
-    'c'     => 'configure',
 );
 

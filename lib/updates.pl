@@ -158,7 +158,7 @@ sub reinstall_loader {
 
 # What Remove H2MacMods and Hell2Pomegranate in Advanced removes: Hell2Pomegranate if it is installed, each installed
 # mod, the installed app and its previous copy, the Desktop shortcut, and the PATH line that the installer or the app
-# added. The app data stays, because it has the save backups.
+# added. It moves the config files of the mods into the app data. The app data stays, because it has the save backups.
 sub uninstall_all_plan {
     my ($state) = @_;
     check_loader_change($state);
@@ -173,6 +173,7 @@ sub uninstall_all_plan {
         this_copy => is_installed_copy($state),
         shortcut  => find_desktop_shortcut(),
         path_files => path_line_files(),
+        saves     => has_save_backups($state->{data_root}),
     };
 }
 
@@ -183,16 +184,20 @@ sub ask_to_uninstall_all {
     ask($state,
         plan     => sub { return uninstall_all_plan($state) },
         question => sub {
+            my ($plan) = @_;
             return {
                 title   => phrase('ask_to_uninstall_all.remove_h2macmods_and_hell2pomegranate'),
-                text    => [phrase('ask_to_uninstall_all.this_removes_hell2pomegranate_all_mods_and'),
-                    phrase('ask_to_uninstall_all.then_it_removes_the_app'),
-                    phrase('ask_to_uninstall_all.the_config_files_and_the_app_data_stay')],
+                text    => [phrase('ask_to_uninstall_all.this_will_do_the_following'),
+                    map({ "- $_" }
+                        phrase('ask_to_uninstall_all.returns_your_hades_ii_installation_to_default'),
+                        phrase('ask_to_uninstall_all.removes_hell2pomegranate_and_h2macmods'),
+                        ($plan->{shortcut} ? phrase('ask_to_uninstall_all.removes_the_desktop_shortcut') : ()),
+                        (@{ $plan->{path_files} || [] } ? phrase('ask_to_uninstall_all.removes_the_path_line') : ()),
+                        phrase($plan->{saves} ? 'ask_to_uninstall_all.opens_your_h2macmods_folder_with_saves'
+                            : 'ask_to_uninstall_all.opens_your_h2macmods_folder'))],
                 buttons => [
                     { id => 'cancel', label => phrase('shared.cancel') },
                     { id => 'confirm', label => phrase('mod_card_question.uninstall') },
-                    { id => 'settings', label => phrase('ask_to_uninstall_all.uninstall_and_remove_settings'),
-                        run => sub { run_uninstall_all($state, { %{ $_[0] }, settings => 1 }) } },
                 ],
             };
         },
@@ -218,44 +223,33 @@ sub remove_app_parts {
     return \%result;
 }
 
-# The text after Remove H2MacMods and Hell2Pomegranate: what the app removed, and what to do by hand.
+# The text after Remove H2MacMods and Hell2Pomegranate. When all went well, it is short. When a step failed, or a
+# file is not one that the app made, it tells what to do by hand. Returns a list of lines.
 sub uninstall_all_message {
     my ($state, $plan, $result) = @_;
-    my @lines = (phrase('run_uninstall_all.the_app_removed_the_mod_loader_and'));
-    push @lines, phrase('run_uninstall_all.the_settings_are_now_in_path', path => display_name($result->{settings}))
-        if defined $result->{settings};
+    my @steps;
     my $app = installed_app_path();
     if ($result->{app_error}) {
-        push @lines, $result->{app_error} =~ s/\n+\z//r, phrase('uninstall_all_message.delete_path_yourself', path => display_name($app));
+        push @steps, $result->{app_error} =~ s/\n+\z//r, phrase('uninstall_all_message.delete_path_yourself', path => display_name($app));
     }
-    elsif (@{ $result->{app} || [] }) {
-        push @lines, phrase('uninstall_all_message.removed_the_app_at_path', path => display_name($app));
-    }
-    push @lines, phrase('uninstall_all_message.this_copy_stays_at_path', path => display_name($state->{running_path} // running_app_path()))
+    push @steps, phrase('uninstall_all_message.this_copy_stays_at_path', path => display_name($state->{running_path} // running_app_path()))
         unless $plan->{this_copy};
-    if ($result->{shortcut}) {
-        push @lines, phrase('remove_shortcut.the_app_removed_the_shortcut_at', path => display_name($result->{shortcut}));
+    if ($result->{shortcut_error}) {
+        push @steps, $result->{shortcut_error} =~ s/\n+\z//r;
     }
-    elsif ($result->{shortcut_error}) {
-        push @lines, $result->{shortcut_error} =~ s/\n+\z//r;
-    }
-    elsif (-e desktop_shortcut_path() || -l desktop_shortcut_path()) {
-        push @lines, phrase('uninstall_all_message.the_file_at_path_is_not_the_shortcut', path => display_name(desktop_shortcut_path()));
-    }
-    for my $path (@{ $result->{path} || [] }) {
-        push @lines, join ' ',
-            phrase('remove_app_from_path.the_app_removed_the_path_line', path => display_name($path->{file})),
-            phrase('add_app_to_path.a_copy_of_the_earlier_file_is', path => display_name($path->{backup}));
+    elsif (!$result->{shortcut} && (-e desktop_shortcut_path() || -l desktop_shortcut_path())) {
+        push @steps, phrase('uninstall_all_message.the_file_at_path_is_not_the_shortcut', path => display_name(desktop_shortcut_path()));
     }
     for my $problem (@{ $result->{path_errors} || [] }) {
-        push @lines, $problem->{error} =~ s/\n+\z//r,
+        push @steps, $problem->{error} =~ s/\n+\z//r,
             phrase('uninstall_all_message.to_remove_it_yourself_delete_these_lines', path => display_name($problem->{file})),
             $PATH_LINE_LABEL, $PATH_LINE;
     }
-    push @lines, phrase($result->{opened} ? 'uninstall_all_message.the_app_data_folder_is_open_in_finder'
-        : 'uninstall_all_message.the_app_data_stays_in_path', path => display_name($state->{data_root}));
-    push @lines, phrase('uninstall_all_message.h2macmods_closes_when_you_close_this') if $plan->{this_copy} && @{ $result->{app} || [] };
-    return join "\n", @lines;
+    push @steps, phrase('uninstall_all_message.the_app_data_stays_in_path', path => display_name($state->{data_root}))
+        unless $result->{opened};
+    my $first = $result->{app_error} ? phrase('run_uninstall_all.the_app_removed_the_mod_loader_and')
+        : phrase('uninstall_all_message.successfully_removed_h2macmods_and_hell2pomegranate');
+    return [$first, (@steps ? ('', @steps) : ()), '', phrase('uninstall_all_message.hope_to_see_you_again_soon')];
 }
 
 sub run_uninstall_all {
@@ -288,9 +282,9 @@ sub run_uninstall_all {
                 mods => inspect_mods($state->{root}, $state->{records} || {}),
                 records => $state->{records} || {},
             ) if @{ $plan->{remove} };
-            my $settings = $plan->{settings} ? move_settings_aside($state->{root}, $state->{data_root}) : undef;
+            move_settings_aside($state->{root}, $state->{data_root});
             # The app goes last. If a step before fails, the app is still there to try again.
-            return { %{ remove_app_parts($plan) }, settings => $settings };
+            return remove_app_parts($plan);
         },
         done => sub {
             my ($result) = @_;

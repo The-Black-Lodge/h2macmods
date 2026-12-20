@@ -93,21 +93,27 @@ for my $screen (qw(landing filters)) {
     }
 }
 $state = main::new_state(root => $mods, data_root => "$root/home/data", cache_root => "$root/home/cache");
-is_deeply([ids()], [qw(modded unmodded mods profiles developer advanced discord repo why find location)],
+is_deeply([ids()], [qw(modded unmodded mods profiles developer advanced discord repo quit why find location)],
     q{without the game, Home has both starts, the links, and the find step});
 my %first = map { $_->{id} => $_ } main::menu_items($state);
 like($first{modded}{error}, qr/needs the Hades II location/, q{...and Start modded is dimmed with the reason});
 ok(!$first{modded}{run}, q{...and does not start});
 like(shown(), qr/Find Hades II/, q{...and the find step shows on Home});
 $state->{game} = { app => q{/tmp/Hades II.app}, version => q{1}, build => q{1}, flags => q{4} };
-is_deeply([ids()], [qw(modded unmodded mods profiles developer advanced discord repo)], q{when the game is found, the find step goes});
+is_deeply([ids()], [qw(modded unmodded mods profiles developer advanced discord repo quit)], q{when the game is found, the find step goes});
 ok(!$state->{dialog}, q{...and the app does not ask to scan});
 delete $state->{game};
 press(q{top});
 ok(choose(q{mods}), q{Mods is on Home without the game});
 is(name(), q{browse}, q{...and opens the mod list});
+is($state->{dialog}{title}, q{Mod browser}, q{...and shows the mod browser help the first time});
+press(q{escape});
+ok(!$state->{dialog}, q{...and Esc closes the help});
 press(q{escape});
 is(name(), q{landing}, q{...and Esc returns});
+ok(choose(q{mods}), q{Mods opens again});
+ok(!$state->{dialog}, q{...and the help does not show again in the same run});
+press(q{escape});
 
 # ---- Home and links ----
 $state = main::new_state(root => $mods, data_root => "$root/home/data", cache_root => "$root/home/cache");
@@ -222,20 +228,32 @@ main::render_screen($state, 80, 30);
 my @menu = main::menu_lines($state, 80);
 my ($hit) = grep { $menu[$_->{index}]{item}{id} eq 'discord' } @{ main::screen($state)->{hits} };
 ok($hit, 'Discord has a click area');
-main::handle_mouse($state, { kind => 'hover', x => $hit->{x1}, y => $hit->{y1} }, 80, 30);
-is(main::screen($state)->{hover}, $hit->{index}, 'the pointer can rest on Discord');
-my ($hovered) = grep { /\e\[97m {2}Discord/ } main::render_screen($state, 80, 30);
-ok($hovered, 'Discord text turns white under the pointer');
+my $white = sub { my ($name) = @_; scalar grep { /\e\[97m(?: {2}|\x{2192} )\Q$name\E/ } main::render_screen($state, 80, 30) };
 press('up');
-ok(!defined main::screen($state)->{hover}, 'a movement key removes the pointer highlight');
-ok(!(grep { /\e\[97m {2}Discord/ } main::render_screen($state, 80, 30)), '...so the text is not white');
+my $keyed = $menu[ main::screen($state)->{at} ]{item}{id};
+isnt($keyed, 'discord', 'a key selects a button that is not Discord');
 main::handle_mouse($state, { kind => 'hover', x => $hit->{x1}, y => $hit->{y1} }, 80, 30);
-main::go_to($state, 'browse');
-main::go_back($state);
-ok(!defined main::screen($state)->{hover}, 'a change of screen removes the pointer highlight');
+is(main::screen($state)->{at}, $hit->{index}, 'the pointer on Discord selects it');
+ok($white->('Discord'), '...so Discord text turns white');
+main::handle_mouse($state, { kind => 'hover', x => 1, y => 1 }, 80, 30);
+is(main::screen($state)->{at}, $hit->{index}, 'the pointer off a button keeps the selection');
+press('up');
+isnt(main::screen($state)->{at}, $hit->{index}, 'a movement key moves the selection from the pointer');
+ok(!$white->('Discord'), '...so Discord text is not white');
 main::handle_mouse($state, { kind => 'click', x => int(($hit->{x1} + $hit->{x2}) / 2), y => $hit->{y1} }, 80, 30);
 ok($state->{dialog}, 'a click on Discord asks before opening');
 is($state->{dialog}{choice}, 'cancel', '...and Cancel is selected first');
+main::render_box($state, 80, 30);
+{
+    my $at = $state->{dialog}{button_at};
+    my ($other) = grep { $_ ne 'cancel' } sort keys %{ $at->{spans} };
+    my ($row, $from) = @{ $at->{spans}{$other} };
+    my $y = $at->{y1} + ($row - ($at->{first} || 0)) * ($at->{per_row} || 3) + 1;
+    main::handle_mouse($state, { kind => 'hover', x => $at->{x} + $from + 1, y => $y }, 80, 30);
+    is($state->{dialog}{choice}, $other, 'the pointer on a question button selects it');
+    main::handle_mouse($state, { kind => 'hover', x => 1, y => 1 }, 80, 30);
+    is($state->{dialog}{choice}, $other, '...and off the buttons, the selection stays');
+}
 press('escape');
 ok(!$state->{dialog}, 'Esc closes the question');
 
@@ -278,6 +296,7 @@ my $browse = $state->{lists}{browse};
 is(scalar @{ $browse->{rows} }, 5, 'Browse shows all mods');
 choose('mods');
 is(name(), 'browse', 'Browse and manage mods opens Browse mods');
+press('escape');    # the mod browser help
 press(qw(next_sort down));
 is("$browse->{selected} $browse->{sort}", '1 1', 'Browse keeps its place and sort order');
 press('escape');
@@ -427,6 +446,42 @@ ok(!$state->{field}, 'Esc closes the field');
 is($typed, "qa? \x{65e5}", '...and keeps the text');
 is(name(), 'landing', '...without going back');
 
+# ---- The status line under a list ----
+$state = main::new_state(root => $mods, data_root => "$root/home/data", cache_root => "$root/home/cache");
+set_packages(qw(A-One B-Two C-Three));
+main::go_to($state, 'browse');
+{
+    my @drawn = map { s/\e\[[\d;]*m//gr } main::render_screen($state, 100, 30);
+    unlike($drawn[0], qr/Sort:/, 'the list has no title line');
+    like($drawn[-3], qr/\A1\/3  Sort: Name  Filters: .* {2,}Back\z/, 'the status line has the place, the sort, the filters, and Back');
+    like($drawn[-4], qr/\A\x{2500}+\z/, '...with a rule above it');
+    like($drawn[-2], qr/\A\x{2500}+\z/, '...and below it');
+    unlike($drawn[-1], qr/1\/3/, 'the key line does not repeat the place');
+    like($drawn[-3], qr/ Sort  Filters  Back\z/, '...with Sort and Filters to the left of Back');
+    my $sort = main::screen($state)->{sort_at};
+    main::handle_mouse($state, { kind => 'click', x => $sort->{x1}, y => $sort->{y} }, 100, 30);
+    like(join("\n", map { s/\e\[[\d;]*m//gr } main::render_screen($state, 100, 30)), qr/Sort: Author/, 'a click on Sort changes the sort');
+    press('next_sort') for 1 .. 3;
+    my $filters = main::screen($state)->{filters_at};
+    main::handle_mouse($state, { kind => 'click', x => $filters->{x1}, y => $filters->{y} }, 100, 30);
+    is(name(), 'filters', 'a click on Filters opens the filters screen');
+    press('escape');
+    main::render_screen($state, 100, 30);
+    my $back = main::screen($state)->{back_at};
+    main::handle_mouse($state, { kind => 'click', x => $back->{x1}, y => $back->{y} }, 100, 30);
+    is(name(), 'landing', 'a click on Back goes back');
+}
+
+# ---- Quit on Home ----
+$state = main::new_state(root => $mods, data_root => "$root/home/data", cache_root => "$root/home/cache");
+$state->{width} = 80;
+my ($link_line) = grep { /Discord/ } map { s/\e\[[\d;]*m//gr } main::render_screen($state, 80, 30);
+like($link_line, qr/Discord.*GitHub {2,}Quit\z/, 'Quit is at the right end of the Discord and GitHub line');
+is(main::text_width($link_line), 80, '...at the last column');
+ok(choose('quit'), 'Quit can be selected');
+ok($state->{quit}, '...and closes the app');
+$state->{quit} = 0;
+
 # ---- Small windows ----
 for my $size ([20, 5], [40, 9], [200, 60]) {
     for my $screen (qw(landing filters)) {
@@ -441,11 +496,21 @@ for my $size ([20, 5], [40, 9], [200, 60]) {
             $seen .= "$now\n";
             main::handle_action($state, 'down', $page);
         }
+        # Links on one line are reached with Right.
+        for (0 .. 3) {
+            main::handle_action($state, 'right', $page);
+            $seen .= shown(@$size) . "\n";
+        }
         my @missing = grep { index($seen, $_->{text}) < 0 } @all;
         my @drawn   = main::render_screen($state, @$size);
         my @wide    = grep { main::text_width(s/\e\[[\d;]*m//gr) > $size->[0] } @drawn;
         is_deeply([scalar @missing, scalar @wide, scalar @drawn], [0, 0, $size->[1]], "$screen: all the text can be reached at $size->[0]x$size->[1]");
     }
 }
+
+# ---- The last column ----
+is(main::usable_width(100, q{Apple_Terminal}), 99, q{in the macOS Terminal app, the app does not use the last column});
+is(main::usable_width(100, q{iTerm.app}), 100, q{...and in other terminal apps, it uses all the columns});
+is(main::usable_width(100, undef), 100, q{...also when the terminal app is not known});
 
 done_testing();

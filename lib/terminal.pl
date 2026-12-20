@@ -85,7 +85,13 @@ sub drain_buffer {
 
 sub terminal_size {
     my ($height, $width) = split ' ', (`$COMMANDS{stty} size` || '');
-    return ($width || 80, $height || 24);
+    return (usable_width($width || 80, $ENV{TERM_PROGRAM}), $height || 24);
+}
+
+# The macOS Terminal app does not fully show the last column, so the app does not use it there.
+sub usable_width {
+    my ($width, $program) = @_;
+    return ($program // '') eq 'Apple_Terminal' && $width > 1 ? $width - 1 : $width;
 }
 
 # Waits a short time for keys or task messages, and returns any keys pressed. Sets
@@ -124,22 +130,18 @@ sub read_keys {
 }
 
 # A click uses the row or button under the pointer. The wheel scrolls and leaves the selection where it is.
-# Mouse reports are never passed to the text field. In a search, a click keeps the search, the same as Enter.
+# Mouse reports are never passed to the text field.
 # The index of the list row on screen line $y, or undef. The first three lines are the title, the key to the
 # columns, and the headings. The last line is the keys.
 sub list_row_at {
     my ($list, $y, $height) = @_;
-    return if !defined $y || $y < $LIST_TOP || $y > $height - 1;
+    return if !defined $y || $y < $LIST_TOP || $y >= $LIST_TOP + list_page_size($height);
     my $index = ($list->{top} || 0) + $y - $LIST_TOP;
     return $index > $#{ $list->{rows} } ? undef : $index;
 }
 
 sub handle_mouse {
     my ($state, $event, $width, $height) = @_;
-    if ($state->{field} && $state->{field}{search} && !$state->{too_small} && ($event->{kind} || '') eq 'click') {
-        handle_field($state, "\r");
-        return;
-    }
     # In a question with a text box, a click on a button works while the user types. A button with no action of its
     # own, such as Enter: save, does the same as Enter, and Cancel does the same as Esc. An other button ends the
     # typing first. The text stays.
@@ -192,7 +194,13 @@ sub handle_mouse {
         return;
     }
     if (($event->{kind} || '') eq 'hover') {
-        return if $state->{dialog} || !(landing_board($state) || filter_board($state));
+        if (my $dialog = $state->{dialog}) {
+            # In a question, the pointer selects the button under it too.
+            my $which = !$dialog->{hidden} && dialog_button_at($state, $event->{x}, $event->{y});
+            $dialog->{choice} = $which if $which;
+            return;
+        }
+        return if !(landing_board($state) || filter_board($state));
         my $screen = screen($state);
         my $hit;
         for my $one (@{ $screen->{hits} || [] }) {
@@ -201,7 +209,8 @@ sub handle_mouse {
             $hit = $one;
             last;
         }
-        $screen->{hover} = $hit ? $hit->{index} : undef;
+        # The pointer selects the button under it, so only one button is white. Off a button, the selection stays.
+        select_board_hit($state, $hit->{index}, $width) if $hit && $hit->{index} != ($screen->{at} // -1);
         return;
     }
     return if ($event->{kind} || '') ne 'click';
@@ -226,11 +235,14 @@ sub handle_mouse {
     }
     if (filter_board($state)) {
         my $screen = screen($state);
+        my $back = $screen->{back_at};
+        if ($back && $y == $back->{y} && $x >= $back->{x1} && $x <= $back->{x2}) {
+            handle_action($state, 'escape', $page);
+            return;
+        }
         for my $hit (@{ $screen->{hits} || [] }) {
             next if $y < $hit->{y1} || $y > $hit->{y2} || $x < $hit->{x1} || $x > $hit->{x2};
-            my @lines = menu_lines($state, $width);
-            my $line = $lines[ $hit->{index} ] or return;
-            @$screen{qw(item part at)} = ($line->{item}{id}, $line->{part}, $hit->{index});
+            select_board_hit($state, $hit->{index}, $width) or return;
             handle_menu($state, 'enter', $page);
             return;
         }
@@ -240,22 +252,20 @@ sub handle_mouse {
         my $screen = screen($state);
         for my $hit (@{ $screen->{hits} || [] }) {
             next if $y < $hit->{y1} || $y > $hit->{y2} || $x < $hit->{x1} || $x > $hit->{x2};
-            my @lines = menu_lines($state, $width);
-            my $line = $lines[ $hit->{index} ] or return;
-            @$screen{qw(item part at)} = ($line->{item}{id}, $line->{part}, $hit->{index});
-            my $rows = landing_rows(\@lines, $width);
-            for my $row (@$rows) {
-                for my $c (0 .. $#{ $row->{indices} }) {
-                    $screen->{landing_col} = $c
-                        if $row->{indices}[$c] == $hit->{index} && @{ $row->{indices} } > 1;
-                }
-            }
+            select_board_hit($state, $hit->{index}, $width) or return;
             handle_menu($state, 'enter', $page);
             return;
         }
         return;
     }
     if (my $list = current_list($state)) {
+        my $screen = screen($state);
+        for my $link (['back_at', 'escape'], ['filters_at', 'filters'], ['sort_at', 'next_sort']) {
+            my $at = $screen->{ $link->[0] } or next;
+            next if $y != $at->{y} || $x < $at->{x1} || $x > $at->{x2};
+            handle_action($state, $link->[1], $page);
+            return;
+        }
         my $index = list_row_at($list, $y, $height);
         return if !defined $index;
         $list->{selected} = $index;
@@ -276,9 +286,30 @@ sub handle_mouse {
     handle_menu($state, 'enter', $page);
 }
 
+# Selects a button on Home or the filters screen, for a click or for the pointer over it. Returns false if there is no
+# such button.
+sub select_board_hit {
+    my ($state, $index, $width) = @_;
+    my $screen = screen($state);
+    my @lines = menu_lines($state, $width);
+    my $line = $lines[$index] or return 0;
+    @$screen{qw(item part at)} = ($line->{item}{id}, $line->{part}, $index);
+    if (landing_board($state)) {
+        # The user chose, so Home no longer follows the default button.
+        delete $screen->{landing_auto};
+        for my $row (@{ landing_rows(\@lines, $width) }) {
+            for my $c (0 .. $#{ $row->{indices} }) {
+                $screen->{landing_col} = $c if $row->{indices}[$c] == $index && @{ $row->{indices} } > 1;
+            }
+        }
+    }
+    return 1;
+}
+
 sub run {
     my ($state) = @_;
     my ($buffer, $redraw, $shown, $was_busy) = ('', 1, '', 0);
+    my $shown_field;    # the text box that the user typed in when the last frame was drawn
     local $SIG{WINCH} = sub { $redraw = 1 };
     local @SIG{qw(TERM HUP)} = (sub { $state->{quit} = 1 }) x 2;
     local $SIG{INT} = sub { $state->{interrupted} = 1 };
@@ -305,7 +336,12 @@ sub run {
             }
             print $frame, "\e[?2026l";
             my $showing = $state->{dialog} && !@small ? "$state->{dialog} $state->{dialog}{key}" : '';
-            if ($showing && $showing ne $shown) {
+            # A question with a text box shows again after each letter. The letters after it are typed text, so
+            # they stay. Only a new question or a new text box throws them away.
+            my $field = $state->{field} && $state->{field}{in_dialog} ? $state->{field} : undef;
+            my $typing = $field && $shown_field && $field == $shown_field;
+            $shown_field = $field;
+            if ($showing && $showing ne $shown && !$typing) {
                 # Throw away keys pressed before the question was shown, and start the wait again.
                 POSIX::tcflush(fileno(STDIN), POSIX::TCIFLUSH());
                 $buffer   = '';
@@ -326,14 +362,18 @@ sub run {
             $redraw = 1;
             next;    # any keys pressed first don't count as an answer
         }
+        # A mouse sends many moves. Only the last move before other input counts, so the moves do not pile up.
+        my $is_move = sub { ref $_[0] eq 'HASH' && ($_[0]{kind} || '') eq 'hover' };
+        @keys = @keys[grep { !($is_move->($keys[$_]) && $_ < $#keys && $is_move->($keys[$_ + 1])) } 0 .. $#keys];
         for my $key (@keys) {
             if (ref $key eq 'HASH') {
                 my $before = $state->{dialog} ? "$state->{dialog} $state->{dialog}{key}" : '';
                 my $screen = eval { screen($state) };
-                my $old_hover = $screen ? $screen->{hover} : undef;
+                # A move redraws only if it selected another button, on the screen or in a question.
+                my $selected = sub { join ' ', ($screen ? $screen->{at} // '' : ''), ($state->{dialog} ? $state->{dialog}{choice} // '' : '') };
+                my $old = $selected->();
                 handle_mouse($state, $key, $width, $height);
-                my $new_hover = $screen ? $screen->{hover} : undef;
-                $redraw = 1 if ($key->{kind} || '') ne 'hover' || ($old_hover // '') ne ($new_hover // '');
+                $redraw = 1 if ($key->{kind} || '') ne 'hover' || $old ne $selected->();
                 # Ignore input already read when a dialog opens, so it can't answer that dialog.
                 last if $state->{dialog} && $before ne "$state->{dialog} $state->{dialog}{key}";
                 next;
@@ -352,6 +392,75 @@ sub run {
             last if $state->{dialog} && $before ne "$state->{dialog} $state->{dialog}{key}";
         }
     }
+}
+
+# ---- The Terminal window of a start from the Desktop shortcut ----
+# The shortcut starts the app with --shortcut. When the app stops, Terminal keeps the window open with
+# [Process completed], unless the user changed the Terminal setting. So the app closes this window itself.
+
+# Gives the id of the Terminal window that has the tty, or an empty text.
+my $FIND_WINDOW_SCRIPT = <<'SCRIPT';
+on run argv
+    tell application "Terminal"
+        repeat with w in windows
+            repeat with t in tabs of w
+                if tty of t is item 1 of argv then return id of w
+            end repeat
+        end repeat
+    end tell
+    return ""
+end run
+SCRIPT
+
+# Closes the window when no program runs in it, so Terminal does not ask first. It closes only a window with one tab.
+# It stops after 5 seconds.
+my $CLOSE_WINDOW_SCRIPT = <<'SCRIPT';
+on run argv
+    set n to (item 1 of argv) as integer
+    tell application "Terminal"
+        repeat 50 times
+            if not (exists window id n) then return
+            if (count of tabs of window id n) is not 1 then return
+            if not busy of tab 1 of window id n then
+                close window id n
+                return
+            end if
+            delay 0.1
+        end repeat
+    end tell
+end run
+SCRIPT
+
+sub started_from_shortcut { return (grep { $_ eq '--shortcut' } @ARGV) ? 1 : 0 }
+
+# The id of the app's Terminal window, or undef if the app does not run in Terminal or cannot find it.
+sub terminal_window_id {
+    my ($tty) = @_;
+    my $pid = open my $from, '-|';
+    return undef unless defined $pid;
+    if (!$pid) {
+        open STDERR, '>', '/dev/null';
+        %ENV = (HOME => '/var/empty', PATH => '/usr/bin:/bin');
+        exec { $COMMANDS{osascript} } $COMMANDS{osascript}, '-e', $FIND_WINDOW_SCRIPT, $tty or POSIX::_exit(127);
+    }
+    my $id = do { local $/; <$from> } // '';
+    close $from;
+    return $? == 0 && $id =~ /\A\s*(\d+)\s*\z/ ? $1 : undef;
+}
+
+# Starts a program that closes the window after the app stops. It has its own session, so it continues when the
+# window closes.
+sub close_terminal_window_later {
+    my ($id) = @_;
+    my $pid = fork;
+    return unless defined $pid;
+    return if $pid;
+    POSIX::setsid();
+    open STDIN,  '<', '/dev/null';
+    open STDOUT, '>', '/dev/null';
+    open STDERR, '>', '/dev/null';
+    %ENV = (HOME => '/var/empty', PATH => '/usr/bin:/bin');
+    exec { $COMMANDS{osascript} } $COMMANDS{osascript}, '-e', $CLOSE_WINDOW_SCRIPT, $id or POSIX::_exit(127);
 }
 
 sub main {
@@ -386,8 +495,14 @@ sub main {
     }
     check_change($state);
     check_mods($state);
-    # An update gives an old Desktop shortcut its new name and icon. A problem here does not stop the app.
+    # An update gives an old Desktop shortcut its new name, text, and icon. A problem here does not stop the app.
     start_work($state, work => sub { update_desktop_shortcut(); return 1 }, done => sub { }, failed => sub { });
+    # Find the window now, while the app runs in it. After the app stops, the tab can lose its tty.
+    my $shortcut = started_from_shortcut();
+    if ($shortcut && ($ENV{TERM_PROGRAM} // '') eq 'Apple_Terminal' && defined(my $tty = POSIX::ttyname(fileno STDIN))) {
+        start_work($state, work => sub { terminal_window_id($tty) },
+            done => sub { $state->{terminal_window} = $_[0] }, failed => sub { });
+    }
 
     chomp(my $saved = `$COMMANDS{stty} -g`);
     die phrase('main.cannot_read_the_terminal_settings') . "\n" unless $saved;
@@ -402,13 +517,19 @@ sub main {
     clean_downloads($DATA_ROOT, $$);
     $MOUSE_REPORTING = 0;
     print "\e[?1003l\e[?1006l\e[?1000l\e[?2004l\e[?7h\e[?25h\e[?1049l";
+    # A click that closes the app sends the button release after the app stops reading. Without this, the shell
+    # gets the release as text, for example 0;7;17m. Wait a short time for the terminal, then discard the input.
+    Time::HiRes::sleep(0.05);
+    POSIX::tcflush(fileno(STDIN), POSIX::TCIFLUSH());
     system $COMMANDS{stty}, $saved;
     die $error unless $ok;
     if (my $restart = $state->{restart}) {
         $ENV{H2MACMODS_UPDATED} = app_file_version($restart);
         no warnings 'exec';
-        exec { $COMMANDS{perl} } $COMMANDS{perl}, $restart;
+        exec { $COMMANDS{perl} } $COMMANDS{perl}, $restart, ($shortcut ? '--shortcut' : ());
         die phrase('main.cannot_start_the_new_app_path_error', path => $restart, error => $!) . "\n";
     }
+    # Only after a normal stop. After an error, the window stays open so the user can read the error.
+    close_terminal_window_later($state->{terminal_window}) if $state->{terminal_window};
 }
 

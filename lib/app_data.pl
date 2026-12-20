@@ -97,6 +97,25 @@ sub save_record {
     return 1;
 }
 
+# A yes or no setting of the app in app.json, such as a help that the user does not want to see again.
+sub app_flag {
+    my ($data_root, $name) = @_;
+    my $loaded = eval { load_record($data_root, 'app', 1) };
+    return $loaded && ref $loaded->{data} eq 'HASH' && $loaded->{data}{$name} ? 1 : 0;
+}
+
+# Sets the setting on, or off when $on is given and false.
+sub set_app_flag {
+    my ($data_root, $name, $on) = @_;
+    $on = 1 if @_ < 3;
+    private_folder($data_root);
+    my $loaded = load_record($data_root, 'app', 1);
+    my $data = ref $loaded->{data} eq 'HASH' ? { %{ $loaded->{data} } } : {};
+    if ($on) { $data->{$name} = JSON::PP::true } else { delete $data->{$name} }
+    save_record($data_root, 'app', 1, $data);
+    return 1;
+}
+
 # Returns the file's bytes, or undef if there's no file.
 sub read_private_file {
     my ($path) = @_;

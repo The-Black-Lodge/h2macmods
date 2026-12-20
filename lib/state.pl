@@ -40,8 +40,6 @@ sub go_to {
     return if $screen->{name} eq $name
         && ($screen->{mod} || '') eq ($options{mod} || '')
         && ($screen->{copy} || '') eq ($options{copy} || '');
-    # The pointer is not on this screen when the user comes back to it.
-    delete $screen->{hover};
     push @{ $state->{screens} }, { name => $name, %options };
 }
 
@@ -250,7 +248,6 @@ sub refresh_list {
             },
             failed => sub {
                 my ($error) = @_;
-                my $next = $info->{checked} ? phrase('refresh_list.the_app_uses_the_last_good_list') : phrase('refresh_list.to_try_again_push_r');
                 $end->($error);
             },
         );

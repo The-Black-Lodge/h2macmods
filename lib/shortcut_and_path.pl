@@ -1,7 +1,13 @@
 # ---- Desktop shortcut and PATH, the same as install-h2macmods: no terminal code here ----
 
-# Keep these the same as in install-h2macmods. Its --remove deletes only a shortcut with this exact text.
+# Keep these the same as in install-h2macmods. Its --remove deletes only a shortcut with one of these exact texts.
+# --shortcut tells the app to close its Terminal window when it stops. The app changes a shortcut with an earlier text.
 our $SHORTCUT_TEXT = <<'SHORTCUT';
+#!/bin/sh
+# Shortcut made by the h2macmods installer. Open it to start h2macmods.
+exec "$HOME/.local/bin/h2macmods" --shortcut
+SHORTCUT
+our @OLD_SHORTCUT_TEXTS = (<<'SHORTCUT');
 #!/bin/sh
 # Shortcut made by the h2macmods installer. Open it to start h2macmods.
 exec "$HOME/.local/bin/h2macmods"
@@ -45,6 +51,7 @@ sub update_desktop_shortcut {
         rename $path, $new or die phrase('shared.cannot_make_path_error', path => $new, error => $!) . "\n";
         $path = $new;
     }
+    update_shortcut_text($path);
     style_desktop_shortcut($path) unless shortcut_has_icon($path);
     return $path;
 }
@@ -101,13 +108,32 @@ sub style_desktop_shortcut {
 # Whether a path is the shortcut that the installer or the app made. Never follows a link.
 sub is_our_shortcut {
     my ($path) = @_;
-    return 0 if -l $path || !-f $path;
-    return 0 if -s _ != length $SHORTCUT_TEXT;
-    open my $file, '<:raw', $path or return 0;
+    my $text = shortcut_text($path);
+    return defined $text && grep({ $text eq $_ } $SHORTCUT_TEXT, @OLD_SHORTCUT_TEXTS) ? 1 : 0;
+}
+
+# The text of a file that can be a shortcut, or undef. Never follows a link, and never reads a large file.
+sub shortcut_text {
+    my ($path) = @_;
+    return undef if -l $path || !-f $path;
+    my $size = -s _;
+    return undef unless grep { $size == length } $SHORTCUT_TEXT, @OLD_SHORTCUT_TEXTS;
+    open my $file, '<:raw', $path or return undef;
     local $/;
     my $text = <$file>;
     close $file;
-    return defined $text && $text eq $SHORTCUT_TEXT ? 1 : 0;
+    return $text;
+}
+
+# Gives a shortcut with an earlier text the current text. The file stays the same, so its icon and hidden ending stay.
+# Returns true if the text changed.
+sub update_shortcut_text {
+    my ($path) = @_;
+    my $text = shortcut_text($path);
+    return 0 unless defined $text && grep { $text eq $_ } @OLD_SHORTCUT_TEXTS;
+    sysopen my $file, $path, Fcntl::O_WRONLY() | Fcntl::O_TRUNC() | Fcntl::O_NOFOLLOW() or return 0;
+    my $ok = print {$file} $SHORTCUT_TEXT;
+    return close($file) && $ok ? 1 : 0;
 }
 
 # Makes the Desktop shortcut. Never replaces a file. Returns made or exists, or dies with the reason.

@@ -20,6 +20,38 @@ sub order_rows {
     } @{ $list->{rows} };
 }
 
+# The help for the mod browser. It shows the first time the user opens the browser after the app starts, until the
+# user selects Don't show this again.
+sub offer_browse_help {
+    my ($state) = @_;
+    return if $state->{browse_help_shown}++ || app_flag($state->{data_root}, 'hide_browse_help');
+    my $hide = 0;
+    my $show;
+    $show = sub {
+        ask($state,
+            default  => 'ok',
+            plan     => sub { return { hide => $hide } },
+            question => sub {
+                return {
+                    title   => phrase('browse_help.mod_browser'),
+                    text    => [phrase('browse_help.installed_mods_are_at_the_top'), '',
+                        map({ "- $_" } phrase('browse_help.move'), phrase('browse_help.open'), phrase('browse_help.sort'),
+                            phrase('browse_help.search'), phrase('browse_help.filters'), phrase('browse_help.back')),
+                        '', phrase('browse_help.available_commands_are_at_the_bottom')],
+                    buttons => [
+                        { id => 'hide', label => phrase($hide ? 'browse_help.do_not_show_again_checked' : 'browse_help.do_not_show_again'),
+                            run => sub { $hide = !$hide; $show->(); $state->{dialog}{choice} = 'hide' } },
+                        { id => 'ok', label => phrase('show_message.ok'), run => sub {
+                            eval { set_app_flag($state->{data_root}, 'hide_browse_help') } if $hide;
+                        } },
+                    ],
+                };
+            },
+        );
+    };
+    $show->();
+}
+
 # Returns the lines for a screen that isn't a list. Each has:
 #   id    => a name that stays the same when the text changes
 #   text  => what to show
@@ -65,7 +97,7 @@ sub home_items {
     return (
         @$change_items,
         @starts,
-        { id => 'mods', text => phrase('home.mods'), run => $go->('browse') },
+        { id => 'mods', text => phrase('home.mods'), run => sub { $go->('browse')->(); offer_browse_help($state) } },
         { id => 'profiles', text => phrase('advanced.profiles'), run => sub { open_profiles($state) } },
         developer_items($state),
         { id => 'advanced', text => phrase('home.advanced'), run => sub { open_advanced($state) } },
@@ -73,6 +105,7 @@ sub home_items {
         update_items($state),
         $open->('discord', phrase('home.discord')),
         $open->('repo', phrase('home.github')),
+        { id => 'quit', text => phrase('home.quit'), run => sub { request_quit($state) } },
         game_location_items($state),
     );
 }
@@ -109,26 +142,29 @@ sub menu_items {
             } };
         };
         return (
-            { id => 'summary', text => phrase('menu_items.active_find_results_value_value_2', find => scalar(describe_find($find)), value => scalar(@{ $list->{rows} }), value_2 => scalar(($list_name eq 'browse' ? phrase('menu_items.value_hidden_by_nsfw_or_deprecated', value => scalar(($state->{hidden} || 0))) : ''))) },
+            # The search counts as a filter here: the hidden mods are all the mods that the list does not show.
+            do {
+                my $shown = @{ $list->{rows} };
+                my $total = $state->{browse_total} // $shown;
+                $total = $shown if $total < $shown;
+                +{ id => 'summary', text => phrase('menu_items.shown_of_total_hidden', shown => $shown, total => $total, hidden => $total - $shown) };
+            },
             { id => 'search', text => phrase('menu_items.search_value', value => scalar((length normalize_search($find->{search}) ? $find->{search} : phrase('menu_items.none_in_parentheses')))),
-                run => sub {
-                    go_back($state);
-                    start_list_search($state);
-                } },
+                # The search box opens over this screen. The results line changes while the user types.
+                run => sub { start_list_search($state, $list) } },
             { id => 'restore', text => phrase('menu_items.restore_the_default_search_and_filters'), run => sub {
-                restore_find_defaults($list);
+                clear_find_filters($list);
                 $apply->();
             } },
-            { id => 'heading_status', text => phrase('menu_items.status'), heading => 1 },
-            $filter->('status:not_installed', phrase('menu_items.not_installed_2')),
-            $filter->('status:enabled', phrase('menu_items.enabled')),
-            $filter->('status:disabled', phrase('menu_items.disabled_2')),
-            $filter->('status:update_available', phrase('menu_items.update_available')),
             { id => 'heading_category', text => phrase('menu_items.categories'), heading => 1 },
             (map { $filter->("category:$_", $_) } all_list_categories($state)),
-            { id => 'heading_content', text => phrase('menu_items.content'), heading => 1 },
             $filter->('deprecated', phrase('menu_items.deprecated')),
             $filter->('nsfw', phrase('shared.find_nsfw'), nsfw => 1),
+            { id => 'heading_compat', text => phrase('menu_items.compatibility'), heading => 1 },
+            $filter->('compat:works', phrase('menu_items.compat_works')),
+            $filter->('compat:partial', phrase('menu_items.compat_partial')),
+            $filter->('compat:incompatible', phrase('menu_items.compat_incompatible')),
+            $filter->('compat:not_a_mod', phrase('menu_items.compat_not_a_mod')),
         );
     }
     return;
@@ -223,14 +259,6 @@ sub handle_field {
     return if app_busy($state) && !$state->{dialog};
     my $field = $state->{field};
     my $text  = $field->{text};
-    # In a search, a move in the list keeps the search, the same as Enter, and then moves.
-    my $move = !ref $key && $field->{search} ? $KEYS{$key} // '' : '';
-    if ($move =~ /\A(?:up|down|page_up|page_down)\z/) {
-        $state->{field} = undef;
-        $field->{entered}->($text) if $field->{entered};
-        handle_action($state, $move, $page || 20);
-        return;
-    }
     # In a question, Down can go from the box to the buttons, if the question lets it. The text stays.
     if (!ref $key && $field->{down} && ($KEYS{$key} // '') eq 'down') {
         $state->{field} = undef;
@@ -257,9 +285,11 @@ sub handle_field {
 
 # Shows a message with only an OK button. It changes nothing. A question that was open comes back after OK.
 # closed => a sub that runs when the user closes the message.
+# $text is one string, and the message drops its blank lines. Or it is a list of lines, and an empty line in it shows.
 sub show_message {
     my ($state, $title, $text, %options) = @_;
-    my @lines = map { clean($_) } grep { length } split /\n/, ($text // '');
+    my @lines = ref $text eq 'ARRAY' ? map { clean($_) } @$text
+        : map { clean($_) } grep { length } split /\n/, ($text // '');
     ask($state,
         %options,
         previous => $state->{dialog},

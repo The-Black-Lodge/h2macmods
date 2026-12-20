@@ -61,9 +61,9 @@ is(mods(), '', '...and stays open with no mods');
 unlike(join(' ', map { $_->{text} } main::menu_items($state)), qr/up to date/i, 'a failed check never says everything is up to date');
 
 site('thunderstore', packages('A-One', 'B-Two'));
-main::handle_action($state, 'refresh', 20);
+main::refresh_lists($state);    # as the app does each time it starts
 finish();
-is(mods(), 'A-One B-Two', 'Refresh gets the list');
+is(mods(), 'A-One B-Two', 'the next check gets the list');
 ok(info('thunderstore')->{checked}, '...and a good check is recorded');
 is((stat main::list_path($state, 'thunderstore'))[2] & 07777, 0600, 'the saved list is private');
 is((stat $cache)[2] & 07777, 0700, '...in a private folder');
@@ -74,8 +74,10 @@ main::load_lists($state);
 finish();
 is(mods(), 'A-One B-Two', 'the saved list works offline');
 ok(info('thunderstore')->{failed}, '...and the app notes that the last check failed');
-like(join(' ', main::render_screen({ %$state, screens => [{ name => 'browse' }] }, 200, 10)), qr/Last good check/, 'the list shows its date');
-like(join(' ', main::render_screen({ %$state, screens => [{ name => 'browse' }] }, 200, 10)), qr/\e\[38;5;215mName/, 'the sorted heading is light orange');
+like(join(' ', main::render_screen({ %$state, screens => [{ name => 'browse' }] }, 200, 10)), qr/\e\[1;38;5;215mName/, 'the sorted heading is bold and light orange');
+unlike(join(' ', main::render_screen({ %$state, screens => [{ name => 'browse' }] }, 200, 10)), qr/\e\[1mAuthor/, '...and the other headings are not bold');
+is(main::column_key(200) =~ s/\e\[[\d;]*m//gr =~ s/\s+\z//r, "C: \x{2605}\x{25CF} works  \x{25D0} partial  \x{2717} incompatible  \x{2298} not a mod   I: installed",
+    'the key names the same compatibility groups as the filters');
 
 # The saved list never replaces a new one that arrives first.
 new_app();

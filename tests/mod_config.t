@@ -192,6 +192,8 @@ sub labels { return map { $_->{label} } main::dialog_buttons(dialog()) }
 sub press { main::handle_action($state, $_, 20) for @_ }
 sub choose { my ($id) = @_; dialog()->{choice} = $id; local $state->{deliberate} = 1; main::handle_action($state, 'enter', 20) }
 sub type_text { main::handle_field($state, $_, 20) for split //, $_[0] }
+# Opens the settings of the selected mod, as the Config button on its card does.
+sub open_config { main::open_mod_config($state, main::current_row($state)->{package}{full_name}) }
 sub select_mod {
     my ($mod) = @_;
     my $list = $state->{lists}{browse};
@@ -209,19 +211,16 @@ main::open_mod_card($state, main::mod_row($state, 'E-New'));
 ok(!(grep { $_ eq 'config' } ids()), 'a mod that is not installed has no Configure button');
 $state->{dialog} = undef;
 
-select_mod('E-New');
-press('configure');
-ok(!dialog(), 'c does nothing on a mod that is not installed');
 select_mod('B-None');
-press('configure');
-is(dialog()->{title}, 'Config for None', 'c on an installed mod opens its settings');
+open_config();
+is(dialog()->{title}, 'Config for None', 'Config on an installed mod opens its settings');
 like(dialog()->{text}[0], qr/no config file/, '...which say when the mod has no config file');
 is_deeply([ids()], ['cancel'], '...with only Close');
 press('escape');
 
 select_mod('A-On');
-press('configure');
-is(dialog()->{title}, 'Config for On', 'c opens the settings of the selected mod');
+open_config();
+is(dialog()->{title}, 'Config for On', 'Config opens the settings of the selected mod');
 ok(dialog()->{stack}, '...one button on each line');
 is_deeply([labels()], [
     'config / ShowMeter = false', 'config / Max Lines = 20', 'config / Scale = 1.5',
@@ -303,7 +302,7 @@ press('escape', 'escape');
 ok(!dialog(), 'Esc closes the list');
 
 # The file changes while a setting is open.
-press('configure');
+open_config();
 choose('setting-0');
 my $now = read_file($path);
 reset_config($now =~ s/^ShowMeter = true$/ShowMeter = false/mr);

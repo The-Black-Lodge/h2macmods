@@ -169,11 +169,22 @@ sub open_toggle_question {
     return $out;
 }
 
+# The first time in a run, the mod browser help shows over the list, unless the user turned it off. OK closes it.
 sub open_browse {
     my ($app) = @_;
     wait_for($app, qr/Start unmodded/) or return;
     press($app, "\e[B\e[D\r");
-    return wait_for($app, qr/1\/3/);
+    # The key line of the list shows only when no question is open over it.
+    my $out = wait_for($app, qr/Mod browser|Tab: sort/) or return;
+    return $out if $out !~ /Mod browser/;
+    # The app ignores keys pressed while a question opens. Read the whole box first, so the app is not waiting to
+    # write, and then wait for the time that the app needs between keys.
+    wait_for($app, qr/\xe2\x86\x92 OK/);
+    drain($app, 0.5);
+    select undef, undef, undef, 0.3;
+    $app->{out} = '';
+    press($app, "\r");
+    return wait_for($app, qr/Tab: sort/);
 }
 
 File::Path::make_path("$root/home/Library/Application Support", "$root/home/Library/Caches");
@@ -220,6 +231,8 @@ press($app, "\r");
 is(finish($app), 0, 'the app closes when this is confirmed');
 is(settings($app->{pty}), $app->{before}, '...and puts back the terminal settings');
 
+# The help does not fit in a small window. The user turned it off.
+main::set_app_flag("$root/home/Library/Application Support/h2macmods", 'hide_browse_help');
 $app = start(6, 30);
 ok(wait_for($app, qr/Start unmodded/), q{a small window still opens});
 select undef, undef, undef, 0.7;
@@ -305,9 +318,9 @@ unlike($short, qr/Third/, 'the last mod starts off the page');
 press($app, "\e[<65;1;1M");
 my $scrolled = wait_for($app, qr/Third/);
 ok($scrolled, 'the wheel scrolls the visible rows');
-like($scrolled, qr/1\/3/, '...and with the pointer on the title, the selected row stays selected');
+like($scrolled, qr/1\/3/, '...and with the pointer on the key to the columns, the selected row stays selected');
 $app->{out} = '';
-press($app, "\e[<65;1;5M");
+press($app, "\e[<65;1;4M");
 ok(wait_for($app, qr/3\/3/), 'with the pointer on a row, the wheel selects the row under the pointer');
 press($app, 'q');
 press($app, 'q');
@@ -362,14 +375,17 @@ is(finish($app), 0, 'the pointer movement test closes');
 $app = start(24, 100);
 open_browse($app);
 press($app, '/');
-ok(wait_for($app, qr/Search:/), 'search opens a text field');
+ok(wait_for($app, qr/Esc: clear the search/), 'search opens a search box');
+# Keys pressed while a question opens are thrown away. Read the whole box first, so the app is not waiting to write.
+drain($app, 0.5);
 press($app, 'q');
-ok(wait_for($app, qr/Search: q/), 'q types the letter q');
+# The text is in the box: the side border and its color code, a space, then the text.
+ok(wait_for($app, qr/\xe2\x94\x82(?:\e\[[\d;]*m)* q/), 'q types the letter q');
 $app->{out} = '';
 press($app, "\e");
 my $closed = wait_for($app, qr/Esc or q: back/);
-ok($closed, 'Esc closes the text field');
-unlike($closed, qr/Search:/, 'Esc does not type a letter');
+ok($closed, 'Esc closes the search box');
+unlike($closed, qr/clear the search/, 'Esc does not type a letter');
 press($app, 'q');
 press($app, 'q');
 press($app, 'q');

@@ -185,7 +185,8 @@ for my $other (0, 1) {
     for my $screen (qw(landing browse)) {
     my $state = main::new_state(other_root => $other, screens => [{ name => $screen }]);
     my $shown = join ' ', main::render_screen($state, 100, 10);
-    is($shown =~ /not the mod folder that Hell2Pomegranate uses/ ? 1 : 0, $other, ($other ? 'the app shows it: ' : 'the usual folder has no warning: ') . $screen);
+    # The status line under a list has less room, so the end of the warning can be cut.
+    is($shown =~ /not the mod folder that Hell2Pomegranate/ ? 1 : 0, $other, ($other ? 'the app shows it: ' : 'the usual folder has no warning: ') . $screen);
     }
 }
 

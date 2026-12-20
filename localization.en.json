@@ -131,7 +131,7 @@
     "find_category": "category",
     "find_defaults": "defaults",
     "find_search": "search",
-    "find_status": "status"
+    "find_compatibility": "compatibility"
   },
   "describe_result": {
     "the_app_kept_files_that_changed_or": "These files changed or could not be checked, so they were kept: {list}",
@@ -200,6 +200,7 @@
   "home": {
     "discord": "Discord",
     "github": "GitHub",
+    "quit": "Quit",
     "modded": "Start modded",
     "mods": "Browse and manage mods",
     "unmodded": "Start unmodded",
@@ -244,20 +245,18 @@
     "mods_are_off_h2macos_is_still_loaded": "Mods are off. Hell2Pomegranate is still loaded and could still affect the game."
   },
   "menu_items": {
-    "active_find_results_value_value_2": "Active: {find}. Results: {value}{value_2}",
-    "disabled_2": "Disabled",
-    "enabled": "Enabled",
+    "shown_of_total_hidden": "{shown} of {total} mods shown, {hidden} hidden by current filters",
     "none_in_parentheses": "(none)",
-    "not_installed_2": "Not installed",
-    "restore_the_default_search_and_filters": "Restore defaults",
-    "search_value": "Search: {value}",
+    "restore_the_default_search_and_filters": "Clear search and filters",
+    "search_value": "Text search: {value}",
     "try_to_undo_the_earlier_change_again": "Try to undo the earlier change again",
-    "update_available": "Update available",
-    "value_hidden_by_nsfw_or_deprecated": ", {value} hidden by NSFW or deprecated",
-    "status": "Status",
     "categories": "Categories",
-    "content": "Content",
-    "deprecated": "Deprecated"
+    "deprecated": "Deprecated",
+    "compatibility": "Compatibility",
+    "compat_works": "Works",
+    "compat_partial": "Partial",
+    "compat_incompatible": "Incompatible",
+    "compat_not_a_mod": "Not a mod"
   },
   "menu_lines": {
     "not_available": " (not available)"
@@ -554,9 +553,7 @@
     "the_earlier_change_used_a_different_mod": "The earlier change used a different mod folder: {root}"
   },
   "refresh_list": {
-    "the_app_uses_the_last_good_list": "Using the last good list.",
-    "the_name_is_not_available": "The {name} is not available.",
-    "to_try_again_push_r": "To try again, push r."
+    "the_name_is_not_available": "The {name} is not available."
   },
   "remove_empty_folders": {
     "the_app_kept_limit_because_it_is": "{limit} was not deleted, because it is not a folder on this disk."
@@ -575,14 +572,31 @@
     "lines_first_last_of_total_up_down": "Lines {first}-{last} of {total} (↑↓)",
     "buttons_first_last_of_total": "Buttons {first}-{last} of {total}"
   },
+  "browse_help": {
+    "mod_browser": "Mod browser",
+    "installed_mods_are_at_the_top": "Installed mods are at the top of the list in green with a ✓.",
+    "move": "↑↓ or mouse wheel: Navigates the list",
+    "open": "Enter, Space, or mouse click: Bring up the install window",
+    "sort": "Tab: Switch sort method",
+    "search": "s or /: Open search",
+    "filters": "f: Open filters",
+    "back": "Esc or q: Back to main menu",
+    "available_commands_are_at_the_bottom": "Available commands are visible at the bottom of the window.",
+    "do_not_show_again": "[ ] Do not show this again",
+    "do_not_show_again_checked": "[x] Do not show this again"
+  },
+  "start_list_search": {
+    "search": "Search",
+    "clear": "Clear"
+  },
   "render_footer": {
     "dialog_keys": "←→: select  Enter or Space: confirm  ↑↓: scroll  Esc or q: cancel",
     "esc_or_q_back": "Esc or q: back",
     "field_text": "{prompt}  Esc: close  Text: {text}",
     "home_keys": "↑↓←→: move  Enter or Space: select  Esc or q: quit",
-    "list_keys": "{place}Esc or q: back  Enter or Space: open  Tab: sort  /: search  f: filters  c: config",
-    "menu_keys": "r: refresh lists  {value}  ↑↓: move  Enter or Space: select",
-    "search_text": "Enter or ↑↓: keep the search  Esc: clear the search  Search: {text}",
+    "list_keys": "Esc or q: back  Enter or Space: open  Tab: sort  s or /: search  f: filters",
+    "menu_keys": "{value}  ↑↓: move  Enter or Space: select",
+    "search_text": "Enter: OK  Esc: clear the search  ↓: buttons",
     "working": "Working...",
     "stack_keys": "↑↓: select  Enter or Space: confirm  Esc or q: cancel",
     "version": "h2mm: {version}",
@@ -590,14 +604,10 @@
     "h2pom_not_installed": "not installed"
   },
   "render_list": {
-    "column_key": "C: {works} works  {no_problems} should work  {partly} partial  {does_not_work} incompatible  {not_a_mod} not a mod   I: installed",
-    "age_not_known": " (age not known)",
-    "h2macos_does_not_use_this_mod_folder_2": "This is not the mod folder that Hell2Pomegranate uses | ",
-    "last_good_check_time_value": " | Last good check {time}{value}",
-    "off_disabled": ", {off} disabled",
-    "other_phrase_sort_phrase_2_filters_filters": "{other}{phrase} | Sort: {phrase_2} | Filters: {filters} | {rows} shown ({installed}){hidden}{checked}",
-    "out_of_date": " (out of date)",
-    "value_hidden": ", {value} hidden"
+    "column_key": "C: {works}{no_problems} works  {partly} partial  {does_not_work} incompatible  {not_a_mod} not a mod   I: installed",
+    "place_sort_filters": "{place}  Sort: {sort}  Filters: {filters}",
+    "filters": "Filters",
+    "sort": "Sort"
   },
   "render_too_small": {
     "please_make_your_terminal_larger": "Make the terminal window larger."
@@ -861,6 +871,8 @@
     "add_h2macmods_to_path": "Add h2macmods to PATH",
     "remove_h2macmods_from_path": "Remove h2macmods from PATH",
     "remove_h2macmods_and_hell2pomegranate": "Remove H2MacMods and Hell2Pomegranate",
+    "show_mod_browser_help": "[ ] Show mod browser help",
+    "show_mod_browser_help_checked": "[x] Show mod browser help",
     "profiles": "Profile options"
   },
   "back_up_saves": {
@@ -871,24 +883,25 @@
   },
   "ask_to_uninstall_all": {
     "remove_h2macmods_and_hell2pomegranate": "Remove H2MacMods and Hell2Pomegranate?",
-    "this_removes_hell2pomegranate_all_mods_and": "This removes Hell2Pomegranate and all mods, and puts the original game file back.",
-    "then_it_removes_the_app": "Then it removes the app, the Desktop shortcut, and the PATH line that H2MacMods added.",
-    "the_config_files_and_the_app_data_stay": "The config files stay, unless you select Remove with config. The app data stays. It has your save backups and your other profiles. After the removal, the app opens this folder in Finder. You can delete it if you do not need it.",
-    "uninstall_and_remove_settings": "Remove with config"
+    "this_will_do_the_following": "This will do the following:",
+    "returns_your_hades_ii_installation_to_default": "Returns your Hades II installation to default",
+    "removes_hell2pomegranate_and_h2macmods": "Removes Hell2Pomegranate and H2MacMods",
+    "removes_the_desktop_shortcut": "Removes desktop shortcut",
+    "removes_the_path_line": "Removes PATH entry",
+    "opens_your_h2macmods_folder": "Opens your H2MacMods folder so you can choose to delete profiles, configurations, and downloaded mods",
+    "opens_your_h2macmods_folder_with_saves": "Opens your H2MacMods folder so you can choose to delete profiles, configurations, downloaded mods, and save backups"
   },
   "run_uninstall_all": {
-    "the_app_removed_the_mod_loader_and": "Hell2Pomegranate and all mods are removed.",
-    "the_settings_are_now_in_path": "The config files are now in {path}"
+    "the_app_removed_the_mod_loader_and": "Hell2Pomegranate and all mods are removed."
   },
   "uninstall_all_message": {
-    "removed_the_app_at_path": "Removed the app at {path}.",
+    "successfully_removed_h2macmods_and_hell2pomegranate": "Successfully removed H2MacMods and Hell2Pomegranate",
+    "hope_to_see_you_again_soon": "Hope to see you again soon!",
     "delete_path_yourself": "To remove the app, delete {path} yourself.",
     "this_copy_stays_at_path": "This copy of the app is not the installed copy. It stays at {path}.",
     "the_file_at_path_is_not_the_shortcut": "The file at {path} is not the shortcut that H2MacMods made, so it stays.",
     "to_remove_it_yourself_delete_these_lines": "To remove it yourself, delete these two lines from {path}:",
-    "the_app_data_stays_in_path": "The app data stays in {path}. It has your save backups and your other profiles. If you do not need them, delete the folder.",
-    "the_app_data_folder_is_open_in_finder": "The app data folder is open in Finder: {path}. It has your save backups and your other profiles. If you do not need them, delete the folder.",
-    "h2macmods_closes_when_you_close_this": "H2MacMods closes when you close this message."
+    "the_app_data_stays_in_path": "Finder did not open your H2MacMods folder. It is at {path}."
   },
   "remove_installed_app": {
     "the_install_path_is_a_link": "The install path is a link. It was not changed: {path}",

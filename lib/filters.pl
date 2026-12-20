@@ -51,7 +51,8 @@ sub filter_box {
     my @plain = ("\x{250C}$bar\x{2510}", "\x{2502} " . button_mark($selected) . $mark . $text . " \x{2502}", "\x{2514}$bar\x{2518}");
     return @plain if $ENV{NO_COLOR} && !$on;
     return map { paint('selected', $_) } @plain if $ENV{NO_COLOR};
-    my $edge = $item->{nsfw} ? 'nsfw' : 'button';
+    # The selected button has a light orange border, the same as on Home.
+    my $edge = $on ? 'message' : $item->{nsfw} ? 'nsfw' : 'button';
     my $label = $on ? 'label_on' : $item->{nsfw} ? 'nsfw' : 'label';
     my $mark_color = ($item->{tri} || '') eq 'include' ? 'include' : 'exclude';
     return (
@@ -66,11 +67,12 @@ sub render_filters {
     my ($state, $width, $height) = @_;
     my $screen = screen($state);
     my @items = menu_lines($state, $width);
-    my $room = $height > 1 ? $height - 1 : 1;
-    my @head = (paint('title', fit(phrase($SCREENS{ $screen->{name} }), $width)));
-    push @head, paint('message', fit(phrase('shared.h2macos_does_not_use_this_mod_folder'), $width)) if $state->{other_root};
-    my $page = $room - @head;
-    $page = 1 if $page < 1;
+    # Under the buttons is the status line of the list, the same as under the list. It has the warning for a
+    # different mod folder too.
+    my $status_room = list_status_room($height);
+    my $room = $height > 1 ? $height - 1 - $status_room : 1;
+    $room = 1 if $room < 1;
+    my $page = $room;
     my $at = menu_position($screen, @items);
     # At first, the first button is selected.
     if (!defined $screen->{item}) {
@@ -78,7 +80,6 @@ sub render_filters {
         $at = $first // 0;
     }
     @$screen{qw(item part at)} = ($items[$at]{item}{id}, $items[$at]{part}, $at);
-    my $hover = $screen->{hover};
 
     my (@body, $focus_first, $focus_last);
     for my $row (@{ filter_layout(\@items, $width) }) {
@@ -99,7 +100,7 @@ sub render_filters {
         for my $button (@{ $row->{buttons} }) {
             my ($i, $inner) = @$button;
             if ($x > 3) { $out[$_] .= '  ' for 0 .. 2; $x += 2 }
-            my $on = $i == $at || (defined $hover && $hover == $i);
+            my $on = $i == $at;
             my @box = filter_box($items[$i]{item}, $inner, $i == $at, $on);
             $out[$_] .= $box[$_] for 0 .. 2;
             push @hits, { x1 => $x, x2 => $x + $inner + 5, index => $i };
@@ -122,8 +123,7 @@ sub render_filters {
     $top = $max if $top > $max;
     $top = 0 if $top < 0;
     @$screen{qw(body_top body_count body_page)} = ($top, scalar @body, $page);
-    my @lines = @head;
-    my @hits;
+    my (@lines, @hits);
     for my $n ($top .. $top + $page - 1) {
         last if $n > $#body;
         push @lines, $body[$n]{line};
@@ -131,7 +131,8 @@ sub render_filters {
     }
     push @lines, '' while @lines < $room;
     $screen->{hits} = \@hits;
-    return @lines;
+    my $list = $state->{lists}{ $screen->{list} || 'browse' } || $state->{lists}{browse};
+    return (@lines, render_list_status($state, $width, $height, scalar @lines, $list));
 }
 
 # Moves on the filters screen. Left and Right go to the previous or next button. Up and Down go to the nearest
@@ -140,7 +141,6 @@ sub render_filters {
 sub filter_move {
     my ($state, $lines, $at, $action) = @_;
     my $screen = screen($state);
-    delete $screen->{hover};
     # Before the first draw, the app cannot tell, so it stops on all lines.
     my $all = !$screen->{body_page} || $screen->{body_count} > $screen->{body_page};
     my @rows = grep { $_->{buttons} || $all || $lines->[ $_->{lines}[0] ]{item}{run} }
@@ -225,32 +225,68 @@ sub render_list {
     my $list = current_list($state);
     my $rows = $list->{rows};
     my $page = list_page_size($height);
-    my $name = screen($state)->{name};
     my $find = $list->{find} || default_find_state();
-    my $filters = describe_find($find);
-    my $hidden = $name eq 'browse' ? phrase('render_list.value_hidden', value => scalar(($state->{hidden} || 0))) : '';
-    my $installed = grep { $_->{installed} } @$rows;
-    my $off = grep { $_->{off} } @$rows;
-    $installed .= " installed" . ($off ? phrase('render_list.off_disabled', off => $off) : '');
-
     my $sort = $SORTS[ $list->{sort} ];
-    my $other = $state->{other_root} ? phrase('render_list.h2macos_does_not_use_this_mod_folder_2') : '';
-    my $info  = $state->{info}{thunderstore};
-    my $age   = list_age($info, time);
-    my $checked = !$info->{checked} ? '' : phrase('render_list.last_good_check_time_value', time => format_time($info->{checked}), value => scalar((!defined $age ? phrase('render_list.age_not_known') : $age >= $LISTS{thunderstore}{old} ? phrase('render_list.out_of_date') : '')));
     my $layout = [lay_out($width, $sort->{column})];
-    my @lines = (
-        paint('title', fit(phrase('render_list.other_phrase_sort_phrase_2_filters_filters', other => $other, phrase => phrase($SCREENS{$name}), phrase_2 => phrase($sort->{title}), filters => $filters, rows => scalar(@$rows), installed => $installed, hidden => $hidden, checked => $checked), $width)),
-        column_key($width),
-        format_headings($layout, $width, $sort->{column}),
-    );
+    my @lines = (column_key($width), format_headings($layout, $width, $sort->{column}));
     for my $i ($list->{top} .. $list->{top} + $page - 1) {
         my $row = $i < @$rows ? $rows->[$i] : undef;
         push @lines, !$row                   ? ''
             : $i == $list->{selected}        ? paint('selected', format_row($layout, $width, $row))
             :                                  format_row($layout, $width, $row, 1);
     }
-    return @lines;
+    return (@lines, render_list_status($state, $width, $height, scalar @lines));
+}
+
+# The status line under a list, in the same form as the Discord and GitHub line on Home: the place in the list, the
+# sort, and the filters at the left, and Sort, Filters, and Back at the right. Each can be clicked. $above is the
+# number of lines above. The filters screen shows it for its list, with only Back.
+sub render_list_status {
+    my ($state, $width, $height, $above, $list) = @_;
+    $list //= current_list($state);
+    my $rows = $list->{rows};
+    my $place = (@$rows ? $list->{selected} + 1 : 0) . '/' . @$rows;
+    my $status = phrase('render_list.place_sort_filters', place => $place,
+        sort => phrase($SORTS[ $list->{sort} ]{title}), filters => describe_find($list->{find} || default_find_state()));
+    # The links at the right: Sort and Filters on a list, then Back. Each can be clicked.
+    my @links = ((current_list($state) ? (['sort', phrase('render_list.sort')], ['filters', phrase('render_list.filters')]) : ()),
+        ['back', phrase('developer.back')]);
+    my $links_width = -2;
+    $links_width += text_width($_->[1]) + 2 for @links;
+    my $room = $width - $links_width - 2;
+    $room = 0 if $room < 0;
+    # A warning that the app does not use this mod folder comes after the status, in light orange. The status gets
+    # shorter for it, but the place and the sort always show first.
+    my $warning = $state->{other_root} ? phrase('shared.h2macos_does_not_use_this_mod_folder') : '';
+    my $status_room = $room - ($warning ne '' ? text_width($warning) + 2 : 0);
+    my $least = text_width(phrase('render_list.place_sort_filters', place => $place, sort => phrase($SORTS[ $list->{sort} ]{title}), filters => ''));
+    $status_room = $least if $status_room < $least;
+    $status_room = $room if $status_room > $room;
+    my $left = fit($status, $status_room);
+    my $used = text_width($left);
+    if ($warning ne '' && $room - $used > 3) {
+        $warning = fit($warning, $room - $used - 2);
+        $left .= '  ' . paint('message', $warning);
+        $used += 2 + text_width($warning);
+    }
+    my $gap = $width - $used - $links_width;
+    $gap = 1 if $gap < 1;
+    my $line = $left . (' ' x $gap);
+    my $x = $used + $gap + 1;
+    my %at;
+    for my $n (0 .. $#links) {
+        my ($id, $label) = @{ $links[$n] };
+        if ($n) { $line .= '  '; $x += 2 }
+        $line .= paint_label($label, 0);
+        $at{$id} = [$x, $x + text_width($label) - 1];
+        $x += text_width($label);
+    }
+    my $rule = list_status_room($height) == 3 ? paint_edge("\x{2500}" x ($width > 0 ? $width : 1)) : undef;
+    my $y = $above + (defined $rule ? 2 : 1);
+    my $screen = screen($state);
+    $screen->{back_at} = { y => $y, x1 => $at{back}[0], x2 => $at{back}[1] };
+    $screen->{"${_}_at"} = $at{$_} ? { y => $y, x1 => $at{$_}[0], x2 => $at{$_}[1] } : undef for qw(sort filters);
+    return (defined $rule ? ($rule, $line, $rule) : ($line));
 }
 
 # One frame of the spinner. It changes eight times each second.
@@ -542,11 +578,14 @@ sub wrap {
     return @lines;
 }
 
-# Like wrap, but keeps any spaces at the start on every line. Cleans the text too.
+# Like wrap, but keeps any spaces at the start on every line. A line that starts with "- " is a list item: the lines
+# after its first line start under its text. Cleans the text too.
 sub wrap_indented {
     my ($text, $width) = @_;
-    my ($indent) = $text =~ /^( *)/;
-    return map { "$indent$_" } wrap(clean($text), $width - length $indent);
+    my ($indent, $bullet) = $text =~ /^( *)((?:- )?)/;
+    my $hang = ' ' x length $bullet;
+    my @lines = wrap(clean(substr $text, length "$indent$bullet"), $width - length "$indent$bullet");
+    return map { $indent . ($_ ? $hang : $bullet) . $lines[$_] } 0 .. $#lines;
 }
 
 # Returns the columns that fit, each as [column, width]. $sorted is the key of the column that has to stay.
@@ -581,12 +620,12 @@ sub spare_width {
     return $width - 2 * $#columns;
 }
 
-# The sorted column's heading gets its own color.
+# Only the sorted column's heading has a style: bold light orange. The other headings are plain.
 sub format_headings {
     my ($layout, $width, $sorted) = @_;
     return join_cells($layout, $width, map {
         my ($column, $size) = @$_;
-        paint($column->{key} eq $sorted ? 'sorted' : 'heading', align($column, $size, length $column->{title} ? phrase($column->{title}) : ''));
+        paint($column->{key} eq $sorted ? 'sorted' : '', align($column, $size, length $column->{title} ? phrase($column->{title}) : ''));
     } @$layout);
 }
 

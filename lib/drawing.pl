@@ -7,11 +7,17 @@ sub page_size {
     return $height > 4 ? $height - 3 : 1;
 }
 
-# A list has one more line at the top than a menu: the key to the C and I columns.
-my $LIST_TOP = 4;    # the screen line of the first row
+# A list has two lines at the top: the key to the C and I columns, then the headings. Below the rows is the status
+# line, with a rule above and below it when the window is tall enough. Then the key line.
+my $LIST_TOP = 3;    # the screen line of the first row
+sub list_status_room {
+    my ($height) = @_;
+    return $height >= 10 ? 3 : 1;
+}
+
 sub list_page_size {
     my ($height) = @_;
-    my $page = page_size($height) - 1;
+    my $page = $height - 1 - ($LIST_TOP - 1) - list_status_room($height);
     return $page < 1 ? 1 : $page;
 }
 
@@ -71,7 +77,7 @@ sub render_footer_keys {
     # A field that belongs to a box shows over the box. Other fields are hidden while a box is open.
     if ($field && (!$state->{dialog} || $field->{in_dialog})) {
         my $line = $field->{search}
-            ? phrase('render_footer.search_text', text => $field->{text})
+            ? phrase('render_footer.search_text')
             : phrase('render_footer.field_text', prompt => $field->{prompt} // '', text => $field->{text});
         return paint('help', fit_end($line, $width));
     }
@@ -80,12 +86,11 @@ sub render_footer_keys {
     my $status = $state->{changing} && $state->{change} && $state->{change}{text} || phrase('render_footer.working');
     return paint('message', fit(spinner() . ' ' . $status, $width)) if app_busy($state) && !$state->{dialog};
     my $list  = current_list($state);
-    my $place = $list ? (@{ $list->{rows} } ? $list->{selected} + 1 : 0) . '/' . @{ $list->{rows} } . '  ' : '';
     my $first = @{ $state->{screens} } < 2;
     return paint('help', fit(
               $state->{dialog} ? phrase($state->{dialog}{stack} ? 'render_footer.stack_keys' : 'render_footer.dialog_keys')
             : landing_board($state) ? phrase('render_footer.home_keys')
-            : $list ? phrase('render_footer.list_keys', place => $place)
+            : $list ? phrase('render_footer.list_keys')
             : phrase('render_footer.menu_keys', value => ($first ? phrase('shared.esc_or_q_quit') : phrase('render_footer.esc_or_q_back'))),
             $width));
 }
@@ -113,7 +118,7 @@ my @LANDING_GROUPS = (
     [qw(update)],
     [qw(updates)],
 );
-my @LANDING_LINKS = qw(discord repo);
+my @LANDING_LINKS = qw(discord repo quit);
 
 # Puts the mark on the right. A narrow window keeps the right side of the mark.
 # The 2 is light orange. The rest of the mark stays light green.
@@ -294,8 +299,6 @@ sub landing_move {
     my $screen = screen($state);
     delete $screen->{landing_auto}
         if $action =~ /^(?:left|right|up|down|page_up|page_down|top|bottom)\z/;
-    # A key move ends the mouse hover, so only the selected button stays white.
-    delete $screen->{hover};
     my $rows = landing_rows($lines, $state->{width} || 80);
     return if !@$rows;
     my ($row, $col) = (0, 0);
@@ -405,7 +408,6 @@ sub render_landing {
     my @expanded;
     my ($focus_first, $focus_last) = (0, 0);
     my $focus_set = 0;
-    my $hover = $screen->{hover};
     for my $part (@body) {
         if ($part->{kind} eq 'blank') {
             push @expanded, { line => '' };
@@ -433,7 +435,7 @@ sub render_landing {
             my $chosen = $i == $at;
             my @shape = button_box(landing_label($items[$i]), $part->{row}{inner}, $chosen);
             my $box_w = text_width($shape[0]);
-            my $on = $i == $at || (defined $hover && $hover == $i);
+            my $on = $i == $at;
             push @boxes, { lines => \@shape, w => $box_w, index => $i, on => $on, off => $items[$i]{item}{error} ? 1 : 0, tint => $items[$i]{item}{tint} };
             $row_w += $box_w;
         }
@@ -501,18 +503,25 @@ sub render_landing {
         my $link_line = '';
         my @link_hits;
         my $col = 1;
-        for my $i (@{ $link_row->{indices} }) {
-            my $label = $items[$i]{item}{text};
-            my $mark = button_mark($i == $at);
-            my $shown = $mark . $label;
-            if ($col > 1) {
-                $link_line .= '  ';
-                $col += 2;
+        my @links = map { { index => $_, shown => button_mark($_ == $at) . $items[$_]{item}{text} } } @{ $link_row->{indices} };
+        $_->{width} = text_width($_->{shown}) for @links;
+        # In a narrow window, the line starts at a later link, so the selected link shows.
+        my ($sel) = grep { $links[$_]{index} == $at } 0 .. $#links;
+        my $from = 0;
+        my $span = sub { my ($a, $b) = @_; my $w = 2 * ($b - $a); $w += $links[$_]{width} for $a .. $b; $w };
+        $from++ while defined $sel && $from < $sel && $span->($from, $sel) > $width;
+        for my $link (@links[$from .. $#links]) {
+            # Quit is at the right end of the line. The other links are at the left.
+            my $gap = $col > 1 ? 2 : 0;
+            if ($items[ $link->{index} ]{item}{id} eq 'quit') {
+                my $room = $width - ($col - 1) - $link->{width};
+                $gap = $room if $room > $gap;
             }
-            my $on = $i == $at || (defined $hover && $hover == $i);
-            $link_line .= paint_label($shown, $on);
-            push @link_hits, { x1 => $col, x2 => $col + text_width($shown) - 1, index => $i };
-            $col += text_width($shown);
+            last if $col > 1 && $col - 1 + $gap + $link->{width} > $width;
+            $link_line .= (' ' x $gap) . paint_label($link->{shown}, $link->{index} == $at);
+            $col += $gap;
+            push @link_hits, { x1 => $col, x2 => $col + $link->{width} - 1, index => $link->{index} };
+            $col += $link->{width};
         }
         $link_line .= ' ' x ($width - ($col - 1)) if $col - 1 < $width;
         push @lines, $link_line;
