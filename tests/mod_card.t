@@ -272,7 +272,7 @@ is($state->{lists}{browse}{selected}, $first, 'closing the card keeps the place 
 
 $list->{selected} = 0;
 $list->{top} = 0;
-my $y = 4 + $first;    # the title, the key to the columns, and the headings come first
+my $y = 3 + $first;    # the key to the columns and the headings come first
 main::handle_mouse($state, { kind => 'click', x => 10, y => $y }, 100, 30);
 ok(dialog(), 'a click on a mod opens its card');
 like(dialog()->{title}, qr/\AOff /, '...for the mod that was clicked');

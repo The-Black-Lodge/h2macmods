@@ -174,7 +174,8 @@ sub open_browse {
     my ($app) = @_;
     wait_for($app, qr/Start unmodded/) or return;
     press($app, "\e[B\e[D\r");
-    my $out = wait_for($app, qr/Mod browser|1\/3/) or return;
+    # The key line of the list shows only when no question is open over it.
+    my $out = wait_for($app, qr/Mod browser|Tab: sort/) or return;
     return $out if $out !~ /Mod browser/;
     # The app ignores keys pressed while a question opens. Read the whole box first, so the app is not waiting to
     # write, and then wait for the time that the app needs between keys.
@@ -183,7 +184,7 @@ sub open_browse {
     select undef, undef, undef, 0.3;
     $app->{out} = '';
     press($app, "\r");
-    return wait_for($app, qr/1\/3/);
+    return wait_for($app, qr/Tab: sort/);
 }
 
 File::Path::make_path("$root/home/Library/Application Support", "$root/home/Library/Caches");
@@ -317,9 +318,9 @@ unlike($short, qr/Third/, 'the last mod starts off the page');
 press($app, "\e[<65;1;1M");
 my $scrolled = wait_for($app, qr/Third/);
 ok($scrolled, 'the wheel scrolls the visible rows');
-like($scrolled, qr/1\/3/, '...and with the pointer on the title, the selected row stays selected');
+like($scrolled, qr/1\/3/, '...and with the pointer on the key to the columns, the selected row stays selected');
 $app->{out} = '';
-press($app, "\e[<65;1;5M");
+press($app, "\e[<65;1;4M");
 ok(wait_for($app, qr/3\/3/), 'with the pointer on a row, the wheel selects the row under the pointer');
 press($app, 'q');
 press($app, 'q');

@@ -446,6 +446,22 @@ ok(!$state->{field}, 'Esc closes the field');
 is($typed, "qa? \x{65e5}", '...and keeps the text');
 is(name(), 'landing', '...without going back');
 
+# ---- The status line under a list ----
+$state = main::new_state(root => $mods, data_root => "$root/home/data", cache_root => "$root/home/cache");
+set_packages(qw(A-One B-Two C-Three));
+main::go_to($state, 'browse');
+{
+    my @drawn = map { s/\e\[[\d;]*m//gr } main::render_screen($state, 100, 30);
+    unlike($drawn[0], qr/Sort:/, 'the list has no title line');
+    like($drawn[-3], qr/\A1\/3  Sort: Name  Filters: .* {2,}Back\z/, 'the status line has the place, the sort, the filters, and Back');
+    like($drawn[-4], qr/\A\x{2500}+\z/, '...with a rule above it');
+    like($drawn[-2], qr/\A\x{2500}+\z/, '...and below it');
+    unlike($drawn[-1], qr/1\/3/, 'the key line does not repeat the place');
+    my $back = main::screen($state)->{back_at};
+    main::handle_mouse($state, { kind => 'click', x => $back->{x1}, y => $back->{y} }, 100, 30);
+    is(name(), 'landing', 'a click on Back goes back');
+}
+
 # ---- Quit on Home ----
 $state = main::new_state(root => $mods, data_root => "$root/home/data", cache_root => "$root/home/cache");
 $state->{width} = 80;

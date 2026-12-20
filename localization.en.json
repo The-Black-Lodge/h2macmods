@@ -598,7 +598,7 @@
     "esc_or_q_back": "Esc or q: back",
     "field_text": "{prompt}  Esc: close  Text: {text}",
     "home_keys": "↑↓←→: move  Enter or Space: select  Esc or q: quit",
-    "list_keys": "{place}Esc or q: back  Enter or Space: open  Tab: sort  s or /: search  f: filters",
+    "list_keys": "Esc or q: back  Enter or Space: open  Tab: sort  s or /: search  f: filters",
     "menu_keys": "r: refresh lists  {value}  ↑↓: move  Enter or Space: select",
     "search_text": "Enter: OK  Esc: clear the search  ↓: buttons",
     "working": "Working...",
@@ -609,13 +609,7 @@
   },
   "render_list": {
     "column_key": "C: {works} works  {no_problems} should work  {partly} partial  {does_not_work} incompatible  {not_a_mod} not a mod   I: installed",
-    "age_not_known": " (age not known)",
-    "h2macos_does_not_use_this_mod_folder_2": "This is not the mod folder that Hell2Pomegranate uses | ",
-    "last_good_check_time_value": " | Last good check {time}{value}",
-    "off_disabled": ", {off} disabled",
-    "other_phrase_sort_phrase_2_filters_filters": "{other}{phrase} | Sort: {phrase_2} | Filters: {filters} | {rows} shown ({installed}){hidden}{checked}",
-    "out_of_date": " (out of date)",
-    "value_hidden": ", {value} hidden"
+    "place_sort_filters": "{place}  Sort: {sort}  Filters: {filters}"
   },
   "render_too_small": {
     "please_make_your_terminal_larger": "Make the terminal window larger."

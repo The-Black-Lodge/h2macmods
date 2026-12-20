@@ -129,7 +129,7 @@ sub read_keys {
 # columns, and the headings. The last line is the keys.
 sub list_row_at {
     my ($list, $y, $height) = @_;
-    return if !defined $y || $y < $LIST_TOP || $y > $height - 1;
+    return if !defined $y || $y < $LIST_TOP || $y >= $LIST_TOP + list_page_size($height);
     my $index = ($list->{top} || 0) + $y - $LIST_TOP;
     return $index > $#{ $list->{rows} } ? undef : $index;
 }
@@ -248,6 +248,11 @@ sub handle_mouse {
         return;
     }
     if (my $list = current_list($state)) {
+        my $back = screen($state)->{back_at};
+        if ($back && $y == $back->{y} && $x >= $back->{x1} && $x <= $back->{x2}) {
+            handle_action($state, 'escape', $page);
+            return;
+        }
         my $index = list_row_at($list, $y, $height);
         return if !defined $index;
         $list->{selected} = $index;
