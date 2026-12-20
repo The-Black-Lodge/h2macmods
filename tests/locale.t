@@ -121,7 +121,7 @@ my %KEEP = map { $_ => 1 } (
     '$ENV{HOME}/Library/Application Support/Hell2Pomegranate', 'Library/Application Support/Supergiant Games/Hades II',
     '$library/steamapps/common/$folder/Hades II.app', '$app/Contents/MacOS/Hades II', 'Hades II',
     # The words of the compatibility list and of the library check. They are data values, not text.
-    'Not tested', 'Not a game mod', 'No problems found', 'Partly works', 'Does not work', 'No category', 'Needs review', 'cannot tell', 'local build', 'not known',
+    'Not tested', 'Not a game mod', 'No problems found', 'Partly works', 'Does not work', 'Needs review', 'cannot tell', 'local build', 'not known',
     'not listed', 'local fixture', 'show deprecated', 'show nsfw', 'needs review', 'rm none',
     'readme local', 'changelog local', 'readme thunderstore', 'changelog thunderstore',
     '@{ $result->{game} }{qw(depot manifest)}', 'h2-release namespaces=\"$project-release\" $_\n',
@@ -172,7 +172,7 @@ is(main::phrase('mods.count', count => 1), '1 mod', 'one mod uses the single for
 is(main::phrase('mods.count', count => 2), '2 mods', 'more than one mod uses the other form');
 is(main::phrase('mods.count', count => 0), '0 mods', 'no mods uses the other form');
 is(main::phrase('screen.browse'), 'Browse mods', 'a screen title comes from the English file');
-is(main::phrase('menu_items.search_value', value => 'Ann'), 'Search: Ann', 'a value goes into its place');
+is(main::phrase('menu_items.search_value', value => 'Ann'), 'Text search: Ann', 'a value goes into its place');
 ok(!eval { main::phrase('menu_items.search_value'); 1 }, 'a missing value is an error');
 like($@, qr/no value for \{value\}/, '...that names the value');
 ok(!eval { main::phrase('mods.count'); 1 }, 'a count text without a count is an error');
@@ -210,7 +210,7 @@ is(main::phrase('screen.browse'), 'Modules', 'a region code uses the language fi
     );
     write_file("$folder/localization.fr.json", language_bytes(\%bad));
     main::load_phrases(1);
-    is(main::phrase('menu_items.search_value', value => 'Ann'), 'Search: Ann', 'a translation that drops a value uses English');
+    is(main::phrase('menu_items.search_value', value => 'Ann'), 'Text search: Ann', 'a translation that drops a value uses English');
     is(main::phrase('shared.cannot_open_path_error', path => 'A', error => 'B'), 'Cannot open A: B', 'a translation that asks for another value uses English');
     is(main::phrase('screen.browse'), 'Browse mods', 'a translation with a different shape uses English');
     is(main::phrase('mods.count', count => 2), '2 mods', 'a count translation that drops {count} uses English');

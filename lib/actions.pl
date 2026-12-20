@@ -39,11 +39,6 @@ sub handle_action {
         go_back($state) or request_quit($state);
         return;
     }
-    if ($action eq 'refresh') {
-        check_mods($state);
-        refresh_lists($state);
-        return;
-    }
     my $list = current_list($state);
     if (!$list) {
         handle_menu($state, $action, $page);

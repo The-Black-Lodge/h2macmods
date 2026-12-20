@@ -85,7 +85,13 @@ sub drain_buffer {
 
 sub terminal_size {
     my ($height, $width) = split ' ', (`$COMMANDS{stty} size` || '');
-    return ($width || 80, $height || 24);
+    return (usable_width($width || 80, $ENV{TERM_PROGRAM}), $height || 24);
+}
+
+# The macOS Terminal app does not fully show the last column, so the app does not use it there.
+sub usable_width {
+    my ($width, $program) = @_;
+    return ($program // '') eq 'Apple_Terminal' && $width > 1 ? $width - 1 : $width;
 }
 
 # Waits a short time for keys or task messages, and returns any keys pressed. Sets
@@ -229,6 +235,11 @@ sub handle_mouse {
     }
     if (filter_board($state)) {
         my $screen = screen($state);
+        my $back = $screen->{back_at};
+        if ($back && $y == $back->{y} && $x >= $back->{x1} && $x <= $back->{x2}) {
+            handle_action($state, 'escape', $page);
+            return;
+        }
         for my $hit (@{ $screen->{hits} || [] }) {
             next if $y < $hit->{y1} || $y > $hit->{y2} || $x < $hit->{x1} || $x > $hit->{x2};
             select_board_hit($state, $hit->{index}, $width) or return;
@@ -248,9 +259,11 @@ sub handle_mouse {
         return;
     }
     if (my $list = current_list($state)) {
-        my $back = screen($state)->{back_at};
-        if ($back && $y == $back->{y} && $x >= $back->{x1} && $x <= $back->{x2}) {
-            handle_action($state, 'escape', $page);
+        my $screen = screen($state);
+        for my $link (['back_at', 'escape'], ['filters_at', 'filters'], ['sort_at', 'next_sort']) {
+            my $at = $screen->{ $link->[0] } or next;
+            next if $y != $at->{y} || $x < $at->{x1} || $x > $at->{x2};
+            handle_action($state, $link->[1], $page);
             return;
         }
         my $index = list_row_at($list, $y, $height);
@@ -381,6 +394,75 @@ sub run {
     }
 }
 
+# ---- The Terminal window of a start from the Desktop shortcut ----
+# The shortcut starts the app with --shortcut. When the app stops, Terminal keeps the window open with
+# [Process completed], unless the user changed the Terminal setting. So the app closes this window itself.
+
+# Gives the id of the Terminal window that has the tty, or an empty text.
+my $FIND_WINDOW_SCRIPT = <<'SCRIPT';
+on run argv
+    tell application "Terminal"
+        repeat with w in windows
+            repeat with t in tabs of w
+                if tty of t is item 1 of argv then return id of w
+            end repeat
+        end repeat
+    end tell
+    return ""
+end run
+SCRIPT
+
+# Closes the window when no program runs in it, so Terminal does not ask first. It closes only a window with one tab.
+# It stops after 5 seconds.
+my $CLOSE_WINDOW_SCRIPT = <<'SCRIPT';
+on run argv
+    set n to (item 1 of argv) as integer
+    tell application "Terminal"
+        repeat 50 times
+            if not (exists window id n) then return
+            if (count of tabs of window id n) is not 1 then return
+            if not busy of tab 1 of window id n then
+                close window id n
+                return
+            end if
+            delay 0.1
+        end repeat
+    end tell
+end run
+SCRIPT
+
+sub started_from_shortcut { return (grep { $_ eq '--shortcut' } @ARGV) ? 1 : 0 }
+
+# The id of the app's Terminal window, or undef if the app does not run in Terminal or cannot find it.
+sub terminal_window_id {
+    my ($tty) = @_;
+    my $pid = open my $from, '-|';
+    return undef unless defined $pid;
+    if (!$pid) {
+        open STDERR, '>', '/dev/null';
+        %ENV = (HOME => '/var/empty', PATH => '/usr/bin:/bin');
+        exec { $COMMANDS{osascript} } $COMMANDS{osascript}, '-e', $FIND_WINDOW_SCRIPT, $tty or POSIX::_exit(127);
+    }
+    my $id = do { local $/; <$from> } // '';
+    close $from;
+    return $? == 0 && $id =~ /\A\s*(\d+)\s*\z/ ? $1 : undef;
+}
+
+# Starts a program that closes the window after the app stops. It has its own session, so it continues when the
+# window closes.
+sub close_terminal_window_later {
+    my ($id) = @_;
+    my $pid = fork;
+    return unless defined $pid;
+    return if $pid;
+    POSIX::setsid();
+    open STDIN,  '<', '/dev/null';
+    open STDOUT, '>', '/dev/null';
+    open STDERR, '>', '/dev/null';
+    %ENV = (HOME => '/var/empty', PATH => '/usr/bin:/bin');
+    exec { $COMMANDS{osascript} } $COMMANDS{osascript}, '-e', $CLOSE_WINDOW_SCRIPT, $id or POSIX::_exit(127);
+}
+
 sub main {
     if (@ARGV && $ARGV[0] eq '--self-check') {
         my $version = eval {
@@ -413,8 +495,14 @@ sub main {
     }
     check_change($state);
     check_mods($state);
-    # An update gives an old Desktop shortcut its new name and icon. A problem here does not stop the app.
+    # An update gives an old Desktop shortcut its new name, text, and icon. A problem here does not stop the app.
     start_work($state, work => sub { update_desktop_shortcut(); return 1 }, done => sub { }, failed => sub { });
+    # Find the window now, while the app runs in it. After the app stops, the tab can lose its tty.
+    my $shortcut = started_from_shortcut();
+    if ($shortcut && ($ENV{TERM_PROGRAM} // '') eq 'Apple_Terminal' && defined(my $tty = POSIX::ttyname(fileno STDIN))) {
+        start_work($state, work => sub { terminal_window_id($tty) },
+            done => sub { $state->{terminal_window} = $_[0] }, failed => sub { });
+    }
 
     chomp(my $saved = `$COMMANDS{stty} -g`);
     die phrase('main.cannot_read_the_terminal_settings') . "\n" unless $saved;
@@ -438,8 +526,10 @@ sub main {
     if (my $restart = $state->{restart}) {
         $ENV{H2MACMODS_UPDATED} = app_file_version($restart);
         no warnings 'exec';
-        exec { $COMMANDS{perl} } $COMMANDS{perl}, $restart;
+        exec { $COMMANDS{perl} } $COMMANDS{perl}, $restart, ($shortcut ? '--shortcut' : ());
         die phrase('main.cannot_start_the_new_app_path_error', path => $restart, error => $!) . "\n";
     }
+    # Only after a normal stop. After an error, the window stays open so the user can read the error.
+    close_terminal_window_later($state->{terminal_window}) if $state->{terminal_window};
 }
 

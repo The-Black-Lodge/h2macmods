@@ -131,7 +131,7 @@
     "find_category": "category",
     "find_defaults": "defaults",
     "find_search": "search",
-    "find_status": "status"
+    "find_compatibility": "compatibility"
   },
   "describe_result": {
     "the_app_kept_files_that_changed_or": "These files changed or could not be checked, so they were kept: {list}",
@@ -245,20 +245,18 @@
     "mods_are_off_h2macos_is_still_loaded": "Mods are off. Hell2Pomegranate is still loaded and could still affect the game."
   },
   "menu_items": {
-    "active_find_results_value_value_2": "Active: {find}. Results: {value}{value_2}",
-    "disabled_2": "Disabled",
-    "enabled": "Enabled",
+    "shown_of_total_hidden": "{shown} of {total} mods shown, {hidden} hidden by current filters",
     "none_in_parentheses": "(none)",
-    "not_installed_2": "Not installed",
-    "restore_the_default_search_and_filters": "Restore defaults",
-    "search_value": "Search: {value}",
+    "restore_the_default_search_and_filters": "Clear search and filters",
+    "search_value": "Text search: {value}",
     "try_to_undo_the_earlier_change_again": "Try to undo the earlier change again",
-    "update_available": "Update available",
-    "value_hidden_by_nsfw_or_deprecated": ", {value} hidden by NSFW or deprecated",
-    "status": "Status",
     "categories": "Categories",
-    "content": "Content",
-    "deprecated": "Deprecated"
+    "deprecated": "Deprecated",
+    "compatibility": "Compatibility",
+    "compat_works": "Works",
+    "compat_partial": "Partial",
+    "compat_incompatible": "Incompatible",
+    "compat_not_a_mod": "Not a mod"
   },
   "menu_lines": {
     "not_available": " (not available)"
@@ -555,9 +553,7 @@
     "the_earlier_change_used_a_different_mod": "The earlier change used a different mod folder: {root}"
   },
   "refresh_list": {
-    "the_app_uses_the_last_good_list": "Using the last good list.",
-    "the_name_is_not_available": "The {name} is not available.",
-    "to_try_again_push_r": "To try again, push r."
+    "the_name_is_not_available": "The {name} is not available."
   },
   "remove_empty_folders": {
     "the_app_kept_limit_because_it_is": "{limit} was not deleted, because it is not a folder on this disk."
@@ -599,7 +595,7 @@
     "field_text": "{prompt}  Esc: close  Text: {text}",
     "home_keys": "↑↓←→: move  Enter or Space: select  Esc or q: quit",
     "list_keys": "Esc or q: back  Enter or Space: open  Tab: sort  s or /: search  f: filters",
-    "menu_keys": "r: refresh lists  {value}  ↑↓: move  Enter or Space: select",
+    "menu_keys": "{value}  ↑↓: move  Enter or Space: select",
     "search_text": "Enter: OK  Esc: clear the search  ↓: buttons",
     "working": "Working...",
     "stack_keys": "↑↓: select  Enter or Space: confirm  Esc or q: cancel",
@@ -608,8 +604,10 @@
     "h2pom_not_installed": "not installed"
   },
   "render_list": {
-    "column_key": "C: {works} works  {no_problems} should work  {partly} partial  {does_not_work} incompatible  {not_a_mod} not a mod   I: installed",
-    "place_sort_filters": "{place}  Sort: {sort}  Filters: {filters}"
+    "column_key": "C: {works}{no_problems} works  {partly} partial  {does_not_work} incompatible  {not_a_mod} not a mod   I: installed",
+    "place_sort_filters": "{place}  Sort: {sort}  Filters: {filters}",
+    "filters": "Filters",
+    "sort": "Sort"
   },
   "render_too_small": {
     "please_make_your_terminal_larger": "Make the terminal window larger."

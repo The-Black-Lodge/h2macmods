@@ -142,26 +142,29 @@ sub menu_items {
             } };
         };
         return (
-            { id => 'summary', text => phrase('menu_items.active_find_results_value_value_2', find => scalar(describe_find($find)), value => scalar(@{ $list->{rows} }), value_2 => scalar(($list_name eq 'browse' ? phrase('menu_items.value_hidden_by_nsfw_or_deprecated', value => scalar(($state->{hidden} || 0))) : ''))) },
+            # The search counts as a filter here: the hidden mods are all the mods that the list does not show.
+            do {
+                my $shown = @{ $list->{rows} };
+                my $total = $state->{browse_total} // $shown;
+                $total = $shown if $total < $shown;
+                +{ id => 'summary', text => phrase('menu_items.shown_of_total_hidden', shown => $shown, total => $total, hidden => $total - $shown) };
+            },
             { id => 'search', text => phrase('menu_items.search_value', value => scalar((length normalize_search($find->{search}) ? $find->{search} : phrase('menu_items.none_in_parentheses')))),
-                run => sub {
-                    go_back($state);
-                    start_list_search($state);
-                } },
+                # The search box opens over this screen. The results line changes while the user types.
+                run => sub { start_list_search($state, $list) } },
             { id => 'restore', text => phrase('menu_items.restore_the_default_search_and_filters'), run => sub {
-                restore_find_defaults($list);
+                clear_find_filters($list);
                 $apply->();
             } },
-            { id => 'heading_status', text => phrase('menu_items.status'), heading => 1 },
-            $filter->('status:not_installed', phrase('menu_items.not_installed_2')),
-            $filter->('status:enabled', phrase('menu_items.enabled')),
-            $filter->('status:disabled', phrase('menu_items.disabled_2')),
-            $filter->('status:update_available', phrase('menu_items.update_available')),
             { id => 'heading_category', text => phrase('menu_items.categories'), heading => 1 },
             (map { $filter->("category:$_", $_) } all_list_categories($state)),
-            { id => 'heading_content', text => phrase('menu_items.content'), heading => 1 },
             $filter->('deprecated', phrase('menu_items.deprecated')),
             $filter->('nsfw', phrase('shared.find_nsfw'), nsfw => 1),
+            { id => 'heading_compat', text => phrase('menu_items.compatibility'), heading => 1 },
+            $filter->('compat:works', phrase('menu_items.compat_works')),
+            $filter->('compat:partial', phrase('menu_items.compat_partial')),
+            $filter->('compat:incompatible', phrase('menu_items.compat_incompatible')),
+            $filter->('compat:not_a_mod', phrase('menu_items.compat_not_a_mod')),
         );
     }
     return;

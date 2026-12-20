@@ -16,11 +16,14 @@ sub read_packages {
 
 # Default search and filter state for FIND-02..04. Kept until the app closes.
 # filters maps a filter to include or exclude. A filter that is not there has no effect.
-# A filter is status:<key>, category:<name>, deprecated, or nsfw.
+# A filter is category:<name>, compat:<key>, deprecated, or nsfw.
 sub default_find_state {
     return {
         search  => '',
-        filters => { deprecated => 'exclude', nsfw => 'exclude' },
+        filters => {
+            deprecated => 'exclude', nsfw => 'exclude', 'category:Libraries' => 'exclude',
+            'compat:incompatible' => 'exclude', 'compat:not_a_mod' => 'exclude',
+        },
     };
 }
 
@@ -119,31 +122,32 @@ sub search_spans {
     return \@spans;
 }
 
-# Status keys for filters: not_installed, or enabled or disabled. An installed mod can also have update_available.
-# That uses the same test as the Update button on the mod card, so it includes a version that the app cannot confirm.
-sub row_statuses {
-    my ($row, $records) = @_;
-    return ('not_installed') unless $row->{installed};
-    my $status = $row->{status} || '';
-    my $name   = $row->{package}{full_name};
-    my $update = !$row->{local} && $status =~ /\A(?:on|off)\z/ && !is_hell2modding($name)
-        && update_status(($records || {})->{$name}, $row->{version}) =~ /\A(?:update|maybe)\z/;
-    return ($status eq 'off' || $status eq 'removed' ? 'disabled' : 'enabled', $update ? 'update_available' : ());
+# The compatibility filter of each status in the C column. Works includes No problems found. A mod with no result is
+# not tested. There is no filter button for it, so it shows unless Works, Partial, or another status is included.
+my %COMPAT_FILTER = (
+    'Works' => 'works', 'No problems found' => 'works', 'Partly works' => 'partial',
+    'Does not work' => 'incompatible', 'Not a game mod' => 'not_a_mod', 'Not tested' => 'not_tested',
+);
+sub row_compat_filter {
+    my ($row) = @_;
+    my $result = $row->{compat_result};
+    my $status = !$result ? 'Not tested' : $result->{not_a_game_mod} ? 'Not a game mod' : $result->{status} // 'Not tested';
+    return $COMPAT_FILTER{$status} // 'not_tested';
 }
 
-# The filters that a row has: its status, its categories, and deprecated and nsfw when they apply.
+# The filters that a row has: its categories, its compatibility, and deprecated and nsfw when they apply.
 sub row_filter_tags {
-    my ($row, $records) = @_;
+    my ($row) = @_;
     my $package = $row->{package} || {};
     return (
-        (map { "status:$_" } row_statuses($row, $records)),
         (map { "category:$_" } package_categories($package)),
+        'compat:' . row_compat_filter($row),
         ($package->{is_deprecated} ? 'deprecated' : ()),
         ($package->{has_nsfw_content} ? 'nsfw' : ()),
     );
 }
 
-# The group of a filter: status, category, deprecated, or nsfw.
+# The group of a filter: category, compat, deprecated, or nsfw.
 sub filter_group {
     my ($filter) = @_;
     return $filter =~ /\A([^:]+)/ ? $1 : $filter;
@@ -151,17 +155,19 @@ sub filter_group {
 
 # Whether a row passes the active filters. A row with an excluded filter is hidden. In each group with an included
 # filter, the row must have one of the included filters. Exclude never hides an installed mod because it is
-# deprecated or NSFW.
+# deprecated, NSFW, a library, or because of its compatibility, so the user can still change it. Mods often need an
+# installed library.
 sub row_matches_filters {
     my ($row, $find, $records) = @_;
     $find ||= default_find_state();
-    my %has = map { $_ => 1 } row_filter_tags($row, $records);
+    my %has = map { $_ => 1 } row_filter_tags($row);
     my $filters = $find->{filters} || {};
     my (%want, %found);
     for my $filter (keys %$filters) {
         my $mode = $filters->{$filter} || '';
         if ($mode eq 'exclude') {
-            next if $row->{installed} && ($filter eq 'deprecated' || $filter eq 'nsfw');
+            next if $row->{installed}
+                && ($filter eq 'deprecated' || $filter eq 'nsfw' || $filter eq 'category:Libraries' || filter_group($filter) eq 'compat');
             return 0 if $has{$filter};
         }
         elsif ($mode eq 'include') {
@@ -200,13 +206,13 @@ sub visible_rows {
     return \@rows;
 }
 
-# Categories on a package, or "No category" when the list is empty.
+# Categories on a package. A package can have none.
 sub package_categories {
     my ($package) = @_;
     my @cats = ref($package) eq 'HASH' && ref($package->{categories}) eq 'ARRAY'
         ? @{ $package->{categories} } : ();
     @cats = map { clean($_) } grep { length clean($_) } @cats;
-    return @cats ? @cats : ('No category');
+    return @cats;
 }
 
 # Applies search and filters to a list of status-ready rows. Uses only saved lists.
@@ -228,26 +234,31 @@ sub describe_find {
     my ($find) = @_;
     $find ||= default_find_state();
     my $filters = $find->{filters} || {};
-    my %groups = map { filter_group($_) => 1 } grep { $filters->{$_} } keys %$filters;
+    # A group shows only when one of its filters is not the default.
+    my $default = default_find_state()->{filters};
+    my %changed = map { filter_group($_) => 1 }
+        grep { ($filters->{$_} || '') ne ($default->{$_} || '') } keys %{ { %$filters, %$default } };
     my @parts;
     push @parts, phrase('describe_find.find_search') if length normalize_search($find->{search});
-    push @parts, phrase('describe_find.find_status') if $groups{status};
-    push @parts, phrase('describe_find.find_category') if $groups{category};
+    push @parts, phrase('describe_find.find_category') if $changed{category};
+    push @parts, phrase('describe_find.find_compatibility') if $changed{compat};
     push @parts, phrase('shared.find_deprecated') if ($filters->{deprecated} || '') ne 'exclude';
     push @parts, phrase('shared.find_nsfw') if ($filters->{nsfw} || '') ne 'exclude';
     return @parts ? join(', ', @parts) : phrase('describe_find.find_defaults');
 }
 
-sub restore_find_defaults {
+# Clear search and filters on the filters screen. The filters go back to the defaults, and the search text is removed.
+sub clear_find_filters {
     my ($list) = @_;
-    $list->{find} = default_find_state();
+    $list->{find}{filters} = default_find_state()->{filters};
+    $list->{find}{search}  = '';
 }
 
 # Opens the search box for the current list. The list behind the box changes as the user types. Enter or OK keeps
 # the search. Esc or Clear removes it. Down goes from the box to the buttons, and Up on the buttons goes back.
 sub start_list_search {
-    my ($state) = @_;
-    my $list = current_list($state) or return;
+    my ($state, $list) = @_;
+    $list //= current_list($state) or return;
     my $find = $list->{find} ||= default_find_state();
     my ($show, $type);
     $show = sub {
@@ -299,7 +310,7 @@ sub clear_list_search {
     return 1;
 }
 
-# Unique category names from the Thunderstore list, plus No category.
+# Unique category names from the Thunderstore list.
 sub all_list_categories {
     my ($state) = @_;
     my %seen;
@@ -307,7 +318,6 @@ sub all_list_categories {
         next if is_not_a_mod($row->{package}{full_name});
         $seen{$_} = 1 for package_categories($row->{package});
     }
-    $seen{'No category'} = 1;
     return sort keys %seen;
 }
 

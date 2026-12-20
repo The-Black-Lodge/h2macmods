@@ -51,7 +51,8 @@ sub filter_box {
     my @plain = ("\x{250C}$bar\x{2510}", "\x{2502} " . button_mark($selected) . $mark . $text . " \x{2502}", "\x{2514}$bar\x{2518}");
     return @plain if $ENV{NO_COLOR} && !$on;
     return map { paint('selected', $_) } @plain if $ENV{NO_COLOR};
-    my $edge = $item->{nsfw} ? 'nsfw' : 'button';
+    # The selected button has a light orange border, the same as on Home.
+    my $edge = $on ? 'message' : $item->{nsfw} ? 'nsfw' : 'button';
     my $label = $on ? 'label_on' : $item->{nsfw} ? 'nsfw' : 'label';
     my $mark_color = ($item->{tri} || '') eq 'include' ? 'include' : 'exclude';
     return (
@@ -66,11 +67,12 @@ sub render_filters {
     my ($state, $width, $height) = @_;
     my $screen = screen($state);
     my @items = menu_lines($state, $width);
-    my $room = $height > 1 ? $height - 1 : 1;
-    my @head = (paint('title', fit(phrase($SCREENS{ $screen->{name} }), $width)));
-    push @head, paint('message', fit(phrase('shared.h2macos_does_not_use_this_mod_folder'), $width)) if $state->{other_root};
-    my $page = $room - @head;
-    $page = 1 if $page < 1;
+    # Under the buttons is the status line of the list, the same as under the list. It has the warning for a
+    # different mod folder too.
+    my $status_room = list_status_room($height);
+    my $room = $height > 1 ? $height - 1 - $status_room : 1;
+    $room = 1 if $room < 1;
+    my $page = $room;
     my $at = menu_position($screen, @items);
     # At first, the first button is selected.
     if (!defined $screen->{item}) {
@@ -121,8 +123,7 @@ sub render_filters {
     $top = $max if $top > $max;
     $top = 0 if $top < 0;
     @$screen{qw(body_top body_count body_page)} = ($top, scalar @body, $page);
-    my @lines = @head;
-    my @hits;
+    my (@lines, @hits);
     for my $n ($top .. $top + $page - 1) {
         last if $n > $#body;
         push @lines, $body[$n]{line};
@@ -130,7 +131,8 @@ sub render_filters {
     }
     push @lines, '' while @lines < $room;
     $screen->{hits} = \@hits;
-    return @lines;
+    my $list = $state->{lists}{ $screen->{list} || 'browse' } || $state->{lists}{browse};
+    return (@lines, render_list_status($state, $width, $height, scalar @lines, $list));
 }
 
 # Moves on the filters screen. Left and Right go to the previous or next button. Up and Down go to the nearest
@@ -237,17 +239,21 @@ sub render_list {
 }
 
 # The status line under a list, in the same form as the Discord and GitHub line on Home: the place in the list, the
-# sort, and the filters at the left, and Back at the right. Back can be clicked. $above is the number of lines above.
+# sort, and the filters at the left, and Sort, Filters, and Back at the right. Each can be clicked. $above is the
+# number of lines above. The filters screen shows it for its list, with only Back.
 sub render_list_status {
-    my ($state, $width, $height, $above) = @_;
-    my $list = current_list($state);
+    my ($state, $width, $height, $above, $list) = @_;
+    $list //= current_list($state);
     my $rows = $list->{rows};
     my $place = (@$rows ? $list->{selected} + 1 : 0) . '/' . @$rows;
     my $status = phrase('render_list.place_sort_filters', place => $place,
         sort => phrase($SORTS[ $list->{sort} ]{title}), filters => describe_find($list->{find} || default_find_state()));
-    my $back = phrase('developer.back');
-    my $back_width = text_width($back);
-    my $room = $width - $back_width - 2;
+    # The links at the right: Sort and Filters on a list, then Back. Each can be clicked.
+    my @links = ((current_list($state) ? (['sort', phrase('render_list.sort')], ['filters', phrase('render_list.filters')]) : ()),
+        ['back', phrase('developer.back')]);
+    my $links_width = -2;
+    $links_width += text_width($_->[1]) + 2 for @links;
+    my $room = $width - $links_width - 2;
     $room = 0 if $room < 0;
     # A warning that the app does not use this mod folder comes after the status, in light orange. The status gets
     # shorter for it, but the place and the sort always show first.
@@ -263,12 +269,23 @@ sub render_list_status {
         $left .= '  ' . paint('message', $warning);
         $used += 2 + text_width($warning);
     }
-    my $gap = $width - $used - $back_width;
+    my $gap = $width - $used - $links_width;
     $gap = 1 if $gap < 1;
-    my $line = $left . (' ' x $gap) . paint_label($back, 0);
+    my $line = $left . (' ' x $gap);
+    my $x = $used + $gap + 1;
+    my %at;
+    for my $n (0 .. $#links) {
+        my ($id, $label) = @{ $links[$n] };
+        if ($n) { $line .= '  '; $x += 2 }
+        $line .= paint_label($label, 0);
+        $at{$id} = [$x, $x + text_width($label) - 1];
+        $x += text_width($label);
+    }
     my $rule = list_status_room($height) == 3 ? paint_edge("\x{2500}" x ($width > 0 ? $width : 1)) : undef;
     my $y = $above + (defined $rule ? 2 : 1);
-    screen($state)->{back_at} = { y => $y, x1 => $used + $gap + 1, x2 => $used + $gap + $back_width };
+    my $screen = screen($state);
+    $screen->{back_at} = { y => $y, x1 => $at{back}[0], x2 => $at{back}[1] };
+    $screen->{"${_}_at"} = $at{$_} ? { y => $y, x1 => $at{$_}[0], x2 => $at{$_}[1] } : undef for qw(sort filters);
     return (defined $rule ? ($rule, $line, $rule) : ($line));
 }
 
@@ -603,12 +620,12 @@ sub spare_width {
     return $width - 2 * $#columns;
 }
 
-# The sorted column's heading gets its own color.
+# Only the sorted column's heading has a style: bold light orange. The other headings are plain.
 sub format_headings {
     my ($layout, $width, $sorted) = @_;
     return join_cells($layout, $width, map {
         my ($column, $size) = @$_;
-        paint($column->{key} eq $sorted ? 'sorted' : 'heading', align($column, $size, length $column->{title} ? phrase($column->{title}) : ''));
+        paint($column->{key} eq $sorted ? 'sorted' : '', align($column, $size, length $column->{title} ? phrase($column->{title}) : ''));
     } @$layout);
 }
 

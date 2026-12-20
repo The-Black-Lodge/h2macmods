@@ -262,6 +262,8 @@ sub update_lists {
     # The hidden count is for the deprecated and NSFW filters. Packages that are not mods are never counted.
     $state->{hidden} = @{ $state->{all} } - @$browse_pool
         - grep { is_not_a_mod($_->{package}{full_name}) && !$state->{mods}{ $_->{package}{full_name} } } @{ $state->{all} };
+    # All the mods that Browse can show with no filters: the ones that deprecated and NSFW hide, and local mods too.
+    $state->{browse_total} = @$browse_pool + $state->{hidden} + @{ $state->{local} };
     for my $row (@{ $state->{all} }) {
         set_status($row, $state->{mods}{ $row->{package}{full_name} });
         $row->{older} = older_installed($state, $row);

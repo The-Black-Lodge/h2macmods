@@ -457,6 +457,16 @@ main::go_to($state, 'browse');
     like($drawn[-4], qr/\A\x{2500}+\z/, '...with a rule above it');
     like($drawn[-2], qr/\A\x{2500}+\z/, '...and below it');
     unlike($drawn[-1], qr/1\/3/, 'the key line does not repeat the place');
+    like($drawn[-3], qr/ Sort  Filters  Back\z/, '...with Sort and Filters to the left of Back');
+    my $sort = main::screen($state)->{sort_at};
+    main::handle_mouse($state, { kind => 'click', x => $sort->{x1}, y => $sort->{y} }, 100, 30);
+    like(join("\n", map { s/\e\[[\d;]*m//gr } main::render_screen($state, 100, 30)), qr/Sort: Author/, 'a click on Sort changes the sort');
+    press('next_sort') for 1 .. 3;
+    my $filters = main::screen($state)->{filters_at};
+    main::handle_mouse($state, { kind => 'click', x => $filters->{x1}, y => $filters->{y} }, 100, 30);
+    is(name(), 'filters', 'a click on Filters opens the filters screen');
+    press('escape');
+    main::render_screen($state, 100, 30);
     my $back = main::screen($state)->{back_at};
     main::handle_mouse($state, { kind => 'click', x => $back->{x1}, y => $back->{y} }, 100, 30);
     is(name(), 'landing', 'a click on Back goes back');
@@ -497,5 +507,10 @@ for my $size ([20, 5], [40, 9], [200, 60]) {
         is_deeply([scalar @missing, scalar @wide, scalar @drawn], [0, 0, $size->[1]], "$screen: all the text can be reached at $size->[0]x$size->[1]");
     }
 }
+
+# ---- The last column ----
+is(main::usable_width(100, q{Apple_Terminal}), 99, q{in the macOS Terminal app, the app does not use the last column});
+is(main::usable_width(100, q{iTerm.app}), 100, q{...and in other terminal apps, it uses all the columns});
+is(main::usable_width(100, undef), 100, q{...also when the terminal app is not known});
 
 done_testing();

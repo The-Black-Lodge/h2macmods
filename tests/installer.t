@@ -279,6 +279,14 @@ like(main::offline_help_text(), qr/13\.3/, 'offline help names the minimum macOS
         main::remove_shortcut();
     }
     ok(!-e $shortcut, 'removal deletes our shortcut');
+    like($main::SHORTCUT_TEXT, qr/h2macmods" --shortcut\n\z/, '...which starts the app with --shortcut');
+    write_file($shortcut, $main::OLD_SHORTCUT_TEXTS[0]);
+    {
+        local *STDOUT;
+        open STDOUT, '>', "$root/rm-short.txt" or die $!;
+        main::remove_shortcut();
+    }
+    ok(!-e $shortcut, 'removal deletes a shortcut with the earlier text too');
 
     # An old shortcut, from an earlier version, gets the new name.
     my $old = "$desktop/h2macmods.command";

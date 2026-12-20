@@ -46,8 +46,14 @@ our $PATH_CHECK_SECONDS = 8;
 # used the name h2macmods.command. Keep these the same as in the app.
 our $SHORTCUT_NAME = 'H2MacMods.command';
 our $OLD_SHORTCUT_NAME = 'h2macmods.command';
-# The remover deletes the shortcut only if its text is exactly this.
+# The remover deletes the shortcut only if its text is exactly this or an earlier text. --shortcut tells the app to close
+# its Terminal window when it stops.
 our $SHORTCUT_TEXT = <<'SHORTCUT';
+#!/bin/sh
+# Shortcut made by the h2macmods installer. Open it to start h2macmods.
+exec "$HOME/.local/bin/h2macmods" --shortcut
+SHORTCUT
+our @OLD_SHORTCUT_TEXTS = (<<'SHORTCUT');
 #!/bin/sh
 # Shortcut made by the h2macmods installer. Open it to start h2macmods.
 exec "$HOME/.local/bin/h2macmods"
@@ -438,12 +444,13 @@ sub rename_old_shortcut {
 sub is_our_shortcut {
     my ($path) = @_;
     return 0 if -l $path || !-f $path;
-    return 0 if -s _ != length $SHORTCUT_TEXT;
+    my $size = -s _;
+    return 0 unless grep { $size == length } $SHORTCUT_TEXT, @OLD_SHORTCUT_TEXTS;
     open my $fh, '<:raw', $path or return 0;
     local $/;
     my $text = <$fh>;
     close $fh;
-    return defined $text && $text eq $SHORTCUT_TEXT ? 1 : 0;
+    return defined $text && grep({ $text eq $_ } $SHORTCUT_TEXT, @OLD_SHORTCUT_TEXTS) ? 1 : 0;
 }
 
 # Make the Desktop shortcut. Never replaces a file. Returns made, exists, kept, or an error text.

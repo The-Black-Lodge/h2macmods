@@ -248,7 +248,6 @@ sub refresh_list {
             },
             failed => sub {
                 my ($error) = @_;
-                my $next = $info->{checked} ? phrase('refresh_list.the_app_uses_the_last_good_list') : phrase('refresh_list.to_try_again_push_r');
                 $end->($error);
             },
         );
