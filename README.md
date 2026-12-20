@@ -30,10 +30,16 @@ Self-explanatory, allows you to start the app without opening Terminal yourself.
 Allows you to start the mod manager by typing `h2macmods` into a Terminal.
 
 That's it! You're ready to mod!
-<img width="995" height="632" alt="image" src="https://github.com/user-attachments/assets/72f100cf-a357-42ee-9ae9-f52aab5ce609" />
+<img width="1157" height="737" alt="image" src="https://github.com/user-attachments/assets/38834a63-1c84-4e69-85f5-21addd2fdd5a" />
 
 ## Usage
-Click `Browse and manage mods` to open the mod browser. Compatibility is in the first column, labeled `C`. Installed mods will appear at the top of the list in green, with a check mark in the `I` column. Available commands are at the bottom of the window. Click or press Enter on a highlighted mod to install. Press `Esc` in the mod browser to go back to the landing page. Click or press `Start modded` to play with your new mods!
+1. Click `Browse and manage mods` to open the mod browser.
+2. Select your mods and press `Enter` or click the row to install.
+3. When you're done, press `Esc` or click `Back`.
+4. Click `Start modded`.
+
+**Notes** \
+Compatibility is in the first column, labeled `C`. Installed mods will appear at the top of the list in green, with a check mark in the `I` column. Available commands are at the bottom of the window.
 
 ## Features
 - Terminal app with full mouse and keyboard support
@@ -43,10 +49,10 @@ Click `Browse and manage mods` to open the mod browser. Compatibility is in the 
 - Developer mode (for mod developers - will write docs soon)
 
 **Mod browser**
-<img width="1229" height="758" alt="image" src="https://github.com/user-attachments/assets/b01f1a9f-f7c5-4edb-a247-3fd9a4b1e243" />
+<img width="1091" height="671" alt="image" src="https://github.com/user-attachments/assets/1e558c11-d65c-4972-9014-710763245755" />
 
 **Mod filters**
-<img width="1229" height="758" alt="image" src="https://github.com/user-attachments/assets/5efd6c70-a7e7-4a4d-817f-45230deb6397" />
+<img width="1157" height="737" alt="image" src="https://github.com/user-attachments/assets/b16ca2e3-da4d-41e7-950e-f95b27cbc8e0" />
 
 ## Uninstall
 1. Close Hades II.
