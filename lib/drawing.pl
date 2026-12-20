@@ -294,8 +294,6 @@ sub landing_move {
     my $screen = screen($state);
     delete $screen->{landing_auto}
         if $action =~ /^(?:left|right|up|down|page_up|page_down|top|bottom)\z/;
-    # A key move ends the mouse hover, so only the selected button stays white.
-    delete $screen->{hover};
     my $rows = landing_rows($lines, $state->{width} || 80);
     return if !@$rows;
     my ($row, $col) = (0, 0);
@@ -405,7 +403,6 @@ sub render_landing {
     my @expanded;
     my ($focus_first, $focus_last) = (0, 0);
     my $focus_set = 0;
-    my $hover = $screen->{hover};
     for my $part (@body) {
         if ($part->{kind} eq 'blank') {
             push @expanded, { line => '' };
@@ -433,7 +430,7 @@ sub render_landing {
             my $chosen = $i == $at;
             my @shape = button_box(landing_label($items[$i]), $part->{row}{inner}, $chosen);
             my $box_w = text_width($shape[0]);
-            my $on = $i == $at || (defined $hover && $hover == $i);
+            my $on = $i == $at;
             push @boxes, { lines => \@shape, w => $box_w, index => $i, on => $on, off => $items[$i]{item}{error} ? 1 : 0, tint => $items[$i]{item}{tint} };
             $row_w += $box_w;
         }
@@ -509,7 +506,7 @@ sub render_landing {
                 $link_line .= '  ';
                 $col += 2;
             }
-            my $on = $i == $at || (defined $hover && $hover == $i);
+            my $on = $i == $at;
             $link_line .= paint_label($shown, $on);
             push @link_hits, { x1 => $col, x2 => $col + text_width($shown) - 1, index => $i };
             $col += text_width($shown);

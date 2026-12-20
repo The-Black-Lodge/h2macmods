@@ -78,7 +78,6 @@ sub render_filters {
         $at = $first // 0;
     }
     @$screen{qw(item part at)} = ($items[$at]{item}{id}, $items[$at]{part}, $at);
-    my $hover = $screen->{hover};
 
     my (@body, $focus_first, $focus_last);
     for my $row (@{ filter_layout(\@items, $width) }) {
@@ -99,7 +98,7 @@ sub render_filters {
         for my $button (@{ $row->{buttons} }) {
             my ($i, $inner) = @$button;
             if ($x > 3) { $out[$_] .= '  ' for 0 .. 2; $x += 2 }
-            my $on = $i == $at || (defined $hover && $hover == $i);
+            my $on = $i == $at;
             my @box = filter_box($items[$i]{item}, $inner, $i == $at, $on);
             $out[$_] .= $box[$_] for 0 .. 2;
             push @hits, { x1 => $x, x2 => $x + $inner + 5, index => $i };
@@ -140,7 +139,6 @@ sub render_filters {
 sub filter_move {
     my ($state, $lines, $at, $action) = @_;
     my $screen = screen($state);
-    delete $screen->{hover};
     # Before the first draw, the app cannot tell, so it stops on all lines.
     my $all = !$screen->{body_page} || $screen->{body_count} > $screen->{body_page};
     my @rows = grep { $_->{buttons} || $all || $lines->[ $_->{lines}[0] ]{item}{run} }

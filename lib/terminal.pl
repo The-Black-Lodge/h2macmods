@@ -192,7 +192,13 @@ sub handle_mouse {
         return;
     }
     if (($event->{kind} || '') eq 'hover') {
-        return if $state->{dialog} || !(landing_board($state) || filter_board($state));
+        if (my $dialog = $state->{dialog}) {
+            # In a question, the pointer selects the button under it too.
+            my $which = !$dialog->{hidden} && dialog_button_at($state, $event->{x}, $event->{y});
+            $dialog->{choice} = $which if $which;
+            return;
+        }
+        return if !(landing_board($state) || filter_board($state));
         my $screen = screen($state);
         my $hit;
         for my $one (@{ $screen->{hits} || [] }) {
@@ -201,7 +207,8 @@ sub handle_mouse {
             $hit = $one;
             last;
         }
-        $screen->{hover} = $hit ? $hit->{index} : undef;
+        # The pointer selects the button under it, so only one button is white. Off a button, the selection stays.
+        select_board_hit($state, $hit->{index}, $width) if $hit && $hit->{index} != ($screen->{at} // -1);
         return;
     }
     return if ($event->{kind} || '') ne 'click';
@@ -228,9 +235,7 @@ sub handle_mouse {
         my $screen = screen($state);
         for my $hit (@{ $screen->{hits} || [] }) {
             next if $y < $hit->{y1} || $y > $hit->{y2} || $x < $hit->{x1} || $x > $hit->{x2};
-            my @lines = menu_lines($state, $width);
-            my $line = $lines[ $hit->{index} ] or return;
-            @$screen{qw(item part at)} = ($line->{item}{id}, $line->{part}, $hit->{index});
+            select_board_hit($state, $hit->{index}, $width) or return;
             handle_menu($state, 'enter', $page);
             return;
         }
@@ -240,16 +245,7 @@ sub handle_mouse {
         my $screen = screen($state);
         for my $hit (@{ $screen->{hits} || [] }) {
             next if $y < $hit->{y1} || $y > $hit->{y2} || $x < $hit->{x1} || $x > $hit->{x2};
-            my @lines = menu_lines($state, $width);
-            my $line = $lines[ $hit->{index} ] or return;
-            @$screen{qw(item part at)} = ($line->{item}{id}, $line->{part}, $hit->{index});
-            my $rows = landing_rows(\@lines, $width);
-            for my $row (@$rows) {
-                for my $c (0 .. $#{ $row->{indices} }) {
-                    $screen->{landing_col} = $c
-                        if $row->{indices}[$c] == $hit->{index} && @{ $row->{indices} } > 1;
-                }
-            }
+            select_board_hit($state, $hit->{index}, $width) or return;
             handle_menu($state, 'enter', $page);
             return;
         }
@@ -274,6 +270,26 @@ sub handle_mouse {
     my $line = $lines[$index];
     @$screen{qw(item part at)} = ($line->{item}{id}, $line->{part}, $index);
     handle_menu($state, 'enter', $page);
+}
+
+# Selects a button on Home or the filters screen, for a click or for the pointer over it. Returns false if there is no
+# such button.
+sub select_board_hit {
+    my ($state, $index, $width) = @_;
+    my $screen = screen($state);
+    my @lines = menu_lines($state, $width);
+    my $line = $lines[$index] or return 0;
+    @$screen{qw(item part at)} = ($line->{item}{id}, $line->{part}, $index);
+    if (landing_board($state)) {
+        # The user chose, so Home no longer follows the default button.
+        delete $screen->{landing_auto};
+        for my $row (@{ landing_rows(\@lines, $width) }) {
+            for my $c (0 .. $#{ $row->{indices} }) {
+                $screen->{landing_col} = $c if $row->{indices}[$c] == $index && @{ $row->{indices} } > 1;
+            }
+        }
+    }
+    return 1;
 }
 
 sub run {
@@ -326,14 +342,18 @@ sub run {
             $redraw = 1;
             next;    # any keys pressed first don't count as an answer
         }
+        # A mouse sends many moves. Only the last move before other input counts, so the moves do not pile up.
+        my $is_move = sub { ref $_[0] eq 'HASH' && ($_[0]{kind} || '') eq 'hover' };
+        @keys = @keys[grep { !($is_move->($keys[$_]) && $_ < $#keys && $is_move->($keys[$_ + 1])) } 0 .. $#keys];
         for my $key (@keys) {
             if (ref $key eq 'HASH') {
                 my $before = $state->{dialog} ? "$state->{dialog} $state->{dialog}{key}" : '';
                 my $screen = eval { screen($state) };
-                my $old_hover = $screen ? $screen->{hover} : undef;
+                # A move redraws only if it selected another button, on the screen or in a question.
+                my $selected = sub { join ' ', ($screen ? $screen->{at} // '' : ''), ($state->{dialog} ? $state->{dialog}{choice} // '' : '') };
+                my $old = $selected->();
                 handle_mouse($state, $key, $width, $height);
-                my $new_hover = $screen ? $screen->{hover} : undef;
-                $redraw = 1 if ($key->{kind} || '') ne 'hover' || ($old_hover // '') ne ($new_hover // '');
+                $redraw = 1 if ($key->{kind} || '') ne 'hover' || $old ne $selected->();
                 # Ignore input already read when a dialog opens, so it can't answer that dialog.
                 last if $state->{dialog} && $before ne "$state->{dialog} $state->{dialog}{key}";
                 next;

@@ -40,8 +40,6 @@ sub go_to {
     return if $screen->{name} eq $name
         && ($screen->{mod} || '') eq ($options{mod} || '')
         && ($screen->{copy} || '') eq ($options{copy} || '');
-    # The pointer is not on this screen when the user comes back to it.
-    delete $screen->{hover};
     push @{ $state->{screens} }, { name => $name, %options };
 }
 
