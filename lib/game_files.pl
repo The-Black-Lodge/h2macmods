@@ -234,6 +234,22 @@ sub examine_game_libraries {
     };
 }
 
+# The tested list can arrive after the library check. Then the check found Hell2Pomegranate, but not its version.
+# This gives the version from the list now in the app, by the SHA-256 that the check found. It does not read the
+# files again. Returns true if the version changed.
+sub update_h2macos_version {
+    my ($state) = @_;
+    my $libraries = $state->{libraries} or return 0;
+    my $active = $libraries->{active} || {};
+    return 0 unless ($active->{kind} // '') eq 'known_h2macos' && !defined $active->{version} && defined $active->{sha256};
+    my $known   = known_dylib_versions(($state->{info}{tested} || {})->{data}, local_dylib_sha256());
+    my $version = $known->{ $active->{sha256} } // return 0;
+    $active->{version} = $libraries->{h2macos_version} = $version;
+    # Tested results need the Hell2Pomegranate version, so the C column can change now.
+    set_compatibility($state, $_) for @{ $state->{all} || [] }, @{ $state->{local} || [] };
+    return 1;
+}
+
 # Examines the two library files as a background task. Read-only.
 # Finding or choosing the game starts this, so Home can show a start.
 # A caller that must check again, such as after Steam, passes force => 1. Returns true when a check starts.
@@ -260,6 +276,8 @@ sub start_library_examine {
             $state->{libraries} = $result;
             # Tested results need the Hell2Pomegranate version, so the C column can change now.
             set_compatibility($state, $_) for @{ $state->{all} || [] }, @{ $state->{local} || [] };
+            # The tested list can arrive while the check runs.
+            update_h2macos_version($state);
             $options{done}->($result) if $options{done};
         },
         failed => sub {

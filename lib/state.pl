@@ -270,6 +270,8 @@ sub use_list {
         $info->{data} = $list->{data};
         # The C column and its filters use the compatibility list. It can arrive after the mod list.
         update_lists($state) if $name eq 'compatibility' && $state->{all};
+        # The library check can end before the tested list arrives.
+        update_h2macos_version($state) if $name eq 'tested';
     }
     @$info{qw(checked number date source unknown_age)} = (@$list{qw(checked number date source)}, 0);
 }

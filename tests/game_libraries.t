@@ -160,6 +160,49 @@ ok((grep { $_ eq 'modded' } @start_ids) && (grep { $_ eq 'unmodded' } @start_ids
 delete $ui->{libraries};
 $ui->{examining} = 0;
 ok(main::start_library_examine($ui), q{the app checks the library again, without a scan question});
+$until = time + 10;
+until ($ui->{libraries} || time > $until) {
+    main::check_tasks($ui->{tasks});
+    select undef, undef, undef, 0.02;
+}
+
+# The tested list can arrive after the library check. The version then comes from the list, by the checksum.
+{
+    my $release_bytes = 'BUILD hell2pomegranate-version: 0.3.2';
+    my $with_release = tested_data(releases => [{
+        version => '0.3.2', type => 'final', commit => 'c' x 40,
+        url => 'https://github.com/The-Black-Lodge/h2macos/releases/download/v0.3.2/lib.dylib',
+        sha256 => 'd' x 64, size => '100', dylib_sha256 => sha256_hex($release_bytes), min_h2macmods => '0.1.0',
+    }]);
+    wipe_libs();
+    put_file($LIB, $release_bytes);
+    put_file($ORIG, $original);
+    my $wait = sub {
+        my ($state) = @_;
+        my $end = time + 10;
+        until ($state->{libraries} || time > $end) {
+            main::check_tasks($state->{tasks});
+            select undef, undef, undef, 0.02;
+        }
+    };
+    my $late = main::new_state(root => "$root/mods", data_root => "$home/data", cache_root => "$home/cache",
+        steam_root => $steam, first_start => 0, game => $ui->{game});
+    main::start_library_examine($late);
+    $wait->($late);
+    is($late->{libraries}{h2macos_version}, undef, 'before the tested list, the version is not known');
+    like(main::footer_versions($late), qr/h2pom: unknown/, '...and the footer says unknown');
+    main::use_list($late, 'tested', { data => $with_release, checked => time, number => 1, date => '2026-01-15', source => 'current' });
+    is($late->{libraries}{h2macos_version}, '0.3.2', 'when the tested list arrives, the app gives the version');
+    like(main::footer_versions($late), qr/h2pom: 0\.3\.2/, '...and the footer shows it');
+
+    # The list can also arrive while the check runs. The check uses the list when it ends.
+    my $during = main::new_state(root => "$root/mods", data_root => "$home/data", cache_root => "$home/cache",
+        steam_root => $steam, first_start => 0, game => $ui->{game});
+    main::start_library_examine($during);
+    $during->{info}{tested}{data} = $with_release;
+    $wait->($during);
+    is($during->{libraries}{h2macos_version}, '0.3.2', 'a list that arrives during the check also gives the version');
+}
 
 # ---- Known h2macos with no .orig ----
 wipe_libs();
