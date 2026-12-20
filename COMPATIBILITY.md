@@ -1,12 +1,6 @@
-# Mod compatibility on a Mac
+# Compatibility overview
 
-This page gives a summary of the [compatibility list](data/compatibility.json) for Hades II mods on [Thunderstore](https://thunderstore.io/c/hades-ii/). h2macmods downloads this list and shows the status of each mod version in **Browse and manage mods**. New results arrive without an app update.
-
-Summary date: 2026-12-19. Compatibility list number 9, from 2026-12-19.
-
-## Status of each mod
-
-This table uses the latest mod version in the list for each of the 197 game mods. It does not include the 3 packages that are [not game mods](#not-a-game-mod).
+Last scan: 2026-12-19. 
 
 | Result | Mods | Percentage |
 |---|---:|---:|
@@ -15,89 +9,9 @@ This table uses the latest mod version in the list for each of the 197 game mods
 | Does not work | 8 | 4.1% |
 | **Total** | **197** | **100.0%** |
 
-Passes code checks means that the scan found nothing in the package files that cannot operate on a Mac. In h2macmods, these mods show the status No problems found or Works.
+Code is checked by downloading, extracting, and comparing the Lua against Hell2Pomegranate's implemented functionality. In-game tests mean they were actually loaded into Hades II, and the log was checked for errors/crashes.
 
-A person also used 22 mod versions in the game on a Mac. Their main features operated as they do on Windows. For 16 mods, the tested version is the latest version. See [Tested in the game](#tested-in-the-game).
-
-## Limits of these results
-
-- A scan does not start the game. A mod that passes code checks can still have problems in the game.
-- A tested result applies only with the same Hell2Pomegranate version and game files. 21 of the tested Works results are for Hell2Pomegranate 0.1.1, and 1 is for 0.3.0. With Hell2Pomegranate 0.3.2, h2macmods shows No problems found for these mods.
-- A result applies only to its exact mod version. BanManager 0.3.0, BoonBuddy 1.1.2, DamageMeter 2.9.17, DreamDiveTweaks 1.17.1, LuaMelSkin 0.1.2, and Zagreus Journey 2.0.0 are new versions of tested mods. These new versions have only a scan result.
-- AspectYoungMel 1.0.14 has only a scan result. The Hell2Pomegranate problem from the test of 1.0.13 can also occur with 1.0.14.
-- On 2026-12-19, list number 9 had a result for the latest version of each Thunderstore package. New mod versions show Not tested in h2macmods until the list has a result for them.
-
-## Tested in the game
-
-These mod versions operated as they do on Windows in a test on a Mac.
-
-| Mod | Version | Hell2Pomegranate |
-|---|---|---|
-| Jowday-BanManager | 0.2.1 | 0.1.1 |
-| Jowday-BoonBuddy | 1.1.0 | 0.1.1 |
-| Jowday-DamageMeter | 2.9.16 | 0.1.1 |
-| Jowday-ItsComplicated | 0.1.4 | 0.1.1 |
-| Jowday-LuaMelSkin | 0.1.0 | 0.3.0 |
-| Jowday-Perfectoinist | 0.2.3 | 0.1.1 |
-| Jowday-Scyllaphonia | 1.0.1 | 0.1.1 |
-| LuaENVY-ENVY | 1.2.1 | 0.1.1 |
-| NikkelM-Cosmetics_API | 3.0.2 | 0.1.1 |
-| NikkelM-Hades_OST_for_the_Music_Maker | 1.5.4 | 0.1.1 |
-| NikkelM-Music_Maker_API | 1.1.0 | 0.1.1 |
-| NikkelM-Zagreus_Journey | 1.3.0 | 0.1.1 |
-| SGG_Modding-Chalk | 2.1.2 | 0.1.1 |
-| SGG_Modding-DemonDaemon | 1.1.1 | 0.1.1 |
-| SGG_Modding-ENVY | 1.2.1 | 0.1.1 |
-| SGG_Modding-ModUtil | 4.0.1 | 0.1.1 |
-| SGG_Modding-ReLoad | 1.0.3 | 0.1.1 |
-| SGG_Modding-SJSON | 1.0.3 | 0.1.1 |
-| zannc-GodsAPI | 2.1.5 | 0.1.1 |
-| zannc-KeepsakeExtender | 2.0.4 | 0.1.1 |
-| zannc-SharedKeepsakePort | 1.5.0 | 0.1.1 |
-| zerp-DreamDiveTweaks | 1.17.0 | 0.1.1 |
-
-## Partly works
-
-| Mod | Version | What does not work |
-|---|---|---|
-| schmidtwmark-Hades_2_Competitive_Speedrunning | 0.6.7 | The competitive menu entry does not show. It needs game memory patterns that Hell2Pomegranate does not have on a Mac. |
-| zerp-MelSkin | 1.24.0 | Custom color presets do not work. They start a Windows program (colormap.exe) or the "python" command. Install [Jowday-LuaMelSkin](https://thunderstore.io/c/hades-ii/p/Jowday/LuaMelSkin/) for full Mac compatibility. |
-| zerp-MelSkinHelper | 0.3.0 | The Windows program (colormap.exe) for MelSkin custom color presets does not work on a Mac. Install [Jowday-LuaMelSkin](https://thunderstore.io/c/hades-ii/p/Jowday/LuaMelSkin/) for full Mac compatibility. |
-
-## Does not work
-
-| Mod | Version | Reason |
-|---|---|---|
-| ChaosTricks-ChaosTricks_Hades2_TwitchIntegration | 1.1.5 | It needs the ChaosTricks desktop app, which is for Windows. |
-| CrazyPenguin-Argus | 1.1.2 | It starts Python with the "python" command. A standard Mac does not have that command. |
-| Enderclem-CG3HBuilder | 3.9.3 | It starts a Windows program (cg3h_builder.exe). |
-| JakeyJakey-AGON | 0.2.0 | It needs Windows code (AgonGame.dll) and Hades2ModExtension. |
-| SW_ZY-handsomer_portrait_replacement | 1.0.1 | The new portraits do not load. Hell2Pomegranate 0.3.0 does not find the image package of this mod. |
-| SW_ZY-more_comfortable_cloth | 1.0.4 | The new portraits do not load. Hell2Pomegranate 0.3.0 does not find the image package of this mod. |
-| TheNormalnijMods-Coop | 0.1.8 | It needs Windows code (HadesCoopGame.dll) and Hades2ModExtension. |
-| TheNormalnijMods-Hades2ModExtension | 0.2.1 | It is Windows code (HadesModNativeExtension.asi). |
-
-## Not a game mod
-
-| Package | Version | Reason |
-|---|---|---|
-| Hell2Modding-Hell2Modding | 1.0.125 | Hell2Pomegranate replaces Hell2Modding on a Mac. |
-| Nikos-hades_2_Auto_Backup | 1.1.1 | It is a separate desktop app for save backups. |
-| ebkr-r2modman | 3.2.22 | It is the r2modman installer for Windows. Use h2macmods on a Mac. |
-
-## Update this page
-
-When you change the compatibility list, update this page in the same commit. To find the mod versions that have no result, run this command:
-
-```sh
-./scan-compatibility --new
-```
-
-## All mod versions in the list
-
-This table has each mod version in compatibility list number 9. It includes earlier versions that users can still have. The Hell2Pomegranate version of each check is in parentheses.
-
-| Mod | Version | Scan result | Test result |
+| Mod | Version | Scan result | In-game test result |
 |---|---|---|---|
 | 1andonlyWeaver-BoonStacker | 0.5.2 | No problems found (0.1.1) |  |
 | 1andonlyWeaver-ProvokingTheFates | 1.0.5 | No problems found (0.1.1) |  |
@@ -330,3 +244,29 @@ This table has each mod version in compatibility list number 9. It includes earl
 | zerp-WeaponFusion | 1.10.1 | No problems found (0.3.2) |  |
 | zerp-WeaponModelSwap | 1.0.0 | No problems found (0.3.0) |  |
 | zerp-WeaponModelSwap | 1.1.0 | No problems found (0.3.0) |  |
+
+## Partly works
+| Mod | Version | What does not work |
+|---|---|---|
+| schmidtwmark-Hades_2_Competitive_Speedrunning | 0.6.7 | The competitive menu entry does not show. It needs game memory patterns that Hell2Pomegranate does not have on a Mac. |
+| zerp-MelSkin | 1.24.0 | Custom color presets do not work. They start a Windows program (colormap.exe) or the "python" command. Install [Jowday-LuaMelSkin](https://thunderstore.io/c/hades-ii/p/Jowday/LuaMelSkin/) for full Mac compatibility. |
+| zerp-MelSkinHelper | 0.3.0 | The Windows program (colormap.exe) for MelSkin custom color presets does not work on a Mac. Install [Jowday-LuaMelSkin](https://thunderstore.io/c/hades-ii/p/Jowday/LuaMelSkin/) for full Mac compatibility. |
+
+## Does not work
+| Mod | Version | Reason |
+|---|---|---|
+| ChaosTricks-ChaosTricks_Hades2_TwitchIntegration | 1.1.5 | It needs the ChaosTricks desktop app, which is for Windows. |
+| CrazyPenguin-Argus | 1.1.2 | It starts Python with the "python" command. A standard Mac does not have that command. |
+| Enderclem-CG3HBuilder | 3.9.3 | It starts a Windows program (cg3h_builder.exe). |
+| JakeyJakey-AGON | 0.2.0 | It needs Windows code (AgonGame.dll) and Hades2ModExtension. |
+| SW_ZY-handsomer_portrait_replacement | 1.0.1 | The new portraits do not load. Hell2Pomegranate 0.3.0 does not find the image package of this mod. |
+| SW_ZY-more_comfortable_cloth | 1.0.4 | The new portraits do not load. Hell2Pomegranate 0.3.0 does not find the image package of this mod. |
+| TheNormalnijMods-Coop | 0.1.8 | It needs Windows code (HadesCoopGame.dll) and Hades2ModExtension. |
+| TheNormalnijMods-Hades2ModExtension | 0.2.1 | It is Windows code (HadesModNativeExtension.asi). |
+
+## Not a game mod
+| Package | Version | Reason |
+|---|---|---|
+| Hell2Modding-Hell2Modding | 1.0.125 | Hell2Pomegranate replaces Hell2Modding on a Mac. |
+| Nikos-hades_2_Auto_Backup | 1.1.1 | It is a separate desktop app for save backups. |
+| ebkr-r2modman | 3.2.22 | It is the r2modman installer for Windows. Use h2macmods on a Mac. |
