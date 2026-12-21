@@ -1,12 +1,12 @@
 # Compatibility overview
 
-Last scan: 2026-12-19.
+Last scan: 2026-12-20.
 
 | Result | Mods | Percentage |
 |---|---:|---:|
-| Passes code checks | 186 | 94.4% |
+| Passes code checks | 188 | 95.4% |
 | Partly works | 3 | 1.5% |
-| Does not work | 8 | 4.1% |
+| Does not work | 6 | 3.0% |
 | **Total** | **197** | **100.0%** |
 
 Code is checked by downloading, extracting, and comparing the Lua against Hell2Pomegranate's implemented functionality. In-game tests mean they were actually loaded into Hades II, and the log was checked for errors/crashes.
@@ -171,6 +171,7 @@ Code is checked by downloading, extracting, and comparing the Lua against Hell2P
 | Adicon-RealHecate | 1.0.1 | ✅ |  |
 | zerp-DebugDrawCompanion | 0.2.3 | ✅ |  |
 | HadesSpeedrunning-SpeedrunTimer | 0.0.3 | ✅ |  |
+| SW_ZY-more_comfortable_cloth | 1.0.4 | ✅ | ✅ |
 | Abevol-InGameLogger | 0.0.1 | ✅ |  |
 | Juggler95-NoAphrodite | 1.0.2 | ✅ |  |
 | aiespion-VentiBoon | 0.1.0 | ✅ |  |
@@ -184,6 +185,7 @@ Code is checked by downloading, extracting, and comparing the Lua against Hell2P
 | dramtic_word-FearRandomizer | 1.2.12 | ✅ |  |
 | dramtic_word-ArcanaTuner | 1.0.6 | ✅ |  |
 | SandwichietheTeam-FreshFileSpeedrunningMod | 1.0.0 | ✅ |  |
+| SW_ZY-handsomer_portrait_replacement | 1.0.1 | ✅ | ✅ |
 | zerp-Invulnerability_Identifier | 0.0.3 | ✅ |  |
 | zerp-MoreFeaturedSirens | 1.0.1 | ✅ |  |
 | adamantSpeedrun-Quick_Pause | 1.1.0 | ✅ |  |
@@ -206,10 +208,8 @@ Code is checked by downloading, extracting, and comparing the Lua against Hell2P
 | CrazyPenguin-Argus | 1.1.2 | ⛔ |  |
 | TheNormalnijMods-Hades2ModExtension | 0.2.1 | ⛔ |  |
 | TheNormalnijMods-Coop | 0.1.8 | ⛔ |  |
-| SW_ZY-more_comfortable_cloth | 1.0.4 | ✅ | ⛔ |
 | JakeyJakey-AGON | 0.2.0 | ⛔ |  |
 | Enderclem-CG3HBuilder | 3.9.3 | ⛔ |  |
-| SW_ZY-handsomer_portrait_replacement | 1.0.1 | ✅ | ⛔ |
 
 ## ⚠️ Partly works
 | Mod | Version | What does not work |
@@ -225,8 +225,6 @@ Code is checked by downloading, extracting, and comparing the Lua against Hell2P
 | CrazyPenguin-Argus | 1.1.2 | It starts Python with the "python" command. A standard Mac does not have that command. |
 | Enderclem-CG3HBuilder | 3.9.3 | It starts a Windows program (cg3h_builder.exe). |
 | JakeyJakey-AGON | 0.2.0 | It needs Windows code (AgonGame.dll) and Hades2ModExtension. |
-| SW_ZY-handsomer_portrait_replacement | 1.0.1 | The new portraits do not load. Hell2Pomegranate 0.3.0 does not find the image package of this mod. |
-| SW_ZY-more_comfortable_cloth | 1.0.4 | The new portraits do not load. Hell2Pomegranate 0.3.0 does not find the image package of this mod. |
 | TheNormalnijMods-Coop | 0.1.8 | It needs Windows code (HadesCoopGame.dll) and Hades2ModExtension. |
 | TheNormalnijMods-Hades2ModExtension | 0.2.1 | It is Windows code (HadesModNativeExtension.asi). |
 

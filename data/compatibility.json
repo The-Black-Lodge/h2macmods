@@ -1,7 +1,7 @@
 {
-   "date" : "2026-12-19",
+   "date" : "2026-12-20",
    "format" : 1,
-   "number" : 10,
+   "number" : 11,
    "results" : [
       {
          "check" : "scanned",
@@ -1569,11 +1569,14 @@
       },
       {
          "check" : "tested",
-         "date" : "2026-12-14",
-         "hell2pomegranate" : "0.3.0",
+         "date" : "2026-12-20",
+         "game" : {
+            "depot" : "1145355",
+            "manifest" : "6074399018039939872"
+         },
+         "hell2pomegranate" : "0.3.2",
          "mod" : "SW_ZY-handsomer_portrait_replacement",
-         "reason" : "The new portraits do not load. Hell2Pomegranate does not find the image package of this mod.",
-         "status" : "does_not_work",
+         "status" : "works",
          "version" : "1.0.1"
       },
       {
@@ -1586,11 +1589,14 @@
       },
       {
          "check" : "tested",
-         "date" : "2026-12-14",
-         "hell2pomegranate" : "0.3.0",
+         "date" : "2026-12-20",
+         "game" : {
+            "depot" : "1145355",
+            "manifest" : "6074399018039939872"
+         },
+         "hell2pomegranate" : "0.3.2",
          "mod" : "SW_ZY-more_comfortable_cloth",
-         "reason" : "The new portraits do not load. Hell2Pomegranate does not find the image package of this mod.",
-         "status" : "does_not_work",
+         "status" : "works",
          "version" : "1.0.4"
       },
       {
