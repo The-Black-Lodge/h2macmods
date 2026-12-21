@@ -11,7 +11,7 @@ Last scan: 2026-12-19.
 
 Code is checked by downloading, extracting, and comparing the Lua against Hell2Pomegranate's implemented functionality. In-game tests mean they were actually loaded into Hades II, and the log was checked for errors/crashes.
 
-| Mod | Version | Scan result | In-game test result |
+| Mod | Version | Scan | In-game |
 |---|---|---|---|
 | 1andonlyWeaver-BoonStacker | 0.5.2 | ✅ |  |
 | 1andonlyWeaver-ProvokingTheFates | 1.0.5 | ✅ |  |
