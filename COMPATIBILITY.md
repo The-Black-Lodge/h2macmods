@@ -69,7 +69,7 @@ Code is checked by downloading, extracting, and comparing the Lua against Hell2P
 | hortWizard-SkipHarvestMinigames | 1.1.0 | ✅ | ✅ |
 | SMarBe-Improved_Boon_Info_UI | 1.4.0 | ✅ | ✅ |
 | JarlUlsfark-Tools_of_the_Trade | 1.0.9 | ✅ | ✅ |
-| Jowday-BanManager | 0.3.0 | ✅ | ✅ |
+| Jowday-BanManager | 0.3.1 | ✅ | ✅ |
 | mozzarellathicc-Static_Reroll_Cost | 1.0.0 | ✅ | ✅ |
 | zerp-AspectExtender | 0.1.1 | ✅ | ✅ |
 | DDberry-Dx2_Weapons | 0.10.0 | ✅ | ✅ |
@@ -117,8 +117,8 @@ Code is checked by downloading, extracting, and comparing the Lua against Hell2P
 | Threecreepio-Practise | 0.1.7 | ✅ | ✅ |
 | ellomenop-EyeSafe | 0.0.6 | ✅ | ✅ |
 | adamantSpeedrun-LiveSplit | 5.3.0 | ✅ | ✅ |
-| FlatArther-HadesIIAccess | 0.6.1 | ✅ | ✅ |
 | zerp-PetAnywhere | 1.1.1 | ✅ | ✅ |
+| FlatArther-HadesIIAccess | 0.6.1 | ✅ | ✅ |
 | zerp-GameOverScreen | 1.1.5 | ✅ | ✅ |
 | SGG_Modding-Hades2GameDef | 2.1.0 | ✅ | ✅ |
 | SMarBe-Random_Starting_Keepsake | 1.0.1 | ✅ | ✅ |
@@ -151,8 +151,8 @@ Code is checked by downloading, extracting, and comparing the Lua against Hell2P
 | adamantSpeedrun-Boonless | 5.0.0 | ✅ | ✅ |
 | NikkelM-Crossroads_Singing_Silver_Sisters | 1.0.2 | ✅ | ✅ |
 | JarlUlsfark-SpawnLocation | 0.2.0 | ✅ | ✅ |
-| RedMarbles-CentaurNoMore | 0.1.1 | ✅ | ✅ |
 | ReadEmAndWeep-Extra_Arcana_Layout_Slots | 0.0.2 | ✅ | ✅ |
+| RedMarbles-CentaurNoMore | 0.1.1 | ✅ | ✅ |
 | Dannyj1-Build_Shuffler | 1.0.0 | ✅ | ✅ |
 | NikkelM-Dracon_Familiar | 1.0.0 | ✅ | ✅ |
 | zerp-ChaoticDreams | 0.1.1 | ✅ | ✅ |
@@ -190,7 +190,7 @@ Code is checked by downloading, extracting, and comparing the Lua against Hell2P
 | adamantSpeedrun-Quick_Pause | 1.1.0 | ✅ | ✅ |
 | NikkelM-Discord_Rich_Presence | 1.0.1 | ✅ | ✅ |
 | JarlUlsfark-H2NickCage | 1.0.0 | ✅ | ✅ |
-| wekyisme0920-CrossroadsFeast | 0.3.57 | ✅ | ✅ |
+| wekyisme0920-CrossroadsFeast | 0.3.58 | ✅ | ✅ |
 | JarlUlsfark-ThreeWayDevotion | 1.1.0 | ✅ | ✅ |
 | aiespion-ChamberChaos | 0.3.0 | ✅ | ✅ |
 | zerp-Oops_all_Chaos | 1.0.0 | ✅ | ✅ |
@@ -199,8 +199,8 @@ Code is checked by downloading, extracting, and comparing the Lua against Hell2P
 | zerp-WeaponModelSwap | 1.1.0 | ✅ | ✅ |
 | JarlUlsfark-ThomasTheTrain | 1.0.0 | ✅ | ✅ |
 | JarlUlsfark-SpawnEncounter | 1.0.0 | ✅ | ✅ |
-| Jowday-LuaMelSkin | 0.1.2 | ✅ | ✅ |
-| zerp-MelSkin | 1.24.0 | ⚠️ |  |
+| Jowday-LuaMelSkin | 0.2.0 | ✅ | ✅ |
+| zerp-MelSkin | 1.25.0 | ⚠️ |  |
 | JarlUlsfark-AspectYoungMel | 1.0.14 | ✅ | ⚠️ |
 | zerp-MelSkinHelper | 0.3.0 | ⚠️ |  |
 | schmidtwmark-Hades_2_Competitive_Speedrunning | 0.6.7 | ⚠️ |  |
@@ -216,7 +216,7 @@ Code is checked by downloading, extracting, and comparing the Lua against Hell2P
 |---|---|---|
 | JarlUlsfark-AspectYoungMel | 1.0.14 | Five enemy models show a placeholder. Hell2Pomegranate loads the model files of this mod two times. |
 | schmidtwmark-Hades_2_Competitive_Speedrunning | 0.6.7 | The competitive menu entry does not show. It needs game memory patterns that Hell2Pomegranate does not have on a Mac. |
-| zerp-MelSkin | 1.24.0 | Install [Jowday-LuaMelSkin](https://thunderstore.io/c/hades-ii/p/Jowday/LuaMelSkin/) for Mac compatibility. |
+| zerp-MelSkin | 1.25.0 | ⚠️ |
 | zerp-MelSkinHelper | 0.3.0 | The Windows program (colormap.exe) for MelSkin custom color presets does not work on a Mac. Install [Jowday-LuaMelSkin](https://thunderstore.io/c/hades-ii/p/Jowday/LuaMelSkin/) for full Mac compatibility. |
 
 ## ⛔ Does not work

@@ -1,7 +1,7 @@
 {
    "date" : "2026-12-21",
    "format" : 1,
-   "number" : 17,
+   "number" : 18,
    "results" : [
       {
          "check" : "scanned",
@@ -1683,6 +1683,26 @@
       },
       {
          "check" : "scanned",
+         "date" : "2026-12-21",
+         "hell2pomegranate" : "1.0.0",
+         "mod" : "Jowday-BanManager",
+         "status" : "no_problems_found",
+         "version" : "0.3.1"
+      },
+      {
+         "check" : "tested",
+         "date" : "2026-12-21",
+         "game" : {
+            "depot" : "1145355",
+            "manifest" : "6074399018039939872"
+         },
+         "hell2pomegranate" : "1.0.0",
+         "mod" : "Jowday-BanManager",
+         "status" : "works",
+         "version" : "0.3.1"
+      },
+      {
+         "check" : "scanned",
          "date" : "2026-12-06",
          "hell2pomegranate" : "0.1.1",
          "mod" : "Jowday-BoonBuddy",
@@ -1856,6 +1876,44 @@
          "mod" : "Jowday-LuaMelSkin",
          "status" : "works",
          "version" : "0.1.2"
+      },
+      {
+         "check" : "scanned",
+         "date" : "2026-12-21",
+         "dependencies" : {
+            "zerp-MelSkin" : "1.25.0"
+         },
+         "exceptions" : [
+            {
+               "check" : "dependency",
+               "reason" : "LuaMelSkin replaces the MelSkin custom color presets that do not work on a Mac."
+            }
+         ],
+         "hell2pomegranate" : "1.0.0",
+         "mod" : "Jowday-LuaMelSkin",
+         "status" : "no_problems_found",
+         "version" : "0.2.0"
+      },
+      {
+         "check" : "tested",
+         "date" : "2026-12-21",
+         "dependencies" : {
+            "zerp-MelSkin" : "1.25.0"
+         },
+         "exceptions" : [
+            {
+               "check" : "dependency",
+               "reason" : "LuaMelSkin replaces the MelSkin custom color presets that do not work on a Mac."
+            }
+         ],
+         "game" : {
+            "depot" : "1145355",
+            "manifest" : "6074399018039939872"
+         },
+         "hell2pomegranate" : "1.0.0",
+         "mod" : "Jowday-LuaMelSkin",
+         "status" : "works",
+         "version" : "0.2.0"
       },
       {
          "check" : "scanned",
@@ -3352,6 +3410,26 @@
       },
       {
          "check" : "scanned",
+         "date" : "2026-12-21",
+         "hell2pomegranate" : "1.0.0",
+         "mod" : "wekyisme0920-CrossroadsFeast",
+         "status" : "no_problems_found",
+         "version" : "0.3.58"
+      },
+      {
+         "check" : "tested",
+         "date" : "2026-12-21",
+         "game" : {
+            "depot" : "1145355",
+            "manifest" : "6074399018039939872"
+         },
+         "hell2pomegranate" : "1.0.0",
+         "mod" : "wekyisme0920-CrossroadsFeast",
+         "status" : "works",
+         "version" : "0.3.58"
+      },
+      {
+         "check" : "scanned",
          "date" : "2026-12-06",
          "hell2pomegranate" : "0.1.1",
          "mod" : "Winctran-NudeMelinoe",
@@ -3973,6 +4051,24 @@
          "reason" : "Install Jowday-LuaMelSkin for Mac compatibility.",
          "status" : "partly_works",
          "version" : "1.24.0"
+      },
+      {
+         "check" : "scanned",
+         "date" : "2026-12-21",
+         "dependencies" : {
+            "zerp-MelSkinHelper" : "0.3.0"
+         },
+         "exceptions" : [
+            {
+               "check" : "dependency",
+               "reason" : "The MelSkin reason tells users to install LuaMelSkin, which replaces the MelSkinHelper program."
+            }
+         ],
+         "hell2pomegranate" : "1.0.0",
+         "mod" : "zerp-MelSkin",
+         "reason" : "Install Jowday-LuaMelSkin for Mac compatibility.",
+         "status" : "partly_works",
+         "version" : "1.25.0"
       },
       {
          "check" : "scanned",
