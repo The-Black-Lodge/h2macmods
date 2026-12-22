@@ -1,7 +1,7 @@
 {
    "date" : "2026-12-21",
    "format" : 1,
-   "number" : 16,
+   "number" : 17,
    "results" : [
       {
          "check" : "scanned",
@@ -3924,6 +3924,18 @@
          "hell2pomegranate" : "0.1.1",
          "mod" : "zerp-MainMenuRestoration",
          "status" : "no_problems_found",
+         "version" : "1.0.2"
+      },
+      {
+         "check" : "tested",
+         "date" : "2026-12-21",
+         "game" : {
+            "depot" : "1145355",
+            "manifest" : "6074399018039939872"
+         },
+         "hell2pomegranate" : "0.3.2",
+         "mod" : "zerp-MainMenuRestoration",
+         "status" : "works",
          "version" : "1.0.2"
       },
       {

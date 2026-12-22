@@ -144,7 +144,7 @@ Code is checked by downloading, extracting, and comparing the Lua against Hell2P
 | Jowday-Scyllaphonia | 1.0.1 | ✅ | ✅ |
 | zerp-DisableFullscreenEffects | 0.3.0 | ✅ | ✅ |
 | zerp-RGBnoe | 1.2.1 | ✅ | ✅ |
-| zerp-MainMenuRestoration | 1.0.2 | ✅ |  |
+| zerp-MainMenuRestoration | 1.0.2 | ✅ | ✅ |
 | thevdude-Haha_Yes | 1.0.1 | ✅ | ✅ |
 | ellomenop-BigRedPauseButton | 0.0.2 | ✅ | ✅ |
 | JarlUlsfark-SilenceMelinoeHelperMod | 1.2.0 | ✅ | ✅ |
