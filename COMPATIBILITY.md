@@ -4,8 +4,8 @@ Last scan: 2026-12-21.
 
 | Result | Mods | Percentage |
 |---|---:|---:|
-| Passes code checks | 188 | 95.4% |
-| Partly works | 3 | 1.5% |
+| Passes code checks | 187 | 94.9% |
+| Partly works | 4 | 2.0% |
 | Does not work | 6 | 3.0% |
 | **Total** | **197** | **100.0%** |
 
@@ -52,84 +52,83 @@ Code is checked by downloading, extracting, and comparing the Lua against Hell2P
 | zerp-NPCRoomRandomizer | 0.4.11 | ✅ | ✅ |
 | mozzarellathicc-Reroll_Hammers | 1.0.2 | ✅ | ✅ |
 | BlueRaja-ExtendedAltarOfAshesFixed | 4.0.0 | ✅ | ✅ |
-| zannc-KeepsakeChambers | 1.0.3 | ✅ |  |
-| Abevol-GoldenPom | 1.0.5 | ✅ |  |
-| zerp-More_Dash_Boons | 1.6.6 | ✅ |  |
-| ReadEmAndWeep-Nightmare_Fear | 1.2.30 | ✅ |  |
-| 1andonlyWeaver-BoonStacker | 0.5.2 | ✅ |  |
-| FreeTheNippleEdition-FreeTheNippleEdition | 1.1.13 | ✅ |  |
-| JarlUlsfark-AspectYoungMel | 1.0.14 | ✅ |  |
-| Siuhnexus-BountyAPI | 1.0.1 | ✅ |  |
-| BrittisH39-Hades2RogueArchipelago | 0.11.0 | ✅ |  |
-| adamant-ModpackLib | 4.6.0 | ✅ |  |
+| zannc-KeepsakeChambers | 1.0.3 | ✅ | ✅ |
+| Abevol-GoldenPom | 1.0.5 | ✅ | ✅ |
+| zerp-More_Dash_Boons | 1.6.6 | ✅ | ✅ |
+| ReadEmAndWeep-Nightmare_Fear | 1.2.30 | ✅ | ✅ |
+| 1andonlyWeaver-BoonStacker | 0.5.2 | ✅ | ✅ |
+| FreeTheNippleEdition-FreeTheNippleEdition | 1.1.13 | ✅ | ✅ |
+| Siuhnexus-BountyAPI | 1.0.1 | ✅ | ✅ |
+| BrittisH39-Hades2RogueArchipelago | 0.11.0 | ✅ | ✅ |
+| adamant-ModpackLib | 4.6.0 | ✅ | ✅ |
 | Jowday-ItsComplicated | 0.1.4 | ✅ | ✅ |
-| zannc-KeepsakePort | 3.0.1 | ✅ |  |
-| BlueRaja-NoResourceRestrictions | 1.0.0 | ✅ |  |
-| ReadEmAndWeep-More_Elemental_Boons_Mod | 1.0.8 | ✅ |  |
-| zerp-MultiDressHelper | 1.1.0 | ✅ |  |
+| zannc-KeepsakePort | 3.0.1 | ✅ | ✅ |
+| BlueRaja-NoResourceRestrictions | 1.0.0 | ✅ | ✅ |
+| ReadEmAndWeep-More_Elemental_Boons_Mod | 1.0.8 | ✅ | ✅ |
+| zerp-MultiDressHelper | 1.1.0 | ✅ | ✅ |
 | hortWizard-SkipHarvestMinigames | 1.1.0 | ✅ |  |
-| SMarBe-Improved_Boon_Info_UI | 1.4.0 | ✅ |  |
-| JarlUlsfark-Tools_of_the_Trade | 1.0.9 | ✅ |  |
-| Jowday-BanManager | 0.3.0 | ✅ |  |
-| mozzarellathicc-Static_Reroll_Cost | 1.0.0 | ✅ |  |
-| zerp-AspectExtender | 0.1.1 | ✅ |  |
-| DDberry-Dx2_Weapons | 0.10.0 | ✅ |  |
-| Siuhnexus-EndlessNight | 1.1.3 | ✅ |  |
-| Wistiti-HermesDuos | 1.1.1 | ✅ |  |
-| NikkelM-Crossroads_Singing_Sirens | 3.0.1 | ✅ |  |
-| SWu-MoreDuosMod | 1.8.0 | ✅ |  |
-| ellomenop-MoreStartingBoonChoices | 0.0.2 | ✅ |  |
-| NikkelM-Vow_of_Paused_Time | 1.1.3 | ✅ |  |
-| Dannyj1-Hades_II_Randomizer | 1.6.0 | ✅ |  |
+| SMarBe-Improved_Boon_Info_UI | 1.4.0 | ✅ | ✅ |
+| JarlUlsfark-Tools_of_the_Trade | 1.0.9 | ✅ | ✅ |
+| Jowday-BanManager | 0.3.0 | ✅ | ✅ |
+| mozzarellathicc-Static_Reroll_Cost | 1.0.0 | ✅ | ✅ |
+| zerp-AspectExtender | 0.1.1 | ✅ | ✅ |
+| DDberry-Dx2_Weapons | 0.10.0 | ✅ | ✅ |
+| Siuhnexus-EndlessNight | 1.1.3 | ✅ | ✅ |
+| Wistiti-HermesDuos | 1.1.1 | ✅ | ✅ |
+| NikkelM-Crossroads_Singing_Sirens | 3.0.1 | ✅ | ✅ |
+| SWu-MoreDuosMod | 1.8.0 | ✅ | ✅ |
+| ellomenop-MoreStartingBoonChoices | 0.0.2 | ✅ | ✅ |
+| NikkelM-Vow_of_Paused_Time | 1.1.3 | ✅ | ✅ |
+| Dannyj1-Hades_II_Randomizer | 1.6.0 | ✅ | ✅ |
 | erumi321-Blind_Accessibility | 0.4.2 | ✅ |  |
-| shadowofdoom-FirstGodPerfect | 2.1.2 | ✅ |  |
-| tpill90-FasterRoomTransitions | 1.0.0 | ✅ |  |
-| churrnobyl-ThirstOfAWitch | 0.0.5 | ✅ |  |
-| NikkelM-Randomize_Favorite_Songs | 3.0.7 | ✅ |  |
-| Winctran-NudeMelinoe | 1.2.0 | ✅ |  |
-| shadowofdoom-ArcanaQOL | 1.0.1 | ✅ |  |
-| adamantSpeedrun-Select_First_Hammer | 5.1.1 | ✅ |  |
-| SWu-BoonEdits | 1.8.0 | ✅ |  |
-| erumi321-Hades_2_TOLk_Compatibility | 1.0.2 | ✅ |  |
-| TrevTheModder-Nemesis_Skill_Issue | 1.0.4 | ✅ |  |
-| churrnobyl-TyphonHealth | 0.0.1 | ✅ |  |
-| RoboBro-Meligrowe | 1.0.7 | ✅ |  |
-| zerp-CauldronFishing | 0.0.6 | ✅ |  |
-| zannc-The_One_God | 1.0.5 | ✅ |  |
-| NikkelM-Coloured_Biome_Map | 1.0.0 | ✅ |  |
-| SMarBe-Run_Boon_Overview | 1.2.0 | ✅ |  |
-| zerp-BossRush | 0.3.5 | ✅ |  |
-| Lirin-Blind_Accessibility | 1.0.7 | ✅ |  |
-| 1andonlyWeaver-ProvokingTheFates | 1.0.5 | ✅ |  |
-| zerp-HexReroll | 1.0.2 | ✅ |  |
-| SGG_Modding-SeerSuite | 1.0.4 | ✅ |  |
-| adamantRunPlanner-Run_Planner | 0.13.0 | ✅ |  |
-| adamantSpeedrun-Speedrun_Modpack | 5.5.0 | ✅ |  |
-| MarcoAntolini-FatedEncounters | 0.4.0 | ✅ |  |
-| DDberry-Torch_Walk_Anim | 1.2.0 | ✅ |  |
-| NikkelM-Stay_In_Your_Lane | 1.0.0 | ✅ |  |
-| adamantSpeedrun-QoL | 5.1.1 | ✅ |  |
-| zerp-Familiar_Costume_Randomizer | 1.4.0 | ✅ |  |
-| zerp-Cerberus_Familiar | 0.7.0 | ✅ |  |
-| PonyWarrior-Colorblind | 0.1.3 | ✅ |  |
-| erumi321-UILibrary | 0.2.1 | ✅ |  |
-| JarlUlsfark-SpawnEnemy | 0.3.1 | ✅ |  |
-| ellomenop-RealWorldClock | 0.0.3 | ✅ |  |
-| Threecreepio-Practise | 0.1.7 | ✅ |  |
-| ellomenop-EyeSafe | 0.0.6 | ✅ |  |
-| adamantSpeedrun-LiveSplit | 5.3.0 | ✅ |  |
-| FlatArther-HadesIIAccess | 0.6.1 | ✅ |  |
-| zerp-PetAnywhere | 1.1.1 | ✅ |  |
-| zerp-GameOverScreen | 1.1.5 | ✅ |  |
-| SGG_Modding-Hades2GameDef | 2.1.0 | ✅ |  |
-| SMarBe-Random_Starting_Keepsake | 1.0.1 | ✅ |  |
-| TrevTheModder-InstantOmegaCast | 1.0.0 | ✅ |  |
-| adamantSpeedrun-Gameplay_QoL | 5.3.0 | ✅ |  |
-| churrnobyl-DionysusImproved | 0.0.2 | ✅ |  |
-| Favenom-Longer_Runs | 1.1.1 | ✅ |  |
-| HotStreak-More_Infusion_Scaling | 1.0.1 | ✅ |  |
-| mozzarellathicc-Aspect_of_Momus_Buffs | 1.0.0 | ✅ |  |
-| DDberry-Shadow_Sprint | 2.0.1 | ✅ |  |
+| shadowofdoom-FirstGodPerfect | 2.1.2 | ✅ | ✅ |
+| tpill90-FasterRoomTransitions | 1.0.0 | ✅ | ✅ |
+| churrnobyl-ThirstOfAWitch | 0.0.5 | ✅ | ✅ |
+| NikkelM-Randomize_Favorite_Songs | 3.0.7 | ✅ | ✅ |
+| Winctran-NudeMelinoe | 1.2.0 | ✅ | ✅ |
+| shadowofdoom-ArcanaQOL | 1.0.1 | ✅ | ✅ |
+| adamantSpeedrun-Select_First_Hammer | 5.1.1 | ✅ | ✅ |
+| SWu-BoonEdits | 1.8.0 | ✅ | ✅ |
+| erumi321-Hades_2_TOLk_Compatibility | 1.0.2 | ✅ | ✅ |
+| TrevTheModder-Nemesis_Skill_Issue | 1.0.4 | ✅ | ✅ |
+| churrnobyl-TyphonHealth | 0.0.1 | ✅ | ✅ |
+| RoboBro-Meligrowe | 1.0.7 | ✅ | ✅ |
+| zerp-CauldronFishing | 0.0.6 | ✅ | ✅ |
+| zannc-The_One_God | 1.0.5 | ✅ | ✅ |
+| NikkelM-Coloured_Biome_Map | 1.0.0 | ✅ | ✅ |
+| SMarBe-Run_Boon_Overview | 1.2.0 | ✅ | ✅ |
+| zerp-BossRush | 0.3.5 | ✅ | ✅ |
+| Lirin-Blind_Accessibility | 1.0.7 | ✅ | ✅ |
+| 1andonlyWeaver-ProvokingTheFates | 1.0.5 | ✅ | ✅ |
+| zerp-HexReroll | 1.0.2 | ✅ | ✅ |
+| SGG_Modding-SeerSuite | 1.0.4 | ✅ | ✅ |
+| adamantRunPlanner-Run_Planner | 0.13.0 | ✅ | ✅ |
+| adamantSpeedrun-Speedrun_Modpack | 5.5.0 | ✅ | ✅ |
+| MarcoAntolini-FatedEncounters | 0.4.0 | ✅ | ✅ |
+| DDberry-Torch_Walk_Anim | 1.2.0 | ✅ | ✅ |
+| NikkelM-Stay_In_Your_Lane | 1.0.0 | ✅ | ✅ |
+| adamantSpeedrun-QoL | 5.1.1 | ✅ | ✅ |
+| zerp-Familiar_Costume_Randomizer | 1.4.0 | ✅ | ✅ |
+| zerp-Cerberus_Familiar | 0.7.0 | ✅ | ✅ |
+| PonyWarrior-Colorblind | 0.1.3 | ✅ | ✅ |
+| erumi321-UILibrary | 0.2.1 | ✅ | ✅ |
+| JarlUlsfark-SpawnEnemy | 0.3.1 | ✅ | ✅ |
+| ellomenop-RealWorldClock | 0.0.3 | ✅ | ✅ |
+| Threecreepio-Practise | 0.1.7 | ✅ | ✅ |
+| ellomenop-EyeSafe | 0.0.6 | ✅ | ✅ |
+| adamantSpeedrun-LiveSplit | 5.3.0 | ✅ | ✅ |
+| FlatArther-HadesIIAccess | 0.6.1 | ✅ | ✅ |
+| zerp-PetAnywhere | 1.1.1 | ✅ | ✅ |
+| zerp-GameOverScreen | 1.1.5 | ✅ | ✅ |
+| SGG_Modding-Hades2GameDef | 2.1.0 | ✅ | ✅ |
+| SMarBe-Random_Starting_Keepsake | 1.0.1 | ✅ | ✅ |
+| TrevTheModder-InstantOmegaCast | 1.0.0 | ✅ | ✅ |
+| adamantSpeedrun-Gameplay_QoL | 5.3.0 | ✅ | ✅ |
+| churrnobyl-DionysusImproved | 0.0.2 | ✅ | ✅ |
+| Favenom-Longer_Runs | 1.1.1 | ✅ | ✅ |
+| HotStreak-More_Infusion_Scaling | 1.0.1 | ✅ | ✅ |
+| mozzarellathicc-Aspect_of_Momus_Buffs | 1.0.0 | ✅ | ✅ |
+| DDberry-Shadow_Sprint | 2.0.1 | ✅ | ✅ |
 | DDberry-Dx2_Enemies | 0.3.1 | ✅ |  |
 | DDberry-Zig_Zag | 1.0.0 | ✅ |  |
 | JarlUlsfark-MelinoeCallsForAid | 1.0.7 | ✅ |  |
@@ -202,6 +201,7 @@ Code is checked by downloading, extracting, and comparing the Lua against Hell2P
 | JarlUlsfark-SpawnEncounter | 1.0.0 | ✅ |  |
 | Jowday-LuaMelSkin | 0.1.2 | ✅ |  |
 | zerp-MelSkin | 1.24.0 | ⚠️ |  |
+| JarlUlsfark-AspectYoungMel | 1.0.14 | ✅ | ⚠️ |
 | zerp-MelSkinHelper | 0.3.0 | ⚠️ |  |
 | schmidtwmark-Hades_2_Competitive_Speedrunning | 0.6.7 | ⚠️ |  |
 | ChaosTricks-ChaosTricks_Hades2_TwitchIntegration | 1.1.5 | ⛔ |  |
@@ -214,6 +214,7 @@ Code is checked by downloading, extracting, and comparing the Lua against Hell2P
 ## ⚠️ Partly works
 | Mod | Version | What does not work |
 |---|---|---|
+| JarlUlsfark-AspectYoungMel | 1.0.14 | Five enemy models show a placeholder. Hell2Pomegranate loads the model files of this mod two times. |
 | schmidtwmark-Hades_2_Competitive_Speedrunning | 0.6.7 | The competitive menu entry does not show. It needs game memory patterns that Hell2Pomegranate does not have on a Mac. |
 | zerp-MelSkin | 1.24.0 | Install [Jowday-LuaMelSkin](https://thunderstore.io/c/hades-ii/p/Jowday/LuaMelSkin/) for Mac compatibility. |
 | zerp-MelSkinHelper | 0.3.0 | The Windows program (colormap.exe) for MelSkin custom color presets does not work on a Mac. Install [Jowday-LuaMelSkin](https://thunderstore.io/c/hades-ii/p/Jowday/LuaMelSkin/) for full Mac compatibility. |
