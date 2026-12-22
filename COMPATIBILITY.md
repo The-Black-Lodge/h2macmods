@@ -66,7 +66,7 @@ Code is checked by downloading, extracting, and comparing the Lua against Hell2P
 | BlueRaja-NoResourceRestrictions | 1.0.0 | ✅ | ✅ |
 | ReadEmAndWeep-More_Elemental_Boons_Mod | 1.0.8 | ✅ | ✅ |
 | zerp-MultiDressHelper | 1.1.0 | ✅ | ✅ |
-| hortWizard-SkipHarvestMinigames | 1.1.0 | ✅ |  |
+| hortWizard-SkipHarvestMinigames | 1.1.0 | ✅ | ✅ |
 | SMarBe-Improved_Boon_Info_UI | 1.4.0 | ✅ | ✅ |
 | JarlUlsfark-Tools_of_the_Trade | 1.0.9 | ✅ | ✅ |
 | Jowday-BanManager | 0.3.0 | ✅ | ✅ |
@@ -199,7 +199,7 @@ Code is checked by downloading, extracting, and comparing the Lua against Hell2P
 | zerp-WeaponModelSwap | 1.1.0 | ✅ | ✅ |
 | JarlUlsfark-ThomasTheTrain | 1.0.0 | ✅ | ✅ |
 | JarlUlsfark-SpawnEncounter | 1.0.0 | ✅ | ✅ |
-| Jowday-LuaMelSkin | 0.1.2 | ✅ |  |
+| Jowday-LuaMelSkin | 0.1.2 | ✅ | ✅ |
 | zerp-MelSkin | 1.24.0 | ⚠️ |  |
 | JarlUlsfark-AspectYoungMel | 1.0.14 | ✅ | ⚠️ |
 | zerp-MelSkinHelper | 0.3.0 | ⚠️ |  |
