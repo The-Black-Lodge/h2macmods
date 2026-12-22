@@ -129,7 +129,7 @@ Code is checked by downloading, extracting, and comparing the Lua against Hell2P
 | HotStreak-More_Infusion_Scaling | 1.0.1 | ✅ | ✅ |
 | mozzarellathicc-Aspect_of_Momus_Buffs | 1.0.0 | ✅ | ✅ |
 | DDberry-Shadow_Sprint | 2.0.1 | ✅ | ✅ |
-| DDberry-Dx2_Enemies | 0.3.1 | ✅ |  |
+| DDberry-Dx2_Enemies | 0.3.1 | ✅ | ✅ |
 | DDberry-Zig_Zag | 1.0.0 | ✅ | ✅ |
 | JarlUlsfark-MelinoeCallsForAid | 1.0.7 | ✅ | ✅ |
 | zerp-God_Banner | 0.1.1 | ✅ | ✅ |

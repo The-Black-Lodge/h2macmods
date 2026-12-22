@@ -1,7 +1,7 @@
 {
    "date" : "2026-12-21",
    "format" : 1,
-   "number" : 14,
+   "number" : 15,
    "results" : [
       {
          "check" : "scanned",
@@ -753,6 +753,18 @@
          "version" : "0.3.1"
       },
       {
+         "check" : "tested",
+         "date" : "2026-12-21",
+         "game" : {
+            "depot" : "1145355",
+            "manifest" : "6074399018039939872"
+         },
+         "hell2pomegranate" : "0.3.2",
+         "mod" : "DDberry-Dx2_Enemies",
+         "status" : "works",
+         "version" : "0.3.1"
+      },
+      {
          "check" : "scanned",
          "date" : "2026-12-06",
          "hell2pomegranate" : "0.1.1",
@@ -913,6 +925,9 @@
          },
          "hell2pomegranate" : "0.3.2",
          "mod" : "dramtic_word-FearRandomizer",
+         "problems" : [
+            "It replaces the _PLUGIN table of LuaENVY. After that, other mods that use LuaENVY and load a file after the game loads, for example DDberry-Dx2_Enemies, stop with an error. This is a mod bug: the same Lua runs on Windows."
+         ],
          "status" : "works",
          "version" : "1.2.12"
       },
