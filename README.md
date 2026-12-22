@@ -61,8 +61,10 @@ Compatibility is in the first column, labeled `C`. Installed mods will appear at
 
 This removes all mods (including Hell2Pomegranate), the app, the Desktop shortcut, and the PATH line.
 
-## More information
+## Credits
+Thanks to [tuchandra](https://github.com/tuchandra) for help with testing and feedback
 
+## More information
 - [Discord](https://discord.gg/KuMbyrN)
-- [Private report](https://github.com/The-Black-Lodge/h2macmods/security/advisories/new): for a security problem. Do not put a security problem in a public issue or on Discord.
+- [Hades 2 Mod Wiki](https://sgg-modding.github.io/Hades2ModWiki/)
 
