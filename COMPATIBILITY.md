@@ -130,75 +130,75 @@ Code is checked by downloading, extracting, and comparing the Lua against Hell2P
 | mozzarellathicc-Aspect_of_Momus_Buffs | 1.0.0 | ✅ | ✅ |
 | DDberry-Shadow_Sprint | 2.0.1 | ✅ | ✅ |
 | DDberry-Dx2_Enemies | 0.3.1 | ✅ |  |
-| DDberry-Zig_Zag | 1.0.0 | ✅ |  |
-| JarlUlsfark-MelinoeCallsForAid | 1.0.7 | ✅ |  |
-| zerp-God_Banner | 0.1.1 | ✅ |  |
-| adamantSpeedrun-InfiniDD | 5.2.1 | ✅ |  |
-| JarlUlsfark-UnderworldRites | 0.1.5 | ✅ |  |
-| SMarBe-Weapon_Loadouts | 1.0.2 | ✅ |  |
-| FreeTheNipple-FreeTheNippleEdition2026 | 1.2.1 | ✅ |  |
-| Fr4nsson-ErisBuffDisabler | 1.0.0 | ✅ |  |
-| Lirin-Hades_2_TOLk_Compatibility | 2.0.0 | ✅ |  |
-| AbsentShade-MoreWalkies | 1.0.1 | ✅ |  |
-| Poplinp-Haha_No | 1.0.1 | ✅ |  |
+| DDberry-Zig_Zag | 1.0.0 | ✅ | ✅ |
+| JarlUlsfark-MelinoeCallsForAid | 1.0.7 | ✅ | ✅ |
+| zerp-God_Banner | 0.1.1 | ✅ | ✅ |
+| adamantSpeedrun-InfiniDD | 5.2.1 | ✅ | ✅ |
+| JarlUlsfark-UnderworldRites | 0.1.5 | ✅ | ✅ |
+| SMarBe-Weapon_Loadouts | 1.0.2 | ✅ | ✅ |
+| FreeTheNipple-FreeTheNippleEdition2026 | 1.2.1 | ✅ | ✅ |
+| Fr4nsson-ErisBuffDisabler | 1.0.0 | ✅ | ✅ |
+| Lirin-Hades_2_TOLk_Compatibility | 2.0.0 | ✅ | ✅ |
+| AbsentShade-MoreWalkies | 1.0.1 | ✅ | ✅ |
+| Poplinp-Haha_No | 1.0.1 | ✅ | ✅ |
 | Jowday-Scyllaphonia | 1.0.1 | ✅ | ✅ |
-| zerp-DisableFullscreenEffects | 0.3.0 | ✅ |  |
-| zerp-RGBnoe | 1.2.1 | ✅ |  |
+| zerp-DisableFullscreenEffects | 0.3.0 | ✅ | ✅ |
+| zerp-RGBnoe | 1.2.1 | ✅ | ✅ |
 | zerp-MainMenuRestoration | 1.0.2 | ✅ |  |
-| thevdude-Haha_Yes | 1.0.1 | ✅ |  |
-| ellomenop-BigRedPauseButton | 0.0.2 | ✅ |  |
-| JarlUlsfark-SilenceMelinoeHelperMod | 1.2.0 | ✅ |  |
-| adamantSpeedrun-Boonless | 5.0.0 | ✅ |  |
-| NikkelM-Crossroads_Singing_Silver_Sisters | 1.0.2 | ✅ |  |
-| JarlUlsfark-SpawnLocation | 0.2.0 | ✅ |  |
-| RedMarbles-CentaurNoMore | 0.1.1 | ✅ |  |
-| ReadEmAndWeep-Extra_Arcana_Layout_Slots | 0.0.2 | ✅ |  |
-| Dannyj1-Build_Shuffler | 1.0.0 | ✅ |  |
-| NikkelM-Dracon_Familiar | 1.0.0 | ✅ |  |
-| zerp-ChaoticDreams | 0.1.1 | ✅ |  |
-| DDberry-Axe_Block | 1.0.0 | ✅ |  |
-| zerp-LowOpacityTexturePack | 0.0.4 | ✅ |  |
-| zerp-ShopQOL | 1.1.0 | ✅ |  |
-| Gunjou-Hades_II_Approval_Process | 0.1.0 | ✅ |  |
-| zerp-FastMenuTransitions | 0.1.0 | ✅ |  |
-| AswehDebrej-Limitless_Poms | 0.1.0 | ✅ |  |
-| ReadEmAndWeep-Save_Saver | 1.0.2 | ✅ |  |
-| DDberry-Portal_Cast | 1.0.0 | ✅ |  |
-| SandwichietheTeam-FreshFileSurface | 1.0.3 | ✅ |  |
-| Coyh0Mods-Hades_II_Boon_Advisor | 0.2.0 | ✅ |  |
-| JarlUlsfark-CommunityPortraitMod | 1.2.0 | ✅ |  |
-| zerp-DebugDrawCompanion | 0.2.3 | ✅ |  |
-| Adicon-RealHecate | 1.0.1 | ✅ |  |
-| HadesSpeedrunning-SpeedrunTimer | 0.0.3 | ✅ |  |
+| thevdude-Haha_Yes | 1.0.1 | ✅ | ✅ |
+| ellomenop-BigRedPauseButton | 0.0.2 | ✅ | ✅ |
+| JarlUlsfark-SilenceMelinoeHelperMod | 1.2.0 | ✅ | ✅ |
+| adamantSpeedrun-Boonless | 5.0.0 | ✅ | ✅ |
+| NikkelM-Crossroads_Singing_Silver_Sisters | 1.0.2 | ✅ | ✅ |
+| JarlUlsfark-SpawnLocation | 0.2.0 | ✅ | ✅ |
+| RedMarbles-CentaurNoMore | 0.1.1 | ✅ | ✅ |
+| ReadEmAndWeep-Extra_Arcana_Layout_Slots | 0.0.2 | ✅ | ✅ |
+| Dannyj1-Build_Shuffler | 1.0.0 | ✅ | ✅ |
+| NikkelM-Dracon_Familiar | 1.0.0 | ✅ | ✅ |
+| zerp-ChaoticDreams | 0.1.1 | ✅ | ✅ |
+| DDberry-Axe_Block | 1.0.0 | ✅ | ✅ |
+| zerp-LowOpacityTexturePack | 0.0.4 | ✅ | ✅ |
+| zerp-ShopQOL | 1.1.0 | ✅ | ✅ |
+| Gunjou-Hades_II_Approval_Process | 0.1.0 | ✅ | ✅ |
+| zerp-FastMenuTransitions | 0.1.0 | ✅ | ✅ |
+| AswehDebrej-Limitless_Poms | 0.1.0 | ✅ | ✅ |
+| ReadEmAndWeep-Save_Saver | 1.0.2 | ✅ | ✅ |
+| DDberry-Portal_Cast | 1.0.0 | ✅ | ✅ |
+| SandwichietheTeam-FreshFileSurface | 1.0.3 | ✅ | ✅ |
+| Coyh0Mods-Hades_II_Boon_Advisor | 0.2.0 | ✅ | ✅ |
+| JarlUlsfark-CommunityPortraitMod | 1.2.0 | ✅ | ✅ |
+| zerp-DebugDrawCompanion | 0.2.3 | ✅ | ✅ |
+| Adicon-RealHecate | 1.0.1 | ✅ | ✅ |
+| HadesSpeedrunning-SpeedrunTimer | 0.0.3 | ✅ | ✅ |
 | SW_ZY-more_comfortable_cloth | 1.0.4 | ✅ | ✅ |
-| Abevol-InGameLogger | 0.0.1 | ✅ |  |
-| Juggler95-NoAphrodite | 1.0.2 | ✅ |  |
-| aiespion-VentiBoon | 0.1.0 | ✅ |  |
-| ARRAY-OnlineCoop | 0.1.10 | ✅ |  |
-| zerp-StrengthOrDeath | 1.0.1 | ✅ |  |
-| zerp-SkipRewards | 1.0.1 | ✅ |  |
-| NikkelM-Disable_Achievements | 1.1.0 | ✅ |  |
-| NikkelM-Hidden_Health_Bars | 1.1.0 | ✅ |  |
-| JarlUlsfark-Horde_Mode | 1.0.1 | ✅ |  |
-| HadesSpeedrunning-PrintUtil | 0.0.1 | ✅ |  |
-| dramtic_word-FearRandomizer | 1.2.12 | ✅ |  |
-| dramtic_word-ArcanaTuner | 1.0.6 | ✅ |  |
-| SandwichietheTeam-FreshFileSpeedrunningMod | 1.0.0 | ✅ |  |
+| Abevol-InGameLogger | 0.0.1 | ✅ | ✅ |
+| Juggler95-NoAphrodite | 1.0.2 | ✅ | ✅ |
+| aiespion-VentiBoon | 0.1.0 | ✅ | ✅ |
+| ARRAY-OnlineCoop | 0.1.10 | ✅ | ✅ |
+| zerp-StrengthOrDeath | 1.0.1 | ✅ | ✅ |
+| zerp-SkipRewards | 1.0.1 | ✅ | ✅ |
+| NikkelM-Disable_Achievements | 1.1.0 | ✅ | ✅ |
+| NikkelM-Hidden_Health_Bars | 1.1.0 | ✅ | ✅ |
+| JarlUlsfark-Horde_Mode | 1.0.1 | ✅ | ✅ |
+| HadesSpeedrunning-PrintUtil | 0.0.1 | ✅ | ✅ |
+| dramtic_word-FearRandomizer | 1.2.12 | ✅ | ✅ |
+| dramtic_word-ArcanaTuner | 1.0.6 | ✅ | ✅ |
+| SandwichietheTeam-FreshFileSpeedrunningMod | 1.0.0 | ✅ | ✅ |
 | SW_ZY-handsomer_portrait_replacement | 1.0.1 | ✅ | ✅ |
-| zerp-Invulnerability_Identifier | 0.0.3 | ✅ |  |
-| zerp-MoreFeaturedSirens | 1.0.1 | ✅ |  |
-| adamantSpeedrun-Quick_Pause | 1.1.0 | ✅ |  |
-| NikkelM-Discord_Rich_Presence | 1.0.1 | ✅ |  |
-| JarlUlsfark-H2NickCage | 1.0.0 | ✅ |  |
-| wekyisme0920-CrossroadsFeast | 0.3.57 | ✅ |  |
-| JarlUlsfark-ThreeWayDevotion | 1.1.0 | ✅ |  |
-| aiespion-ChamberChaos | 0.3.0 | ✅ |  |
-| zerp-Oops_all_Chaos | 1.0.0 | ✅ |  |
-| NikkelM-Object_Inspector | 0.1.1 | ✅ |  |
-| aiespion-Hades_II_Randomizer_Crash_Fix | 1.0.0 | ✅ |  |
-| zerp-WeaponModelSwap | 1.1.0 | ✅ |  |
-| JarlUlsfark-ThomasTheTrain | 1.0.0 | ✅ |  |
-| JarlUlsfark-SpawnEncounter | 1.0.0 | ✅ |  |
+| zerp-Invulnerability_Identifier | 0.0.3 | ✅ | ✅ |
+| zerp-MoreFeaturedSirens | 1.0.1 | ✅ | ✅ |
+| adamantSpeedrun-Quick_Pause | 1.1.0 | ✅ | ✅ |
+| NikkelM-Discord_Rich_Presence | 1.0.1 | ✅ | ✅ |
+| JarlUlsfark-H2NickCage | 1.0.0 | ✅ | ✅ |
+| wekyisme0920-CrossroadsFeast | 0.3.57 | ✅ | ✅ |
+| JarlUlsfark-ThreeWayDevotion | 1.1.0 | ✅ | ✅ |
+| aiespion-ChamberChaos | 0.3.0 | ✅ | ✅ |
+| zerp-Oops_all_Chaos | 1.0.0 | ✅ | ✅ |
+| NikkelM-Object_Inspector | 0.1.1 | ✅ | ✅ |
+| aiespion-Hades_II_Randomizer_Crash_Fix | 1.0.0 | ✅ | ✅ |
+| zerp-WeaponModelSwap | 1.1.0 | ✅ | ✅ |
+| JarlUlsfark-ThomasTheTrain | 1.0.0 | ✅ | ✅ |
+| JarlUlsfark-SpawnEncounter | 1.0.0 | ✅ | ✅ |
 | Jowday-LuaMelSkin | 0.1.2 | ✅ |  |
 | zerp-MelSkin | 1.24.0 | ⚠️ |  |
 | JarlUlsfark-AspectYoungMel | 1.0.14 | ✅ | ⚠️ |
