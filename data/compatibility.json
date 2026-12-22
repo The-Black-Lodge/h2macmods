@@ -1,7 +1,7 @@
 {
-   "date" : "2026-12-20",
+   "date" : "2026-12-21",
    "format" : 1,
-   "number" : 11,
+   "number" : 12,
    "results" : [
       {
          "check" : "scanned",
@@ -41,6 +41,18 @@
          "hell2pomegranate" : "0.1.1",
          "mod" : "Abevol-MultiReward",
          "status" : "no_problems_found",
+         "version" : "1.3.1"
+      },
+      {
+         "check" : "tested",
+         "date" : "2026-12-21",
+         "game" : {
+            "depot" : "1145355",
+            "manifest" : "6074399018039939872"
+         },
+         "hell2pomegranate" : "0.3.2",
+         "mod" : "Abevol-MultiReward",
+         "status" : "works",
          "version" : "1.3.1"
       },
       {
@@ -188,11 +200,35 @@
          "version" : "4.0.0"
       },
       {
+         "check" : "tested",
+         "date" : "2026-12-21",
+         "game" : {
+            "depot" : "1145355",
+            "manifest" : "6074399018039939872"
+         },
+         "hell2pomegranate" : "0.3.2",
+         "mod" : "BlueRaja-ExtendedAltarOfAshesFixed",
+         "status" : "works",
+         "version" : "4.0.0"
+      },
+      {
          "check" : "scanned",
          "date" : "2026-12-06",
          "hell2pomegranate" : "0.1.1",
          "mod" : "BlueRaja-FavorOfTheGods",
          "status" : "no_problems_found",
+         "version" : "4.0.0"
+      },
+      {
+         "check" : "tested",
+         "date" : "2026-12-21",
+         "game" : {
+            "depot" : "1145355",
+            "manifest" : "6074399018039939872"
+         },
+         "hell2pomegranate" : "0.3.2",
+         "mod" : "BlueRaja-FavorOfTheGods",
+         "status" : "works",
          "version" : "4.0.0"
       },
       {
@@ -204,6 +240,18 @@
          "version" : "1.0.0"
       },
       {
+         "check" : "tested",
+         "date" : "2026-12-21",
+         "game" : {
+            "depot" : "1145355",
+            "manifest" : "6074399018039939872"
+         },
+         "hell2pomegranate" : "0.3.2",
+         "mod" : "BlueRaja-IncantationsAPI",
+         "status" : "works",
+         "version" : "1.0.0"
+      },
+      {
          "check" : "scanned",
          "date" : "2026-12-06",
          "hell2pomegranate" : "0.1.1",
@@ -212,11 +260,35 @@
          "version" : "1.2.4"
       },
       {
+         "check" : "tested",
+         "date" : "2026-12-21",
+         "game" : {
+            "depot" : "1145355",
+            "manifest" : "6074399018039939872"
+         },
+         "hell2pomegranate" : "0.3.2",
+         "mod" : "BlueRaja-MoreResourcePickups",
+         "status" : "works",
+         "version" : "1.2.4"
+      },
+      {
          "check" : "scanned",
          "date" : "2026-12-06",
          "hell2pomegranate" : "0.1.1",
          "mod" : "BlueRaja-NoHammerRestrictions",
          "status" : "no_problems_found",
+         "version" : "1.0.0"
+      },
+      {
+         "check" : "tested",
+         "date" : "2026-12-21",
+         "game" : {
+            "depot" : "1145355",
+            "manifest" : "6074399018039939872"
+         },
+         "hell2pomegranate" : "0.3.2",
+         "mod" : "BlueRaja-NoHammerRestrictions",
+         "status" : "works",
          "version" : "1.0.0"
       },
       {
@@ -440,6 +512,18 @@
          "hell2pomegranate" : "0.1.1",
          "mod" : "ellomenop-LootChoiceExtension",
          "status" : "no_problems_found",
+         "version" : "1.0.0"
+      },
+      {
+         "check" : "tested",
+         "date" : "2026-12-21",
+         "game" : {
+            "depot" : "1145355",
+            "manifest" : "6074399018039939872"
+         },
+         "hell2pomegranate" : "0.3.2",
+         "mod" : "ellomenop-LootChoiceExtension",
+         "status" : "works",
          "version" : "1.0.0"
       },
       {
@@ -806,6 +890,18 @@
          "version" : "1.1.2"
       },
       {
+         "check" : "tested",
+         "date" : "2026-12-21",
+         "game" : {
+            "depot" : "1145355",
+            "manifest" : "6074399018039939872"
+         },
+         "hell2pomegranate" : "0.3.2",
+         "mod" : "Jowday-BoonBuddy",
+         "status" : "works",
+         "version" : "1.1.2"
+      },
+      {
          "check" : "scanned",
          "date" : "2026-12-06",
          "hell2pomegranate" : "0.1.1",
@@ -831,6 +927,18 @@
          "hell2pomegranate" : "0.3.0",
          "mod" : "Jowday-DamageMeter",
          "status" : "no_problems_found",
+         "version" : "2.9.17"
+      },
+      {
+         "check" : "tested",
+         "date" : "2026-12-21",
+         "game" : {
+            "depot" : "1145355",
+            "manifest" : "6074399018039939872"
+         },
+         "hell2pomegranate" : "0.3.2",
+         "mod" : "Jowday-DamageMeter",
+         "status" : "works",
          "version" : "2.9.17"
       },
       {
@@ -1017,6 +1125,18 @@
          "version" : "1.0.2"
       },
       {
+         "check" : "tested",
+         "date" : "2026-12-21",
+         "game" : {
+            "depot" : "1145355",
+            "manifest" : "6074399018039939872"
+         },
+         "hell2pomegranate" : "0.3.2",
+         "mod" : "mozzarellathicc-Reroll_Hammers",
+         "status" : "works",
+         "version" : "1.0.2"
+      },
+      {
          "check" : "scanned",
          "date" : "2026-12-06",
          "hell2pomegranate" : "0.1.1",
@@ -1030,6 +1150,18 @@
          "hell2pomegranate" : "0.1.1",
          "mod" : "NikkelM-Charons_Tip_Jar",
          "status" : "no_problems_found",
+         "version" : "1.6.3"
+      },
+      {
+         "check" : "tested",
+         "date" : "2026-12-21",
+         "game" : {
+            "depot" : "1145355",
+            "manifest" : "6074399018039939872"
+         },
+         "hell2pomegranate" : "0.3.2",
+         "mod" : "NikkelM-Charons_Tip_Jar",
+         "status" : "works",
          "version" : "1.6.3"
       },
       {
@@ -1173,6 +1305,18 @@
          "version" : "1.1.0"
       },
       {
+         "check" : "tested",
+         "date" : "2026-12-21",
+         "game" : {
+            "depot" : "1145355",
+            "manifest" : "6074399018039939872"
+         },
+         "hell2pomegranate" : "0.3.2",
+         "mod" : "NikkelM-Resources_In_Chaos_Trials",
+         "status" : "works",
+         "version" : "1.1.0"
+      },
+      {
          "check" : "scanned",
          "date" : "2026-12-06",
          "hell2pomegranate" : "0.1.1",
@@ -1219,6 +1363,18 @@
          "version" : "2.0.0"
       },
       {
+         "check" : "tested",
+         "date" : "2026-12-21",
+         "game" : {
+            "depot" : "1145355",
+            "manifest" : "6074399018039939872"
+         },
+         "hell2pomegranate" : "0.3.2",
+         "mod" : "NikkelM-Zagreus_Journey",
+         "status" : "works",
+         "version" : "2.0.0"
+      },
+      {
          "check" : "scanned",
          "date" : "2026-12-06",
          "hell2pomegranate" : "0.1.1",
@@ -1244,11 +1400,35 @@
          "version" : "0.6.2"
       },
       {
+         "check" : "tested",
+         "date" : "2026-12-21",
+         "game" : {
+            "depot" : "1145355",
+            "manifest" : "6074399018039939872"
+         },
+         "hell2pomegranate" : "0.3.2",
+         "mod" : "PonyWarrior-PonyAltar",
+         "status" : "works",
+         "version" : "0.6.2"
+      },
+      {
          "check" : "scanned",
          "date" : "2026-12-06",
          "hell2pomegranate" : "0.1.1",
          "mod" : "PonyWarrior-PonyAO",
          "status" : "no_problems_found",
+         "version" : "0.5.9"
+      },
+      {
+         "check" : "tested",
+         "date" : "2026-12-21",
+         "game" : {
+            "depot" : "1145355",
+            "manifest" : "6074399018039939872"
+         },
+         "hell2pomegranate" : "0.3.2",
+         "mod" : "PonyWarrior-PonyAO",
+         "status" : "works",
          "version" : "0.5.9"
       },
       {
@@ -1260,11 +1440,35 @@
          "version" : "0.12.3"
       },
       {
+         "check" : "tested",
+         "date" : "2026-12-21",
+         "game" : {
+            "depot" : "1145355",
+            "manifest" : "6074399018039939872"
+         },
+         "hell2pomegranate" : "0.3.2",
+         "mod" : "PonyWarrior-PonyMenu",
+         "status" : "works",
+         "version" : "0.12.3"
+      },
+      {
          "check" : "scanned",
          "date" : "2026-12-06",
          "hell2pomegranate" : "0.1.1",
          "mod" : "PonyWarrior-PonyQOL2",
          "status" : "no_problems_found",
+         "version" : "0.9.10"
+      },
+      {
+         "check" : "tested",
+         "date" : "2026-12-21",
+         "game" : {
+            "depot" : "1145355",
+            "manifest" : "6074399018039939872"
+         },
+         "hell2pomegranate" : "0.3.2",
+         "mod" : "PonyWarrior-PonyQOL2",
+         "status" : "works",
          "version" : "0.9.10"
       },
       {
@@ -1289,6 +1493,18 @@
          "hell2pomegranate" : "0.1.1",
          "mod" : "ReadEmAndWeep-Flip_the_Arcana_Mod",
          "status" : "no_problems_found",
+         "version" : "3.0.18"
+      },
+      {
+         "check" : "tested",
+         "date" : "2026-12-21",
+         "game" : {
+            "depot" : "1145355",
+            "manifest" : "6074399018039939872"
+         },
+         "hell2pomegranate" : "0.3.2",
+         "mod" : "ReadEmAndWeep-Flip_the_Arcana_Mod",
+         "status" : "works",
          "version" : "3.0.18"
       },
       {
@@ -1778,11 +1994,35 @@
          "version" : "2.4.3"
       },
       {
+         "check" : "tested",
+         "date" : "2026-12-21",
+         "game" : {
+            "depot" : "1145355",
+            "manifest" : "6074399018039939872"
+         },
+         "hell2pomegranate" : "0.3.2",
+         "mod" : "Wistiti-WrathOfOlympus",
+         "status" : "works",
+         "version" : "2.4.3"
+      },
+      {
          "check" : "scanned",
          "date" : "2026-12-06",
          "hell2pomegranate" : "0.1.1",
          "mod" : "zannc-Droppable_Gods",
          "status" : "no_problems_found",
+         "version" : "3.0.9"
+      },
+      {
+         "check" : "tested",
+         "date" : "2026-12-21",
+         "game" : {
+            "depot" : "1145355",
+            "manifest" : "6074399018039939872"
+         },
+         "hell2pomegranate" : "0.3.2",
+         "mod" : "zannc-Droppable_Gods",
+         "status" : "works",
          "version" : "3.0.9"
       },
       {
@@ -1886,6 +2126,18 @@
          "version" : "1.0.2"
       },
       {
+         "check" : "tested",
+         "date" : "2026-12-21",
+         "game" : {
+            "depot" : "1145355",
+            "manifest" : "6074399018039939872"
+         },
+         "hell2pomegranate" : "0.3.2",
+         "mod" : "zerp-BoonOverflowFix",
+         "status" : "works",
+         "version" : "1.0.2"
+      },
+      {
          "check" : "scanned",
          "date" : "2026-12-06",
          "hell2pomegranate" : "0.1.1",
@@ -1962,6 +2214,18 @@
          "version" : "1.17.1"
       },
       {
+         "check" : "tested",
+         "date" : "2026-12-21",
+         "game" : {
+            "depot" : "1145355",
+            "manifest" : "6074399018039939872"
+         },
+         "hell2pomegranate" : "0.3.2",
+         "mod" : "zerp-DreamDiveTweaks",
+         "status" : "works",
+         "version" : "1.17.1"
+      },
+      {
          "check" : "scanned",
          "date" : "2026-12-06",
          "hell2pomegranate" : "0.1.1",
@@ -1975,6 +2239,18 @@
          "hell2pomegranate" : "0.3.2",
          "mod" : "zerp-Extended_NPC_Encounters",
          "status" : "no_problems_found",
+         "version" : "0.9.0"
+      },
+      {
+         "check" : "tested",
+         "date" : "2026-12-21",
+         "game" : {
+            "depot" : "1145355",
+            "manifest" : "6074399018039939872"
+         },
+         "hell2pomegranate" : "0.3.2",
+         "mod" : "zerp-Extended_NPC_Encounters",
+         "status" : "works",
          "version" : "0.9.0"
       },
       {
@@ -2148,6 +2424,18 @@
          "version" : "0.4.11"
       },
       {
+         "check" : "tested",
+         "date" : "2026-12-21",
+         "game" : {
+            "depot" : "1145355",
+            "manifest" : "6074399018039939872"
+         },
+         "hell2pomegranate" : "0.3.2",
+         "mod" : "zerp-NPCRoomRandomizer",
+         "status" : "works",
+         "version" : "0.4.11"
+      },
+      {
          "check" : "scanned",
          "date" : "2026-12-06",
          "hell2pomegranate" : "0.1.1",
@@ -2217,6 +2505,18 @@
          "hell2pomegranate" : "0.3.2",
          "mod" : "zerp-WeaponFusion",
          "status" : "no_problems_found",
+         "version" : "1.10.1"
+      },
+      {
+         "check" : "tested",
+         "date" : "2026-12-21",
+         "game" : {
+            "depot" : "1145355",
+            "manifest" : "6074399018039939872"
+         },
+         "hell2pomegranate" : "0.3.2",
+         "mod" : "zerp-WeaponFusion",
+         "status" : "works",
          "version" : "1.10.1"
       },
       {
