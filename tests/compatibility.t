@@ -290,6 +290,48 @@ my $uses_helper = status(
 );
 is($uses_helper->{status}, 'No problems found', '...so a mod that needs it is not marked Does not work');
 
+# ---- Tested results that a new Hell2Pomegranate release keeps ----
+sub keeps_bytes {
+    my ($keeps, @results) = @_;
+    return encode({ format => 1, number => 5, date => '2026-01-15', hell2pomegranate_keeps => $keeps, results => \@results });
+}
+my $kept = parse_compat(keeps_bytes({ '0.1.1' => '0.1.0', '0.1.2' => '0.1.1' },
+    scanned(mod => 'K-Mod', status => 'partly_works', reason => 'One feature fails.'),
+    entry(mod => 'K-Mod'),
+    entry(mod => 'N-Mod'),
+    entry(mod => 'N-Mod', hell2pomegranate => '0.1.2', status => 'does_not_work', reason => 'The menu fails.', game => undef),
+));
+is_deeply($kept->{keeps}, { '0.1.1' => '0.1.0', '0.1.2' => '0.1.1' }, 'reads the releases that keep the tested results of an earlier release');
+is_deeply(parse_compat(compat_bytes())->{keeps}, {}, '...and is empty when the list has none');
+
+my $carried = status(mod => 'K-Mod', version => '1.0.0', list => $kept, h2macos => '0.1.2', game => $game);
+is($carried->{status}, 'Works', 'a tested result applies with a later release that keeps it, also through more than one release');
+is($carried->{check}, 'tested', '...and is used before the scanned result');
+is($carried->{checked_with}, '0.1.0', '...and shows the Hell2Pomegranate version of the test');
+ok(!@{ $carried->{old_results} } || !grep({ ($_->{check} || '') eq 'tested' } @{ $carried->{old_results} }),
+    '...and is not an old result');
+
+my $not_kept = status(mod => 'K-Mod', version => '1.0.0', list => $kept, h2macos => '0.2.0', game => $game);
+is($not_kept->{status}, 'Partly works', 'a release that does not keep the results uses the scanned result');
+my $earlier = status(mod => 'K-Mod', version => '1.0.0', list => $kept, h2macos => '0.0.9', game => $game);
+is($earlier->{status}, 'Partly works', 'a tested result does not apply to an earlier release');
+
+my $newer_test = status(mod => 'N-Mod', version => '1.0.0', list => $kept, h2macos => '0.1.2', game => $game);
+is($newer_test->{status}, 'Does not work', 'a test with the nearer release replaces a kept test of an earlier release');
+is(scalar @{ $newer_test->{matching} }, 1, '...and the earlier test does not apply');
+is(scalar(grep { ($_->{check} || '') eq 'tested' } @{ $newer_test->{old_results} }), 1, '...and stays for reference');
+is(status(mod => 'N-Mod', version => '1.0.0', list => $kept, h2macos => '0.1.1', game => $game)->{status}, 'Works',
+    '...but it still applies to the releases before that test');
+
+for my $bad (
+    ['not a hash', ['0.1.0']],
+    ['a bad version', { '0.1.1' => '../0.1.0' }],
+    ['a release that keeps itself', { '0.1.1' => '0.1.1' }],
+    ['a loop', { '0.1.1' => '0.1.2', '0.1.2' => '0.1.1' }],
+) {
+    like(error(sub { main::read_compatibility(keeps_bytes($bad->[1])) }), qr/Cannot read/, "hell2pomegranate_keeps with $bad->[0] is rejected");
+}
+
 # ---- The list in the repository, which the app downloads ----
 {
     my $list = Cwd::realpath(File::Basename::dirname(__FILE__) . '/../data/compatibility.json');

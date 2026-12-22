@@ -45,7 +45,45 @@ sub read_compatibility {
         push @results, $result;
         push @{ $by_mod{ $result->{mod} } }, $result;
     }
-    return ({ results => \@results, by_mod => \%by_mod }, $list->{number} + 0, $date);
+    my $keeps = read_hell2pomegranate_keeps($list->{hell2pomegranate_keeps});
+    return ({ results => \@results, by_mod => \%by_mod, keeps => $keeps }, $list->{number} + 0, $date);
+}
+
+# Reads hell2pomegranate_keeps: { release => earlier release }. The release keeps the tested results of the earlier
+# release, because it changed nothing that a tested mod uses. Returns {} if the list has none. Rejects the list if
+# a version is bad, a release keeps itself, or the releases make a loop.
+sub read_hell2pomegranate_keeps {
+    my ($keeps) = @_;
+    return {} unless defined $keeps;
+    die phrase('shared.the_app_cannot_read_the_compatibility_list') . "\n" unless ref $keeps eq 'HASH';
+    for my $release (keys %$keeps) {
+        my $earlier = $keeps->{$release};
+        die phrase('shared.the_app_cannot_read_the_compatibility_list') . "\n"
+            unless $release =~ /\A[A-Za-z0-9._+-]{1,64}\z/ && is_text($earlier) && $earlier =~ /\A[A-Za-z0-9._+-]{1,64}\z/
+            && $release ne $earlier;
+    }
+    for my $release (keys %$keeps) {
+        my ($at, %seen) = ($release);
+        while (defined $at) {
+            die phrase('shared.the_app_cannot_read_the_compatibility_list') . "\n" if $seen{$at}++;
+            $at = $keeps->{$at};
+        }
+    }
+    return { %$keeps };
+}
+
+# The Hell2Pomegranate versions whose tested results apply with this version: { version => distance }.
+# The version itself has distance 0, the release that it keeps has 1, and so on. Empty without a version.
+sub kept_h2macos_versions {
+    my ($list, $h2macos) = @_;
+    return {} unless defined $h2macos;
+    my $keeps = $list && ref $list->{keeps} eq 'HASH' ? $list->{keeps} : {};
+    my ($at, $distance, %kept) = ($h2macos, 0);
+    while (defined $at && !exists $kept{$at}) {
+        $kept{$at} = $distance++;
+        $at = $keeps->{$at};
+    }
+    return \%kept;
 }
 
 # Checks one list entry. All text is untrusted. Links must be http or https.
@@ -174,15 +212,15 @@ sub is_hell2modding {
 
 # Whether a list result applies to this mod version with the given Hell2Pomegranate and game files.
 # A scanned result applies to that mod version with any Hell2Pomegranate version: the app shows the version of
-# the scan. A tested result needs the same Hell2Pomegranate version. Tested Works and Partly works also need the
-# same game files.
+# the scan. A tested result needs the same Hell2Pomegranate version, or a version in $kept (from
+# kept_h2macos_versions). Tested Works and Partly works also need the same game files.
 sub compatibility_result_matches {
-    my ($result, $mod, $version, $h2macos, $game) = @_;
+    my ($result, $mod, $version, $h2macos, $game, $kept) = @_;
     return 0 unless $result->{mod} eq $mod && $result->{version} eq $version;
     return 1 if $result->{not_a_game_mod};
     return 1 if ($result->{check} || '') eq 'scanned';
     if (defined $result->{h2macos}) {
-        return 0 unless defined $h2macos && $result->{h2macos} eq $h2macos;
+        return 0 unless defined $h2macos && ($result->{h2macos} eq $h2macos || ($kept && exists $kept->{ $result->{h2macos} }));
     }
     if ($result->{game}) {
         return 0 unless ref $game eq 'HASH'
@@ -228,14 +266,22 @@ sub compatibility_status {
 
     my $list = $args{list};
     my @for_mod = $list && ref $list->{by_mod}{$mod} eq 'ARRAY' ? @{ $list->{by_mod}{$mod} } : ();
-    my @matching = grep { compatibility_result_matches($_, $mod, $version, $args{h2macos}, $args{game}) } @for_mod;
+    my $kept = kept_h2macos_versions($list, $args{h2macos});
+    my @matching = grep { compatibility_result_matches($_, $mod, $version, $args{h2macos}, $args{game}, $kept) } @for_mod;
     # A test in the game is better information than a scan. If a tested result applies, scanned results are not used.
-    if (grep { !$_->{not_a_game_mod} && ($_->{check} || '') eq 'tested' } @matching) {
-        @matching = grep { $_->{not_a_game_mod} || ($_->{check} || '') ne 'scanned' } @matching;
+    my @tested = grep { !$_->{not_a_game_mod} && ($_->{check} || '') eq 'tested' } @matching;
+    if (@tested) {
+        # A test with the nearest kept release replaces the tests of earlier releases.
+        my ($nearest) = sort { $a <=> $b } map { $kept->{ $_->{h2macos} // '' } // 0 } @tested;
+        @matching = grep {
+            $_->{not_a_game_mod}
+                || (($_->{check} || '') eq 'tested' && ($kept->{ $_->{h2macos} // '' } // 0) == $nearest)
+        } @matching;
     }
+    my %applies = map { $_ => 1 } @matching;
     my @old = grep {
         $_->{version} ne $version
-            || (($_->{check} || '') ne 'scanned' && defined $_->{h2macos} && defined $args{h2macos} && $_->{h2macos} ne $args{h2macos})
+            || (($_->{check} || '') ne 'scanned' && !$applies{$_} && defined $_->{h2macos} && defined $args{h2macos})
             || ($_->{game} && ref $args{game} eq 'HASH' && (
                 $_->{game}{depot} ne ($args{game}{depot} || '') || $_->{game}{manifest} ne ($args{game}{manifest} || '')
             ))
