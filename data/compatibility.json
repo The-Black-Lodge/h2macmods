@@ -1,11 +1,12 @@
 {
-   "date" : "2026-12-26",
+   "date" : "2026-12-27",
    "format" : 1,
    "hell2pomegranate_keeps" : {
       "1.0.0" : "0.3.2",
-      "1.0.1" : "1.0.0"
+      "1.0.1" : "1.0.0",
+      "1.0.2" : "1.0.1"
    },
-   "number" : 20,
+   "number" : 21,
    "results" : [
       {
          "check" : "scanned",
@@ -4146,6 +4147,26 @@
          "reason" : "The mod reads and writes game memory at Windows addresses. This does not work on a Mac, so the mod does not load.",
          "status" : "does_not_work",
          "version" : "0.1.1"
+      },
+      {
+         "check" : "scanned",
+         "date" : "2026-12-27",
+         "hell2pomegranate" : "1.0.2",
+         "mod" : "zerp-MelModelSwap",
+         "status" : "no_problems_found",
+         "version" : "0.1.2"
+      },
+      {
+         "check" : "tested",
+         "date" : "2026-12-27",
+         "game" : {
+            "depot" : "1145355",
+            "manifest" : "6074399018039939872"
+         },
+         "hell2pomegranate" : "1.0.2",
+         "mod" : "zerp-MelModelSwap",
+         "status" : "works",
+         "version" : "0.1.2"
       },
       {
          "check" : "scanned",

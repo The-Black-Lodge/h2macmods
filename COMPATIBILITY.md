@@ -1,12 +1,12 @@
 # Compatibility overview
 
-Last scan: 2026-12-26.
+Last scan: 2026-12-27.
 
 | Result | Mods | Percentage |
 |---|---:|---:|
-| Passes code checks | 191 | 94.6% |
+| Passes code checks | 192 | 95.0% |
 | Partly works | 4 | 2.0% |
-| Does not work | 7 | 3.5% |
+| Does not work | 6 | 3.0% |
 | **Total** | **202** | **100.0%** |
 
 Code is checked by downloading, extracting, and comparing the Lua against Hell2Pomegranate's implemented functionality. In-game tests mean they were actually loaded into Hades II, and the log was checked for errors/crashes.
@@ -204,6 +204,7 @@ Code is checked by downloading, extracting, and comparing the Lua against Hell2P
 | Litsy-OnlineCoopReloaded | 1.0.2 | ✅ | ✅ |
 | VADO4177-BossPowers | 0.5.5 | ✅ | ✅ |
 | zerp-AmbientLightingRando | 0.0.1 | ✅ | ✅ |
+| zerp-MelModelSwap | 0.1.2 | ✅ | ✅ |
 | zerp-MelSkin | 1.26.1 | ⚠️ |  |
 | JarlUlsfark-AspectYoungMel | 1.0.14 | ✅ | ⚠️ |
 | zerp-MelSkinHelper | 0.3.0 | ⚠️ |  |
@@ -214,7 +215,6 @@ Code is checked by downloading, extracting, and comparing the Lua against Hell2P
 | TheNormalnijMods-Coop | 0.1.8 | ⛔ |  |
 | JakeyJakey-AGON | 0.2.0 | ⛔ |  |
 | Enderclem-CG3HBuilder | 3.9.3 | ⛔ |  |
-| zerp-MelModelSwap | 0.1.1 | ⛔ | ⛔ |
 
 ## ⚠️ Partly works
 | Mod | Version | What does not work |
@@ -233,7 +233,6 @@ Code is checked by downloading, extracting, and comparing the Lua against Hell2P
 | JakeyJakey-AGON | 0.2.0 | It needs Windows code (AgonGame.dll) and Hades2ModExtension. |
 | TheNormalnijMods-Coop | 0.1.8 | It needs Windows code (HadesCoopGame.dll) and Hades2ModExtension. |
 | TheNormalnijMods-Hades2ModExtension | 0.2.1 | It is Windows code (HadesModNativeExtension.asi). |
-| zerp-MelModelSwap | 0.1.1 | It uses game memory addresses of the Windows game. The mod does not load. |
 
 ## Not a game mod
 | Package | Version | Reason |
