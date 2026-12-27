@@ -2,7 +2,8 @@
    "date" : "2026-12-26",
    "format" : 1,
    "hell2pomegranate_keeps" : {
-      "1.0.0" : "0.3.2"
+      "1.0.0" : "0.3.2",
+      "1.0.1" : "1.0.0"
    },
    "number" : 20,
    "results" : [
@@ -3714,10 +3715,9 @@
       {
          "check" : "scanned",
          "date" : "2026-12-26",
-         "hell2pomegranate" : "1.0.0",
+         "hell2pomegranate" : "1.0.1",
          "mod" : "zerp-AmbientLightingRando",
-         "reason" : "The mod reads and writes game memory at Windows addresses. This does not work on a Mac, so the room lighting does not change.",
-         "status" : "does_not_work",
+         "status" : "no_problems_found",
          "version" : "0.0.1"
       },
       {
@@ -3727,6 +3727,18 @@
          "mod" : "zerp-AmbientLightingRando",
          "reason" : "The mod reads and writes game memory at Windows addresses. This does not work on a Mac, so the room lighting does not change.",
          "status" : "does_not_work",
+         "version" : "0.0.1"
+      },
+      {
+         "check" : "tested",
+         "date" : "2026-12-26",
+         "game" : {
+            "depot" : "1145355",
+            "manifest" : "6074399018039939872"
+         },
+         "hell2pomegranate" : "1.0.1",
+         "mod" : "zerp-AmbientLightingRando",
+         "status" : "works",
          "version" : "0.0.1"
       },
       {
