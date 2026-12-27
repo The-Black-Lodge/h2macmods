@@ -1,10 +1,11 @@
 {
-   "date" : "2026-12-22",
+   "date" : "2026-12-26",
    "format" : 1,
    "hell2pomegranate_keeps" : {
-      "1.0.0" : "0.3.2"
+      "1.0.0" : "0.3.2",
+      "1.0.1" : "1.0.0"
    },
-   "number" : 19,
+   "number" : 20,
    "results" : [
       {
          "check" : "scanned",
@@ -2020,6 +2021,26 @@
       },
       {
          "check" : "scanned",
+         "date" : "2026-12-26",
+         "hell2pomegranate" : "1.0.0",
+         "mod" : "Litsy-OnlineCoopReloaded",
+         "status" : "no_problems_found",
+         "version" : "1.0.2"
+      },
+      {
+         "check" : "tested",
+         "date" : "2026-12-26",
+         "game" : {
+            "depot" : "1145355",
+            "manifest" : "6074399018039939872"
+         },
+         "hell2pomegranate" : "1.0.0",
+         "mod" : "Litsy-OnlineCoopReloaded",
+         "status" : "works",
+         "version" : "1.0.2"
+      },
+      {
+         "check" : "scanned",
          "date" : "2026-12-06",
          "hell2pomegranate" : "0.1.1",
          "mod" : "LuaENVY-ENVY",
@@ -3385,6 +3406,26 @@
       },
       {
          "check" : "scanned",
+         "date" : "2026-12-26",
+         "hell2pomegranate" : "1.0.0",
+         "mod" : "VADO4177-BossPowers",
+         "status" : "no_problems_found",
+         "version" : "0.5.5"
+      },
+      {
+         "check" : "tested",
+         "date" : "2026-12-26",
+         "game" : {
+            "depot" : "1145355",
+            "manifest" : "6074399018039939872"
+         },
+         "hell2pomegranate" : "1.0.0",
+         "mod" : "VADO4177-BossPowers",
+         "status" : "works",
+         "version" : "0.5.5"
+      },
+      {
+         "check" : "scanned",
          "date" : "2026-12-14",
          "hell2pomegranate" : "0.3.0",
          "mod" : "wekyisme0920-CrossroadsFeast",
@@ -3433,6 +3474,46 @@
       },
       {
          "check" : "scanned",
+         "date" : "2026-12-26",
+         "hell2pomegranate" : "1.0.0",
+         "mod" : "wekyisme0920-CrossroadsFeast",
+         "status" : "no_problems_found",
+         "version" : "0.3.60"
+      },
+      {
+         "check" : "tested",
+         "date" : "2026-12-26",
+         "game" : {
+            "depot" : "1145355",
+            "manifest" : "6074399018039939872"
+         },
+         "hell2pomegranate" : "1.0.0",
+         "mod" : "wekyisme0920-CrossroadsFeast",
+         "status" : "works",
+         "version" : "0.3.60"
+      },
+      {
+         "check" : "scanned",
+         "date" : "2026-12-26",
+         "hell2pomegranate" : "1.0.0",
+         "mod" : "wekyisme0920-ReversedArcana",
+         "status" : "no_problems_found",
+         "version" : "0.5.17"
+      },
+      {
+         "check" : "tested",
+         "date" : "2026-12-26",
+         "game" : {
+            "depot" : "1145355",
+            "manifest" : "6074399018039939872"
+         },
+         "hell2pomegranate" : "1.0.0",
+         "mod" : "wekyisme0920-ReversedArcana",
+         "status" : "works",
+         "version" : "0.5.17"
+      },
+      {
+         "check" : "scanned",
          "date" : "2026-12-06",
          "hell2pomegranate" : "0.1.1",
          "mod" : "Winctran-NudeMelinoe",
@@ -3630,6 +3711,35 @@
          "mod" : "zannc-The_One_God",
          "status" : "works",
          "version" : "1.0.5"
+      },
+      {
+         "check" : "scanned",
+         "date" : "2026-12-26",
+         "hell2pomegranate" : "1.0.1",
+         "mod" : "zerp-AmbientLightingRando",
+         "status" : "no_problems_found",
+         "version" : "0.0.1"
+      },
+      {
+         "check" : "tested",
+         "date" : "2026-12-26",
+         "hell2pomegranate" : "1.0.0",
+         "mod" : "zerp-AmbientLightingRando",
+         "reason" : "The mod reads and writes game memory at Windows addresses. This does not work on a Mac, so the room lighting does not change.",
+         "status" : "does_not_work",
+         "version" : "0.0.1"
+      },
+      {
+         "check" : "tested",
+         "date" : "2026-12-26",
+         "game" : {
+            "depot" : "1145355",
+            "manifest" : "6074399018039939872"
+         },
+         "hell2pomegranate" : "1.0.1",
+         "mod" : "zerp-AmbientLightingRando",
+         "status" : "works",
+         "version" : "0.0.1"
       },
       {
          "check" : "scanned",
@@ -4021,6 +4131,24 @@
       },
       {
          "check" : "scanned",
+         "date" : "2026-12-26",
+         "hell2pomegranate" : "1.0.0",
+         "mod" : "zerp-MelModelSwap",
+         "reason" : "The mod reads and writes game memory at Windows addresses. This does not work on a Mac, so the mod does not load.",
+         "status" : "does_not_work",
+         "version" : "0.1.1"
+      },
+      {
+         "check" : "tested",
+         "date" : "2026-12-26",
+         "hell2pomegranate" : "1.0.0",
+         "mod" : "zerp-MelModelSwap",
+         "reason" : "The mod reads and writes game memory at Windows addresses. This does not work on a Mac, so the mod does not load.",
+         "status" : "does_not_work",
+         "version" : "0.1.1"
+      },
+      {
+         "check" : "scanned",
          "date" : "2026-12-06",
          "dependencies" : {
             "zerp-MelSkinHelper" : "0.2.0"
@@ -4072,6 +4200,24 @@
          "reason" : "Install Jowday-LuaMelSkin for Mac compatibility.",
          "status" : "partly_works",
          "version" : "1.25.0"
+      },
+      {
+         "check" : "scanned",
+         "date" : "2026-12-26",
+         "dependencies" : {
+            "zerp-MelSkinHelper" : "0.3.0"
+         },
+         "exceptions" : [
+            {
+               "check" : "dependency",
+               "reason" : "The MelSkin reason tells users to install LuaMelSkin, which replaces the MelSkinHelper program."
+            }
+         ],
+         "hell2pomegranate" : "1.0.0",
+         "mod" : "zerp-MelSkin",
+         "reason" : "Install Jowday-LuaMelSkin for Mac compatibility.",
+         "status" : "partly_works",
+         "version" : "1.26.1"
       },
       {
          "check" : "scanned",
@@ -4293,6 +4439,26 @@
       },
       {
          "check" : "scanned",
+         "date" : "2026-12-26",
+         "hell2pomegranate" : "1.0.0",
+         "mod" : "zerp-SkipRewards",
+         "status" : "no_problems_found",
+         "version" : "1.0.2"
+      },
+      {
+         "check" : "tested",
+         "date" : "2026-12-26",
+         "game" : {
+            "depot" : "1145355",
+            "manifest" : "6074399018039939872"
+         },
+         "hell2pomegranate" : "1.0.0",
+         "mod" : "zerp-SkipRewards",
+         "status" : "works",
+         "version" : "1.0.2"
+      },
+      {
+         "check" : "scanned",
          "date" : "2026-12-06",
          "hell2pomegranate" : "0.1.1",
          "mod" : "zerp-StrengthOrDeath",
@@ -4346,6 +4512,26 @@
          "mod" : "zerp-WeaponFusion",
          "status" : "works",
          "version" : "1.10.1"
+      },
+      {
+         "check" : "scanned",
+         "date" : "2026-12-26",
+         "hell2pomegranate" : "1.0.0",
+         "mod" : "zerp-WeaponFusion",
+         "status" : "no_problems_found",
+         "version" : "1.10.2"
+      },
+      {
+         "check" : "tested",
+         "date" : "2026-12-26",
+         "game" : {
+            "depot" : "1145355",
+            "manifest" : "6074399018039939872"
+         },
+         "hell2pomegranate" : "1.0.0",
+         "mod" : "zerp-WeaponFusion",
+         "status" : "works",
+         "version" : "1.10.2"
       },
       {
          "check" : "scanned",
