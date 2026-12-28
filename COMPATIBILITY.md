@@ -4,10 +4,10 @@ Last scan: 2026-12-27.
 
 | Result | Mods | Percentage |
 |---|---:|---:|
-| Passes code checks | 192 | 95.0% |
-| Partly works | 4 | 2.0% |
+| Passes code checks | 192 | 94.6% |
+| Partly works | 5 | 2.5% |
 | Does not work | 6 | 3.0% |
-| **Total** | **202** | **100.0%** |
+| **Total** | **203** | **100.0%** |
 
 Code is checked by downloading, extracting, and comparing the Lua against Hell2Pomegranate's implemented functionality. In-game tests mean they were actually loaded into Hades II, and the log was checked for errors/crashes.
 
@@ -25,7 +25,7 @@ Code is checked by downloading, extracting, and comparing the Lua against Hell2P
 | Jowday-DamageMeter | 2.9.17 | ✅ | ✅ |
 | zannc-SharedKeepsakePort | 1.5.0 | ✅ | ✅ |
 | zannc-GodsAPI | 2.1.5 | ✅ | ✅ |
-| zerp-DreamDiveTweaks | 1.17.1 | ✅ | ✅ |
+| zerp-DreamDiveTweaks | 1.18.0 | ✅ |  |
 | ReadEmAndWeep-Flip_the_Arcana_Mod | 3.0.18 | ✅ | ✅ |
 | NikkelM-Hades_OST_for_the_Music_Maker | 1.5.4 | ✅ | ✅ |
 | NikkelM-Cosmetics_API | 3.0.2 | ✅ | ✅ |
@@ -54,7 +54,7 @@ Code is checked by downloading, extracting, and comparing the Lua against Hell2P
 | BlueRaja-ExtendedAltarOfAshesFixed | 4.0.0 | ✅ | ✅ |
 | zannc-KeepsakeChambers | 1.0.3 | ✅ | ✅ |
 | Abevol-GoldenPom | 1.0.5 | ✅ | ✅ |
-| zerp-More_Dash_Boons | 1.6.6 | ✅ | ✅ |
+| zerp-More_Dash_Boons | 1.6.7 | ✅ |  |
 | ReadEmAndWeep-Nightmare_Fear | 1.2.30 | ✅ | ✅ |
 | 1andonlyWeaver-BoonStacker | 0.5.2 | ✅ | ✅ |
 | FreeTheNippleEdition-FreeTheNippleEdition | 1.1.13 | ✅ | ✅ |
@@ -127,7 +127,7 @@ Code is checked by downloading, extracting, and comparing the Lua against Hell2P
 | churrnobyl-DionysusImproved | 0.0.2 | ✅ | ✅ |
 | Favenom-Longer_Runs | 1.1.1 | ✅ | ✅ |
 | HotStreak-More_Infusion_Scaling | 1.0.1 | ✅ | ✅ |
-| JarlUlsfark-MelinoeCallsForAid | 1.0.7 | ✅ | ✅ |
+| JarlUlsfark-MelinoeCallsForAid | 1.0.8 | ✅ |  |
 | mozzarellathicc-Aspect_of_Momus_Buffs | 1.0.0 | ✅ | ✅ |
 | DDberry-Dx2_Enemies | 0.3.1 | ✅ | ✅ |
 | DDberry-Shadow_Sprint | 2.0.1 | ✅ | ✅ |
@@ -202,13 +202,14 @@ Code is checked by downloading, extracting, and comparing the Lua against Hell2P
 | JarlUlsfark-SpawnEncounter | 1.0.0 | ✅ | ✅ |
 | wekyisme0920-ReversedArcana | 0.5.17 | ✅ | ✅ |
 | Litsy-OnlineCoopReloaded | 1.0.2 | ✅ | ✅ |
-| VADO4177-BossPowers | 0.5.5 | ✅ | ✅ |
+| VADO4177-BossPowers | 0.5.7 | ✅ |  |
 | zerp-AmbientLightingRando | 0.0.1 | ✅ | ✅ |
 | zerp-MelModelSwap | 0.1.2 | ✅ | ✅ |
-| zerp-MelSkin | 1.26.1 | ⚠️ |  |
+| zerp-MelSkin | 1.27.0 | ⚠️ |  |
 | JarlUlsfark-AspectYoungMel | 1.0.14 | ✅ | ⚠️ |
 | zerp-MelSkinHelper | 0.3.0 | ⚠️ |  |
 | schmidtwmark-Hades_2_Competitive_Speedrunning | 0.6.7 | ⚠️ |  |
+| Leos_Khai-Nightsight | 0.1.0 | ⚠️ |  |
 | ChaosTricks-ChaosTricks_Hades2_TwitchIntegration | 1.1.5 | ⛔ |  |
 | CrazyPenguin-Argus | 1.1.2 | ⛔ |  |
 | TheNormalnijMods-Hades2ModExtension | 0.2.1 | ⛔ |  |
@@ -220,8 +221,9 @@ Code is checked by downloading, extracting, and comparing the Lua against Hell2P
 | Mod | Version | What does not work |
 |---|---|---|
 | JarlUlsfark-AspectYoungMel | 1.0.14 | Five enemy models show a placeholder. Hell2Pomegranate loads the model files of this mod two times. |
+| Leos_Khai-Nightsight | 0.1.0 | Menu reading (title screen, settings, key bindings, save slots, pause menu, and dialogs) does not work. It needs game memory patterns that Hell2Pomegranate does not have on a Mac. |
 | schmidtwmark-Hades_2_Competitive_Speedrunning | 0.6.7 | The competitive menu entry does not show. It needs game memory patterns that Hell2Pomegranate does not have on a Mac. |
-| zerp-MelSkin | 1.26.1 | Install [Jowday-LuaMelSkin](https://thunderstore.io/c/hades-ii/p/Jowday/LuaMelSkin/) for full Mac compatibility. |
+| zerp-MelSkin | 1.27.0 | Install [Jowday-LuaMelSkin](https://thunderstore.io/c/hades-ii/p/Jowday/LuaMelSkin/) for full Mac compatibility. |
 | zerp-MelSkinHelper | 0.3.0 | The Windows program (colormap.exe) for MelSkin custom color presets does not work on a Mac. Install [Jowday-LuaMelSkin](https://thunderstore.io/c/hades-ii/p/Jowday/LuaMelSkin/) for full Mac compatibility. |
 
 ## ⛔ Does not work
