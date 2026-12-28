@@ -6,7 +6,7 @@
       "1.0.1" : "1.0.0",
       "1.0.2" : "1.0.1"
    },
-   "number" : 21,
+   "number" : 22,
    "results" : [
       {
          "check" : "scanned",
@@ -4581,6 +4581,65 @@
          "mod" : "zerp-WeaponModelSwap",
          "status" : "works",
          "version" : "1.1.0"
+      },
+      {
+         "check" : "scanned",
+         "date" : "2026-12-27",
+         "hell2pomegranate" : "1.0.2",
+         "mod" : "JarlUlsfark-MelinoeCallsForAid",
+         "status" : "no_problems_found",
+         "version" : "1.0.8"
+      },
+      {
+         "check" : "scanned",
+         "date" : "2026-12-27",
+         "hell2pomegranate" : "1.0.2",
+         "mod" : "VADO4177-BossPowers",
+         "status" : "no_problems_found",
+         "version" : "0.5.7"
+      },
+      {
+         "check" : "scanned",
+         "date" : "2026-12-27",
+         "hell2pomegranate" : "1.0.2",
+         "mod" : "zerp-DreamDiveTweaks",
+         "status" : "no_problems_found",
+         "version" : "1.18.0"
+      },
+      {
+         "check" : "scanned",
+         "date" : "2026-12-27",
+         "hell2pomegranate" : "1.0.2",
+         "mod" : "zerp-More_Dash_Boons",
+         "status" : "no_problems_found",
+         "version" : "1.6.7"
+      },
+      {
+         "check" : "scanned",
+         "date" : "2026-12-27",
+         "hell2pomegranate" : "1.0.2",
+         "mod" : "Leos_Khai-Nightsight",
+         "reason" : "Menu reading (title screen, settings, key bindings, save slots, pause menu, and dialogs) does not work. It needs game memory patterns that Hell2Pomegranate does not have on a Mac.",
+         "status" : "partly_works",
+         "version" : "0.1.0"
+      },
+      {
+         "check" : "scanned",
+         "date" : "2026-12-27",
+         "dependencies" : {
+            "zerp-MelSkinHelper" : "0.3.0"
+         },
+         "exceptions" : [
+            {
+               "check" : "dependency",
+               "reason" : "The MelSkin reason tells users to install LuaMelSkin, which replaces the MelSkinHelper program."
+            }
+         ],
+         "hell2pomegranate" : "1.0.2",
+         "mod" : "zerp-MelSkin",
+         "reason" : "Install Jowday-LuaMelSkin for Mac compatibility.",
+         "status" : "partly_works",
+         "version" : "1.27.0"
       }
    ]
 }
