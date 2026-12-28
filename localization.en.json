@@ -153,7 +153,9 @@
     "file_base_has_a_windows_extension_without": "File {base} has the name of a Windows program, but it is not a Windows program.",
     "file_base_looks_like_lua_bytecode": "File {base} looks like compiled Lua code. It cannot be examined.",
     "file_base_may_load_a_native_module": "File {base} can load a library that is not Lua code.",
-    "found_a_windows_program_or_library_in": "File {base} has Windows program code. It cannot operate on a Mac."
+    "found_a_windows_program_or_library_in": "File {base} has Windows program code. It cannot operate on a Mac.",
+    "file_base_uses_rom_memory": "File {base} uses rom.memory. Examine its memory patterns, offsets, and calls.",
+    "file_base_uses_rom_memory_functions": "File {base} uses rom.memory ({names}). Examine its memory patterns, offsets, and calls."
   },
   "fetch": {
     "curl_did_not_start_error": "curl did not start: {error}",
