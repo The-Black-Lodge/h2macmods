@@ -12,9 +12,15 @@ permissions:
 
 jobs:
   check:
-    # The app runs with the macOS system Perl, which has the modules it needs (Digest::CRC is not on Ubuntu).
-    runs-on: macos-latest
+    # The check needs no macOS code, and Linux runners start faster than macOS runners. check-compatibility loads the
+    # app, and the app loads Digest::CRC. macOS has this module, but Ubuntu does not, so install it first.
+    runs-on: ubuntu-latest
     steps:
+      - name: Install Digest::CRC
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends libdigest-crc-perl
+
       - name: Check out
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2, Node 24
         with:
