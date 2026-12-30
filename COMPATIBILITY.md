@@ -99,8 +99,8 @@ Code is checked by downloading, extracting, and comparing the Lua against Hell2P
 | SMarBe-Run_Boon_Overview | 1.2.0 | ✅ | ✅ |
 | zerp-BossRush | 0.3.5 | ✅ | ✅ |
 | adamantRunPlanner-Run_Planner | 0.13.0 | ✅ | ✅ |
-| Lirin-Blind_Accessibility | 1.0.7 | ✅ | ✅ |
 | zerp-HexReroll | 1.0.2 | ✅ | ✅ |
+| Lirin-Blind_Accessibility | 1.0.7 | ✅ | ✅ |
 | 1andonlyWeaver-ProvokingTheFates | 1.0.5 | ✅ | ✅ |
 | SGG_Modding-SeerSuite | 1.0.4 | ✅ | ✅ |
 | adamantSpeedrun-Speedrun_Modpack | 5.5.0 | ✅ | ✅ |
@@ -124,11 +124,11 @@ Code is checked by downloading, extracting, and comparing the Lua against Hell2P
 | SGG_Modding-Hades2GameDef | 2.1.0 | ✅ | ✅ |
 | SMarBe-Random_Starting_Keepsake | 1.0.1 | ✅ | ✅ |
 | JarlUlsfark-MelinoeCallsForAid | 1.0.8 | ✅ |  |
-| TrevTheModder-InstantOmegaCast | 1.0.0 | ✅ | ✅ |
 | Favenom-Longer_Runs | 1.1.1 | ✅ | ✅ |
+| TrevTheModder-InstantOmegaCast | 1.0.0 | ✅ | ✅ |
 | churrnobyl-DionysusImproved | 0.0.2 | ✅ | ✅ |
-| HotStreak-More_Infusion_Scaling | 1.0.1 | ✅ | ✅ |
 | NikkelM-Dracon_Familiar | 1.0.0 | ✅ | ✅ |
+| HotStreak-More_Infusion_Scaling | 1.0.1 | ✅ | ✅ |
 | DDberry-Dx2_Enemies | 0.3.1 | ✅ | ✅ |
 | mozzarellathicc-Aspect_of_Momus_Buffs | 1.0.0 | ✅ | ✅ |
 | DDberry-Shadow_Sprint | 2.0.1 | ✅ | ✅ |
@@ -142,8 +142,8 @@ Code is checked by downloading, extracting, and comparing the Lua against Hell2P
 | Fr4nsson-ErisBuffDisabler | 1.0.0 | ✅ | ✅ |
 | Lirin-Hades_2_TOLk_Compatibility | 2.0.0 | ✅ | ✅ |
 | Poplinp-Haha_No | 1.0.1 | ✅ | ✅ |
-| Jowday-Scyllaphonia | 1.0.1 | ✅ | ✅ |
 | JarlUlsfark-SilenceMelinoeHelperMod | 1.2.0 | ✅ | ✅ |
+| Jowday-Scyllaphonia | 1.0.1 | ✅ | ✅ |
 | zerp-DisableFullscreenEffects | 0.3.0 | ✅ | ✅ |
 | zerp-RGBnoe | 1.2.1 | ✅ | ✅ |
 | zerp-MainMenuRestoration | 1.0.2 | ✅ | ✅ |
@@ -171,8 +171,8 @@ Code is checked by downloading, extracting, and comparing the Lua against Hell2P
 | Adicon-RealHecate | 1.0.1 | ✅ | ✅ |
 | ARRAY-OnlineCoop | 0.1.10 | ✅ | ✅ |
 | SW_ZY-more_comfortable_cloth | 1.0.4 | ✅ | ✅ |
-| HadesSpeedrunning-SpeedrunTimer | 0.0.3 | ✅ | ✅ |
 | zerp-SkipRewards | 1.0.2 | ✅ | ✅ |
+| HadesSpeedrunning-SpeedrunTimer | 0.0.3 | ✅ | ✅ |
 | aiespion-VentiBoon | 0.1.0 | ✅ | ✅ |
 | Juggler95-NoAphrodite | 1.0.2 | ✅ | ✅ |
 | Abevol-InGameLogger | 0.0.1 | ✅ | ✅ |
@@ -203,9 +203,9 @@ Code is checked by downloading, extracting, and comparing the Lua against Hell2P
 | JarlUlsfark-ThomasTheTrain | 1.0.0 | ✅ | ✅ |
 | Litsy-OnlineCoopReloaded | 1.0.3 | ✅ | ✅ |
 | JarlUlsfark-SpawnEncounter | 1.0.0 | ✅ | ✅ |
-| zerp-MelModelSwap | 0.1.2 | ✅ | ✅ |
+| zerp-MelModelSwap | 0.2.0 | ✅ | ✅ |
 | zerp-AmbientLightingRando | 0.0.1 | ✅ | ✅ |
-| zerp-MelSkin | 1.27.0 | ⚠️ |  |
+| zerp-MelSkin | 1.27.1 | ⚠️ |  |
 | JarlUlsfark-AspectYoungMel | 1.0.14 | ✅ | ⚠️ |
 | zerp-MelSkinHelper | 0.3.0 | ⚠️ |  |
 | schmidtwmark-Hades_2_Competitive_Speedrunning | 0.6.7 | ⚠️ |  |
@@ -225,7 +225,7 @@ Code is checked by downloading, extracting, and comparing the Lua against Hell2P
 | JarlUlsfark-AspectYoungMel | 1.0.14 | Five enemy models show a placeholder. Hell2Pomegranate loads the model files of this mod two times. |
 | Leos_Khai-Nightsight | 0.1.0 | Menu reading (title screen, settings, key bindings, save slots, pause menu, and dialogs) does not work. It needs game memory patterns that Hell2Pomegranate does not have on a Mac. |
 | schmidtwmark-Hades_2_Competitive_Speedrunning | 0.6.7 | The competitive menu entry does not show. It needs game memory patterns that Hell2Pomegranate does not have on a Mac. |
-| zerp-MelSkin | 1.27.0 | Install [Jowday-LuaMelSkin](https://thunderstore.io/c/hades-ii/p/Jowday/LuaMelSkin/) for full Mac compatibility. |
+| zerp-MelSkin | 1.27.1 | Install [Jowday-LuaMelSkin](https://thunderstore.io/c/hades-ii/p/Jowday/LuaMelSkin/) for full Mac compatibility. |
 | zerp-MelSkinHelper | 0.3.0 | The Windows program (colormap.exe) for MelSkin custom color presets does not work on a Mac. Install [Jowday-LuaMelSkin](https://thunderstore.io/c/hades-ii/p/Jowday/LuaMelSkin/) for full Mac compatibility. |
 
 ## ⛔ Does not work

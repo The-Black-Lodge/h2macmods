@@ -4,9 +4,10 @@
    "hell2pomegranate_keeps" : {
       "1.0.0" : "0.3.2",
       "1.0.1" : "1.0.0",
-      "1.0.2" : "1.0.1"
+      "1.0.2" : "1.0.1",
+      "1.0.3" : "1.0.2"
    },
-   "number" : 23,
+   "number" : 24,
    "results" : [
       {
          "check" : "scanned",
@@ -4234,23 +4235,32 @@
       },
       {
          "check" : "scanned",
-         "date" : "2026-12-27",
-         "hell2pomegranate" : "1.0.2",
+         "date" : "2026-12-30",
+         "hell2pomegranate" : "1.0.3",
          "mod" : "zerp-MelModelSwap",
-         "status" : "no_problems_found",
+         "reason" : "With Hell2Pomegranate 1.0.3 and later, the new models keep the animations of Melinoë, and some models can show as pink cylinders. Update MelModelSwap to 0.2.0 or later.",
+         "status" : "partly_works",
          "version" : "0.1.2"
       },
       {
+         "check" : "scanned",
+         "date" : "2026-12-30",
+         "hell2pomegranate" : "1.0.3",
+         "mod" : "zerp-MelModelSwap",
+         "status" : "no_problems_found",
+         "version" : "0.2.0"
+      },
+      {
          "check" : "tested",
-         "date" : "2026-12-27",
+         "date" : "2026-12-30",
          "game" : {
             "depot" : "1145355",
             "manifest" : "6074399018039939872"
          },
-         "hell2pomegranate" : "1.0.2",
+         "hell2pomegranate" : "1.0.3",
          "mod" : "zerp-MelModelSwap",
          "status" : "works",
-         "version" : "0.1.2"
+         "version" : "0.2.0"
       },
       {
          "check" : "scanned",
@@ -4724,6 +4734,24 @@
          "reason" : "Install Jowday-LuaMelSkin for Mac compatibility.",
          "status" : "partly_works",
          "version" : "1.27.0"
+      },
+      {
+         "check" : "scanned",
+         "date" : "2026-12-30",
+         "dependencies" : {
+            "zerp-MelSkinHelper" : "0.3.0"
+         },
+         "exceptions" : [
+            {
+               "check" : "dependency",
+               "reason" : "The MelSkin reason tells users to install LuaMelSkin, which replaces the MelSkinHelper program."
+            }
+         ],
+         "hell2pomegranate" : "1.0.3",
+         "mod" : "zerp-MelSkin",
+         "reason" : "Install Jowday-LuaMelSkin for Mac compatibility.",
+         "status" : "partly_works",
+         "version" : "1.27.1"
       }
    ]
 }
