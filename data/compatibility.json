@@ -1,12 +1,12 @@
 {
-   "date" : "2026-12-27",
+   "date" : "2026-12-30",
    "format" : 1,
    "hell2pomegranate_keeps" : {
       "1.0.0" : "0.3.2",
       "1.0.1" : "1.0.0",
       "1.0.2" : "1.0.1"
    },
-   "number" : 22,
+   "number" : 23,
    "results" : [
       {
          "check" : "scanned",
@@ -956,6 +956,15 @@
       },
       {
          "check" : "scanned",
+         "date" : "2026-12-30",
+         "hell2pomegranate" : "1.0.2",
+         "mod" : "ebkr-r2modman",
+         "not_a_game_mod" : true,
+         "reason" : "This is the r2modman installer for Windows. Use h2macmods on a Mac.",
+         "version" : "3.2.23"
+      },
+      {
+         "check" : "scanned",
          "date" : "2026-12-06",
          "hell2pomegranate" : "0.1.1",
          "mod" : "ellomenop-BigRedPauseButton",
@@ -1233,6 +1242,21 @@
          "mod" : "Gunjou-Hades_II_Approval_Process",
          "status" : "works",
          "version" : "0.1.0"
+      },
+      {
+         "check" : "scanned",
+         "date" : "2026-12-30",
+         "exceptions" : [
+            {
+               "check" : "windows_native",
+               "reason" : "Only the Steam lobbies and invites use this program. Direct IP / LAN does not use it."
+            }
+         ],
+         "hell2pomegranate" : "1.0.2",
+         "mod" : "hades2truecoop-OnlineCoopShared",
+         "reason" : "Steam lobbies and invites do not work, because they need a Windows program (CoopSteam.dll). Use Direct IP / LAN. The game does not show the shots of other players.",
+         "status" : "partly_works",
+         "version" : "0.9.40"
       },
       {
          "check" : "scanned",
@@ -2039,6 +2063,26 @@
          "mod" : "Litsy-OnlineCoopReloaded",
          "status" : "works",
          "version" : "1.0.2"
+      },
+      {
+         "check" : "scanned",
+         "date" : "2026-12-30",
+         "hell2pomegranate" : "1.0.2",
+         "mod" : "Litsy-OnlineCoopReloaded",
+         "status" : "no_problems_found",
+         "version" : "1.0.3"
+      },
+      {
+         "check" : "tested",
+         "date" : "2026-12-30",
+         "game" : {
+            "depot" : "1145355",
+            "manifest" : "6074399018039939872"
+         },
+         "hell2pomegranate" : "1.0.2",
+         "mod" : "Litsy-OnlineCoopReloaded",
+         "status" : "works",
+         "version" : "1.0.3"
       },
       {
          "check" : "scanned",
@@ -3237,6 +3281,26 @@
       },
       {
          "check" : "scanned",
+         "date" : "2026-12-30",
+         "hell2pomegranate" : "1.0.2",
+         "mod" : "SWu-BoonEdits",
+         "status" : "no_problems_found",
+         "version" : "1.8.1"
+      },
+      {
+         "check" : "tested",
+         "date" : "2026-12-30",
+         "game" : {
+            "depot" : "1145355",
+            "manifest" : "6074399018039939872"
+         },
+         "hell2pomegranate" : "1.0.2",
+         "mod" : "SWu-BoonEdits",
+         "status" : "works",
+         "version" : "1.8.1"
+      },
+      {
+         "check" : "scanned",
          "date" : "2026-12-06",
          "hell2pomegranate" : "0.1.1",
          "mod" : "SWu-MoreDuosMod",
@@ -3286,6 +3350,26 @@
          "mod" : "SWu-MoreDuosMod",
          "status" : "works",
          "version" : "1.8.0"
+      },
+      {
+         "check" : "scanned",
+         "date" : "2026-12-30",
+         "hell2pomegranate" : "1.0.2",
+         "mod" : "SWu-MoreDuosMod",
+         "status" : "no_problems_found",
+         "version" : "1.8.1"
+      },
+      {
+         "check" : "tested",
+         "date" : "2026-12-30",
+         "game" : {
+            "depot" : "1145355",
+            "manifest" : "6074399018039939872"
+         },
+         "hell2pomegranate" : "1.0.2",
+         "mod" : "SWu-MoreDuosMod",
+         "status" : "works",
+         "version" : "1.8.1"
       },
       {
          "check" : "scanned",
